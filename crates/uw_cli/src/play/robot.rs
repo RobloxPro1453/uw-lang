@@ -1,0 +1,820 @@
+//! `uw test [folder]`: a robot plays the project by itself and says what it broke.
+//!
+//! It walks through every menu, choice, line of talk and place it can get to, and lets days pass. The game the
+//! project stands on is walked the same way: what goes wrong there too is not the modder's doing and is left out.
+//! Everything found comes with the file and line it is written in, and the commands of `uw play` that lead there.
+//!
+//! `*.play` files in the project are the modder's own tests: lists of the same commands, with `expect` lines.
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use uw_sim::watch::Watch;
+
+use super::*;
+
+const USAGE: &str = "usage: uw test [folder] [--days <n>] [--steps <n>] [--seed <n>] [--all] [--atlas <atlas.json>]
+  --days <n>    how many days pass on the map (30)
+  --steps <n>   how many choices the robot may make (20000)
+  --all         also what goes wrong in records you did not touch";
+
+/// How often the same choice is made, each time it is met in another place.
+const AGAIN: usize = 2;
+/// How far the robot goes before it turns back: near things first, so that the way to a problem is short.
+const DEPTHS: [usize; 3] = [3, 10, 40];
+/// A choice that gives gold this many times in a row, for nothing, never stops giving.
+const FREE: usize = 5;
+/// Gold for the walk of a player who can pay for everything.
+const RICH: i64 = 100_000;
+
+/// One thing that went wrong.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct Find {
+    message: String,
+    /// The record that began, then every script called from there.
+    path: Vec<String>,
+    steps: Vec<String>,
+}
+
+/// What one walk through a module brought back.
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct Walk {
+    /// By [`key`].
+    finds: BTreeMap<String, Find>,
+    /// `mnu_camp option rest`
+    picked: BTreeSet<String>,
+    ran: BTreeSet<String>,
+    /// Lines of talk by [`talk_key`](uw_decomp::project::load::talk_key).
+    said: BTreeSet<String>,
+    heavy: BTreeMap<String, usize>,
+    unmodelled: BTreeSet<String>,
+    /// Menus the robot opened by their name, because nothing led to them.
+    doors: BTreeSet<String>,
+    days: i64,
+    parties: (usize, usize),
+    steps: usize,
+    /// It had to stop before it was through.
+    cut: bool,
+}
+
+/// The number of a line of talk moves when another one comes in front of it.
+fn bare(record: &str) -> String {
+    match record.strip_prefix("dialog line ").and_then(|rest| rest.split_once(' ')) {
+        Some((_, states)) => format!("talk {states}"),
+        None => record.to_owned(),
+    }
+}
+
+fn key(record: &str, message: &str) -> String {
+    format!("{}: {message}", bare(record))
+}
+
+/// A choice: a menu's option, an answer, or the end of a scene.
+type Edge = (u8, usize, usize);
+
+struct Robot {
+    play: Play,
+    steps: Vec<String>,
+    walk: Walk,
+    taken: HashMap<Edge, usize>,
+    /// Menu -> the menus its choices lead to; `None` is out of it.
+    ways: BTreeMap<usize, BTreeSet<Option<usize>>>,
+    /// Menus with a choice that was not made to its end.
+    open: BTreeSet<usize>,
+    /// How each menu was first come to.
+    first: BTreeMap<usize, Vec<String>>,
+    depth: usize,
+    most: usize,
+}
+
+impl Robot {
+    /// Types one command and writes down what went wrong with it.
+    fn act(&mut self, command: &str) {
+        self.steps.push(command.to_owned());
+        self.walk.steps += 1;
+        // a command that cannot be done is the robot's mistake, not the module's
+        let _ = self.play.command(command.split("   ").next().unwrap_or(command));
+        self.look();
+    }
+
+    fn look(&mut self) {
+        if self.play.heard.contains("<no string") {
+            self.play.wrong("texts", "a text that is not there is shown".to_owned());
+        }
+        if self.play.now.vm.troop_gold.get(&0).is_some_and(|gold| *gold < 0) {
+            self.found_here("the player's gold goes below zero");
+            self.play.now.vm.troop_gold.insert(0, 0);
+            self.play.now.seen.gold = 0;
+        }
+        self.play.now.seen.problems = 0;
+        let Some(host) = self.play.now.vm.host.as_mut() else { return };
+        let problems = std::mem::take(&mut host.problems);
+        self.walk.unmodelled.extend(std::mem::take(&mut host.unmodelled).into_keys());
+        for problem in problems {
+            self.find(problem.record, problem.message, problem.path);
+        }
+    }
+
+    fn find(&mut self, record: String, message: String, path: Vec<String>) {
+        let steps = &self.steps;
+        self.walk.finds.entry(key(&record, &message)).or_insert_with(|| Find { message, path, steps: steps.clone() });
+    }
+
+    /// Something wrong with what the last choice did.
+    fn found_here(&mut self, message: &str) {
+        let host = self.play.now.vm.host.as_ref();
+        let record = host.and_then(|host| host.context.first().cloned()).unwrap_or_default();
+        self.find(record.clone(), message.to_owned(), vec![record]);
+    }
+
+    /// What can be done now: the choice, the command that does it, and what it says.
+    fn choices(&self) -> Vec<(Edge, String)> {
+        let said = |n: usize, text: &str| {
+            let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect();
+            format!("{}   # {text}", n + 1)
+        };
+        match &self.play.now.screen {
+            Screen::Map => Vec::new(),
+            Screen::Menu { id, options } => {
+                let menu = &self.play.world.menus[*id];
+                options.iter().enumerate().map(|(n, at)| ((0, *id, *at), said(n, &self.play.shown(&menu.options[*at].text)))).collect()
+            }
+            Screen::Talk { options, .. } => options.iter().enumerate().map(|(n, (line, _, text))| ((1, *line, 0), said(n, text))).collect(),
+            Screen::Scene { mission, .. } => {
+                let mission = mission.map_or(0, |id| id + 1);
+                ["win", "lose", "leave"].iter().enumerate().map(|(n, word)| ((2, mission, n), (*word).to_owned())).collect()
+            }
+        }
+    }
+
+    fn menu(&self) -> Option<usize> {
+        if let Screen::Menu { id, .. } = self.play.now.screen { Some(id) } else { None }
+    }
+
+    /// Makes every choice there is from here, and every one behind it.
+    fn explore(&mut self, depth: usize) {
+        let choices = self.choices();
+        let here = self.menu();
+        if let Some(id) = here {
+            let steps = &self.steps;
+            self.first.entry(id).or_insert_with(|| steps.clone());
+        }
+        if let (Some(id), true) = (here, choices.is_empty()) {
+            let name = self.play.world.menus[id].name.clone();
+            self.find(name.clone(), "no choice can be made here: the player cannot go on".to_owned(), vec![name]);
+            // said once is enough
+            self.ways.entry(id).or_default().insert(None);
+        }
+        for (edge, command) in choices {
+            let times = self.taken.get(&edge).copied().unwrap_or(0);
+            if times >= AGAIN {
+                continue;
+            }
+            if depth >= self.depth || self.walk.steps >= self.most {
+                self.open.extend(here);
+                self.walk.cut |= self.walk.steps >= self.most;
+                continue;
+            }
+            self.taken.insert(edge, times + 1);
+            let before = self.play.now.clone();
+            let way = self.steps.len();
+            self.act(&command);
+            if let Some(id) = here {
+                let menu = &self.play.world.menus[id];
+                self.walk.picked.insert(format!("{} option {}", menu.name, menu.options[edge.2].name));
+                let to = self.menu();
+                self.ways.entry(id).or_default().insert(to);
+                if to == Some(id) && times == 0 {
+                    self.free_gold(edge, &before);
+                }
+            }
+            self.explore(depth + 1);
+            self.steps.truncate(way);
+            self.play.now = before;
+        }
+    }
+
+    /// Is the choice that was just made one that gives gold for nothing, as often as it is asked?
+    fn free_gold(&mut self, edge: Edge, before: &State) {
+        let gold = |state: &State| state.vm.troop_gold.get(&0).copied().unwrap_or(0);
+        let has = |state: &State| {
+            let bag: BTreeMap<i64, i64> = state.vm.troop_state(0).inventory.iter().map(|(slot, held)| (*slot, held.item)).collect();
+            (bag, state.vm.party_member_stacks.get(&0).cloned(), state.vm.party_prisoner_stacks.get(&0).cloned(), state.vm.current_hours)
+        };
+        let first = gold(&self.play.now) - gold(before);
+        if first <= 0 || has(before) != has(&self.play.now) {
+            return;
+        }
+        let (kept, way) = (self.play.now.clone(), self.steps.len());
+        let mut times = 1;
+        while times < FREE {
+            let Some((_, command)) = self.choices().into_iter().find(|(other, _)| *other == edge) else { break };
+            let had = gold(&self.play.now);
+            self.act(&command);
+            if gold(&self.play.now) <= had || has(before) != has(&self.play.now) {
+                break;
+            }
+            times += 1;
+        }
+        if times == FREE {
+            let menu = &self.play.world.menus[edge.1];
+            let record = format!("{} option {}", menu.name, menu.options[edge.2].name);
+            self.find(record.clone(), format!("gold for nothing: this choice can be made again and again, and gives {first} gold each time"), vec![record]);
+        }
+        self.steps.truncate(way);
+        self.play.now = kept;
+    }
+
+    /// Gets back to the map by the last choice of each screen, which is most often the way out.
+    fn home(&mut self) {
+        for _ in 0..30 {
+            match self.play.now.screen {
+                Screen::Map => return,
+                Screen::Scene { .. } => self.act("leave"),
+                _ => match self.choices().pop() {
+                    Some((_, command)) => self.act(&command),
+                    None => break,
+                },
+            }
+        }
+        self.act("leave");
+    }
+
+    /// Everything the player can begin with on the map: `mine` first.
+    fn beginnings(&self, mine: &Mine) -> Vec<String> {
+        let (world, vm) = (&self.play.world, &self.play.now.vm);
+        // the game itself opens these (module_game_menus.py)
+        let mut all: Vec<(bool, String)> = ["mnu_camp", "mnu_reports"].iter().filter(|menu| world.ids.contains_key(**menu)).map(|menu| (true, format!("menu {}", world.name(menu)))).collect();
+        let parties = world.names.get("parties").map(Vec::as_slice).unwrap_or_default();
+        for id in vm.parties.iter().filter(|id| **id > 0 && !vm.v09.party_disabled.contains(id)) {
+            match usize::try_from(*id).ok().and_then(|at| parties.get(at)) {
+                Some(name) => all.push((mine.records.contains(name), format!("go {}", world.name(name)))),
+                None => all.push((false, format!("go {id}   # {}", vm.party_names.get(id).cloned().unwrap_or_default()))),
+            }
+        }
+        let speaks: BTreeSet<i64> = world.lines.iter().filter(|line| line.partner & PARTY_TPL == 0 && line.partner & 0xfff != ANYONE).map(|line| (line.partner & 0xfff) as i64).collect();
+        for (id, name) in world.names.get("troops").into_iter().flatten().enumerate().skip(1) {
+            let id = id as i64;
+            if speaks.contains(&id) || vm.hero_troops.contains(&id) {
+                all.push((mine.records.contains(name), format!("talk {}", world.name(name))));
+            }
+        }
+        all.sort_by_key(|(first, _)| !first);
+        all.into_iter().map(|(_, command)| command).collect()
+    }
+
+    /// Menus no way out of leads to the map, a talk or a scene.
+    fn traps(&mut self) {
+        let mut out: BTreeSet<usize> = self.ways.iter().filter(|(id, to)| to.contains(&None) || self.open.contains(id)).map(|(id, _)| *id).collect();
+        // a menu that was only seen in passing may lead anywhere
+        out.extend(self.ways.values().flatten().flatten().filter(|to| !self.ways.contains_key(to)));
+        loop {
+            let more: Vec<usize> = self.ways.iter().filter(|(id, to)| !out.contains(id) && to.iter().flatten().any(|to| out.contains(to))).map(|(id, _)| *id).collect();
+            if more.is_empty() {
+                break;
+            }
+            out.extend(more);
+        }
+        let inside: Vec<usize> = self.ways.keys().filter(|id| !out.contains(id)).copied().collect();
+        for id in inside {
+            let name = self.play.world.menus[id].name.clone();
+            self.steps = self.first.get(&id).cloned().unwrap_or_default();
+            self.find(name.clone(), "no way out: every choice leads back into the same menus".to_owned(), vec![name]);
+        }
+    }
+
+    /// Finds the shortest part of the way that still ends in the same thing. `start` steps lead to `settled`.
+    fn shorten(&mut self, find: &Find, name: &str, settled: &State, start: &[String]) -> Vec<String> {
+        let Some(mut way) = find.steps.strip_prefix(start).map(<[String]>::to_vec) else { return find.steps.clone() };
+        let mut tries = 0;
+        let mut length = way.len().saturating_sub(1);
+        while length > 0 && tries < 150 {
+            // the last step is the one it happens at
+            let at = (0..way.len() - length).find(|at| {
+                tries += 1;
+                let shorter: Vec<String> = way[..*at].iter().chain(&way[at + length..]).cloned().collect();
+                self.leads_to(&shorter, name, settled)
+            });
+            match at {
+                Some(at) => {
+                    way.drain(at..at + length);
+                    length = length.min(way.len().saturating_sub(1));
+                }
+                None => length -= 1,
+            }
+        }
+        start.iter().cloned().chain(way).collect()
+    }
+
+    fn leads_to(&mut self, way: &[String], name: &str, settled: &State) -> bool {
+        self.play.now = settled.clone();
+        let known = std::mem::take(&mut self.walk.finds);
+        let there = way.iter().all(|command| {
+            // a choice means its words, not its number
+            let (number, words) = command.split_once("   # ").unwrap_or((command, ""));
+            let same = words.is_empty() || number.starts_with("go ") || self.choices().iter().any(|(_, choice)| choice == command);
+            if same {
+                self.act(command);
+            }
+            same
+        });
+        let found = std::mem::replace(&mut self.walk.finds, known);
+        there && found.contains_key(name)
+    }
+
+    /// Opens every menu that was not met on the way, from in front of a town: what waits behind a war, a siege or a
+    /// quest is seen too, though not as it would be then. The game without the mod shows what comes of that alone.
+    fn doors(&mut self, settled: &State, way: &[String]) {
+        let world = Rc::clone(&self.play.world);
+        let center = world.names.get("parties").into_iter().flatten().find(|name| name.starts_with("p_town_"));
+        self.play.now = settled.clone();
+        self.steps = way.to_vec();
+        self.act(&format!("set gold {RICH}"));
+        if let Some(center) = center {
+            self.act(&format!("go {}", world.name(center)));
+        }
+        let (there, way) = (self.play.now.clone(), self.steps.clone());
+        self.depth = DEPTHS[0];
+        self.most += self.most / 2;
+        for (id, menu) in world.menus.iter().enumerate() {
+            if self.ways.contains_key(&id) || self.walk.steps >= self.most {
+                continue;
+            }
+            self.walk.doors.insert(menu.name.clone());
+            self.act(&format!("menu {}", world.name(&menu.name)));
+            self.explore(0);
+            self.steps.clone_from(&way);
+            self.play.now = there.clone();
+        }
+    }
+
+    fn days(&mut self, days: i64) {
+        self.walk.parties.0 = self.play.now.vm.parties.len();
+        while self.walk.days < days {
+            let hours = self.play.now.vm.current_hours;
+            self.steps = vec![format!("wait {} days", hours / 24 + 1)];
+            let way = self.steps.clone();
+            let _ = self.play.command("wait 1 days");
+            self.look();
+            self.home();
+            self.steps = way;
+            // a screen that opened stopped the clock
+            if self.play.now.vm.current_hours <= hours {
+                self.play.now.vm.advance_game_hours(1);
+            }
+            self.walk.days = self.play.now.vm.current_hours / 24;
+        }
+        self.walk.parties.1 = self.play.now.vm.parties.len();
+    }
+}
+
+/// The records the modder wrote or changed, by their full names (`trp_x`, `mnu_x`, `script_x`).
+#[derive(Debug, Default)]
+struct Mine {
+    records: BTreeSet<String>,
+    /// Lines of talk, by what they say.
+    lines: BTreeSet<String>,
+    /// `mnu_camp option rest`, the new ones only.
+    options: BTreeSet<String>,
+}
+
+impl Mine {
+    fn of(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Mine {
+        let mut mine = Mine::default();
+        for (table, list) in records {
+            let native: &[uw_atlas::Entry] = atlas.tables.get(table).map(|table| table.entries.as_slice()).unwrap_or_default();
+            if table == "dialogs" {
+                // a number in a line moves with the records it means: only what is said, asked and done tells
+                let known: BTreeSet<String> = native.iter().map(|entry| talk(&entry.value)).collect();
+                mine.lines.extend(list.iter().filter(|line| !known.contains(&talk(line))).map(uw_decomp::project::load::talk_key));
+                continue;
+            }
+            if table == "simple_triggers" || table == "triggers" {
+                let known: BTreeSet<String> = native.iter().map(|entry| entry.value.to_string()).collect();
+                mine.records.extend(list.iter().map(Json::to_string).filter(|one| !known.contains(one)));
+                continue;
+            }
+            let Some(prefix) = prefix_of(atlas, table) else { continue };
+            let known: HashMap<&str, &Json> = native.iter().filter_map(|entry| Some((items(&entry.value)?.first()?.as_str()?, &entry.value))).collect();
+            for record in list {
+                let Some(name) = items(record).and_then(|fields| fields.first()).and_then(Json::as_str) else { continue };
+                let was = known.get(name);
+                if was.is_some_and(|was| *was == record) {
+                    continue;
+                }
+                let full = format!("{prefix}{}", identifier(name));
+                if table == "menus" {
+                    let options = |menu: &Json| -> Vec<String> {
+                        let list = items(menu).and_then(|fields| items(fields.get(5)?)).cloned().unwrap_or_default();
+                        list.iter().map(|option| format!("mnu_{name} option {}", text(items(option).and_then(|o| o.first())))).collect()
+                    };
+                    let old: BTreeSet<String> = was.map(|was| options(was)).unwrap_or_default().into_iter().collect();
+                    mine.options.extend(options(record).into_iter().filter(|option| !old.contains(option)));
+                }
+                mine.records.insert(full);
+            }
+        }
+        mine
+    }
+
+    /// Whether one of the records on the way is the modder's.
+    fn on(&self, world: &Names, path: &[String]) -> Option<String> {
+        path.iter().rev().find(|record| world.key(record).is_some_and(|(table, id)| if table == "dialogs" { self.lines.contains(&id) } else { self.records.contains(&full(&table, &id)) })).cloned()
+    }
+}
+
+fn full(table: &str, id: &str) -> String {
+    match table {
+        "menus" => format!("mnu_{}", identifier(id)),
+        "scripts" => format!("script_{}", identifier(id)),
+        "mission_templates" => format!("mt_{}", identifier(id)),
+        _ => id.to_owned(),
+    }
+}
+
+fn talk(line: &Json) -> String {
+    let part = |at: usize| items(line).and_then(|parts| parts.get(at)).map(Json::to_string).unwrap_or_default();
+    format!("{}{}{}{}{}", part(1), part(2), part(3), part(4), part(5))
+}
+
+/// How a record of a problem is called and where it is written.
+struct Names<'a> {
+    atlas: &'a Atlas,
+    tables: &'a Tables,
+    /// `menus camp option rest` -> `menus/camp.uw: line 40`
+    places: HashMap<String, &'a str>,
+}
+
+impl<'a> Names<'a> {
+    fn new(atlas: &'a Atlas, tables: &'a Tables) -> Self {
+        let places = tables.places.iter().map(|place| (format!("{} {}", place.table, place.id), place.said.trim_start_matches(".\\").trim_start_matches("./"))).collect();
+        Names { atlas, tables, places }
+    }
+
+    /// The table and the name in it a problem's record means. A trigger of the map has none: all it says is its name.
+    fn key(&self, record: &str) -> Option<(String, String)> {
+        let first = record.split(' ').next()?;
+        if let Some(rest) = record.strip_prefix("dialog line ") {
+            let at: usize = rest.split(' ').next()?.parse().ok()?;
+            return Some(("dialogs".to_owned(), uw_decomp::project::load::talk_key(self.tables.records.get("dialogs")?.get(at)?)));
+        }
+        if record.starts_with("simple trigger ") || record.starts_with("trigger ") {
+            let (table, words) = if record.starts_with("simple") { ("simple_triggers", 3) } else { ("triggers", 2) };
+            let at: usize = record.split(' ').nth(words - 1)?.parse().ok()?;
+            return Some((table.to_owned(), self.tables.records.get(table)?.get(at)?.to_string()));
+        }
+        let (table, prefix) = [("menus", "mnu_"), ("scripts", "script_"), ("mission_templates", "mt_")].into_iter().find(|(_, prefix)| first.starts_with(prefix))?;
+        Some((table.to_owned(), first[prefix.len()..].to_owned()))
+    }
+
+    /// `menus/camp.uw: line 40`
+    fn place(&self, record: &str) -> Option<String> {
+        let (table, id) = self.key(record)?;
+        let said = self.places.get(&format!("{table} {id}"))?;
+        // a choice may be written elsewhere than its menu: `extend menu Camp`
+        let own = record.split_once(" option ").and_then(|(_, option)| self.places.get(&format!("menus {id} option {option}")));
+        Some((*own.unwrap_or(said)).to_owned())
+    }
+
+    /// `menu camp, choice rest`
+    fn call(&self, record: &str) -> String {
+        let name = |id: &str| self.atlas.game_name(id).map(str::to_owned);
+        if let Some((menu, option)) = record.split_once(" option ") {
+            return format!("menu {}, choice {option}", name(menu).unwrap_or_else(|| menu.trim_start_matches("mnu_").to_owned()));
+        }
+        if let Some(menu) = record.strip_prefix("mnu_") {
+            return format!("menu {}", name(record).unwrap_or_else(|| menu.to_owned()));
+        }
+        if let Some(script) = record.strip_prefix("script_") {
+            return name(record).unwrap_or_else(|| script.to_owned());
+        }
+        match record.split_once("(every ").and_then(|(_, rest)| rest.strip_suffix(" h)")) {
+            Some(hours) => format!("what happens every {hours} hours"),
+            None => bare(record),
+        }
+    }
+}
+
+/// A message of the simulator without the kit's names of operations.
+fn plainly(message: &str) -> String {
+    if message.starts_with("division by zero") {
+        return "something is divided by zero".to_owned();
+    }
+    let Some((op, rest)) = message.strip_prefix('\'').and_then(|rest| rest.split_once('\'')) else { return message.to_owned() };
+    let subject = ["store_", "troop_", "party_", "faction_", "quest_", "item_", "scene_", "agent_"].iter().find_map(|subject| op.strip_prefix(subject));
+    let mut words = subject.unwrap_or(op).split('_').filter(|word| !word.is_empty());
+    let mut said = words.next().unwrap_or_default().to_owned();
+    for word in words {
+        let mut letters = word.chars();
+        said.extend(letters.next().map(|first| first.to_ascii_uppercase()));
+        said.push_str(letters.as_str());
+    }
+    format!("`{said}`{rest}")
+}
+
+/// Walks through the whole module: once with a full purse, once with an empty one.
+fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
+    let (world, mut vm) = load(atlas, records, args.seed, false);
+    let counts = records.iter().map(|(table, list)| (table.clone(), list.len())).collect();
+    let watch = Arc::new(Watch::new(world.atlas.ops.iter().map(|op| (op.name.as_str(), op.signature.as_str())), &counts));
+    if let Some(host) = vm.host.as_mut() {
+        host.watch = Some(Arc::clone(&watch));
+        // what the tables themselves say is `uw check`'s
+        host.problems.clear();
+    }
+    let mut play = Play::new(world, vm);
+    play.quiet = true;
+    play.log = Some(Log::default());
+    play.patience = 2;
+    let mut robot = Robot { play, steps: Vec::new(), walk: Walk::default(), taken: HashMap::new(), ways: BTreeMap::new(), open: BTreeSet::new(), first: BTreeMap::new(), depth: 0, most: args.steps };
+    robot.play.listen();
+    robot.play.call("game_start", &[]);
+    robot.play.follow(None, false, 0);
+    robot.look();
+    let new_game = robot.play.now.clone();
+    // a day later the lords have set out and the towns have their goods
+    robot.home();
+    robot.act("wait 1 days");
+    robot.home();
+    let (settled, way) = (robot.play.now.clone(), robot.steps.clone());
+
+    for depth in DEPTHS {
+        robot.depth = depth;
+        robot.taken.clear();
+        robot.ways.clear();
+        robot.open.clear();
+        // the first menu is the one a new game begins with
+        if robot.play.world.ids.contains_key("mnu_start_game_0") {
+            robot.steps.clear();
+            robot.play.now = new_game.clone();
+            let first = format!("menu {}", robot.play.world.name("mnu_start_game_0"));
+            robot.act(&first);
+            robot.explore(0);
+        }
+        for gold in [RICH, 0] {
+            robot.play.now = settled.clone();
+            robot.steps.clone_from(&way);
+            robot.act(&format!("set gold {gold}"));
+            let (settled, way) = (robot.play.now.clone(), robot.steps.clone());
+            for command in robot.beginnings(mine) {
+                if robot.walk.steps >= robot.most {
+                    break;
+                }
+                robot.act(&command);
+                robot.explore(0);
+                robot.steps.clone_from(&way);
+                robot.play.now = settled.clone();
+            }
+            // with an empty purse the same choices are made once more
+            robot.taken.clear();
+        }
+        if robot.open.is_empty() || robot.walk.cut {
+            break;
+        }
+    }
+    robot.traps();
+    robot.doors(&settled, &way);
+    robot.play.now = settled.clone();
+    robot.days(args.days);
+
+    let log = robot.play.log.take().unwrap_or_default();
+    let steps = robot.walk.steps;
+    if let Some(names) = names {
+        let own: Vec<(String, Find)> = robot.walk.finds.iter().filter(|(_, find)| mine.on(names, &find.path).is_some()).map(|(name, find)| (name.clone(), find.clone())).collect();
+        for (name, find) in own.into_iter().take(40) {
+            let way = robot.shorten(&find, &name, &settled, &way);
+            if let Some(find) = robot.walk.finds.get_mut(&name) {
+                find.steps = way;
+            }
+        }
+    }
+    robot.walk.steps = steps;
+    let lines = records.get("dialogs").map(Vec::as_slice).unwrap_or_default();
+    let mut walk = robot.walk;
+    walk.said = log.said.iter().filter_map(|at| lines.get(*at)).map(uw_decomp::project::load::talk_key).collect();
+    walk.ran = watch.ran();
+    walk.ran.extend(log.records.keys().cloned());
+    walk.ran.extend(robot.first.keys().map(|id| robot.play.world.menus[*id].name.clone()));
+    walk.heavy = log.records.into_iter().map(|(record, steps)| (bare(&record), steps)).collect();
+    walk
+}
+
+struct Wants {
+    dir: PathBuf,
+    days: i64,
+    steps: usize,
+    seed: i64,
+    all: bool,
+    atlas: Option<PathBuf>,
+}
+
+fn parse(args: &[String]) -> Result<Wants, String> {
+    let mut wants = Wants { dir: PathBuf::from("."), days: 30, steps: 20_000, seed: 1, all: false, atlas: None };
+    let mut folder = false;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().ok_or_else(|| format!("{arg} needs a value\n{USAGE}"));
+        let number = |value: String| value.parse::<u32>().map_err(|_| format!("{arg} needs a number\n{USAGE}"));
+        match arg.as_str() {
+            "--days" => wants.days = number(value()?)?.into(),
+            "--steps" => wants.steps = number(value()?)? as usize,
+            "--seed" => wants.seed = number(value()?)?.into(),
+            "--all" => wants.all = true,
+            "--atlas" => wants.atlas = Some(value()?.into()),
+            other if !other.starts_with('-') && !folder => {
+                wants.dir = other.into();
+                folder = true;
+            }
+            other => return Err(format!("unknown argument `{other}`\n{USAGE}")),
+        }
+    }
+    Ok(wants)
+}
+
+/// `uw test [folder]`.
+pub fn cmd(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let wants = match parse(args) {
+        Ok(wants) => wants,
+        Err(message) => return crate::fail(&message),
+    };
+    let (atlas, tables) = match project(&wants.dir, wants.atlas.clone()) {
+        Ok(found) => found,
+        Err(message) => return crate::fail(&message),
+    };
+    let failed = own_tests(&atlas, &tables, &wants);
+    let mine = Mine::of(&atlas, &tables.records);
+    if mine.records.is_empty() && mine.lines.is_empty() && !wants.all {
+        println!("Nothing is changed yet: this is the game as it was. Change something, then test again.");
+        return if failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    println!("A robot plays your mod, and the game without it, to tell the two apart...");
+    let begun = Instant::now();
+    let game: BTreeMap<String, Vec<Json>> = atlas.tables.iter().map(|(name, table)| (name.clone(), table.entries.iter().map(|entry| entry.value.clone()).collect())).collect();
+    let nothing = Mine::default();
+    let names = Names::new(&atlas, &tables);
+    let (with, without) = std::thread::scope(|scope| {
+        let without = scope.spawn(|| uw_sim::with_big_stack(|| the_game(&atlas, &game, &wants, &nothing)));
+        let with = uw_sim::with_big_stack(|| walk(atlas.clone(), &tables.records, &wants, &mine, Some(&names)));
+        (with, without.join())
+    });
+    let Ok(without) = without else { return crate::fail("the walk through the game without the mod broke off") };
+    let found = report(&names, &mine, &with, &without, &wants);
+    println!("\n{} choices in {} menus, {} lines of talk, {} days, {:.0} s.", with.picked.len(), with.picked.iter().filter_map(|option| option.split(' ').next()).collect::<BTreeSet<_>>().len(), with.said.len(), with.days, begun.elapsed().as_secs_f64());
+    if with.cut {
+        println!("There was more to see: --steps {} lets the robot go on.", wants.steps * 4);
+    }
+    println!("Not tried: 3D scenes (won, lost and left without being played), drawn screens, parties that move by themselves.");
+    if found + failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// The walk through the game without the mod: the same every time, so it is kept.
+fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants, nothing: &Mine) -> Walk {
+    let kept = wants.dir.join("target").join("uw-play").join("game.json");
+    let program = std::env::current_exe().and_then(std::fs::metadata).and_then(|about| about.modified()).ok();
+    let stamp = format!("{:?} {} {} {} {program:?}", atlas.kit_hash, wants.days, wants.steps, wants.seed);
+    if let Ok(text) = std::fs::read_to_string(&kept)
+        && let Some((first, rest)) = text.split_once('\n')
+        && first == stamp
+        && let Ok(walk) = serde_json::from_str(rest)
+    {
+        return walk;
+    }
+    let walk = walk(atlas.clone(), records, wants, nothing, None);
+    // only a speed-up, as in [`project`]
+    if let (Some(folder), Ok(text)) = (kept.parent(), serde_json::to_string(&walk)) {
+        let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{text}")));
+    }
+    walk
+}
+
+/// Runs the project's `*.play` files, each in a new game. How many did not hold.
+fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if entry.file_name() != "target" {
+                    walk(&path, found);
+                }
+            } else if path.extension().is_some_and(|ending| ending == "play") {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&wants.dir, &mut files);
+    files.sort();
+    let mut failed = 0;
+    for file in files {
+        let name = file.strip_prefix(&wants.dir).unwrap_or(&file).display().to_string();
+        let script = match std::fs::read_to_string(&file) {
+            Ok(script) => script,
+            Err(error) => {
+                println!("FAILED  {name}: {error}");
+                failed += 1;
+                continue;
+            }
+        };
+        let wrong = uw_sim::with_big_stack(|| {
+            let (world, vm) = load(atlas.clone(), &tables.records, wants.seed, false);
+            let mut play = begin(world, vm, true);
+            for (number, line) in script.lines().enumerate() {
+                match play.command(line) {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(message) => return Some(format!("line {}: {message}", number + 1)),
+                }
+            }
+            None
+        });
+        match wrong {
+            None => println!("ok      {name}"),
+            Some(message) => {
+                println!("FAILED  {name}: {message}");
+                failed += 1;
+            }
+        }
+    }
+    failed
+}
+
+/// Says what was found. How many of them are in what the modder wrote.
+fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants) -> usize {
+    // an operation the game itself gives such a thing can take it
+    let used: BTreeSet<&str> = without.finds.values().map(|find| find.message.as_str()).filter(|message| message.contains(" is given ")).collect();
+    let new = with.finds.iter().filter(|(key, find)| !without.finds.contains_key(*key) && !used.contains(find.message.as_str()));
+    let (mut own, mut others) = (Vec::new(), Vec::new());
+    for (_, find) in new {
+        match mine.on(names, &find.path) {
+            Some(record) => own.push((record, find)),
+            None => others.push((find.path.last().cloned().unwrap_or_default(), find)),
+        }
+    }
+    // the shortest way first; the same words about the same record once
+    let say = |list: &mut Vec<(String, &Find)>| {
+        list.sort_by_key(|(record, find)| (find.steps.len(), record.clone()));
+        let mut said = BTreeSet::new();
+        list.retain(|(record, find)| said.insert((bare(record), find.message.clone())));
+        for (record, find) in list {
+            println!("\n  {}", names.place(record).unwrap_or_else(|| names.call(record)));
+            println!("    {}: {}", names.call(record), plainly(&find.message));
+            if let Some(at) = find.path.iter().rposition(|step| step == record).filter(|at| at + 1 < find.path.len()) {
+                println!("    it happens in {}", find.path[at + 1..].iter().map(|step| names.call(step)).collect::<Vec<_>>().join(", in "));
+            }
+            println!("    to see it, in `uw play`:");
+            for step in &find.steps {
+                println!("      {step}");
+            }
+        }
+    };
+    say(&mut own);
+    match own.len() {
+        0 => println!("\nThe robot found nothing wrong in what you wrote."),
+        1 => println!("\n1 problem in what you wrote (above)."),
+        n => println!("\n{n} problems in what you wrote (above)."),
+    }
+    if !others.is_empty() {
+        if wants.all {
+            println!("\nIn records you did not touch, and not met in the game without your mod:");
+            say(&mut others);
+        } else {
+            println!("{} more in records you did not touch, which the game without your mod did not show: `uw test --all` lists them.", others.len());
+        }
+    }
+
+    let (mut before, mut now) = (without.heavy.iter().collect::<Vec<_>>(), with.heavy.iter().collect::<Vec<_>>());
+    before.sort_by_key(|(_, steps)| std::cmp::Reverse(**steps));
+    now.sort_by_key(|(_, steps)| std::cmp::Reverse(**steps));
+    if let Some((record, most)) = before.first() {
+        for (slow, steps) in now.iter().filter(|(_, steps)| **steps > **most * 3 / 2).take(5) {
+            println!("Slow: {} runs {steps} operations in one go; the game's own longest, {}, runs {most}.", names.call(slow), names.call(record));
+        }
+    }
+    if with.parties.1 > without.parties.1 * 3 / 2 + 20 {
+        println!("The map fills up: {} parties after {} days, {} without your mod.", with.parties.1, with.days, without.parties.1);
+    }
+
+    let mut unseen: Vec<String> = Vec::new();
+    unseen.extend(mine.options.iter().filter(|option| !with.picked.contains(*option)).map(|option| names.call(option)));
+    unseen.extend(mine.lines.iter().filter(|line| !with.said.contains(*line)).map(|line| {
+        let mut parts = line.splitn(3, '|');
+        let (state, _, words) = (parts.next(), parts.next(), parts.next().unwrap_or_default());
+        format!("talk at {}: \"{}\"", state.unwrap_or_default(), words.chars().take(60).collect::<String>())
+    }));
+    unseen.extend(mine.records.iter().filter(|record| with.doors.contains(*record)).map(|record| format!("{} (opened by its name all the same)", names.call(record))));
+    unseen.extend(mine.records.iter().filter(|record| (record.starts_with("mnu_") || record.starts_with("script_")) && !with.ran.contains(*record)).map(|record| names.call(record)));
+    if !unseen.is_empty() {
+        println!("\nYours, but the robot never got there (nothing leads to it, or its condition never held):");
+        for what in unseen.iter().take(25) {
+            println!("  {what}");
+        }
+        if unseen.len() > 25 {
+            println!("  and {} more", unseen.len() - 25);
+        }
+    }
+    own.len()
+}

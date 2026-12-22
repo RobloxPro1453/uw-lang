@@ -1,6 +1,7 @@
 //! Module System operation interpreter with `header_operations.py` line citations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::str_fmt::format_string;
 use crate::{
@@ -1088,10 +1089,38 @@ enum LoopStep {
     },
 }
 
+#[derive(Debug)]
 struct JumpTable {
     /// For each `try_begin` / `else_try`, the next `else_try` (if any) and matching `try_end`.
     try_next_else: BTreeMap<usize, usize>,
     block_end: BTreeMap<usize, usize>,
+    /// Which operations only open, part or close a block.
+    delimits: Vec<bool>,
+}
+
+/// The jump tables of scripts that ran before, by where their operations lie; shared by every copy of a game.
+/// The operations are kept with them, so that no other script can come to lie there.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Jumps(Arc<Mutex<HashMap<usize, (Arc<Vec<Op>>, Arc<JumpTable>)>>>);
+
+impl Jumps {
+    fn of(&self, ops: &Arc<Vec<Op>>, hosted: bool) -> Result<Arc<JumpTable>, SimError> {
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, table)) = known.get(&(Arc::as_ptr(ops) as usize)) {
+            return Ok(Arc::clone(table));
+        }
+        let table = Arc::new(build_jumps(ops, hosted)?);
+        known.insert(Arc::as_ptr(ops) as usize, (Arc::clone(ops), Arc::clone(&table)));
+        Ok(table)
+    }
+}
+
+/// A name is copied only the first time it gets a value.
+fn put(values: &mut BTreeMap<String, i64>, name: &str, value: i64) {
+    match values.get_mut(name) {
+        Some(held) => *held = value,
+        None => drop(values.insert(name.to_owned(), value)),
+    }
 }
 
 fn build_jumps(ops: &[Op], hosted: bool) -> Result<JumpTable, SimError> {
@@ -1140,7 +1169,9 @@ fn build_jumps(ops: &[Op], hosted: bool) -> Result<JumpTable, SimError> {
         let pc = headers[0];
         return Err(SimError::UnbalancedBlock { op: ops[pc].name.clone(), pc });
     }
-    Ok(JumpTable { try_next_else, block_end })
+    let delimits = |op: &Op| op.name.starts_with("try_") || matches!(op.name.as_str(), "else_try" | "else_try_begin" | "end_try");
+    let delimits = ops.iter().map(delimits).collect();
+    Ok(JumpTable { delimits, try_next_else, block_end })
 }
 
 fn parse_reg_name(name: &str, prefix: &str) -> Option<usize> {
@@ -1200,10 +1231,20 @@ impl Vm {
         params: &[i64],
         depth: usize,
     ) -> Result<bool, SimError> {
+        let jumps = build_jumps(ops, self.host.is_some())?;
+        self.exec_with(ops, &jumps, params, depth)
+    }
+
+    /// [`Vm::exec_frame`] for a script, whose jumps are worked out once.
+    pub(crate) fn exec_script(&mut self, ops: &Arc<Vec<Op>>, params: &[i64], depth: usize) -> Result<bool, SimError> {
+        let jumps = self.jumps.of(ops, self.host.is_some())?;
+        self.exec_with(ops, &jumps, params, depth)
+    }
+
+    fn exec_with(&mut self, ops: &[Op], jumps: &JumpTable, params: &[i64], depth: usize) -> Result<bool, SimError> {
         if depth > self.call_depth_limit {
             return Err(SimError::CallDepthExceeded(self.call_depth_limit));
         }
-        let jumps = build_jumps(ops, self.host.is_some())?;
         let mut locals: BTreeMap<String, i64> = BTreeMap::new();
         let mut blocks: Vec<BlockFrame> = Vec::new();
         let mut pc = 0usize;
@@ -1234,7 +1275,7 @@ impl Vm {
             }
 
             // Handle block delimiters first.
-            match op.name.as_str() {
+            match if jumps.delimits[pc] { op.name.as_str() } else { "" } {
                 // header_operations.py:17 (try_begin)
                 "try_begin" => {
                     let end = jumps.block_end[&pc];
@@ -1463,6 +1504,7 @@ impl Vm {
             // Regular op or can-fail condition op.
             let with_text = self.host_text(op, &locals);
             let op = with_text.as_ref().unwrap_or(op);
+            self.host_watch(op, &locals);
             let cond_result = match self.exec_single(op, &mut locals, params, depth) {
                 Ok(result) => result,
                 Err(SimError::BadArity { got, .. }) if self.host.is_some() => {
@@ -1975,10 +2017,13 @@ impl Vm {
                         other => format!("script {}", self.read_val(locals, other)),
                     };
                     if let Some(host) = self.host.as_mut() {
+                        if let Some(watch) = &host.watch {
+                            watch.runs(&called);
+                        }
                         host.context.push(called);
                     }
                 }
-                let ok = self.exec_frame(&callee, &call_args, depth + 1)?;
+                let ok = self.exec_script(&callee, &call_args, depth + 1)?;
                 // left in place on an error, so the host still sees which record it came from
                 if let Some(host) = self.host.as_mut() {
                     host.context.pop();
@@ -7243,7 +7288,7 @@ impl Vm {
         Ok(Some(self.slot(space, ent, slot) >= val))
     }
 
-    fn read_val(&mut self, locals: &BTreeMap<String, i64>, arg: &Arg) -> i64 {
+    pub(crate) fn read_val(&mut self, locals: &BTreeMap<String, i64>, arg: &Arg) -> i64 {
         match arg {
             Arg::Int(n) => *n,
             Arg::Local(name) => locals.get(name).copied().unwrap_or(0),
@@ -7269,11 +7314,11 @@ impl Vm {
     ) -> Result<(), SimError> {
         match arg {
             Arg::Local(name) => {
-                locals.insert(name.clone(), val);
+                put(locals, name, val);
                 Ok(())
             }
             Arg::Global(name) => {
-                self.globals.insert(name.clone(), val);
+                put(&mut self.globals, name, val);
                 Ok(())
             }
             Arg::Reg(r) => {

@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt as stdfmt;
 use std::sync::Arc;
 
+use shared::Shared;
+
 pub mod fmt_str {
     pub use crate::str_fmt::format_string;
 }
@@ -24,6 +26,8 @@ mod str_fmt;
 pub mod bridge;
 pub mod dialog;
 pub mod host;
+pub mod shared;
+pub mod watch;
 mod load;
 mod ops;
 pub mod ui;
@@ -1994,113 +1998,113 @@ pub struct Vm {
     /// `call_script` clones a pointer, not the whole op list, on every call
     /// (the clone used to be the full `Vec<Op>`); the frame borrows through it
     /// while the `Vm` stays mutably borrowed for the callee's own state.
-    pub scripts: BTreeMap<String, Arc<Vec<Op>>>,
-    pub globals: BTreeMap<String, i64>,
+    pub scripts: Shared<BTreeMap<String, Arc<Vec<Op>>>>,
+    pub globals: Shared<BTreeMap<String, i64>>,
     pub regs: [i64; 128],
     pub strings: Vec<String>,
     pub positions: [Pos; 128],
-    pub slots: BTreeMap<(SlotSpace, i64, i64), i64>,
+    pub slots: Shared<BTreeMap<(SlotSpace, i64, i64), i64>>,
     /// V09 recorded state (screen/UI, players, multiplayer/server/team,
     /// options, geometry/time, sound, graphics, spawn/battle, encounters,
     /// economy helpers); defaults and semantics are documented on its fields.
     pub v09: V09State,
     pub agents: Vec<i64>,
     pub parties: Vec<i64>,
-    pub troop_names: BTreeMap<i64, String>,
-    pub party_names: BTreeMap<i64, String>,
-    pub agent_names: BTreeMap<i64, String>,
-    pub faction_names: BTreeMap<i64, String>,
+    pub troop_names: Shared<BTreeMap<i64, String>>,
+    pub party_names: Shared<BTreeMap<i64, String>>,
+    pub agent_names: Shared<BTreeMap<i64, String>>,
+    pub faction_names: Shared<BTreeMap<i64, String>>,
     /// V07 faction record state: colors written by `faction_set_color` /
     /// seeded and read by `faction_get_color`, and note visibility written by
     /// `faction_set_note_available`. Unseen ids read 0 / false.
-    pub faction_colors: BTreeMap<i64, i64>,
-    pub faction_note_available: BTreeMap<i64, bool>,
+    pub faction_colors: Shared<BTreeMap<i64, i64>>,
+    pub faction_note_available: Shared<BTreeMap<i64, bool>>,
     /// Quest note visibility written by `quest_set_note_available`; an unseen
     /// quest reads false.
-    pub quest_note_available: BTreeMap<i64, bool>,
+    pub quest_note_available: Shared<BTreeMap<i64, bool>>,
     /// Host-seeded display names for the `str_store_*_name` family
     /// (items, quests, info pages, classes, plurals); an unseeded id reads
     /// empty, like `troop_names`.
-    pub item_names: BTreeMap<i64, String>,
-    pub item_name_plurals: BTreeMap<i64, String>,
-    pub troop_name_plurals: BTreeMap<i64, String>,
-    pub quest_names: BTreeMap<i64, String>,
-    pub info_page_names: BTreeMap<i64, String>,
-    pub class_names: BTreeMap<i64, String>,
+    pub item_names: Shared<BTreeMap<i64, String>>,
+    pub item_name_plurals: Shared<BTreeMap<i64, String>>,
+    pub troop_name_plurals: Shared<BTreeMap<i64, String>>,
+    pub quest_names: Shared<BTreeMap<i64, String>>,
+    pub info_page_names: Shared<BTreeMap<i64, String>>,
+    pub class_names: Shared<BTreeMap<i64, String>>,
     /// Pairwise faction relations as written by `set_relation`, keyed by the
     /// ordered pair it was given. The sim records the pair literally; whether
     /// the engine also mirrors a write into the reverse pair is not evidenced
     /// in the repo docs/kit-meta, so a reverse read reads 0 here (see the
     /// W7-15 report) rather than the mirrored value.
-    pub relations: BTreeMap<(i64, i64), i64>,
+    pub relations: Shared<BTreeMap<(i64, i64), i64>>,
     /// Each troop's faction as written by `troop_set_faction`; an unseen troop
     /// reads 0, like an unseen slot.
-    pub troop_factions: BTreeMap<i64, i64>,
+    pub troop_factions: Shared<BTreeMap<i64, i64>>,
     /// Each troop's level as seeded (`store_character_level`); an unseen troop
     /// reads 0, like an unseen slot.
-    pub troop_levels: BTreeMap<i64, i64>,
+    pub troop_levels: Shared<BTreeMap<i64, i64>>,
     /// Each troop's gold purse as seeded / written by the gold ops
     /// (`player_set_gold`, `troop_add_gold`, `troop_remove_gold`); an unseen
     /// troop reads 0, like an unseen slot.
-    pub troop_gold: BTreeMap<i64, i64>,
+    pub troop_gold: Shared<BTreeMap<i64, i64>>,
     /// Troops the host marks as heroes (`troop_is_hero`); the sim has no troop
     /// record table, so an unmarked troop is not a hero here.
-    pub hero_troops: BTreeSet<i64>,
+    pub hero_troops: Shared<BTreeSet<i64>>,
     /// Quests the host marks active / succeeded (`check_quest_active` /
     /// `check_quest_succeeded`); an unmarked quest reads as neither.
-    pub quest_active: BTreeSet<i64>,
-    pub quest_succeeded: BTreeSet<i64>,
+    pub quest_active: Shared<BTreeSet<i64>>,
+    pub quest_succeeded: Shared<BTreeSet<i64>>,
     /// Quests the host marks failed (`check_quest_failed`), like the active /
     /// succeeded sets above; an unmarked quest reads as not failed.
-    pub quest_failed: BTreeSet<i64>,
+    pub quest_failed: Shared<BTreeSet<i64>>,
     /// Quests the host marks concluded (`check_quest_concluded`); an unmarked
     /// quest reads as not concluded. `succeed_quest` / `fail_quest` also
     /// conclude (`header_operations.py:551-552`, "#also concludes the quest").
-    pub quest_concluded: BTreeSet<i64>,
+    pub quest_concluded: Shared<BTreeSet<i64>>,
     /// Progression per quest as written by `set_quest_progression`; an unseen
     /// quest reads 0. There is no getter op for it in the kit, so this map is
     /// the only reading of a write.
-    pub quest_progression: BTreeMap<i64, i64>,
+    pub quest_progression: Shared<BTreeMap<i64, i64>>,
     /// Host-seeded (or `party_set_position`-written) position of each party,
     /// handed to a position register by `party_get_position`; an unseen party
     /// hands over the zero position, like `agent_positions`.
-    pub party_positions: BTreeMap<i64, Pos>,
+    pub party_positions: Shared<BTreeMap<i64, Pos>>,
     /// Each party's recorded map-AI dispatch state (see [`PartyAi`]); an
     /// unseen party reads the default (hold, no target, zero position).
-    pub party_ai: BTreeMap<i64, PartyAi>,
+    pub party_ai: Shared<BTreeMap<i64, PartyAi>>,
     /// Host-seeded position of each agent, handed to a position register by
     /// `agent_get_position`; an unseen agent hands over the zero position.
-    pub agent_positions: BTreeMap<i64, Pos>,
+    pub agent_positions: Shared<BTreeMap<i64, Pos>>,
     /// Occupied items each troop carries, in slot order: `(item_id, modifier)`,
     /// kept in sync from the inventories in [`Vm::troop_states`] (V03). Reading
     /// this map is a convenience mirror; `troop_get_inventory_slot` and the
     /// other inventory ops read `troop_states`.
-    pub troop_items: BTreeMap<i64, Vec<(i64, i64)>>,
+    pub troop_items: Shared<BTreeMap<i64, Vec<(i64, i64)>>>,
     /// Recorded troop state (V03 `troop_*` property and inventory ops); an
     /// unseen troop reads [`TroopState::default`].
-    pub troop_states: BTreeMap<i64, TroopState>,
+    pub troop_states: Shared<BTreeMap<i64, TroopState>>,
     /// Upgrade tree keyed by `(troop_id, upgrade_path)`; a missing node reads -1.
-    pub troop_upgrades: BTreeMap<(i64, i64), i64>,
+    pub troop_upgrades: Shared<BTreeMap<(i64, i64), i64>>,
     /// Item values read by `item_get_value` and multiplied into the `reg0`
     /// cost of `troop_remove_items`.
-    pub item_values: BTreeMap<i64, i64>,
+    pub item_values: Shared<BTreeMap<i64, i64>>,
     /// V06 item-record state: `item_flags` (itp_* properties + low-byte
     /// type), `item_capabilities` (itcf_* bits), `item_modifier_bits`
     /// (imodbit_* mask), `sold_in` faction lists and unpacked
     /// [`ItemStats`]; every map is host-seeded and an unseen item reads
     /// zero / empty ([`ItemStats::default`]).
-    pub item_flags: BTreeMap<i64, i64>,
-    pub item_capabilities: BTreeMap<i64, i64>,
-    pub item_modifier_bits: BTreeMap<i64, i64>,
-    pub item_factions: BTreeMap<i64, Vec<i64>>,
-    pub item_stats: BTreeMap<i64, ItemStats>,
+    pub item_flags: Shared<BTreeMap<i64, i64>>,
+    pub item_capabilities: Shared<BTreeMap<i64, i64>>,
+    pub item_modifier_bits: Shared<BTreeMap<i64, i64>>,
+    pub item_factions: Shared<BTreeMap<i64, Vec<i64>>>,
+    pub item_stats: Shared<BTreeMap<i64, ItemStats>>,
     /// Current player profile face keys (`[0]` first, `[1]` second) copied by
     /// `troop_set_face_key_from_current_profile`.
     pub profile_face_keys: [String; 2],
     /// V05 text state: multiplayer usernames / face keys, server strings and
     /// the recorded text/message dispatches (see each field's doc below).
-    pub player_usernames: BTreeMap<i64, String>,
-    pub player_face_keys: BTreeMap<i64, [String; 2]>,
+    pub player_usernames: Shared<BTreeMap<i64, String>>,
+    pub player_face_keys: Shared<BTreeMap<i64, [String; 2]>>,
     pub server_name: String,
     pub server_password: String,
     pub welcome_message: String,
@@ -2137,7 +2141,7 @@ pub struct Vm {
     /// shows it) and `talk_info_set_line` lines keyed by line number.
     pub talk_info_visible: bool,
     pub talk_info_relation_bar: Option<i64>,
-    pub talk_info_lines: BTreeMap<i64, String>,
+    pub talk_info_lines: Shared<BTreeMap<i64, String>>,
     /// `troop_add_merchandise` dispatches `(troop, item_type, value)` in call
     /// order (item type/probability tables are host data the sim does not carry).
     pub troop_merchandise_adds: Vec<(i64, i64, i64)>,
@@ -2158,22 +2162,22 @@ pub struct Vm {
     pub troop_ensure_inventory_space_calls: Vec<(i64, i64)>,
     /// Recorded member roster stacks per party (see [`PartyStack`]), in
     /// stack order; an unseen party reads as an empty roster.
-    pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    pub party_member_stacks: Shared<BTreeMap<i64, Vec<PartyStack>>>,
     /// Recorded prisoner roster stacks per party (see [`PartyStack`]).
-    pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    pub party_prisoner_stacks: Shared<BTreeMap<i64, Vec<PartyStack>>>,
     /// Recorded leader troop per party (`party_add_leader`); the kit has
     /// no getter op for it, so this is observable state only.
-    pub party_leaders: BTreeMap<i64, i64>,
+    pub party_leaders: Shared<BTreeMap<i64, i64>>,
     /// Recorded campaign state per party (see [`PartyState`]); an unseen
     /// party reads [`PartyState::default`].
-    pub party_states: BTreeMap<i64, PartyState>,
+    pub party_states: Shared<BTreeMap<i64, PartyState>>,
     /// Attachment links child party -> host party (an unattached party reads
     /// -1 from `party_get_attached_to`).
-    pub party_attached_to: BTreeMap<i64, i64>,
+    pub party_attached_to: Shared<BTreeMap<i64, i64>>,
     /// Host party -> directly attached child parties in attach order; this is
     /// what `party_get_num_attached_parties` and
     /// `party_get_attached_party_with_rank` read.
-    pub party_attachments: BTreeMap<i64, Vec<i64>>,
+    pub party_attachments: Shared<BTreeMap<i64, Vec<i64>>>,
     /// No-arg `party_join` / `party_join_as_prisoner` dispatches in call
     /// order (false = `party_join`, true = `party_join_as_prisoner`); the ops
     /// act on an engine encounter context the sim has no state for, so the
@@ -2192,7 +2196,7 @@ pub struct Vm {
     /// Deterministic RNG stream state (see `next_rand_u64`);
     /// seeded via [`Seed`], never from the system clock.
     pub rng_state: u64,
-    pub named_ids: BTreeMap<String, i64>,
+    pub named_ids: Shared<BTreeMap<String, i64>>,
     /// Names [`Vm::resolve_name`] invented an id for, in first-seen order: the
     /// host never [`bind_name`](Vm::bind_name)d them (built-ins `trp_player` /
     /// `p_main_party` and numeric names never land here). A typo'd name in an
@@ -2230,13 +2234,13 @@ pub struct Vm {
     /// static/scene-spawned item placements per item id (host-seeded) and the
     /// `(item_id, instance_no)` -> prop-handle maps minted from them.
     pub scene_day_time: i64,
-    pub scene_flags: BTreeMap<i64, i64>,
-    pub scene_item_positions: BTreeMap<i64, Vec<Pos>>,
-    pub scene_item_handles: BTreeMap<(i64, i64), i64>,
-    pub scene_spawned_item_positions: BTreeMap<i64, Vec<Pos>>,
-    pub scene_spawned_item_handles: BTreeMap<(i64, i64), i64>,
+    pub scene_flags: Shared<BTreeMap<i64, i64>>,
+    pub scene_item_positions: Shared<BTreeMap<i64, Vec<Pos>>>,
+    pub scene_item_handles: Shared<BTreeMap<(i64, i64), i64>>,
+    pub scene_spawned_item_positions: Shared<BTreeMap<i64, Vec<Pos>>>,
+    pub scene_spawned_item_handles: Shared<BTreeMap<(i64, i64), i64>>,
     /// Visitor seated per scene entry: entry number -> `(troop_id, dna)`.
-    pub visitors: BTreeMap<i64, (i64, String)>,
+    pub visitors: Shared<BTreeMap<i64, (i64, String)>>,
     /// The presentation slot: `start_presentation` /
     /// `start_background_presentation` opens it, `presentation_set_duration 0`
     /// (or elapsed duration in [`Vm::presentation_frame`]) closes it back to
@@ -2259,11 +2263,11 @@ pub struct Vm {
     /// Host-registered presentation trigger bodies by presentation id (see
     /// [`PresentationTriggers`]); unregistered ids still open the slot but run
     /// no trigger body.
-    pub presentations: BTreeMap<i64, PresentationTriggers>,
+    pub presentations: Shared<BTreeMap<i64, PresentationTriggers>>,
     /// Bridge metadata (name, flags, mesh) of presentations loaded through
     /// [`Vm::load_presentations`], keyed by the same id as
     /// [`Vm::presentations`] and [`Vm::current_presentation`].
-    pub presentation_infos: BTreeMap<i64, PresentationInfo>,
+    pub presentation_infos: Shared<BTreeMap<i64, PresentationInfo>>,
     /// The last `mission_cam_set_mode` call (mode, duration ms, value) and
     /// `mission_cam_animate_to_position` call (position snapshot, its register
     /// number, duration ms, value), recorded like the menu tableau above.
@@ -2276,9 +2280,9 @@ pub struct Vm {
     pub mission_cam_animate_value: i64,
     /// Recorded agent state (V04 `agent_*` ops); an unseen agent reads
     /// [`AgentState::default`] (see [`Vm::agent_state`]).
-    pub agent_states: BTreeMap<i64, AgentState>,
+    pub agent_states: Shared<BTreeMap<i64, AgentState>>,
     /// `itp_type_*` item type per item id (host-seeded; `agent_equip_item`).
-    pub item_types: BTreeMap<i64, i64>,
+    pub item_types: Shared<BTreeMap<i64, i64>>,
     /// V04 mission state (recorded dispatch only): talk toggle, duel mode,
     /// all-agents-spawned truth, time speed (`None` = 1x, i.e. the current
     /// `fixed_point_multiplier`), its pending move-to record, camera position,
@@ -2302,7 +2306,7 @@ pub struct Vm {
     pub mission_cam_target_agent_use_rotation: bool,
     pub mission_cam_animation: i64,
     /// `mission_tpl_entry_*` overrides keyed by `(mission_template_id, entry_no)`.
-    pub mission_template_entries: BTreeMap<(i64, i64), MissionTemplateEntry>,
+    pub mission_template_entries: Shared<BTreeMap<(i64, i64), MissionTemplateEntry>>,
     /// Monotonic mission clock in milliseconds, advanced by [`Vm::advance_mission_ms`]
     /// (never reset by `reset_mission_timer_*`); offer timeouts expire against it.
     pub mission_clock_ms: i64,
@@ -2320,7 +2324,7 @@ pub struct Vm {
     pub menu_tableau_position: Pos,
     pub menu_tableau_position_register: i64,
     /// Presentation overlays by sim-assigned id (see [`Overlay`]).
-    pub overlays: BTreeMap<i64, Overlay>,
+    pub overlays: Shared<BTreeMap<i64, Overlay>>,
     /// Next overlay id `create_*_overlay` hands out (starts at 1).
     pub next_overlay_id: i64,
     /// The container `set_container_overlay` last named (-1 = reset/none).
@@ -2349,16 +2353,18 @@ pub struct Vm {
     pub tableau_materials_set: Vec<(String, i64, i64)>,
     /// `add_*_note_tableau_mesh` attachments, keyed by
     /// `(owner kind, owner id)` -> tableau material id.
-    pub note_tableau_meshes: BTreeMap<(String, i64), i64>,
+    pub note_tableau_meshes: Shared<BTreeMap<(String, i64), i64>>,
     /// Scene-prop instances by sim-assigned handle (see [`PropInstance`]);
     /// handles mint sequentially from 1 via `scene_prop_get_instance`.
-    pub prop_instances: BTreeMap<i64, PropInstance>,
+    pub prop_instances: Shared<BTreeMap<i64, PropInstance>>,
     /// `(scene_prop_kind, instance_no)` -> handle lookup.
-    pub prop_instance_handles: BTreeMap<(i64, i64), i64>,
+    pub prop_instance_handles: Shared<BTreeMap<(i64, i64), i64>>,
     /// Next prop-instance handle to mint (starts at 1).
     pub next_prop_instance_id: i64,
     pub step_limit: usize,
     pub call_depth_limit: usize,
+    /// Worked out once for each script.
+    pub(crate) jumps: ops::Jumps,
     pub steps: usize,
 }
 
@@ -2368,10 +2374,26 @@ impl Default for Vm {
     }
 }
 
+thread_local! {
+    static ON_BIG_STACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` on a thread with a stack large enough for any chain of scripts, so that the many runs inside it need no
+/// thread of their own.
+pub fn with_big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    run_on_big_stack(move || {
+        ON_BIG_STACK.set(true);
+        f()
+    })
+}
+
 /// Runs `f` on a scoped worker thread with a 16 MiB stack, so a deep real-mod
 /// call chain never overflows the caller's thread stack (the Windows main
 /// thread defaults to 1 MiB). A panic inside `f` propagates unchanged.
 fn run_on_big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    if ON_BIG_STACK.get() {
+        return f();
+    }
     let cell = std::sync::Arc::new(std::sync::Mutex::new(Some(f)));
     let worker = {
         let cell = std::sync::Arc::clone(&cell);
@@ -2409,53 +2431,53 @@ impl Vm {
         named_ids.insert("p_main_party".to_owned(), 0);
         Self {
             host: None,
-            scripts: BTreeMap::new(),
-            globals: BTreeMap::new(),
+            scripts: Shared::default(),
+            globals: Shared::default(),
             regs: [0; 128],
             strings: vec![String::new(); 128],
             positions: [Pos::default(); 128],
-            slots: BTreeMap::new(),
+            slots: Shared::default(),
             v09: V09State::new(),
             agents: Vec::new(),
             parties: Vec::new(),
-            troop_names: BTreeMap::new(),
-            party_names: BTreeMap::new(),
-            agent_names: BTreeMap::new(),
-            faction_names: BTreeMap::new(),
-            faction_colors: BTreeMap::new(),
-            faction_note_available: BTreeMap::new(),
-            quest_note_available: BTreeMap::new(),
-            item_names: BTreeMap::new(),
-            item_name_plurals: BTreeMap::new(),
-            troop_name_plurals: BTreeMap::new(),
-            quest_names: BTreeMap::new(),
-            info_page_names: BTreeMap::new(),
-            class_names: BTreeMap::new(),
-            relations: BTreeMap::new(),
-            troop_factions: BTreeMap::new(),
-            troop_levels: BTreeMap::new(),
-            troop_gold: BTreeMap::new(),
-            hero_troops: BTreeSet::new(),
-            quest_active: BTreeSet::new(),
-            quest_succeeded: BTreeSet::new(),
-            quest_failed: BTreeSet::new(),
-            quest_concluded: BTreeSet::new(),
-            quest_progression: BTreeMap::new(),
-            party_positions: BTreeMap::new(),
-            party_ai: BTreeMap::new(),
-            agent_positions: BTreeMap::new(),
-            troop_items: BTreeMap::new(),
-            troop_states: BTreeMap::new(),
-            troop_upgrades: BTreeMap::new(),
-            item_values: BTreeMap::new(),
-            item_flags: BTreeMap::new(),
-            item_capabilities: BTreeMap::new(),
-            item_modifier_bits: BTreeMap::new(),
-            item_factions: BTreeMap::new(),
-            item_stats: BTreeMap::new(),
+            troop_names: Shared::default(),
+            party_names: Shared::default(),
+            agent_names: Shared::default(),
+            faction_names: Shared::default(),
+            faction_colors: Shared::default(),
+            faction_note_available: Shared::default(),
+            quest_note_available: Shared::default(),
+            item_names: Shared::default(),
+            item_name_plurals: Shared::default(),
+            troop_name_plurals: Shared::default(),
+            quest_names: Shared::default(),
+            info_page_names: Shared::default(),
+            class_names: Shared::default(),
+            relations: Shared::default(),
+            troop_factions: Shared::default(),
+            troop_levels: Shared::default(),
+            troop_gold: Shared::default(),
+            hero_troops: Shared::default(),
+            quest_active: Shared::default(),
+            quest_succeeded: Shared::default(),
+            quest_failed: Shared::default(),
+            quest_concluded: Shared::default(),
+            quest_progression: Shared::default(),
+            party_positions: Shared::default(),
+            party_ai: Shared::default(),
+            agent_positions: Shared::default(),
+            troop_items: Shared::default(),
+            troop_states: Shared::default(),
+            troop_upgrades: Shared::default(),
+            item_values: Shared::default(),
+            item_flags: Shared::default(),
+            item_capabilities: Shared::default(),
+            item_modifier_bits: Shared::default(),
+            item_factions: Shared::default(),
+            item_stats: Shared::default(),
             profile_face_keys: [String::new(), String::new()],
-            player_usernames: BTreeMap::new(),
-            player_face_keys: BTreeMap::new(),
+            player_usernames: Shared::default(),
+            player_face_keys: Shared::default(),
             server_name: String::new(),
             server_password: String::new(),
             welcome_message: String::new(),
@@ -2473,7 +2495,7 @@ impl Vm {
             tutorial_message_size: (0, 0),
             talk_info_visible: false,
             talk_info_relation_bar: None,
-            talk_info_lines: BTreeMap::new(),
+            talk_info_lines: Shared::default(),
             troop_merchandise_adds: Vec::new(),
             troop_merchandise_faction_adds: Vec::new(),
             troop_equip_calls: Vec::new(),
@@ -2481,7 +2503,7 @@ impl Vm {
             troop_loot_calls: Vec::new(),
             troop_sort_calls: Vec::new(),
             troop_ensure_inventory_space_calls: Vec::new(),
-            named_ids,
+            named_ids: named_ids.into(),
             next_auto_id: 1000,
             fixed_point_multiplier: 1,
             trigger_result: 0,
@@ -2500,18 +2522,18 @@ impl Vm {
             scene_entry: 0,
             modified_visitor_scene: None,
             scene_day_time: 0,
-            scene_flags: BTreeMap::new(),
-            scene_item_positions: BTreeMap::new(),
-            scene_item_handles: BTreeMap::new(),
-            scene_spawned_item_positions: BTreeMap::new(),
-            scene_spawned_item_handles: BTreeMap::new(),
-            visitors: BTreeMap::new(),
+            scene_flags: Shared::default(),
+            scene_item_positions: Shared::default(),
+            scene_item_handles: Shared::default(),
+            scene_spawned_item_positions: Shared::default(),
+            scene_spawned_item_handles: Shared::default(),
+            visitors: Shared::default(),
             current_presentation: None,
             presentation_duration: 0,
             presentation_background: false,
             presentation_elapsed_ms: 0,
-            presentations: BTreeMap::new(),
-            presentation_infos: BTreeMap::new(),
+            presentations: Shared::default(),
+            presentation_infos: Shared::default(),
             mission_cam_mode: 0,
             mission_cam_mode_duration: 0,
             mission_cam_mode_value: 0,
@@ -2519,8 +2541,8 @@ impl Vm {
             mission_cam_target_register: 0,
             mission_cam_animate_duration: 0,
             mission_cam_animate_value: 0,
-            agent_states: BTreeMap::new(),
-            item_types: BTreeMap::new(),
+            agent_states: Shared::default(),
+            item_types: Shared::default(),
             mission_talk_enabled: false,
             mission_duel_mode: false,
             mission_all_agents_spawned: false,
@@ -2535,7 +2557,7 @@ impl Vm {
             mission_cam_target_agent: -1,
             mission_cam_target_agent_use_rotation: false,
             mission_cam_animation: 0,
-            mission_template_entries: BTreeMap::new(),
+            mission_template_entries: Shared::default(),
             mission_clock_ms: 0,
             current_menu: None,
             screen_returned: false,
@@ -2543,7 +2565,7 @@ impl Vm {
             menu_tableau_value: 0,
             menu_tableau_position: Pos::default(),
             menu_tableau_position_register: 0,
-            overlays: BTreeMap::new(),
+            overlays: Shared::default(),
             next_overlay_id: 1,
             container_overlay: -1,
             object_details_visible: false,
@@ -2556,19 +2578,20 @@ impl Vm {
             tableau_override_flags: 0,
             tableau_override_items: Vec::new(),
             tableau_materials_set: Vec::new(),
-            note_tableau_meshes: BTreeMap::new(),
-            prop_instances: BTreeMap::new(),
-            prop_instance_handles: BTreeMap::new(),
+            note_tableau_meshes: Shared::default(),
+            prop_instances: Shared::default(),
+            prop_instance_handles: Shared::default(),
             next_prop_instance_id: 1,
             step_limit: 200_000,
             call_depth_limit: 64,
+            jumps: ops::Jumps::default(),
             steps: 0,
-            party_member_stacks: BTreeMap::new(),
-            party_prisoner_stacks: BTreeMap::new(),
-            party_leaders: BTreeMap::new(),
-            party_states: BTreeMap::new(),
-            party_attached_to: BTreeMap::new(),
-            party_attachments: BTreeMap::new(),
+            party_member_stacks: Shared::default(),
+            party_prisoner_stacks: Shared::default(),
+            party_leaders: Shared::default(),
+            party_states: Shared::default(),
+            party_attached_to: Shared::default(),
+            party_attachments: Shared::default(),
             party_join_calls: Vec::new(),
             party_template_adds: Vec::new(),
             party_relocate_calls: Vec::new(),
@@ -2964,7 +2987,7 @@ impl Vm {
             .cloned()
             .ok_or_else(|| SimError::UnknownScript(script.to_owned()))?;
         let vm = self;
-        run_on_big_stack(move || vm.exec_frame(&ops, params, 0))
+        run_on_big_stack(move || vm.exec_script(&ops, params, 0))
     }
 
     /// Read API: the live overlay record for `id`, or `None` when the id was

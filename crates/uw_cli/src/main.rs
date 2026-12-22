@@ -305,6 +305,7 @@ fn main() -> ExitCode {
         Some("lsp") => lsp::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
         Some("play") => play::cmd(&args[1..]),
+        Some("test") => play::robot::cmd(&args[1..]),
         Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),

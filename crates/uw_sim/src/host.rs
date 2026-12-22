@@ -26,6 +26,8 @@ pub struct Problem {
     pub record: String,
     pub message: String,
     pub count: usize,
+    /// How it got there the first time: the record that began, then every script called from there.
+    pub path: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -33,12 +35,12 @@ pub struct Host {
     /// Stop at the first problem instead of going on.
     pub strict: bool,
     /// The string table (`str_*`) and the quick strings handed to scripts as values.
-    pub game_strings: BTreeMap<i64, String>,
+    pub game_strings: std::sync::Arc<BTreeMap<i64, String>>,
     /// Operations that are conditions; an unmodelled one counts as false.
-    pub conditions: BTreeSet<String>,
+    pub conditions: std::sync::Arc<BTreeSet<String>>,
     /// Script id -> bare script name, for calls through a variable.
-    pub script_names: BTreeMap<i64, String>,
-    pub templates: BTreeMap<i64, PartyTemplate>,
+    pub script_names: std::sync::Arc<BTreeMap<i64, String>>,
+    pub templates: std::sync::Arc<BTreeMap<i64, PartyTemplate>>,
     /// The records whose operations are running now, innermost last.
     pub context: Vec<String>,
     /// Operations the simulator does not know -> the records that used them.
@@ -46,6 +48,8 @@ pub struct Host {
     /// Operations that were only written down ([`RECORDED_ONLY`]) -> how often.
     pub recorded: BTreeMap<String, usize>,
     pub problems: Vec<Problem>,
+    /// Set by a test of the module.
+    pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
 }
 
 /// Operations the simulator accepts but only writes down: their effect on the game is missing, so a player of
@@ -93,7 +97,7 @@ impl Host {
         let (record, message) = (self.record(), message.into());
         match self.problems.iter_mut().find(|p| p.record == record && p.message == message) {
             Some(known) => known.count += 1,
-            None => self.problems.push(Problem { record, message, count: 1 }),
+            None => self.problems.push(Problem { record, message, count: 1, path: self.context.clone() }),
         }
     }
 }
@@ -122,6 +126,18 @@ impl Vm {
         let mut changed = op.clone();
         changed.args[index] = arg;
         Some(changed)
+    }
+
+    /// Writes down the operands of `op` that name something that is not there.
+    pub(crate) fn host_watch(&mut self, op: &Op, locals: &BTreeMap<String, i64>) {
+        let Some(watch) = self.host.as_ref().and_then(|host| host.watch.clone()) else { return };
+        for (index, wanted) in watch.wants(&op.name) {
+            let Some(arg) = op.args.get(*index) else { continue };
+            let value = self.read_val(locals, arg);
+            if let (Some(wrong), Some(host)) = (wanted.wrong(value, &self.parties), self.host.as_mut()) {
+                host.problem(format!("'{}' is given {wrong}", op.name));
+            }
+        }
     }
 
     /// What a failed operation counts as when the run goes on; the error again when it must stop.

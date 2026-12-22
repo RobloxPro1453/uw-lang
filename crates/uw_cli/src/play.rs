@@ -18,12 +18,16 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use serde_json::Value as Json;
 use uw_atlas::Atlas;
+use uw_decomp::project::load::Place;
 use uw_decomp::items;
 use uw_sim::host::{takes_string, Host, PartyTemplate};
 use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
+
+pub mod robot;
 
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
 
@@ -156,6 +160,19 @@ struct Play {
     quiet: bool,
     /// Set by `--strict` at the first problem.
     stopped: Option<String>,
+    /// What a robot wants to know of the way it went.
+    log: Option<Log>,
+    /// The longest a rest may take: `wait here for some time` is a year.
+    patience: i64,
+}
+
+/// What ran while somebody played, over every copy of the game.
+#[derive(Default)]
+struct Log {
+    /// Record -> the most operations it ever took in one go.
+    records: BTreeMap<String, usize>,
+    /// The lines of talk that were said, by their place in the table.
+    said: BTreeSet<usize>,
 }
 
 fn text(value: Option<&Json>) -> String {
@@ -346,7 +363,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     vm.apply_seed(uw_sim::Seed::new().rng_seed(seed));
     vm.step_limit = STEPS;
     let mut host = Host { strict, ..Host::default() };
-    host.conditions = atlas.ops.iter().filter(|op| op.can_fail).map(|op| op.name.clone()).collect();
+    host.conditions = Arc::new(atlas.ops.iter().filter(|op| op.can_fail).map(|op| op.name.clone()).collect());
 
     let mut names: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut shown = BTreeMap::new();
@@ -448,7 +465,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
             faction: loader.reference(f.get(4), "fac_"),
             stacks: stacks.collect(),
         };
-        host.templates.insert(id, template);
+        Arc::make_mut(&mut host.templates).insert(id, template);
     }
     for (id, f) in rows("parties") {
         vm.parties.push(id);
@@ -479,7 +496,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
         let name = text(f.first());
         // `(name, block)`, or `(name, can fail, block)` as header_scripts allows
         let block = loader.block(f[1..].iter().find(|field| items(field).is_some()));
-        host.script_names.insert(id, name.clone());
+        Arc::make_mut(&mut host.script_names).insert(id, name.clone());
         vm.add_script(name, block.as_ref().clone());
     }
     let mut menus = Vec::new();
@@ -532,7 +549,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     }
     let skills = rows("skills").map(|(_, f)| text(f.first())).collect();
 
-    host.game_strings = loader.strings;
+    host.game_strings = Arc::new(loader.strings);
     for name in loader.unknown {
         host.context = vec!["tables".to_owned()];
         host.problem(format!("unknown name '{name}'"));
@@ -625,7 +642,7 @@ impl Play {
         let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
         let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
         let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0 };
-        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None };
+        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, patience: i64::MAX };
         play.now.seen.members = play.members();
         play
     }
@@ -699,8 +716,31 @@ impl Play {
                 false
             }
         };
+        let steps = self.now.vm.steps;
+        if let Some(log) = &mut self.log {
+            match log.records.get_mut(record) {
+                Some(most) => *most = steps.max(*most),
+                None => drop(log.records.insert(record.to_owned(), steps)),
+            }
+        }
         self.news();
         held
+    }
+
+    /// A line of talk was said.
+    fn told(&mut self, line: usize) {
+        if let Some(log) = &mut self.log {
+            log.said.insert(line);
+        }
+    }
+
+    /// Writes down what is wrong with the way the module's records follow each other.
+    fn wrong(&mut self, record: &str, message: String) {
+        if let Some(host) = self.vm().host.as_mut() {
+            host.context = vec![record.to_owned()];
+            host.problem(message);
+        }
+        self.news();
     }
 
     /// Says what changed for the player since the last time.
@@ -754,9 +794,9 @@ impl Play {
         self.now.seen = Seen {
             gold,
             members,
-            active: vm.quest_active.clone(),
-            succeeded: vm.quest_succeeded.clone(),
-            failed: vm.quest_failed.clone(),
+            active: (*vm.quest_active).clone(),
+            succeeded: (*vm.quest_succeeded).clone(),
+            failed: (*vm.quest_failed).clone(),
             boxes: vm.dialog_boxes.len(),
             questions: vm.question_boxes.len(),
             problems: problems.len(),
@@ -885,6 +925,7 @@ impl Play {
                 self.say(format!("You: {said}"));
                 self.listen();
                 self.vm().v09.repeat_object = repeat;
+                self.told(line);
                 self.run(&line_name(line, &world.lines[line]), &world.lines[line].consequence);
                 self.speak(&world.lines[line].to, menu, 0);
                 self.rest();
@@ -916,6 +957,7 @@ impl Play {
     fn speak(&mut self, state: &str, menu: Option<usize>, depth: usize) {
         let world = Rc::clone(&self.world);
         let mut state = state.to_owned();
+        let mut last: Option<String> = None;
         for _ in 0..CHAIN {
             if state == "close_window" {
                 return self.hang_up(menu, depth);
@@ -932,6 +974,8 @@ impl Play {
                         let text = self.shown(&line.text);
                         let who = self.now.vm.troop_names.get(&self.now.vm.v09.conversation_troop).cloned().unwrap_or_default();
                         self.say(format!("{who}: {text}"));
+                        self.told(index);
+                        last = Some(name.clone());
                         self.run(&name, &line.consequence);
                         next = Some(line.to.clone());
                         break;
@@ -957,6 +1001,9 @@ impl Play {
             match next {
                 Some(to) => state = to,
                 None if options.is_empty() => {
+                    if let Some(last) = &last {
+                        self.wrong(last, format!("the talk breaks off: nobody has anything to say at '{state}'"));
+                    }
                     self.say(format!("(nobody has a line for '{state}'; the conversation ends)"));
                     return self.hang_up(menu, depth);
                 }
@@ -1023,7 +1070,7 @@ impl Play {
     /// Lets the hours of a `rest_for_hours` pass once the player is on the map.
     fn rest(&mut self) {
         if matches!(self.now.screen, Screen::Map) && self.now.rest > 0 {
-            let hours = std::mem::take(&mut self.now.rest);
+            let hours = std::mem::take(&mut self.now.rest).min(self.patience);
             self.say(format!("(resting for {hours} hours)"));
             self.wait(hours);
         }
@@ -1436,7 +1483,10 @@ impl Play {
                 self.wait(if unit.starts_with('d') { amount * 24 } else { amount });
             }
             "go" => {
-                let id = self.world.find(rest.trim_start_matches("to "), &["parties"])?.1;
+                let place = rest.trim_start_matches("to ");
+                // a party that came into being has no name of its own, only a number
+                let spawned = number(place).filter(|id| self.now.vm.parties.contains(id));
+                let id = spawned.map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
                 self.go(id);
             }
             "win" | "lose" => self.finish(&word)?,
@@ -1580,8 +1630,15 @@ fn stamp(dir: &Path, atlas: Option<&Path>) -> Option<String> {
     Some(format!("{:016x}", hash.finish()))
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Tables {
+    records: BTreeMap<String, Vec<Json>>,
+    /// Where each record is written.
+    places: Vec<Place>,
+}
+
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
-fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String, Vec<Json>>), String> {
+fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String> {
     use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
     let atlas_file = atlas.clone().or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from)).or_else(crate::find_atlas);
     let (atlas, schemas) = project_atlas(dir, atlas)?;
@@ -1591,22 +1648,33 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String
     if let (Some(stamp), Ok(text)) = (&stamp, std::fs::read_to_string(&kept))
         && let Some((first, rest)) = text.split_once('\n')
         && first == stamp
-        && let Ok(records) = serde_json::from_str(rest)
+        && let Ok(tables) = serde_json::from_str(rest)
     {
-        return Ok((atlas, records));
+        return Ok((atlas, tables));
     }
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
-    let (mut records, owners, _, lords, _) = loaded.map_err(|failure| match failure {
+    let (mut records, owners, _, lords, report) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
         LoadFailure::Records(lines) => lines.join("\n  "),
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
+    let tables = Tables { records, places: report.places };
     // only a speed-up: a folder that cannot be written to is no reason to stop
-    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&records)) {
+    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&tables)) {
         let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
     }
-    Ok((atlas, records))
+    Ok((atlas, tables))
+}
+
+/// A game that has just begun.
+fn begin(world: World, vm: Vm, quiet: bool) -> Play {
+    let mut play = Play::new(world, vm);
+    play.quiet = quiet;
+    play.listen();
+    play.call("game_start", &[]);
+    play.follow(None, false, 0);
+    play
 }
 
 /// `uw play [folder]`.
@@ -1620,17 +1688,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(error) => return crate::fail(&format!("cannot read the script: {error}")),
     };
     let started = std::time::Instant::now();
-    let (atlas, records) = match project(&args.dir, args.atlas) {
+    let (atlas, Tables { records, .. }) = match project(&args.dir, args.atlas) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
     let (world, vm) = load(atlas, &records, args.seed, args.strict);
-    let mut play = Play::new(world, vm);
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
-    play.listen();
-    play.call("game_start", &[]);
-    play.follow(None, false, 0);
+    let mut play = begin(world, vm, false);
     println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
 
     let typed = script.is_none() && std::io::stdin().is_terminal();
