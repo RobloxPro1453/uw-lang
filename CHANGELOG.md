@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **`uw play` tries a mod in the terminal, without opening the game**: menus (`camp`, `menu town`), conversations (`talk king harlaus`), `wait 3 days`, `go praven`, `run`, `see`, `set`, `save`/`load`. `--script <file>` runs a list of commands with `expect gold = 100` or `expect text "…"` and fails when one does not hold. 3D scenes are answered with `win`, `lose` or `leave`; `problems` lists what went wrong and what play cannot do.
 - **A `uw new <mod name>` project no longer looks like the Module System.** Talk is one tree (`talk start with troop.x when … { say "…" reply "…" { … goto y } }`) instead of separate `dialog a -> b` lines with state names; scripts are `fn give_center_to_lord(center, lord_troop, …) { … }`, missions are `mission lead_charge { spawn 4 [attackers, team_1] ai [start_alarmed] count 12 … }`, and what happens on the map stands in `map_events.uw` as `every 3 hours { … }` and `on party_encounter { … }` without the kit's numbers.
 - The kit's prefixes are gone from names: `talk_troop` for `$g_talk_troop`, `occupation.kingdom_hero` for `slto_kingdom_hero`, `party_type.town` for `spt_town`, `flags [hero, is_merchant]` for `tf_hero|tf_is_merchant`. The kit's own names are still understood.
 - Code asks with `if`, `where` and `continue` where it used `require`; yes/no values are `true`/`false`; registers of a block have names (`{hero_name}` for `{s5}`); events name their parameters (`on agent_spawn(agent)`).

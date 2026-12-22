@@ -587,6 +587,11 @@ impl World {
         if let Some(id) = every().find(|id| self.shown.get(*id).is_some_and(|s| plain(s) == word)) {
             return Ok((id.clone(), self.ids[id]));
         }
+        // `ramun` for `ramun_the_slave_trader`, when nobody else has that word
+        let mut worded = every().filter(|id| self.name(id).split('_').any(|part| part == word));
+        if let (Some(id), None) = (worded.next(), worded.next()) {
+            return Ok((id.clone(), self.ids[id]));
+        }
         let near: Vec<&str> = every().filter(|id| self.matches(id, &word)).take(6).map(|id| self.name(id)).collect();
         Err(match near.is_empty() || word.is_empty() {
             true => format!("no {} called '{typed}'", tables.join(" or ")),
@@ -1776,6 +1781,7 @@ mod tests {
     #[test]
     fn a_conversation_runs_the_chosen_answer() {
         let mut play = game(false);
+        all(&mut play, &["talk lender", "bye"]);
         all(&mut play, &["talk Old Lender", "expect text \"Coins, sir?\"", "1", "expect gold = 150", "expect quest pay_back = 1"]);
         assert!(play.heard.contains("Pay Old Lender back"), "{}", play.heard);
         all(&mut play, &["talk hut", "expect text \"Pay me!\""]);

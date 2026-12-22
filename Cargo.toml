@@ -41,6 +41,10 @@ debug = false
 [profile.dev.package.serde_json]
 opt-level = 2
 
+# `uw play` and its tests run a whole module's scripts (Native's new game alone is millions of operations).
+[profile.dev.package.uw_sim]
+opt-level = 2
+
 # Release: single-exe desktop deliverables (uw-studio) build small and fast at runtime.
 [profile.release]
 lto = true
