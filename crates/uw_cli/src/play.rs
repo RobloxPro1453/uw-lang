@@ -45,7 +45,7 @@ test     expect <thing> <op> <value>   (= != < > <= >=)
          size of <party>, skill <name> of X, slot <n> of X, problems,
          quest X (0 not taken, 1 active, 2 succeeded, 3 failed)
          a line that begins with # is a note
-other    problems, save, load, quit";
+other    problems, problems all, save, load, quit";
 
 /// Warband's operation flags (header_operations.py: neg, this_or_next).
 const NEG: u64 = 0x8000_0000;
@@ -167,8 +167,17 @@ struct Play {
     stopped: Option<String>,
     /// What a robot wants to know of the way it went.
     log: Option<Log>,
+    /// What the modder has to do with; without it everything is said.
+    theirs: Option<Theirs>,
     /// The longest a rest may take: `wait here for some time` is a year.
     patience: i64,
+}
+
+/// Tells the faults of the modder's records from those the game has always had.
+struct Theirs {
+    records: BTreeSet<String>,
+    /// record and message, as the game shows them without the mod
+    old: BTreeSet<(String, String)>,
 }
 
 /// What ran while somebody played, over every copy of the game.
@@ -661,7 +670,7 @@ impl Play {
         let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
         let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
         let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0, face: Rc::from("") };
-        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, patience: i64::MAX };
+        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, theirs: None, patience: i64::MAX };
         play.now.seen.members = play.members();
         play
     }
@@ -817,7 +826,7 @@ impl Play {
             }
         }
         let problems = vm.host.as_ref().map_or(&[][..], |host| &host.problems);
-        for problem in problems.iter().skip(self.now.seen.problems) {
+        for problem in problems.iter().skip(self.now.seen.problems).filter(|problem| self.is_theirs(&problem.record, &problem.message)) {
             said.push(format!("  ! {}: {}", problem.record, problem.message));
         }
         self.now.seen = Seen {
@@ -1481,9 +1490,26 @@ impl Play {
         })
     }
 
-    fn problems(&mut self) {
-        let Some(host) = self.now.vm.host.clone() else { return };
-        if host.problems.is_empty() && host.unmodelled.is_empty() && host.recorded.is_empty() {
+    fn is_theirs(&self, record: &str, message: &str) -> bool {
+        self.theirs.as_ref().is_none_or(|theirs| theirs.records.contains(record) && !theirs.old.contains(&(record.to_owned(), message.to_owned())))
+    }
+
+    /// `all`: also what is wrong in the game's own records, and what this play leaves out.
+    fn problems(&mut self, all: bool) {
+        let Some(mut host) = self.now.vm.host.clone() else { return };
+        if !all && self.theirs.is_some() {
+            let before = host.problems.len() + host.unmodelled.len();
+            host.problems.retain(|p| self.is_theirs(&p.record, &p.message));
+            host.unmodelled.retain(|_, records| records.iter().any(|record| self.is_theirs(record, "")));
+            host.recorded.clear();
+            let left = before - host.problems.len() - host.unmodelled.len();
+            if host.problems.is_empty() && host.unmodelled.is_empty() {
+                self.say("No problems in what you wrote.");
+            }
+            if left > 0 {
+                self.say(format!("({left} in the game's own records, which you did not change: `problems all`)"));
+            }
+        } else if host.problems.is_empty() && host.unmodelled.is_empty() && host.recorded.is_empty() {
             return self.say("No problems.");
         }
         if !host.problems.is_empty() {
@@ -1651,7 +1677,7 @@ impl Play {
                 self.now.seen.gold = self.now.vm.troop_gold.get(&0).copied().unwrap_or(0);
                 self.say(format!("{thing} = {value}"));
             }
-            "problems" => self.problems(),
+            "problems" => self.problems(rest.trim() == "all"),
             "save" => {
                 self.saved = Some(self.now.clone());
                 self.say("(saved)");
@@ -1768,8 +1794,13 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String
 
 /// A game that has just begun.
 fn begin(world: World, vm: Vm, quiet: bool) -> Play {
+    begin_for(None, world, vm, quiet)
+}
+
+fn begin_for(theirs: Option<Theirs>, world: World, vm: Vm, quiet: bool) -> Play {
     let mut play = Play::new(world, vm);
     play.quiet = quiet;
+    play.theirs = theirs;
     play.listen();
     play.call("game_start", &[]);
     play.follow(None, false, 0);
@@ -1795,10 +1826,17 @@ fn cmd_here(args: &[String]) -> ExitCode {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
+    let mut theirs = Theirs { records: robot::Mine::of(&atlas, &records).records, old: BTreeSet::new() };
+    if theirs.records.contains("script_game_start") {
+        // what the game's own part of it does wrong, it does without the mod too
+        let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
+        let game = begin(world, vm, true).now.vm.host;
+        theirs.old = game.into_iter().flat_map(|host| host.problems.clone()).map(|p| (p.record, p.message)).collect();
+    }
     let (world, vm) = load(atlas, &records, args.seed, args.strict);
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
-    let mut play = begin(world, vm, false);
+    let mut play = begin_for(Some(theirs), world, vm, false);
     println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
 
     let typed = script.is_none() && std::io::stdin().is_terminal();
@@ -1830,7 +1868,7 @@ fn cmd_here(args: &[String]) -> ExitCode {
             }
         }
     }
-    play.problems();
+    play.problems(false);
     if checked > 0 || undone > 0 {
         println!("{checked} expectations, {failed} failed{}", if undone > 0 { format!("; {undone} commands could not be done") } else { String::new() });
     }
