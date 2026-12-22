@@ -571,7 +571,7 @@ pub fn load_with_owners_names_and_lords(
                     };
                     let said = |n: usize| {
                         let line = piece.map.get(n).copied().unwrap_or(start + n);
-                        sources.extended.said(format!("{}: line {line}: ", file.display())).trim_end_matches([' ', ':']).to_owned()
+                        sources.extended.placed(format!("{}: line {line}", file.display()))
                     };
                     if schema.table == "menus" {
                         let options = record.lines().enumerate().filter_map(|(n, line)| Some((n, line.trim().strip_prefix("option ")?.split_whitespace().next()?)));

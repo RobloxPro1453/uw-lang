@@ -955,19 +955,25 @@ impl<'n, 'a> Block<'n, 'a> {
     }
 
     fn member(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Res<Member<'n>> {
+        self.member_there(kind, word, role, given).map_err(|message| message.unwrap_or_else(|| self.native.words.no_such(kind, word) + &self.give_it(kind, word, role, given)))
+    }
+
+    /// [`Block::member`]; `None` when nothing is called so. What to say of that takes a look at every word there is,
+    /// and most who ask only want to know.
+    fn member_there(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Result<Member<'n>, Option<String>> {
         let words = &self.native.words;
         let exact = self.native.atlas.constant(word).is_some();
-        let found = if exact { Err(String::new()) } else { words.object_word(kind, word, role, given) };
+        let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given) };
         if let Ok(word) = found {
             // a slot of this very kind of thing comes before another kind's word (`faction.leader`, not `team.leader`)
             let slot = (given == 0 && matches!(role, Role::Get | Role::Set)).then(|| words.slot(kind, &word.word)).flatten();
             match (kind, slot) {
                 (Some(kind), Some((space, _))) if word.subject != kind && super::words::space_of_kind(kind) == Some(&space) => {}
                 (None, Some((space, _))) => {
-                    return Err(format!(
+                    return Err(Some(format!(
                         "`.{0}` could be a {1}'s or a {space}'s; say which: `{1}(…).{0}` or `{space}(…).{0}`",
                         word.word, word.subject
-                    ));
+                    )));
                 }
                 _ => return Ok(Member::Word(word)),
             }
@@ -982,9 +988,10 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Some(able) = self.able(kind, word, role).filter(|_| given == 0) {
             return Ok(Member::Able(able));
         }
-        Err(match found.err().filter(|message| !message.is_empty()) {
-            Some(message) => message + &self.give_it(kind, word, role, given),
-            None => format!("`.{word}` does not fit here"),
+        Err(match found.err() {
+            Some(None) => None,
+            Some(Some(message)) if !message.is_empty() => Some(message + &self.give_it(kind, word, role, given)),
+            _ => Some(format!("`.{word}` does not fit here")),
         })
     }
 
@@ -1520,7 +1527,7 @@ impl<'n, 'a> Block<'n, 'a> {
             _ => None,
         };
         let Some(kind) = plain.or_else(guessed).or_else(games).filter(|kind| kind != "string") else { return Ok(value) };
-        if !matches!(self.member(Some(&kind), "name", Role::Get, 0), Ok(Member::Word(word)) if word.subject == kind) {
+        if !matches!(self.member_there(Some(&kind), "name", Role::Get, 0), Ok(Member::Word(word)) if word.subject == kind) {
             return if sure && self.native.marks.is_some() { Err(format!("`{{{inside}}}` is a {}, and the game knows no name to show for one", said_kind(&kind))) } else { Ok(value) };
         }
         let value = if matches!(value, Expr::Name(_)) { Expr::Call(Box::new(Expr::Name(kind)), vec![(None, value)]) } else { value };
@@ -1559,7 +1566,7 @@ impl<'n, 'a> Block<'n, 'a> {
             }
         }
         let kind = self.kind(object);
-        matches!(self.member(kind.as_deref(), word, Role::Get, given), Ok(Member::Word(word)) if by(&word.op))
+        matches!(self.member_there(kind.as_deref(), word, Role::Get, given), Ok(Member::Word(word)) if by(&word.op))
     }
 
     /// Does the value take an operation of its own, so that it can go straight where it is wanted?
@@ -1827,7 +1834,7 @@ impl<'n, 'a> Block<'n, 'a> {
     /// `Swadia.relation(Vaegirs) := 40`: what is asked with a value is given with it, where the kit has the operation for it.
     fn set_between(&mut self, object: &Expr, word: &str, args: &[(Option<String>, Expr)], value: &Expr) -> Res<()> {
         let (target, kind) = self.object_before(object, word)?;
-        let asked = matches!(self.member(kind.as_deref(), word, Role::Get, args.len()), Ok(Member::Word(_)));
+        let asked = matches!(self.member_there(kind.as_deref(), word, Role::Get, args.len()), Ok(Member::Word(_)));
         let code = self.code(&format!("set_{word}")).map_err(|_| format!("`.{word}(…)` is only asked for; the game has no way to set it"))?;
         if !asked {
             return Err("nothing can be stored here".to_owned());
@@ -2204,10 +2211,10 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Ok(None);
                 }
                 let kind = self.kind(object);
-                if matches!(self.member(kind.as_deref(), word, Role::Test, 0), Ok(Member::Word(_))) {
+                if matches!(self.member_there(kind.as_deref(), word, Role::Test, 0), Ok(Member::Word(_))) {
                     return Ok(None);
                 }
-                let Ok(Member::Slot { space, slot }) = self.member(kind.as_deref(), word, Role::Get, 0) else { return Ok(None) };
+                let Ok(Member::Slot { space, slot }) = self.member_there(kind.as_deref(), word, Role::Get, 0) else { return Ok(None) };
                 let (target, _) = self.object(object)?;
                 let flag = matches!(&slot, Arg::Int(n) if self.native.flags.contains(&format!("{space}.{n}")));
                 ((self.code(&format!("{space}_slot_eq"))?, vec![target, slot]), flag)
