@@ -52,3 +52,10 @@
   (identifier) @indent.branch)
 
 (comment) @indent.ignore
+
+; `begin` … `end` of the Pascal text
+(pascal_block
+  .
+  (identifier) @indent.begin
+  (identifier) @indent.end
+  .)

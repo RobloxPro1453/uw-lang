@@ -440,6 +440,7 @@ fn slot_list() -> Vec<(String, String)> {
 /// - `types`, `units`, `literals`, `operators`: the contract's `context_word` roles and `word` roles;
 /// - `kinds`: the kit vocabulary's subjects and the record schemas' kind words;
 /// - `text_keywords` / `record_kinds`: the words and the records of a `uw new <mod>` project's files;
+/// - `pascal_keywords` / `pascal_kinds`: what such files add when they are Pascal;
 /// - `constants` / `constant_details`: the kit's easy constants (`kit-meta/easy/constants.json`);
 /// - `std_modules` / `std` / `std_details`: the standard library (`uw_core::lower::std_sources`).
 fn editor_json() -> ExitCode {
@@ -468,6 +469,12 @@ fn editor_json() -> ExitCode {
         crate::embedded_meta::load_builtin_schemas().unwrap_or_default().into_iter().map(|schema| schema.kind).filter(|kind| !kind.is_empty() && !matches!(kind.as_str(), "dialog" | "trigger" | "simple_trigger")).map(|kind| uw_decomp::project::kind_said(&kind).to_owned()).collect();
     record_kinds.sort();
     record_kinds.dedup();
+    // the same in Pascal, with the cards that say more than one record
+    let mut pascal_kinds: Vec<String> = record_kinds.iter().map(|kind| uw_core::pascal::camel(kind, false)).collect();
+    pascal_kinds.extend(uw_decomp::project::cards::words().map(|kind| uw_core::pascal::camel(kind, false)));
+    pascal_kinds.extend(["game", "talk"].map(str::to_owned));
+    pascal_kinds.sort();
+    pascal_kinds.dedup();
     let constants_info = constant_infos();
     let constants: Vec<&str> = constants_info.iter().map(|constant| constant.easy.as_str()).collect();
     let constant_details: Vec<serde_json::Value> = constants_info
@@ -509,6 +516,8 @@ fn editor_json() -> ExitCode {
         "kinds": kinds,
         "text_keywords": text_keywords,
         "record_kinds": record_kinds,
+        "pascal_keywords": uw_core::pascal::RESERVED,
+        "pascal_kinds": pascal_kinds,
         "constants": constants,
         "constant_details": constant_details,
         "std_modules": std_modules,

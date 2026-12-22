@@ -265,3 +265,101 @@ every 0.1 hours once when map_free(0) {
                 (identifier)))
             (argument
               (number))))))))
+
+==================
+the Pascal text: a card, a talk, an event, a text and the game
+==================
+
+troop NordFootman;
+begin
+  name := 'Nord ''Footman'' {reg0}';
+  flags := [hero, guaranteeBoots];
+end;
+
+string Yes := 'Yes.';
+
+talk start when talkTroop in Kings and x = 1;
+begin
+  goto close;
+end;
+
+every 1 hour do
+begin
+  if x > 1 then
+    gold := gold + 1;
+end;
+
+game;
+begin
+  mainMenu := 'my_picture.png';
+end;
+
+---
+
+(source_file
+  (native_record
+    (identifier)
+    (identifier)
+    (pascal_block
+      (identifier)
+      (pascal_field
+        (identifier)
+        (operator))
+      (string
+        (interpolation))
+      (pascal_field
+        (identifier)
+        (operator))
+      (native_list
+        (identifier)
+        (identifier))
+      (identifier)))
+  (pascal_text
+    (identifier)
+    (identifier)
+    (operator)
+    (string))
+  (pascal_talk
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (operator)
+    (number)
+    (pascal_block
+      (identifier)
+      (identifier)
+      (identifier)
+      (identifier)))
+  (pascal_event
+    (identifier)
+    (number)
+    (identifier)
+    (identifier)
+    (pascal_block
+      (identifier)
+      (identifier)
+      (identifier)
+      (operator)
+      (number)
+      (identifier)
+      (pascal_field
+        (identifier)
+        (operator))
+      (identifier)
+      (operator)
+      (number)
+      (identifier)))
+  (pascal_game
+    (identifier)
+    (pascal_block
+      (identifier)
+      (pascal_field
+        (identifier)
+        (operator))
+      (string)
+      (identifier))))

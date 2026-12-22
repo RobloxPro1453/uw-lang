@@ -23,3 +23,4 @@
 (item_for_declaration) @fold
 (override_declaration) @fold
 (ms_statement) @fold
+(pascal_block) @fold

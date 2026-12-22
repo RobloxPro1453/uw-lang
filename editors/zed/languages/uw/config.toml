@@ -10,8 +10,9 @@ brackets = [
     { start = "(", end = ")", close = true, newline = true },
     { start = "[", end = "]", close = true, newline = true },
     { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+    { start = "'", end = "'", close = true, newline = false, not_in = ["string", "comment"] },
 ]
 
-# A block opens with `{` and closes with a line starting with `}`.
-increase_indent_pattern = "\\{[^}\"']*$"
-decrease_indent_pattern = "^\\s*\\}"
+# A block opens with `{` or `begin` and closes with a line starting with `}` or `end`.
+increase_indent_pattern = "(\\{[^}\"']*|^\\s*begin\\s*)$"
+decrease_indent_pattern = "^\\s*(\\}|end\\b)"

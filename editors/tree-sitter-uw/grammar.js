@@ -20,6 +20,7 @@ const KEYWORDS = [
   'backwards', 'close', 'delay', 'goto', 'once', 'rearm', 'say', 'with',
 ];
 
+
 const TIME_UNITS = [
   'second', 'seconds', 'minute', 'minutes', 'hour', 'hours', 'day', 'days', 'week', 'weeks',
 ];
@@ -40,6 +41,27 @@ module.exports = grammar({
   word: $ => $.identifier,
 
   conflicts: $ => [
+    [$._native_parens, $.arguments, $.tuple_or_paren],
+    [$._native_part, $.record_field],
+    [$.native_block, $.record_literal],
+    [$._native_part, $.record_literal],
+    [$.native_list, $.bracket_list],
+    [$.pascal_talk, $.talk_tree],
+    [$._native_operator, $.talk_declaration],
+    [$._name, $._talk_head],
+    [$._native_part, $.argument],
+    [$._native_parens, $.arguments],
+    [$._pascal_path, $._native_part],
+    [$._native_part, $.dotted_name, $.function_call],
+    [$._native_part, $.dotted_name],
+    [$._native_parens, $.tuple_or_paren],
+    [$._native_part, $.duration],
+    [$._native_part, $._primary_expression],
+    [$.pascal_event, $.function_call],
+    [$.pascal_event, $.dotted_name, $.function_call],
+    [$.pascal_event, $.dotted_name],
+    [$.pascal_event, $.duration],
+    [$.pascal_event, $._primary_expression],
     [$.record_field, $.dotted_name],
     [$.record_block, $.block],
     [$._name, $.start_statement],
@@ -105,7 +127,8 @@ module.exports = grammar({
     comment: _ => token(/\/\/[^\n]*/),
 
     // `"{center.name} is yours"`: what the braces hold is a node of its own.
-    string: $ => seq(
+    string: $ => choice($._double_quoted, $._single_quoted),
+    _double_quoted: $ => seq(
       '"',
       repeat(choice(
         token.immediate(prec(1, /[^"\\{]+/)),
@@ -114,6 +137,17 @@ module.exports = grammar({
         token.immediate(prec(1, '{')),
       )),
       token.immediate('"'),
+    ),
+    // the Pascal text's own quotes; `''` is one quote
+    _single_quoted: $ => seq(
+      "'",
+      repeat(choice(
+        token.immediate(prec(1, /[^'{\n]+/)),
+        token.immediate(prec(1, "''")),
+        $.interpolation,
+        token.immediate(prec(1, '{')),
+      )),
+      token.immediate("'"),
     ),
     interpolation: _ => token.immediate(prec(2, /\{[^{}"\n]+\}/)),
 
@@ -153,6 +187,10 @@ module.exports = grammar({
       $.migrate_declaration,
       $.legacy_mod_declaration,
       $.native_record,
+      $.pascal_event,
+      $.pascal_talk,
+      $.pascal_text,
+      $.pascal_game,
       $.native_name,
     ),
 
@@ -170,7 +208,7 @@ module.exports = grammar({
             $.string,
             seq(
               repeat(choice($._name, $.number, $.native_list, $._native_operator, '.', ',')),
-              field('body', $.native_block),
+              field('body', choice($.native_block, $.pascal_block)),
             ),
           ),
         ),
@@ -189,6 +227,51 @@ module.exports = grammar({
     )),
 
     native_block: $ => seq('{', repeat($._native_part), '}'),
+
+    // The Pascal text of a `uw new <mod>` project: `troop NordFootman; begin ... end;`. The compiler
+    // knows each kind of record; the grammar takes anything between a `begin` and its `end`.
+    pascal_block: $ => seq(kw($, 'begin'), repeat($._pascal_part), kw($, 'end')),
+
+    _pascal_part: $ => choice(
+      $.pascal_field,
+      $.pascal_block,
+      $._native_part,
+      alias(choice($.on_keyword, $.fn_keyword, $.import_keyword), $.identifier),
+    ),
+
+    // `name := 'Nord Footman'`
+    pascal_field: $ => prec(3, seq(
+      field('name', choice($._name, $._pascal_path)),
+      alias(':=', $.operator),
+    )),
+    _pascal_path: $ => seq($._name, repeat1(seq('.', $._name))),
+
+    // `on partyEncounter do begin ... end;`, `every 1 hour do begin ... end;`
+    pascal_event: $ => prec.dynamic(-10, seq(
+      choice(alias($.on_keyword, $.identifier), kw($, 'every')),
+      $._pascal_head,
+      field('body', $.pascal_block),
+    )),
+    _pascal_head: $ => repeat1(choice($._name, $.number, $.native_list, $._native_operator, '.', ',')),
+
+    // `talk start when talkTroop in Kings; begin ... end;`
+    pascal_talk: $ => prec.dynamic(-10, seq(
+      kw($, 'talk'),
+      field('name', $._name),
+      optional($._pascal_head),
+      field('body', $.pascal_block),
+    )),
+
+    // `string Yes := 'Yes.';`
+    pascal_text: $ => prec.dynamic(-10, seq(
+      field('kind', $.identifier),
+      field('name', choice($._name, alias($._numbered_name, $.identifier), $.string)),
+      alias(':=', $.operator),
+      field('value', $.string),
+    )),
+
+    // `game; begin ... end;`
+    pascal_game: $ => prec.dynamic(-10, seq(field('kind', $.identifier), field('body', $.pascal_block))),
 
     _native_part: $ => choice(
       $.native_field,
@@ -364,7 +447,7 @@ module.exports = grammar({
       field('name', $._name),
       optional($.bracket_list),
       repeat($._talk_head),
-      field('body', $.talk_block),
+      field('body', choice($.talk_block, $.pascal_block)),
     ),
 
     _talk_head: $ => choice(

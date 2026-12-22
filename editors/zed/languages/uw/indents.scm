@@ -57,3 +57,10 @@
   (identifier) @outdent)
 
 ; Skipped one source rule: Zed has no indent-ignore capture.
+
+; `begin` … `end` of the Pascal text
+(pascal_block
+  .
+  (identifier) @start
+  (identifier) @end
+  .) @indent

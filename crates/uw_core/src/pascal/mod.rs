@@ -12,7 +12,7 @@ mod write;
 use std::collections::HashMap;
 
 pub use read::read;
-pub use token::{camel, snake, Error};
+pub use token::{camel, snake, Error, RESERVED};
 pub use write::write;
 
 use token::Token;

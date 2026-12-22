@@ -67,18 +67,19 @@
   ))
 ((identifier) @keyword
   (#any-of? @keyword
-    "after" "as" "attempt" "backwards" "before" "break" "cancel" "class"
-    "close" "const" "continue" "delay" "else" "emit" "event" "every"
-    "extend" "fn" "for" "global" "goto" "if" "import" "in"
-    "inline" "kit" "let" "like" "max" "menu" "migrate" "ms"
-    "new" "of" "on" "once" "option" "otherwise" "override" "rearm"
-    "reply" "require" "return" "say" "screen" "start" "talk" "to"
+    "after" "as" "attempt" "backwards" "before" "begin" "break" "cancel"
+    "class" "close" "const" "continue" "delay" "div" "do" "else"
+    "emit" "end" "event" "every" "extend" "fn" "for" "function"
+    "global" "goto" "if" "import" "in" "inline" "kit" "let"
+    "like" "max" "menu" "migrate" "mod" "ms" "new" "of"
+    "on" "once" "option" "otherwise" "override" "procedure" "rearm" "reply"
+    "require" "return" "say" "screen" "start" "talk" "then" "to"
     "ui" "until" "var" "wait" "when" "where" "while" "with"
   ))
 
-; User constants: the ALL_CAPS spelling.
+; A name that starts big: a thing of the game (`Praven`), a constant (`MAX_SPEED`).
 ((identifier) @constant
-  (#match? @constant "^_*[A-Z][A-Z0-9_]*$"))
+  (#match? @constant "^_*[A-Z]"))
 
 ; Declarations: `on x.y`, `fn name`, `import path`, and calls.
 (fn_keyword) @keyword
@@ -90,6 +91,12 @@
 (function_call name: (identifier) @function)
 (native_record kind: (identifier) @type)
 (native_record name: (_) @function)
+(pascal_game kind: (identifier) @type)
+(pascal_text kind: (identifier) @type)
+(pascal_text name: (_) @function)
+(pascal_talk name: (identifier) @function)
+(native_record body: (pascal_block (pascal_field name: (identifier) @property)))
+(pascal_game body: (pascal_block (pascal_field name: (identifier) @property)))
 
 ; Standard-library calls (`math.clamp`, `ui.panel`, ...): the name after the dot.
 ((function_call name: (identifier) @function.builtin)
