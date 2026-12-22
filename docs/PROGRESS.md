@@ -7,7 +7,7 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-22 (gece) · Ekranlar, hata mesajları, 7 parça, dürüst `uw test`
 `screen`/`hud`, yordamı şeyin ardından söylemek, `return`, başlangıç değeri, koşulu değişkende tutmak, adsız seçenek, ne yazılacağını söyleyen hatalar (`pascal/hints.rs`); parçalar `investor`, `caravan`, `challenge`.
 Dış inceleme haklı çıktı: `uw test` bilmediği işlemleri söylemiyordu; artık "Not verified" ve kaç seçenek/konuşma/yordama ulaştığı yazıyor. Kalan maddelerin kararı DEVIR'de.
-Doğrulama: `tests/pieces.rs` yedi parçayı birlikte derleyip oynatıyor; Native 12.815 kayıt aynı. Oyunda hiçbiri denenmedi. Sıradaki: editör kalıpları, yeni dilin kılavuzu, taşan ekran uyarısı.
+Doğrulama: `tests/pieces.rs` yedi parçayı birlikte derleyip oynatıyor; Native 12.815 kayıt aynı. Oyunda hiçbiri denenmedi. Sonra: 21 editör kalıbı ve `docs/guide.md` yeni dille (ikisi de testte derlenir), ekrandan taşan parça hata. Sıradaki: görev kartında `on start/finish/fail`, tuzak uyarıları, tek deneme modu.
 
 ## 2026-12-22 · Robot, denge, karşılaştırma, kendi alanların, 10 kat hızlı taklit
 `uw test` (`play/robot.rs`: her seçenek, sonra ulaştığı her yerden devam eden "ömürler"), `uw balance`, `uw compare` (`uw_decomp/src/compare.rs`), Module System kaynağından `uw new --from` (`source.rs`), `record Town; … end;` ve mod geneli listeler (`fields.rs`, numaralar `fields.lock`'ta), yazıda her değer (`{x + 1}`), çağrı denetimi. `uw play`'de ordular yürüyor.

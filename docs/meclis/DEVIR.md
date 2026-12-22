@@ -20,12 +20,12 @@ saplanma; her başlıktan sırayla bir adım. "Bitti" = parçası ya da testi va
 
 | # | Açı | Yapılacak | Bitti sayılması |
 |---|---|---|---|
-| 1 | Ekran | `screen`/`hud` (yazıldı: `pascal/screens.rs`, `play/drawn.rs`); sonra: taşan/üst üste binen parçayı derlerken söyle (`uw_sim/src/ui.rs` `layout_overlays` hazır), iki sütun, sekme | `investor` parçası, uyarı testi, oyunda deneme |
+| 1 | Ekran | `screen`/`hud` (yazıldı: `pascal/screens.rs`, `play/drawn.rs`); taşan/üst üste binen parça hata (`Screen::fits`); sonra: iki sütun, sekme | `investor` parçası, uyarı testi, oyunda deneme |
 | 2 | Görev | `CarryLetter.start(…)`, `.finish`, `.fail`; görev kartında `on start/finish/fail` | `courier` böyle yazılır |
 | 3 | Hata mesajı | modcunun sık yanlışlarını topla (eksik `end`, `=`/`:=`, yanlış ad, yanlış tür), her biri satır + ne yazmalı | yanlış örneklerin listesi test olur |
 | 4 | Hazır parça | `caravan`, `challenge` yazıldı; sırada han, lonca işi, yoldaş sohbeti (konuşma ağacı) | her biri `.play` ile geçer |
-| 5 | Editör | ekran kelimeleri (yazıldı), hazır kalıplar, `uw add`/`uw explain` bilgisi, kaydedilmemiş dosyadaki adlar | sunucu testi |
-| 6 | Öğretim | yeni dilin tek kılavuzu, her örneği derlenen; eski `guide.md`, `ogretici/`, `kilavuz/` arşive | örnekler testte derlenir |
+| 5 | Editör | kalıplar yeni dille yazıldı (21, testte derlenir); sırada `uw add`/`uw explain` bilgisi, `Player.` sonrası modun kendi yordamları, kaydedilmemiş dosyadaki adlar | sunucu testi |
+| 6 | Öğretim | `docs/guide.md` yeni dille yazıldı (testte derlenir), eskisi `guide-classic.md`; sırada Türkçesi ve eski `ogretici/`, `kilavuz/`nun arşivi | örnekler testte derlenir |
 | 7 | Taklit | `uw play` kovalama ve savaşı da oynasın | kervan parçası baştan sona denenir |
 | 8 | Hız | büyük modda `uw build` ve editör süresi ölçülüp en yavaş adım düşürülür | önce/sonra sayısı |
 

@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-22 · kayıt: 196 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-22 · kayıt: 200 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -10,21 +10,25 @@ Tarih: 2026-12-22 · kayıt: 196 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | monaco-editor-all | 1 | 12.75 | 2 | 25.5 |
 | photoshop-layers | 1 | 12.75 | 2 | 25.5 |
 | targeted-cargo-test | 1 | 12.75 | 2 | 25.5 |
+| rapor-maddelerini-deneme | 1 | 7.13 | 3 | 21.4 |
 | hedefli-test | 134 | 6.06 | 366 | 2219.3 |
 | tek-yurutucu | 118 | 5.72 | 370 | 2116.8 |
+| parca-yazarak-eksik-bulma | 1 | 3.75 | 6 | 22.5 |
+| her-karta-deneme | 1 | 2.82 | 12 | 33.8 |
+| tek-claude | 6 | 2.55 | 41 | 104.4 |
 | uw-dev-gizleme | 1 | 2.43 | 12 | 29.2 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
+| gercek-parca-yaz | 1 | 2.28 | 12 | 27.4 |
 | mock-tarayici | 2 | 2.06 | 20 | 41.3 |
 | coderabbit-milestone | 1 | 2.00 | 6 | 12.0 |
 | katman12-yerel | 1 | 2.00 | 6 | 12.0 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | denetim | 1 | 1.74 | 7 | 12.2 |
+| oyunsuz-deneme | 3 | 1.74 | 60 | 104.2 |
 | beceri-kutuphanesi | 1 | 1.52 | 8 | 12.1 |
-| tek-claude | 3 | 1.33 | 20 | 26.7 |
 | kucuk-isler | 1 | 1.27 | 9 | 11.5 |
 | ajansiz | 2 | 1.22 | 31 | 37.8 |
 | ornek-mod-raporu | 1 | 1.09 | 45 | 49.0 |
-| oyunsuz-deneme | 1 | 1.09 | 45 | 49.0 |
 | paralel-opus-ajan | 1 | 1.09 | 45 | 49.0 |
 | dosya-basina-karsilastirma | 1 | 1.02 | 5 | 5.1 |
 | tek-akis | 12 | 1.00 | 143 | 143.5 |
@@ -265,6 +269,10 @@ Tarih: 2026-12-22 · kayıt: 196 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 192 | 2026-12-22T03:03 | kendi-kod, ajansiz | 19 | 21.2 | 1.12 (tahmini) | P5 resim+ayar, sehir/koy/yoldas kartlari, Pascal renkleri |
 | 193 | 2026-12-22T06:48 | kendi-kod, opus-ajan | 80 | 21.6 | 0.27 (tahmini) | yazi veren fonksiyon, turler, donguler, hata satirlari, slot ayirma, yayin |
 | 194 | 2026-12-22T15:35 | paralel-opus-ajan, oyunsuz-deneme, ornek-mod-raporu | 45 | 49.0 | 1.09 (tahmini) | uw test/balance/compare, kaynaktan acma, kendi alanlar, kart tablolari, 10 kat hizli taklit; test sayisi yaklasik |
+| 195 | 2026-12-22T17:17 | tek-claude, oyunsuz-deneme, her-karta-deneme | 12 | 33.8 | 2.82 (tahmini) | like, kart tablolari, esya yazisi, uw play ayrimi; kota yaklasik |
+| 196 | 2026-12-22T18:10 | tek-claude, oyunsuz-deneme, rapor-maddelerini-deneme | 3 | 21.4 | 7.13 (tahmini) | explain mod icinde, asker degerleri, liste dongusu, editor Player |
+| 197 | 2026-12-22T20:30 | tek-claude, parca-yazarak-eksik-bulma | 6 | 22.5 | 3.75 (tahmini) | uw add, parcalar, adli liste, gun/dakika, menu etiketi hatasi |
+| 198 | 2026-12-22T22:50 | gercek-parca-yaz | 12 | 27.4 | 2.28 | hata mesajlari, caravan+challenge, uw test not verified; kota olcumu 9->21 |
 
 ## Sonuç ve sıradaki deneme
 
