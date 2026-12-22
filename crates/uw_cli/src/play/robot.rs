@@ -7,7 +7,7 @@
 //! `*.play` files in the project are the modder's own tests: lists of the same commands, with `expect` lines.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use uw_sim::watch::Watch;
 
@@ -26,6 +26,13 @@ const DEPTHS: [usize; 3] = [3, 10, 40];
 const FREE: usize = 5;
 /// Gold for the walk of a player who can pay for everything.
 const RICH: i64 = 100_000;
+/// Commands the robot types while it lives on with what it has, and how many of them may bring nothing new.
+const LIVES: usize = 6_000;
+const DULL: usize = 2_000;
+/// Commands of one life before the robot goes back to a place it knows.
+const LIFE: usize = 25;
+/// Time for making the way to one problem shorter.
+const SHORTEN: Duration = Duration::from_secs(10);
 
 /// One thing that went wrong.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -163,6 +170,116 @@ impl Robot {
         if let Screen::Menu { id, .. } = self.play.now.screen { Some(id) } else { None }
     }
 
+    fn stuck(&mut self, here: Option<usize>, nothing: bool) {
+        if let (Some(id), true) = (here, nothing) {
+            let name = self.play.world.menus[id].name.clone();
+            self.find(name.clone(), "no choice can be made here: the player cannot go on".to_owned(), vec![name], End::At(id));
+            // said once is enough
+            self.ways.entry(id).or_default().insert(None);
+        }
+    }
+
+    /// Plays on with what it has got instead of taking every choice back: some things wait for what was bought,
+    /// said or agreed on elsewhere. Each time something of the modder's is met for the first time the game is kept,
+    /// and later lives begin there. `lines` holds the places of the modder's lines of talk.
+    fn lives(&mut self, mine: &Mine, lines: &BTreeSet<usize>, seed: u64, settled: &State, way: &[String]) {
+        self.play.now = settled.clone();
+        self.steps = way.to_vec();
+        self.act(&format!("set gold {RICH}"));
+        let everywhere = self.beginnings(mine);
+        if everywhere.is_empty() || (mine.options.is_empty() && lines.is_empty()) {
+            return;
+        }
+        let mut dice = seed | 1;
+        let mut roll = move |sides: usize| {
+            // xorshift64*
+            dice ^= dice >> 12;
+            dice ^= dice << 25;
+            dice ^= dice >> 27;
+            (dice.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33) as usize % sides.max(1)
+        };
+        // the game, the way to it, how often a life began there, and what of the modder's was chosen on the way
+        let mut kept = vec![(self.play.now.clone(), self.steps.clone(), 0_usize, BTreeSet::<Edge>::new())];
+        let mut many: BTreeMap<usize, usize> = BTreeMap::new();
+        // where something of the modder's could be chosen
+        let mut good: Vec<String> = Vec::new();
+        let mut made: HashMap<Edge, usize> = HashMap::new();
+        let mut met: BTreeSet<Edge> = BTreeSet::new();
+        let (mut typed, mut dull) = (0, 0);
+        while typed < LIVES && dull < DULL {
+            // mostly where the most was done already; else any
+            let far = (0..kept.len()).max_by_key(|at| (kept[*at].3.len() * 100 / (3 + kept[*at].2), *at)).unwrap_or_default();
+            let from = if roll(3) > 0 { far } else { roll(kept.len()) };
+            kept[from].2 += 1;
+            self.play.now = kept[from].0.clone();
+            self.steps.clone_from(&kept[from].1);
+            let mut done = kept[from].3.clone();
+            let mut came = String::new();
+            for _ in 0..LIFE {
+                typed += 1;
+                dull += 1;
+                let choices = self.choices();
+                let here = self.menu();
+                self.stuck(here, choices.is_empty());
+                let own = |edge: &Edge| match (edge.0, here) {
+                    (0, Some(id)) => {
+                        let menu = &self.play.world.menus[id];
+                        mine.options.contains(&format!("{} option {}", menu.name, menu.options[edge.2].name))
+                    }
+                    (1, _) => lines.contains(&edge.1),
+                    _ => false,
+                };
+                if choices.is_empty() {
+                    if !matches!(self.play.now.screen, Screen::Map) {
+                        self.home();
+                        continue;
+                    }
+                    came = match roll(10) {
+                        0 => "wait 1 days".to_owned(),
+                        1..=6 if !good.is_empty() => good[roll(good.len())].clone(),
+                        _ => everywhere[roll(everywhere.len())].clone(),
+                    };
+                    self.act(&came.clone());
+                    continue;
+                }
+                let weigh = |edge: &Edge| {
+                    let times = made.get(edge).copied().unwrap_or(0);
+                    (if own(edge) { 6_000 } else { 1_000 }) / (1 + times) + 10
+                };
+                let weights: Vec<usize> = choices.iter().map(|(edge, _)| weigh(edge)).collect();
+                if choices.iter().any(|(edge, _)| own(edge)) && !came.starts_with("wait") && !good.contains(&came) {
+                    good.push(came.clone());
+                }
+                let mut at = roll(weights.iter().sum());
+                let choice = weights.iter().position(|weight| {
+                    let hit = at < *weight;
+                    at = at.saturating_sub(*weight);
+                    hit
+                });
+                let (edge, command) = choices[choice.unwrap_or_default()].clone();
+                let mine_here = own(&edge);
+                let further = mine_here && done.insert(edge);
+                let new = mine_here && met.insert(edge);
+                *made.entry(edge).or_default() += 1;
+                let said = |robot: &Robot| robot.play.log.as_ref().map_or(0, |log| log.said.len());
+                let before = said(self);
+                self.act(&command);
+                if let Some(id) = here {
+                    let menu = &self.play.world.menus[id];
+                    self.walk.picked.insert(format!("{} option {}", menu.name, menu.options[edge.2].name));
+                }
+                let same = many.entry(done.len()).or_default();
+                if new || (further && *same < 4) {
+                    *same += 1;
+                    kept.push((self.play.now.clone(), self.steps.clone(), 0, done.clone()));
+                }
+                if new || said(self) > before {
+                    dull = 0;
+                }
+            }
+        }
+    }
+
     /// Makes every choice there is from here, and every one behind it.
     fn explore(&mut self, depth: usize) {
         let choices = self.choices();
@@ -171,12 +288,7 @@ impl Robot {
             let steps = &self.steps;
             self.first.entry(id).or_insert_with(|| steps.clone());
         }
-        if let (Some(id), true) = (here, choices.is_empty()) {
-            let name = self.play.world.menus[id].name.clone();
-            self.find(name.clone(), "no choice can be made here: the player cannot go on".to_owned(), vec![name], End::At(id));
-            // said once is enough
-            self.ways.entry(id).or_default().insert(None);
-        }
+        self.stuck(here, choices.is_empty());
         for (edge, command) in choices {
             let times = self.taken.get(&edge).copied().unwrap_or(0);
             if times >= AGAIN {
@@ -300,10 +412,11 @@ impl Robot {
     fn shorten(&mut self, find: &Find, name: &str, settled: &State, start: &[String]) -> Vec<String> {
         let Some(mut way) = find.steps.strip_prefix(start).map(<[String]>::to_vec) else { return find.steps.clone() };
         let mut tries = 0;
+        let begun = Instant::now();
         // where only the place counts, any step can go; else the last one is where it happens
         let last = usize::from(!matches!(find.end, End::At(_)));
         let mut length = way.len().saturating_sub(last);
-        while length > 0 && tries < 150 {
+        while length > 0 && tries < 150 && begun.elapsed() < SHORTEN {
             let at = (0..=way.len() - last - length).find(|at| {
                 tries += 1;
                 let shorter: Vec<String> = way[..*at].iter().chain(&way[at + length..]).cloned().collect();
@@ -455,8 +568,33 @@ fn full(table: &str, id: &str) -> String {
 }
 
 fn talk(line: &Json) -> String {
+    // the names of the states are left out: a talk that was given none gets one by its place
     let part = |at: usize| items(line).and_then(|parts| parts.get(at)).map(Json::to_string).unwrap_or_default();
-    format!("{}{}{}{}{}", part(1), part(2), part(3), part(4), part(5))
+    alike(&format!("{}{}{}", part(2), part(3), part(5)))
+}
+
+/// Local variables by the order they come in: a block that is written anew may name them anew.
+fn alike(block: &str) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut out = String::new();
+    let mut parts = block.split("\":");
+    out.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        let end = part.find('"').unwrap_or(part.len());
+        let name = &part[..end];
+        // `"list":[` is no variable, nor are words in a text
+        if out.ends_with('\\') || name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            out.push_str("\":");
+            out.push_str(part);
+            continue;
+        }
+        let at = seen.iter().position(|known| *known == name).unwrap_or_else(|| {
+            seen.push(name);
+            seen.len() - 1
+        });
+        out.push_str(&format!("\":{at}{}", &part[end..]));
+    }
+    out
 }
 
 /// How a record of a problem is called and where it is written.
@@ -597,6 +735,11 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     }
     robot.traps();
     robot.doors(&settled, &way);
+    if names.is_some() {
+        let dialogs = records.get("dialogs").map(Vec::as_slice).unwrap_or_default();
+        let lines = (0..dialogs.len()).filter(|at| mine.lines.contains(&uw_decomp::project::load::talk_key(&dialogs[*at]))).collect();
+        robot.lives(mine, &lines, args.seed.unsigned_abs(), &settled, &way);
+    }
     robot.play.now = settled.clone();
     robot.days(args.days);
 
@@ -895,6 +1038,14 @@ mod tests {
         assert!(before.finds.keys().all(|key| after.finds.contains_key(key)), "{:#?}", before.finds);
         assert_eq!(report(&names, &mine, &after, &before, &wants()), 4);
         assert_eq!(report(&names, &Mine::default(), &before, &before, &wants()), 0);
+    }
+
+    #[test]
+    fn a_line_with_other_names_for_its_variables_is_the_same_line() {
+        let line = |a: &str, b: &str| talk(&json!([1, "state", [[1, a], [2, a, b]], "Words: \":x", "next", [[3, b]]]));
+        assert_eq!(line(":x", ":y"), line(":uw_t1", ":x"));
+        assert_ne!(line(":x", ":y"), line(":x", ":x"));
+        assert_ne!(line(":x", "$y"), line(":x", ":y"));
     }
 
     #[test]
