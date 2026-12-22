@@ -1,223 +1,233 @@
 {
-  "Screen (window)": {
-    "prefix": "screen",
-    "description": "Kendi pencereni kur: arka plan, X düğmesi, Esc ile kapanma.",
+  "Menu": {
+    "prefix": "menu",
+    "description": "A menu of your own: a text and what can be chosen.",
     "body": [
-      "var ${2:close}: ui",
+      "menu ${1:OldWell};",
+      "begin",
+      "  text := '${2:An old well. You have {Player.gold} denars.}';",
       "",
-      "screen ${1:my_window} {",
-      "    on load {",
-      "        let bg = ui.panel(0.30, 0.20, 0.70, 0.70)",
-      "        bg.color = #1E1A14",
-      "        bg.alpha = 220",
-      "        ${2:close} = ui.button(\"X\")",
-      "        ${2:close}.position = (0.66, 0.65)",
-      "        $0",
-      "    }",
-      "    on event_state_change(o) {",
-      "        if o == ${2:close} {",
-      "            presentation.duration = 0",
-      "        }",
-      "    }",
-      "}",
+      "  option '${3:Throw in a coin.}' when Player.gold > 0 do",
+      "  begin",
+      "    dec(Player.gold, 1);",
+      "    message('${4:It falls for a long time.}');",
+      "  end;",
       "",
-      "on mission.escape_pressed when game.is_presentation_active(${1:my_window}) {",
-      "    presentation.duration = 0",
-      "}"
+      "  option 'Leave.' do",
+      "    Town.jump;",
+      "end;"
     ]
   },
-  "Mission event": {
-    "prefix": "on mission",
-    "description": "Görev sahnesinde bir olay olunca çalış (kitin ti_on_* olayları).",
+  "Extend a menu of the game": {
+    "prefix": "extend menu",
+    "description": "One more choice in a menu the game has.",
     "body": [
-      "on mission.${1:agent_hit}(${2:a}: ${3:agent}) {",
-      "    $0",
-      "}"
+      "extend menu ${1:Town};",
+      "begin",
+      "  option '${2:Look around.}' do",
+      "    message('${3:Nothing new.}');",
+      "end;"
     ]
   },
-  "Every object of a kind": {
-    "prefix": "for in kind",
-    "description": "Bir türün bütün nesnelerini gez (agent, troop, party, …).",
+  "Option": {
+    "prefix": "option",
+    "description": "One choice of a menu.",
     "body": [
-      "for ${1:a} in ${2:agent} where ${1:a}.is_alive {",
-      "    $0",
-      "}"
+      "option '${1:Buy a drink.}' when ${2:Player.gold >= 5} do",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Number range": {
-    "prefix": "for range",
-    "description": "0'dan n'e kadar say (n dahil değil).",
+  "Procedure": {
+    "prefix": "procedure",
+    "description": "Something to do, by a name: `Player.heal(20);`.",
     "body": [
-      "for ${1:i} in 0..${2:10} {",
-      "    $0",
-      "}"
+      "procedure ${1:Heal}(${2:who: Troop; much: integer});",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
   "Function": {
-    "prefix": "fn",
-    "description": "Kendi işlevin; dosyadan dosyaya `dosya.işlev()` ile çağrılır.",
+    "prefix": "function",
+    "description": "Something to work out and answer.",
     "body": [
-      "fn ${1:heal}(${2:a: agent}) {",
-      "    $0",
-      "}"
+      "function ${1:PriceOf}(${2:place: Town}): ${3:integer};",
+      "begin",
+      "  return ${4:100};",
+      "end;"
     ]
   },
-  "Key press": {
-    "prefix": "key",
-    "description": "Görev sahnesinde bir tuşa basınca (oyunun kendi tuşlarından kaçın).",
-    "body": [
-      "on key.pressed(${1:numpad_2}) {",
-      "    $0",
-      "}"
-    ]
-  },
-  "Every so often": {
+  "Every": {
     "prefix": "every",
-    "description": "Belli aralıkla tekrar et (saniye görev saatine, saat/gün oyun saatine göre).",
+    "description": "Runs again and again on the map.",
     "body": [
-      "every ${1:1} ${2|second,seconds,hour,hours,day,days|} {",
-      "    $0",
-      "}"
+      "every ${1:7 days} do",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Override script": {
-    "prefix": "override script",
-    "description": "Native betiğini kendi gövdenle değiştir.",
+  "Variables of the mod": {
+    "prefix": "var",
+    "description": "Values the whole mod shares and the save keeps.",
     "body": [
-      "override script.${1:game_get_troop_wage}(${2:troop, party}) -> ${3|number,text|} {",
-      "    return 0",
-      "    $0",
-      "}"
+      "var",
+      "  ${1:daysToGo}: integer := ${2:10};",
+      "  ${3:goal}: Town;"
     ]
   },
-  "Override menu": {
-    "prefix": "override menu",
-    "description": "Native menüsünün metnini ya da seçeneğini değiştir.",
+  "Fields of your own": {
+    "prefix": "record",
+    "description": "A field of your own on every town, troop, party ...",
     "body": [
-      "override menu.${1:camp} \"${2:Yeni metin}\" {",
-      "    $0",
-      "}"
+      "record ${1:Town};",
+      "  ${2:savings}: integer;",
+      "end;"
     ]
   },
-  "On game hook": {
-    "prefix": "on game",
-    "description": "Oyun kancası (game_* betik olayı).",
+  "If": {
+    "prefix": "if",
+    "description": "",
     "body": [
-      "on game.${1:start} {",
-      "    $0",
-      "}"
+      "if ${1:Player.gold > 100} then",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Class": {
-    "prefix": "class",
-    "description": "Kendi veri tipini tanımla (aynı anda yaşayabilecek en fazla örnek sayısıyla).",
+  "If else": {
+    "prefix": "if else",
+    "description": "",
     "body": [
-      "class ${1:Name} max ${2:16} {",
-      "    $0",
-      "}"
+      "if ${1:Player.gold > 100} then",
+      "  ${2:message('Rich.')}",
+      "else",
+      "  ${3:message('Poor.')};"
     ]
   },
-  "Import": {
-    "prefix": "import",
-    "description": "Başka dosyayı kütüphane olarak al (`import features.file` -> features/file.uw).",
+  "For every one": {
+    "prefix": "for in",
+    "description": "All towns, castles, villages, parties ...",
     "body": [
-      "import ${1:features.file}"
+      "for ${1:place} in ${2:towns} do",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Import as": {
-    "prefix": "import as",
-    "description": "Başka dosyayı farklı bir adla al (`import features.file as file`).",
+  "For a number": {
+    "prefix": "for to",
+    "description": "Counts, the last one too.",
     "body": [
-      "import ${1:features.file} as ${2:file}"
+      "for ${1:n} := ${2:1} to ${3:10} do",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Let": {
-    "prefix": "let",
-    "description": "Ad tanımla; değeri her okunduğunda yeniden hesaplanır (`let x = 0`).",
-    "body": [
-      "let ${1:x} = ${2:0}"
-    ]
-  },
-  "Every when": {
-    "prefix": "every when",
-    "description": "Belli aralıkla, koşul doğruysa çalış.",
-    "body": [
-      "every ${1:1} ${2|second,seconds,hour,hours,day,days|} when ${3:true} {",
-      "    $0",
-      "}"
-    ]
-  },
-  "While max": {
+  "While": {
     "prefix": "while",
-    "description": "Üst sınırı olan döngü (bir `fn` gövdesinde).",
+    "description": "",
     "body": [
-      "while ${1:true} max ${2:100} {",
-      "    $0",
-      "}"
+      "while ${1:Player.gold > 100} do",
+      "begin",
+      "  $0",
+      "end;"
     ]
   },
-  "Inline fn": {
-    "prefix": "inline fn",
-    "description": "Çağrı yerine açılan işlev.",
+  "Case": {
+    "prefix": "case",
+    "description": "One of several, by a number or a thing.",
     "body": [
-      "inline fn ${1:name}(${2:a}) {",
-      "    $0",
-      "}"
+      "case ${1:Player.level} of",
+      "  1: ${2:message('One.')};",
+      "  2: ${3:message('Two.')};",
+      "else",
+      "  ${4:message('More.')};",
+      "end;"
     ]
   },
-  "On event with max": {
-    "prefix": "on max",
-    "description": "Kendi olayını en fazla N kopyayla dinle; gövdedeki `wait` bir akış açar.",
+  "Message": {
+    "prefix": "message",
+    "description": "A line at the side of the screen.",
     "body": [
-      "event ${1:done}(${2:q}: number)",
-      "on ${1:done}(${2:q}) max ${3:2} {",
-      "    wait ${4:1} ${5|second,seconds,hour,hours,day,days|}",
-      "    $0",
-      "}"
+      "message('${1:You have {Player.gold} denars.}', ${2:green});"
     ]
   },
-  "Wait for event when": {
-    "prefix": "wait when",
-    "description": "Bir olayı yalnız koşul doğruyken bekle (`wait done(q) when q == 3`).",
+  "Screen": {
+    "prefix": "screen",
+    "description": "A window of your own; `${1:Book}.start;` opens it.",
     "body": [
-      "event ${1:done}(${2:q}: number)",
-      "fn ${3:wait_done}() {",
-      "    wait ${1:done}(${2:q}) when ${4:q == 3}",
-      "    $0",
-      "}"
+      "screen ${1:Book};",
+      "begin",
+      "  label '${2:Your book}' size 2;",
+      "  label '${3:You have {Player.gold} denars.}';",
+      "  button '${4:Give one away}' when Player.gold > 0 do",
+      "    dec(Player.gold, 1);",
+      "  button 'Done' do",
+      "    close;",
+      "end;"
     ]
   },
-  "Flow: start (wait)": {
-    "prefix": "flow start",
-    "description": "Akış tutamacı (`flow`), `wait` içeren fn, `start` ile başlatma ve `.cancel()`.",
+  "Hud": {
+    "prefix": "hud",
+    "description": "Stays on the screen while you play.",
     "body": [
-      "var ${1:my_flow}: flow",
+      "hud ${1:PurseLine};",
+      "begin",
+      "  label '${2:{Player.gold} denars}' at (900, 700);",
+      "end;"
+    ]
+  },
+  "Troop": {
+    "prefix": "troop",
+    "description": "A soldier like one of the game's, with what is different.",
+    "body": [
+      "troop ${1:RedGuard} like ${2:SwadianFootman};",
+      "begin",
+      "  name := '${3:Red Guard}';",
+      "  pluralName := '${4:Red Guards}';",
+      "  level := ${5:20};",
+      "end;"
+    ]
+  },
+  "Item": {
+    "prefix": "item",
+    "description": "A thing like one of the game's, with what is different.",
+    "body": [
+      "item ${1:RedSword} like ${2:SwordMedievalA};",
+      "begin",
+      "  name := '${3:Red Sword}';",
+      "  value := ${4:500};",
+      "end;"
+    ]
+  },
+  "Quest": {
+    "prefix": "quest",
+    "description": "`${1:FindRing}.start(someone);` begins it, `.succeed;` or `.fail;` ends it.",
+    "body": [
+      "quest ${1:FindRing};",
+      "begin",
+      "  name := '${2:Find the ring}';",
+      "  description := '${3:It was lost near the mill.}';",
+      "  group := AllQuests;",
+      "end;"
+    ]
+  },
+  "Talk": {
+    "prefix": "talk",
+    "description": "What somebody says first, and what can be answered.",
+    "body": [
+      "talk start;",
+      "begin",
+      "  when game.conversationTroop = ${1:KingHarlaus};",
+      "  say '${2:What do you want?}';",
       "",
-      "fn ${2:my_scene}() {",
-      "    wait ${3:1} ${4|second,seconds,hour,hours,day,days|}",
-      "    $0",
-      "}",
-      "",
-      "fn ${5:run_scene}() {",
-      "    ${1:my_flow} = start ${2:my_scene}()",
-      "}",
-      "",
-      "fn ${6:stop_scene}() {",
-      "    ${1:my_flow}.cancel()",
-      "}"
-    ]
-  },
-  "Flow: after (delay)": {
-    "prefix": "flow after",
-    "description": "Gecikmeli akış: `var x: flow` ve `x = after <süre> { … }`.",
-    "body": [
-      "var ${1:my_timer}: flow",
-      "",
-      "fn ${2:arm_timer}() {",
-      "    ${1:my_timer} = after ${3:1} ${4|second,seconds,hour,hours,day,days|} {",
-      "        $0",
-      "    }",
-      "}"
+      "  reply '${3:Nothing.}' do",
+      "    say '${4:Then go.}';",
+      "end;"
     ]
   }
 }

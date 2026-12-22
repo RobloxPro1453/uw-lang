@@ -256,7 +256,8 @@ Complete change log: [CHANGELOG.md](CHANGELOG.md).
 
 | Document | Scope |
 |---|---|
-| [Language Reference (EN)](docs/guide.md) | Formal syntax, types, hooks, and module system mapping |
+| [Writing a mod in UW (EN)](docs/guide.md) | The language, by examples that are built and tested |
+| [Classic syntax (EN)](docs/guide-classic.md) | The older `{ }` syntax |
 | [Kullanıcı Kılavuzu (TR)](docs/kilavuz/UW_KILAVUZU.md) | Comprehensive Turkish reference manual |
 | [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | Crate architecture, build stages, and multi-tier testing guide |
 | [Examples](examples/) | Reference projects (`alex`, `company`, `merchant`, `parite_1`–`parite_3`) |
