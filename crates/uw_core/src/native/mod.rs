@@ -81,6 +81,8 @@ pub struct Native<'a> {
     /// what the project itself adds: `trp_my_guard`, and its `const`s
     own: HashSet<String>,
     own_constants: HashMap<String, Arg>,
+    /// `const ports = [party.town_1, party.town_2]`, as written
+    const_lists: HashMap<String, String>,
     /// what only ever is yes or no: globals by name, slots as `quest.12`
     flags: HashSet<String>,
     /// scripts that may stop before their end (`script_cf_…` and those like them)
@@ -172,7 +174,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
+        let mut native = Native { atlas, const_lists: HashMap::new(), words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
@@ -291,8 +293,15 @@ impl<'a> Native<'a> {
 
     /// `const guard_wage = 12`: a name of the project's own. Refused when it already means something.
     pub fn add_constant(&mut self, name: &str, value: &str) -> Result<(), String> {
-        if self.is_taken(name) || self.own_constants.contains_key(name) {
+        if self.is_taken(name) || self.own_constants.contains_key(name) || self.const_lists.contains_key(name) {
             return Err(format!("`{name}` already means something in the game; pick another name"));
+        }
+        if let Some(items) = value.trim().strip_prefix('[').and_then(|value| value.strip_suffix(']')) {
+            for item in items.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+                read::constant_value(self, item)?;
+            }
+            self.const_lists.insert(name.to_owned(), format!("[{}]", items.trim()));
+            return Ok(());
         }
         let value = read::constant_value(self, value)?;
         self.own_constants.insert(name.to_owned(), value);

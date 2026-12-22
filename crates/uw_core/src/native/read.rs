@@ -18,9 +18,42 @@ pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>
     read_exact(native, text, script, &Exact::default())
 }
 
+/// The text's lines, with the lists a project has under a name (`const ports = […]`) standing where they are gone over.
+fn parse(native: &Native, text: &str) -> Result<Vec<Stmt>, (u32, String)> {
+    let lists = &native.const_lists;
+    if !lists.keys().any(|name| text.contains(name.as_str())) {
+        return syntax::parse(text, native.atlas.speaks());
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let (mut out, mut rest, mut quoted, mut before) = (String::with_capacity(text.len()), text, false, "");
+    while let Some(first) = rest.chars().next() {
+        let end = if word(first) { rest.find(|c| !word(c)).unwrap_or(rest.len()) } else { first.len_utf8() };
+        let (piece, next) = rest.split_at(end);
+        match lists.get(piece).filter(|_| !quoted && before == "in") {
+            Some(list) => out.push_str(list),
+            None => out.push_str(piece),
+        }
+        match first {
+            '\\' if quoted => {
+                let escaped = next.chars().next().map_or(0, char::len_utf8);
+                out.push_str(&next[..escaped]);
+                rest = &next[escaped..];
+                continue;
+            }
+            '"' => quoted = !quoted,
+            _ => {}
+        }
+        if first != ' ' {
+            before = piece;
+        }
+        rest = next;
+    }
+    syntax::parse(&out, native.atlas.speaks())
+}
+
 /// [`read`], with Native's own operations for the lines of `exact` that still stand in the text.
 pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<Op>, Error> {
-    let stmts = syntax::parse(text, native.atlas.speaks()).map_err(|(line, message)| Error { line, message })?;
+    let stmts = parse(native, text).map_err(|(line, message)| Error { line, message })?;
     let ops = compiled(native, text, &stmts, script, exact, &exact.names)?;
     if let Some(known) = exact.block(text) {
         return Ok(known.to_vec());
@@ -149,7 +182,7 @@ fn native_strays(native: &Native, script: Option<&str>, exact: &Exact, registers
     exact.texts_with(name).any(|text| {
         let mut apart = exact.names.clone();
         apart.insert(name.to_owned(), spare);
-        let Ok(stmts) = syntax::parse(text, native.atlas.speaks()) else { return false };
+        let Ok(stmts) = parse(native, text) else { return false };
         let read = |names: &HashMap<String, Reg>| compiled(native, text, &stmts, script, &by_lines, names);
         let (Ok(shared), Ok(ops)) = (read(&exact.names), read(&apart)) else { return false };
         let back = HashMap::from([(spare, exact.names[name])]);
@@ -169,7 +202,7 @@ fn script_text(native: &Native, callee: &Expr) -> Option<i64> {
 /// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`
 /// where the game has `g_camp_mode`. The kit would quietly make a new variable of each.
 pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Vec<(String, Error)> {
-    let Ok(stmts) = syntax::parse(text, native.atlas.speaks()) else { return Vec::new() };
+    let Ok(stmts) = parse(native, text) else { return Vec::new() };
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.registers = exact.names.clone();
@@ -208,7 +241,7 @@ pub fn kept(native: &Native, first: &str, rest: &str, known: &HashMap<String, Re
             }
         }
     }
-    let Ok(stmts) = syntax::parse(first, native.atlas.speaks()) else { return HashMap::new() };
+    let Ok(stmts) = parse(native, first) else { return HashMap::new() };
     let mut given = Vec::new();
     sets(&stmts, &mut given);
     let mut block = Block::new(native);
@@ -245,7 +278,7 @@ pub fn starts(native: &Native, first: &str, kept: &HashMap<String, Reg>) -> Vec<
         }
         false
     }
-    let Ok(stmts) = syntax::parse(first, native.atlas.speaks()) else { return Vec::new() };
+    let Ok(stmts) = parse(native, first) else { return Vec::new() };
     let mut unsure: Vec<Reg> = kept.iter().filter(|(name, _)| !sets(&stmts, name)).map(|(_, reg)| *reg).collect();
     unsure.sort();
     unsure.into_iter().filter_map(|reg| empty(native, reg)).collect()
@@ -476,6 +509,8 @@ pub(super) type Mark = (usize, usize, HashSet<String>, HashMap<String, String>);
 
 /// So many values one line can fill in.
 const FILLS: usize = 8;
+/// The places there are for them, from [`FIRST_TEXT`] and [`FIRST_NUMBER`] on.
+const PLACES: usize = 12;
 
 pub(super) fn is_temp(local: &str) -> bool {
     local.starts_with(":uw_t")
@@ -1334,13 +1369,17 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Err(format!("`{{{inside}?…}}` chooses by a number, and `{inside}` is a text"));
             }
             let known = self.fills.iter().position(|fill| fill == inside);
+            // what another text on the same screen shows stays as it is
+            while known.is_none() && self.fills.len() < PLACES && self.is_shown_elsewhere(words) {
+                self.fills.push(String::new());
+            }
             let at = known.unwrap_or(self.fills.len());
             let name = if words { format!("s{}", FIRST_TEXT + at as i64) } else { format!("reg{}", FIRST_NUMBER + at as i64) };
             out.push_str(&format!("{{{name}"));
             if known.is_some() {
                 continue;
             }
-            if at >= FILLS {
+            if self.fills.iter().filter(|fill| !fill.is_empty()).count() >= FILLS || at >= PLACES {
                 return Err(format!("one line can fill in {FILLS} values; put the rest in `s` registers first"));
             }
             self.fills.push(inside.to_owned());
@@ -1379,6 +1418,12 @@ impl<'n, 'a> Block<'n, 'a> {
     }
 
     /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?
+    fn is_shown_elsewhere(&self, words: bool) -> bool {
+        let at = self.fills.len() as i64;
+        let place = if words { Reg::Text(FIRST_TEXT + at) } else { Reg::Number(FIRST_NUMBER + at) };
+        self.exact.is_some_and(|exact| exact.avoid.contains(&place))
+    }
+
     fn is_ours(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Name(name) => self.register(name).is_none() && (self.is_set(name) || self.native.atlas.global(name).is_some() || self.native.constant(name).is_some()),

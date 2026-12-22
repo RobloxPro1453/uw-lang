@@ -1,0 +1,16 @@
+# Money left in the bank leaves the purse, grows in a week, and comes back.
+set gold 1000
+go praven
+pick "Go to the bank"
+expect text "You have 0 denars here"
+pick "Leave all you have"
+expect gold = 0
+expect text "You have 1000 denars here"
+pick "Leave the bank"
+wait 8 days
+go praven
+pick "Go to the bank"
+expect text "You have 1020 denars here"
+set gold 0
+pick "Take it all back"
+expect gold = 1020

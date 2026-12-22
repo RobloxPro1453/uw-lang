@@ -714,13 +714,23 @@ impl<'a> Project<'a> {
             let id = text.trim_start().strip_prefix("script").unwrap_or("").trim_start();
             id.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>()
         });
+        // a menu's text and its options' are all on the screen at once: each keeps its values in places of its own
+        let mut on_screen: HashSet<Reg> = HashSet::new();
+        let is_menu = schema.table == "menus";
         let mut compile = |text: &str| {
             let avoid = self.avoid.lock().expect("no reader panicked").get(text).cloned();
+            let shows = is_menu && text.contains("\nmessage(");
+            let apart = (shows && !on_screen.is_empty()).then(|| on_screen.iter().copied().chain(avoid.iter().flatten().copied()).collect());
+            let apart = apart.and_then(|taken| read(&self.native, text, script.as_deref(), &exact.avoiding(taken)).ok());
             let ops = match avoid {
+                _ if apart.is_some() => apart.unwrap_or_default(),
                 Some(avoid) => read(&self.native, text, script.as_deref(), &exact.avoiding(avoid))
                     .map_err(|e| format!("{e} (a script called here keeps texts of its own)"))?,
                 None => read(&self.native, text, script.as_deref(), exact)?,
             };
+            if shows && let Some(RawOp { args, .. }) = ops.last() {
+                on_screen.extend(args.iter().filter_map(|arg| if let RawArg::Str(text) = arg { Some(mentioned(text)) } else { None }).flatten());
+            }
             let opens = starts.as_ref().filter(|(first, _)| text.strip_prefix(first).is_some_and(|rest| rest.is_empty() || rest.starts_with("\nmessage(")));
             let ops: Vec<RawOp> = opens.map(|(_, ops)| to_raw(ops.clone())).into_iter().flatten().chain(ops).collect();
             self.changed.lock().expect("no reader panicked").insert(text.to_owned(), (script.clone(), to_native(&ops)));

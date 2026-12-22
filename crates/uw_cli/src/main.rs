@@ -56,6 +56,7 @@ mod tr;
 mod tui;
 mod uw_names;
 mod whereis;
+mod add;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -88,6 +89,7 @@ Temel Komutlar:
   uw sim <senaryo>          Betikleri oyun açmadan çalıştırır
 
 Ekosistem & Güncelleme:
+  uw add [parça]            Hazır bir parçayı (UW'ninki, klasör ya da GitHub adresi) moda ekler
   uw version                Sürüm, kurulum kanalı ve ikili dosya yollarını gösterir
   uw update [--check]       GitHub Releases üzerinden en son UW sürümüne günceller
 
@@ -149,6 +151,9 @@ const USAGE: &str = "usage:
       a robot plays the mod: it makes every choice it finds in menus and conversations and lets days pass,
       then names what broke, the file and line, and the shortest way to see it yourself; what the game does
       without the mod is left out (--all shows it); *.play files of the project run first as your own tests
+  uw add [<piece> | <folder> | <git address>[#<folder in it>]] [--to <folder>] [--mod <folder>]
+      copies a piece somebody wrote in UW into the mod; without a name it lists the ones that come with UW;
+      again, it brings the new version, and stops if you changed the copy
   uw balance [folder] [--days <n>] [--all]
       sets the mod's troops beside the game's of the same wage and its items beside the game's of the same
       worth, names what stands out, and what some quiet days do to the player's purse with and without the mod
@@ -357,6 +362,7 @@ fn main() -> ExitCode {
             }
         },
         Some("install-editor") => install_editor::cmd(&args[1..]),
+        Some("add") => add::cmd(&args[1..]),
         Some("deps") => deps::cmd(&args[1..]),
         Some("corpus") => corpus::cmd(&args[1..]),
         Some("log") => log::cmd(&args[1..]),

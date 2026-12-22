@@ -219,3 +219,13 @@ hataları ayrıca not edilir, sonra bakılır.
   yerinde değiştirerek başlar. Ekleme yolu kalır ama ikinci plandadır.
 - **Bugünkü döküm yetmez:** "şuan uw'ye çevirebiliyoruz ama %90'ı module system gibi." Ölçü, UW biçimine girmiş
   olması değil, Module System bilmeyen birinin okuyup değiştirebilmesidir.
+
+## Sahibinin kararı (2026-12-22, amaç çeviri değil: derleyici ve ekosistem)
+
+Sözleri: "bizim amacımız mod yapmak, niye saplantılı şekilde başka modları decompile etmeye takıldın … biz tercüman mıyız modcu mu",
+ardından "sadece mod yapmak değil, demek istediğim derleyiciyi ekosistemi geliştirmek … her şeyi yapacağız".
+
+- İş, dili ve çevresini geliştirmektir: dil, hata iletileri, editör, `uw play`/`test`, hazır parçalar ve paylaşımı, öğretim, varlık ve ekran araçları.
+- Native'i okunaklı açmak (`uw new`) bitmiş bir temeldir; bozulmasın diye testleri kalır, yeni tur işi olmaz.
+- Başkalarının modlarını çevirmek hedef değildir. Bir mod en fazla "dil buna yetiyor mu" diye bakılan kaynaktır; v1 ölçüsü olarak kalan derlem sayıları iş sırasını belirlemez.
+- Kendi modlarımızı da dilin eksiğini bulmak için yazarız; bulunan eksik derleyicide kapanır.

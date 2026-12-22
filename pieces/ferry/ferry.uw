@@ -1,0 +1,32 @@
+// Ships between the towns by the sea: pay, and you are there.
+
+const ferryPrice = 150;
+const ports = [Sargoth, Tihr, Wercheg, Rivacheg, Praven, Yalen];
+
+extend menu Town;
+begin
+  option GoToHarbour 'Go down to the harbour.' when currentTown in ports do
+    Harbour.jump();
+end;
+
+menu Harbour;
+begin
+  text := 'Gulls, tar and wet rope. A captain takes you and your men anywhere along the coast for {ferryPrice} denars.';
+
+  option SailSargoth 'Sail to Sargoth.' when currentTown <> Sargoth and Player.gold >= ferryPrice do
+    SailTo(Sargoth);
+  option SailPraven 'Sail to Praven.' when currentTown <> Praven and Player.gold >= ferryPrice do
+    SailTo(Praven);
+  option SailRivacheg 'Sail to Rivacheg.' when currentTown <> Rivacheg and Player.gold >= ferryPrice do
+    SailTo(Rivacheg);
+  option SailBack 'Go back to the town.' do
+    Town.jump();
+end;
+
+procedure SailTo(port: Town);
+begin
+  dec(Player.gold, ferryPrice);
+  MainParty.relocateNearParty(port, 1);
+  message('You step ashore at {port.name}.');
+  screen.map();
+end;

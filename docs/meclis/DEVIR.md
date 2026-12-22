@@ -1,22 +1,32 @@
-# Devir (2026-12-22 akşam; release alınmadı)
+# Devir (2026-12-22 gece; release alınmadı)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Buradan devam (2026-12-22 akşamı)
+## Buradan devam (2026-12-22 gecesi, limit sıfırlanınca ilk oturum)
 
-Sahibinin sözü: "sadece uw'ye çevirmek yetmez; yeni şeyler de katmalı". Öncelik, Module System'in **hiç veremediği** şeylerde.
+**Yön (sahibi, bu gece, kesin):** "biz tercüman mıyız … derleyiciyi, ekosistemi geliştirmek … her şeyi yapacağız". Başkasının modunu
+çevirmek/decompile etmek **iş değil**, önerme de. `uw new` (Native yazısı) bitmiş temel; yalnız bozulursa onar. Her turdan önce sor:
+"Bunu yapınca modcu yeni ne yapabilecek?" Kaynak: `docs/VISION.md` son bölüm.
 
-Bugün bitenler (hepsi `main`'de): `uw test`, `uw balance`, `uw compare`, kaynaktan `uw new --from`, `record`/mod geneli `var`, yazıda her değer, çağrı denetimi, 10 kat hızlı taklit, haritada yürüyen ordular. Özet: PROGRESS üstü; dil: `docs/DIL_PASCAL.md`.
+**En verimli yöntem (bu gece kanıtlandı):** UW ile küçük, gerçek bir parça yaz (`pieces/`), dilin takıldığı yeri derleyicide kapat, parçayı
+`.play` testiyle bırak. Üç küçük parça dört dil eksiği ve iki gerçek hata buldurdu.
 
-Sırada:
-1. **Oyun denemeleri** (CHECKUP üstü): sahibinin işi, hiçbiri denenmedi.
-2. Eşya yazısı sadeleşti (`kit-meta/records/items.toml` `sets`/`names`/`unit`/`repeats`): sıradaki aynı iş asker (`attributes`, yüz kodu) ve parti şablonu kartları. Oyunun konuşma adları artık kaymıyor (`talk.rs` `order`).
-3. Robot (`lives`): `*.play` dosyalarından ve ulaştığı yerlerden devam eder; kervan modunda 106 görülmeyen yerden 42 kaldı. Kart türleri tablo oldu (`pascal/rows.rs`); editörde kaydedilmemiş yeni `Trouble[n].x` kullanımı, kaydedene kadar "böyle betik yok" diyebilir.
-   `like` geldi (`troop RedGuard like SwadianFootman;`, `extend.rs` `next_like`/`copied`).
-   Son ekler: asker değerleri adıyla (`Player.gold := 500`; `native/read.rs` `able`), `for x in [A, B] do` (`over_these`), `uw explain` modun içinde (`uw_cli/src/whereis.rs`). Aynı yoldan sıradaki: `MainParty.riding` (`party_get_skill_level`), `Swadia.relationWith(X) := n`.
-4. Taklit: kovalama ve savaş yok, sahne oynanmıyor.
-5. Topluluk modlarının Module System kaynağıyla deneme: o modların Python betiklerini bu bilgisayarda çalıştırır, sahibinin açık izni gerekir (yalnız resmî kitle denendi).
-6. Fikirler: oyun açıkken değişikliği görme (araştırılmadı), kart türlerinin birbirini kullanması, amiral gemisi için kervan modu.
+Bu gece bitenler: `uw add` (`uw_cli/src/add.rs`: hazır parça, klasör, git), parçalar `bank`/`trainer`/`ferry`, adlı liste (`const ports = [...]`,
+`native/read.rs` `parse`), `every 7 days`/`2 minutes` (`records/form.rs` `trigger`), menü etiketlerinin değerleri çakışmıyor
+(`readable.rs` `on_screen`), `uw explain` modun içinde (`whereis.rs`), `Player.gold := 500` (`able`), `for x in [A, B]`.
+
+Sırada, bu sırayla:
+1. **Parça kütüphanesini büyüt**, her biri dili zorlasın: han (kirala, dinlen), loncada iş (görev kartı), kervan sahibi olma (parti şablonu),
+   dövüş arenası (sahne), kendi ekranı olan bir defter (sunum), yoldaşla sohbet (konuşma ağacı). Takılınan yer = derleyici işi.
+2. **Ekranlar kolay olsun:** kendi ekranını (düğme, liste, resim, sayı) kart gibi yazmak; bugün ham sunum olaylarıyla yazılıyor. En büyük eksik bu.
+3. **Öğretim:** `docs/guide.md`, `docs/ogretici/`, `docs/kilavuz/` hâlâ **eski** dili anlatıyor. Yeni dil için denenmiş örneklerle tek kılavuz; eskiler arşive.
+4. **Asker değerlerinin eşleri:** `MainParty.riding` (`party_get_skill_level`), `Swadia.relationWith(X) := n`, `Player.level` için anlaşılır hata.
+5. **Taklit:** kovalama ve savaş yok, sahne oynanmıyor; `uw play` bunları yapınca parçalar tam denenebilir.
+6. **Editör:** `uw add` ve `uw explain` bilgisi editörde; kaydedilmemiş dosyadaki yeni adlar.
+7. **Oyun denemeleri** (`docs/CHECKUP.md`): sahibinin işi; hiçbiri geçti sayılmaz.
+
+Yürütme notları: yayın `py/yayin.py` ile (yerel `main` doğrudan push edilmez), sonra bulut testini bekle. `docs/CHECKUP.md` ve
+`examples/merchant/main.uw` sahibinin elindedir, commit'lenmez. Haftalık gerçek limit yalnız `get_usage`'dan okunur; kanca uyarısı yanlış.
 
 Kod yerleri: `uw_sim/src/{known,ready,globals,slots,shared}.rs` (blok bir kez hazırlanır; işlemin adı enum), `uw_cli/src/play/{robot,balance}.rs`, `uw_cli/src/{compare,source,fields,uw_names}.rs`, `uw_core/src/native/read/own.rs`, `uw_core/src/pascal/fields.rs`.
 

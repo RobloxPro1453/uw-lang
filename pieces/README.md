@@ -1,0 +1,24 @@
+# Pieces
+
+Small, whole pieces of a mod, written in UW and meant to be read. In the folder of a mod made with `uw new`:
+
+```
+uw add                                   # what comes with UW
+uw add bank                              # copies pieces/bank into your mod
+uw add ../my_other_mod/taverns           # any folder of .uw files
+uw add https://github.com/you/repo#inn   # a folder of a git repository
+uw test                                  # plays the tests the pieces bring
+```
+
+| Piece | What it adds | What it shows |
+|---|---|---|
+| [bank](bank/bank.uw) | savings in every town, with interest | a field of your own on every town (`record`), a menu, `every 7 days` |
+| [trainer](trainer/trainer.uw) | lessons in riding and power strike | a function that works out a price, `inc(Player.riding)` |
+| [ferry](ferry/ferry.uw) | ships between towns by the sea | a list (`const ports = [...]`), `in`, a procedure with a town as its value |
+
+A piece is copied, so it is yours: read it, change it, move the folder where you like. Adding it again from the same
+place brings the new version, unless you changed a line; then nothing is written. A piece that makes something your mod
+already has under that name is refused before a file is written.
+
+**Making one:** a folder of `.uw` files, a first line `// what it is`, and a `.play` file that tries it. Extend the game
+(`extend menu Town;`) instead of changing its files, and keep what it stores in fields of its own.
