@@ -1088,7 +1088,7 @@ fn translation_text(line: &[u8]) -> Option<&str> {
 
 /// The project's atlas (with its game names) and record schemas, without the kit.
 pub fn project_atlas(dir: &Path, atlas: Option<PathBuf>) -> Result<(uw_atlas::Atlas, Vec<Schema>), String> {
-    let (mut atlas, schemas) = crate::new::atlas_and_schemas(atlas)?;
+    let (mut atlas, schemas) = crate::new::atlas_and_schemas(dir, atlas)?;
     crate::new::install_names(&mut atlas, dir)?;
     Ok((atlas, schemas))
 }
@@ -1428,7 +1428,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(None) => {}
         Err(message) => return fail(args.json, &message),
     }
-    let native_module = crate::build::find_modules().map(|modules| modules.join("Native")).filter(|path| path.is_dir());
+    let native_module = crate::base::module(dir);
     match crate::extras::ship(dir, &built.out, native_module.as_deref()).and_then(|mut lines| {
         lines.extend(crate::extras::scenes(&copies, dir, &built.out, native_module.as_deref())?);
         Ok(lines)
@@ -1454,9 +1454,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         // whole module folder, project files winning over Native's. With no Warband
         // install found there is nothing to complete from: the four folders are still
         // created and the build succeeds as before.
-        let native = crate::build::find_modules()
-            .map(|modules| modules.join("Native"))
-            .filter(|path| path.is_dir());
+        let native = crate::base::module(dir);
         match sal_d06_complete_output_folders(dir, native.as_deref(), &built.out) {
             Ok(report) => sal_d06_announce(&report, args.json),
             Err(message) => return fail(args.json, &message),
@@ -1473,7 +1471,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let Some(modules_dir) = crate::build::find_modules() else {
         return fail(args.json, "Warband's Modules folder not found; pass --no-install");
     };
-    match crate::build::install(&built.out, &modules_dir, &name) {
+    match crate::build::install_on(crate::base::module(dir).as_deref(), &built.out, &modules_dir, &name) {
         Ok(dest) => {
             // SAL-D06: `install` has just copied Native whole, so the installed folder
             // already holds its four folders; completion here only overlays the project's

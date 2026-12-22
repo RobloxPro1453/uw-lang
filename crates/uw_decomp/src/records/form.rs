@@ -401,8 +401,17 @@ impl Form<'_, '_> {
         let constant = |name: &str| self.atlas.constant(name).and_then(|c| c.value.as_u64());
         let number = partner.as_u64()?;
         let (anyone, plyr, template) = (constant("anyone")?, constant("plyr")?, constant("party_tpl")?);
+        let troop = |index: u64| -> Option<String> {
+            let entry = self.atlas.tables.get("troops")?.entries.get(index as usize)?;
+            Some(format!("troop.{}", self.atlas.game_name(entry.id.as_deref()?).or(entry.name.as_deref())?))
+        };
         let mut marks = number & !anyone & !plyr & !template;
         let mut flags = Vec::new();
+        // `other(trp_x)`: somebody else who stands there says it
+        if marks >> OTHER != 0 {
+            flags.push(troop(marks >> OTHER)?);
+            marks &= (1 << OTHER) - 1;
+        }
         for name in DIALOG_MARKS {
             let Some(bit) = constant(name).filter(|bit| *bit != 0) else { continue };
             let mask = if name.starts_with("repeat_for_") { 0xf000 } else { bit };
@@ -703,6 +712,9 @@ pub(super) const DIALOG_MARKS: &[&str] = &[
     "multi_line",
 ];
 
+/// Where a dialog line keeps the troop of `other(trp_x)` (`suf_other_bits`).
+const OTHER: u32 = 20;
+
 /// `mtef_visitor_source|mtef_team_1` as the number it is; `None` unless every name is a kit constant.
 pub(super) fn constants_value(atlas: &Atlas, text: &str) -> Option<String> {
     let mut total = Big::zero();
@@ -800,7 +812,11 @@ pub fn field_references(atlas: &Atlas, schema: &Schema, value: &Json) -> Vec<(St
     let Some(values) = items(value) else { return out };
     if schema.table == "dialogs" {
         let mask = |name: &str| atlas.constant(name).and_then(|c| c.value.as_u64()).unwrap_or(0);
-        if let Some(number) = values.first().and_then(Json::as_u64).filter(|n| n & mask("anyone") != mask("anyone")) {
+        let number = values.first().and_then(Json::as_u64);
+        if let Some(other) = number.map(|number| number >> OTHER).filter(|other| *other != 0) {
+            out.push(("troops".to_owned(), other as usize));
+        }
+        if let Some(number) = number.filter(|n| n & mask("anyone") != mask("anyone")) {
             let table = if number & mask("party_tpl") != 0 { "party_templates" } else { "troops" };
             out.push((table.to_owned(), (number & mask("anyone")) as usize));
         }
@@ -1213,7 +1229,11 @@ impl<'t> Parser<'t, '_> {
                         for mark in self.items(']')? {
                             match &mark {
                                 Value::Ident(name) if DIALOG_MARKS.contains(&name.as_str()) => marks |= mask(name),
-                                _ => return Err(format!("line {line}: expected one of: {}", DIALOG_MARKS.join(", "))),
+                                Value::Ident(name) if name.starts_with("troop.") => match partner(atlas, name) {
+                                    Some((index, false)) => marks |= index << OTHER,
+                                    _ => return Err(format!("line {line}: there is nobody called `{name}` to say this")),
+                                },
+                                _ => return Err(format!("line {line}: expected one of: {}, or somebody else who says it (`troop.<name>`)", DIALOG_MARKS.join(", "))),
                             }
                         }
                     }

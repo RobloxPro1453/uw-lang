@@ -2,6 +2,7 @@
 
 mod anlam;
 mod assets;
+mod base;
 mod build;
 mod core_build;
 mod core_build_map_preset;

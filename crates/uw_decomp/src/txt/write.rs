@@ -133,8 +133,10 @@ fn bytes(text: &str) -> Vec<u8> {
     for c in text.chars() {
         match c {
             '\n' => out.extend(b"\r\n"),
-            '\u{2013}' | '\u{96}' => out.push(0x96),
-            '\u{2014}' | '\u{97}' => out.push(0x97),
+            '\u{2013}' => out.push(0x96),
+            '\u{2014}' => out.push(0x97),
+            // never a letter: a byte of an older Windows file, read as it stood
+            '\u{80}'..='\u{9f}' => out.push(c as u8),
             c => out.extend(c.encode_utf8(&mut [0; 4]).as_bytes()),
         }
     }
@@ -142,7 +144,7 @@ fn bytes(text: &str) -> Vec<u8> {
 }
 
 /// [`bytes`] read back.
-fn unwritten(mut file: &[u8]) -> String {
+pub(super) fn unwritten(mut file: &[u8]) -> String {
     let mut out = String::new();
     loop {
         match std::str::from_utf8(file) {
@@ -701,7 +703,11 @@ impl<'a> Writer<'a> {
             );
             let carries = list(at(row, 7));
             for item in carries {
-                let _ = write!(out, "{} 0 ", self.whole(item));
+                // `itm_x|imod_y`, as other compilers let a troop carry a rusty or a masterwork one
+                let _ = match item.as_u64().filter(|item| *item >= 1 << 24) {
+                    Some(both) => write!(out, "{} {} ", both & 0xff_ffff, both & !0xff_ffff),
+                    None => write!(out, "{} 0 ", self.whole(item)),
+                };
             }
             (carries.len()..64).for_each(|_| out.push_str("-1 0 "));
             let attributes = Wide::of(at(row, 8));

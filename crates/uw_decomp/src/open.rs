@@ -45,6 +45,9 @@ pub fn module(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
     if let Some(error) = m.read_errors.first() {
         return Err(error.clone());
     }
+    // `"$first_time variable"` stands in some mods; a name is one word
+    words(&mut m.variables);
+    words(&mut m.dialog_states);
     let read = |file: &str| read_txt(&folder.join(file)).map_err(|e| format!("{}: {e}", folder.join(file).display()));
     let mut texts = HashMap::new();
     for (table, file) in FILES {
@@ -80,6 +83,12 @@ pub fn module(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
         records.insert(table.to_owned(), parse(&read(file)?, &m).map_err(|message| format!("{file}: {message}"))?);
     }
 
+    // `0.000000` says nothing of how it was typed; a trigger's times are typed as whole numbers
+    for (_, mission) in records.get_mut("mission_templates").into_iter().flatten() {
+        parts(mission).and_then(|parts| parts.get_mut(5)).and_then(self::parts).into_iter().flatten().for_each(whole_times);
+    }
+    records.get_mut("triggers").into_iter().flatten().for_each(|(_, trigger)| whole_times(trigger));
+
     let mut out = native.clone();
     out.globals = m.variables.clone();
     for (name, table) in &mut out.tables {
@@ -96,6 +105,35 @@ pub fn module(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
     out.constants.retain(|constant| stands(&constant.value));
     out.hooks = out.tables["scripts"].entries.iter().filter_map(|entry| entry.name.clone()).filter(|name| name.starts_with("game_")).collect();
     Ok(out.reindexed())
+}
+
+/// Makes every name one word, each still its own.
+pub fn words(names: &mut [String]) {
+    let is_word = |name: &str| name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let mut seen: HashSet<String> = names.iter().filter(|name| is_word(name)).cloned().collect();
+    for name in names.iter_mut().filter(|name| !is_word(name)) {
+        let mut word: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        while !seen.insert(word.clone()) {
+            word.push('_');
+        }
+        *name = word;
+    }
+}
+
+fn parts(value: &mut Json) -> Option<&mut Vec<Json>> {
+    match value {
+        Json::Array(parts) => Some(parts),
+        Json::Object(map) => map.get_mut("list")?.as_array_mut(),
+        _ => None,
+    }
+}
+
+fn whole_times(trigger: &mut Json) {
+    for time in parts(trigger).into_iter().flatten().take(3) {
+        if let Some(whole) = time.as_f64().filter(|time| time.fract() == 0.0 && (0.0..1e7).contains(time)) {
+            *time = Json::from(whole as i64);
+        }
+    }
 }
 
 /// The names a table's records have in code, in order.

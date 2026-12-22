@@ -50,7 +50,7 @@ pub struct TextProjects {
 
 impl Opened {
     fn new(folder: &Path) -> Result<Opened, String> {
-        let (mut atlas, schemas) = crate::new::atlas_and_schemas(None)?;
+        let (mut atlas, schemas) = crate::new::atlas_and_schemas(folder, None)?;
         crate::new::install_names(&mut atlas, folder)?;
         // the server lives as long as the editor's window and opens a project once
         let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas)), Vec::leak(schemas));

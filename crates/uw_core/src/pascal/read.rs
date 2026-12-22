@@ -468,7 +468,7 @@ pub(super) fn between_braces(text: &str, with: impl Fn(&str) -> Option<String>) 
 
 /// The pieces of a value between braces; `None` for the game's own marks (`{sir/madam}`, `{!}`).
 pub(super) fn value_tokens(inside: &str) -> Option<Vec<Token>> {
-    let fits = inside.starts_with(|c: char| c.is_ascii_alphabetic()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*".contains(c));
+    let fits = inside.starts_with(|c: char| c.is_ascii_alphabetic() || c == '&') && inside.chars().all(|c| c.is_ascii_alphanumeric() || "&_.(), +-*".contains(c));
     let (mut out, mut rest, mut before) = (Vec::new(), inside.trim_end(), None);
     while fits && !rest.is_empty() {
         let blank = rest.len() - rest.trim_start().len();

@@ -404,7 +404,7 @@ fn parse_troops_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
         let mut k = 0;
         while k < inv_toks.len() {
             let item = tok_i128(inv_toks[k], &ctx("troops", rec, Some(id), inv_line_no))?;
-            let _mod = tok_i128(inv_toks[k + 1], &ctx("troops", rec, Some(id), inv_line_no))?;
+            let modifier = tok_i128(inv_toks[k + 1], &ctx("troops", rec, Some(id), inv_line_no))?;
             // -1 is the writer's empty-slot pad; any other negative index is corrupt.
             if item < -1 {
                 return Err(format!(
@@ -413,7 +413,8 @@ fn parse_troops_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
                 ));
             }
             if item != -1 {
-                inventory.push(num_i128(item));
+                // the kit always writes 0; other compilers write what `itm_x|imod_y` said
+                inventory.push(num_i128(item | modifier));
             }
             k += 2;
         }

@@ -103,10 +103,7 @@ pub fn parse_all(m: &mut TxtMod) -> Result<Records, String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(format!("{}: {}: {e}", spec.table, path.display())),
         };
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(e) => e.into_bytes().iter().map(|b| *b as char).collect(),
-        };
+        let text = super::write::unwritten(&bytes);
         let records =
             (spec.parse)(&text).map_err(|e| format!("{} ({}): {e}", spec.table, path.display()))?;
         let ids: Vec<String> = records.iter().map(|(id, _)| id.clone()).collect();
@@ -647,7 +644,8 @@ pub fn parse_music(text: &str) -> Result<Vec<(String, Value)>, String> {
             }
             candidate
         };
-        out.push((id, arr(vec![txt(stem), txt(file), intv(flags), intv(cont)])));
+        let name = txt(id.strip_prefix("track_").unwrap_or(&id));
+        out.push((id, arr(vec![name, txt(file), intv(flags), intv(cont)])));
     }
     cur.finish("record after the last track")?;
     Ok(out)

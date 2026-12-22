@@ -77,8 +77,8 @@ pub fn export(
     if out.exists() {
         let empty = std::fs::read_dir(out)
             .map_err(|e| format!("{}: {e}", out.display()))?
-            .next()
-            .is_none();
+            // what the project stands on is put there first
+            .all(|entry| entry.is_ok_and(|entry| matches!(entry.file_name().to_str(), Some(".base" | "variables.lock" | "quick_strings.lock"))));
         if !empty {
             return Err(format!("{} is not empty; refusing to overwrite it (choose a new folder)", out.display()));
         }

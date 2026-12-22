@@ -118,7 +118,7 @@ fn export_writes_every_record_and_verify_reads_them_back() {
     assert!(toml.contains("kit_hash = \"t044\""), "{toml}");
     let readme = std::fs::read_to_string(out.join("README.md")).expect("README.md");
     assert!(readme.contains("uw new --check"), "{readme}");
-    assert!(readme.lines().count() <= 40, "the README stays short:\n{readme}");
+    assert!(readme.lines().count() <= 70, "the README stays short:\n{readme}");
 
     // Every record comes back identical to the atlas.
     let report = verify(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))

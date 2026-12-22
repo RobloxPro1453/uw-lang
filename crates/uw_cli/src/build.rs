@@ -1308,7 +1308,12 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
 /// complete (the old install is renamed aside first and put back if the swap fails): a copy
 /// that dies halfway — disk full, a locked file — must never take the working install with it.
 pub fn install(out: &Path, modules: &Path, name: &str) -> Result<PathBuf, String> {
-    let native = modules.join("Native");
+    install_on(None, out, modules, name)
+}
+
+/// [`install`] over another module than Native (`base`).
+pub fn install_on(base: Option<&Path>, out: &Path, modules: &Path, name: &str) -> Result<PathBuf, String> {
+    let native = base.map_or_else(|| modules.join("Native"), Path::to_path_buf);
     if !native.join("module.ini").is_file() {
         return Err(format!("{} is not a Warband Native module folder", native.display()));
     }
@@ -1321,6 +1326,9 @@ pub fn install(out: &Path, modules: &Path, name: &str) -> Result<PathBuf, String
         return Err(format!("mod name '{name}' may only use letters, digits and _"));
     }
     let dest = modules.join(name);
+    if dest == native {
+        return Err(format!("this mod was opened from {}; give your own another name", native.display()));
+    }
     if dest.exists() && !dest.join(MOD_MARKER).is_file() {
         return Err(format!(
             "{} already exists and was not made by uw; refusing to replace it (rename your mod or move that folder)",

@@ -82,12 +82,16 @@ pub fn to_pascal(dir: &Path) -> Result<(), String> {
     texts.iter().for_each(|(_, text)| things.add_plain(text, &|kind| super::kind_meant(kind).to_owned()));
     let written = each(texts, &|(file, text)| {
         let step = pascal::write(&text, &things).map_err(|e| e.to_string()).and_then(|out| {
-            pascal::same_plain(&text, &pascal::read(&out, &things).map_err(|e| e.to_string())?).map(|()| out)
+            let said = |e: pascal::Error| format!("{e}\n    {}", out.lines().nth(e.line.saturating_sub(1)).unwrap_or_default().trim());
+            pascal::same_plain(&text, &pascal::read(&out, &things).map_err(said)?).map(|()| out)
         });
         step.map(|out| (file, out)).map_err(|e| format!("{}: {e}", file.display()))
     });
-    let written = written.into_iter().collect::<Result<Vec<_>, String>>()?;
-    for (file, text) in written {
+    let wrong: Vec<&str> = written.iter().filter_map(|step| step.as_ref().err()).take(20).map(String::as_str).collect();
+    if !wrong.is_empty() {
+        return Err(wrong.join("\n"));
+    }
+    for (file, text) in written.into_iter().flatten() {
         super::write_file(file, &text)?;
     }
     super::write_file(&dir.join(THINGS), &things.plain())?;
