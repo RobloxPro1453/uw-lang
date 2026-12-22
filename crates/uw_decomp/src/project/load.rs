@@ -466,7 +466,7 @@ pub fn load_with_owners_names_and_lords(
             let place = place.or_else(|| super::cards::place(piece.card).map(|place| (place, 0)));
             let record_names = super::take_names(&mut record, schema);
             // Native's own cards say all of it; what a modder takes out of one stays out
-            if let Some(kind) = piece.card.filter(|_| atlas.resolve_ref(&format!("{}{}", schema.id_prefix, card_id(&record))).is_none()) {
+            if let Some(kind) = piece.card.filter(|_| !is_native(atlas, schema, card_id(&record))) {
                 kind.fill(&mut record);
             }
             let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
@@ -872,6 +872,11 @@ mod tests {
         assert_eq!(files.len(), 4, "{files:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Whether the game has this record, by its name in the kit or in the project.
+fn is_native(atlas: &Atlas, schema: &Schema, id: &str) -> bool {
+    atlas.reference_for(id).is_some_and(|reference| reference.starts_with(&schema.id_prefix)) || atlas.resolve_ref(&format!("{}{id}", schema.id_prefix)).is_some()
 }
 
 /// The name behind a card's first word.
