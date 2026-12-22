@@ -6,7 +6,7 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 
 Sahibinin sözü: "daha büyük işler de yapak, sadece uw'ye çevirmek yetmez, o bize yeni bişey katmaz; yeni şeyler de katmalı". Yani öncelik, Module System'in **hiç veremediği** şeylerde; dönüştürme işi ikinci sırada.
 
-1. **`uw test` robotu** (modu oyunsuz kendi kendine oynayıp bozuk yeri söyler): dal `worktree-agent-a0fdff6fc7a939262`, yarım; yeni başlamıştı, işe yarayan parça yoksa baştan. Amaç: menü, konuşma, gün gezip yalnız modun eklediği hataları, dosya satırı ve oraya giden adımlarla söylemek.
+1. **`uw test` robotu** (modu oyunsuz kendi kendine oynayıp bozuk yeri söyler): kod yazılmadı, baştan başlanacak. Amaç: menü, konuşma, gün gezip yalnız modun eklediği hataları, dosya satırı ve oraya giden adımlarla söylemek.
 2. **Yalnız oyunla kurulum** (kitsiz `uw new`): dal `worktree-agent-af25838632d7800bd`, yarım, denetlenmedi. `main`'e almadan önce sayıları ve farkı kendin ölç.
 3. Yeni şey adayları, sahibiyle seçilecek: robotun üstüne denge ölçümü (ekonomi ve savaş yüz kez oynatılır), oyun açıkken değişikliği görme (motorun izin verip vermediği araştırılmadı), modcunun kendi kart türlerinin birbirini kullanması.
 4. Module System kaynağından açma (`uw new --from <kaynak klasör>`): düşünüldü, başlanmadı; `base.rs` `find` bugün reddediyor.
