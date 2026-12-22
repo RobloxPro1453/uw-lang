@@ -178,6 +178,8 @@ struct Log {
     records: BTreeMap<String, usize>,
     /// The lines of talk that were said, by their place in the table.
     said: BTreeSet<usize>,
+    /// Choices of menus that were made: `mnu_camp option rest`.
+    picked: BTreeSet<String>,
 }
 
 fn text(value: Option<&Json>) -> String {
@@ -942,6 +944,9 @@ impl Play {
                 let menu = &world.menus[id];
                 let index = choice.checked_sub(1).and_then(|n| options.get(n)).ok_or("there is no such option")?;
                 let option = &menu.options[*index];
+                if let Some(log) = &mut self.log {
+                    log.picked.insert(format!("{} option {}", menu.name, option.name));
+                }
                 self.listen();
                 self.run(&format!("{} option {}", menu.name, option.name), &option.consequence);
                 if !self.follow(Some(id), false, 0) {
