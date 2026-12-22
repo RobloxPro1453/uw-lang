@@ -1,0 +1,48 @@
+// A bank in every town: the money you leave there grows a little each week, and is safe when you lose a battle.
+
+const bankInterest = 2;                   // out of a hundred, every week
+
+record Town;
+  savings: integer;                       // each town keeps its own
+end;
+
+extend menu Town;
+begin
+  option GoToBank 'Go to the bank.' do
+    BankCounter.jump();
+end;
+
+menu BankCounter;
+begin
+  text := 'The banker of {currentTown.name} opens a heavy book. You have {currentTown.savings} denars here, and {Player.gold} in your purse. Every week the bank adds {bankInterest} for each hundred.';
+
+  option BankLeaveSome 'Leave 100 denars.' when Player.gold >= 100 do
+  begin
+    dec(Player.gold, 100);
+    inc(currentTown.savings, 100);
+    BankCounter.jump();
+  end;
+
+  option BankLeaveAll 'Leave all you have.' when Player.gold >= 100 do
+  begin
+    inc(currentTown.savings, Player.gold);
+    Player.gold := 0;
+    BankCounter.jump();
+  end;
+
+  option BankTakeAll 'Take it all back.' when currentTown.savings > 0 do
+  begin
+    inc(Player.gold, currentTown.savings);
+    currentTown.savings := 0;
+    BankCounter.jump();
+  end;
+
+  option BankBack 'Leave the bank.' do
+    Town.jump();
+end;
+
+every 7 days do
+begin
+  for town in towns do
+    inc(town.savings, town.savings * bankInterest div 100);
+end;

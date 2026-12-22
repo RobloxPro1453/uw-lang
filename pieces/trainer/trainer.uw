@@ -1,0 +1,34 @@
+// A master at arms in every town teaches you for money. The more you know, the more the next lesson costs.
+
+function LessonPrice(level: integer): integer;
+begin
+  return 200 + level * level * 100;
+end;
+
+extend menu Town;
+begin
+  option GoToTrainer 'Look for a master at arms.' do
+    TrainingYard.jump();
+end;
+
+menu TrainingYard;
+begin
+  text := 'Wooden swords clatter in the yard. The master looks you over: "Strength {Player.strength}, riding {Player.riding}, power strike {Player.powerStrike}. What shall it be?" You have {Player.gold} denars.';
+
+  option LearnRiding 'Riding, for {LessonPrice(Player.riding)} denars.' when Player.riding < 10 and Player.gold >= LessonPrice(Player.riding) do
+  begin
+    dec(Player.gold, LessonPrice(Player.riding));
+    inc(Player.riding);
+    TrainingYard.jump();
+  end;
+
+  option LearnStrike 'Power strike, for {LessonPrice(Player.powerStrike)} denars.' when Player.powerStrike < 10 and Player.gold >= LessonPrice(Player.powerStrike) do
+  begin
+    dec(Player.gold, LessonPrice(Player.powerStrike));
+    inc(Player.powerStrike);
+    TrainingYard.jump();
+  end;
+
+  option LearnBack 'Go back to the streets.' do
+    Town.jump();
+end;

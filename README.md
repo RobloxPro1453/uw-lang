@@ -179,6 +179,7 @@ Launch **`uw-studio.exe`** directly or invoke the CLI:
 uw studio                         # Launch UW Studio desktop workbench
 uw new my_mod                     # All of Native as readable UW text, to change in place
 uw new x --from "<mod>"            # The same for any installed mod, or for a Module System source folder
+uw add bank                       # Copy a ready piece into your mod (see pieces/)
 uw play my_mod                    # Try menus, talk and days on the map in the terminal, without the game
 uw test my_mod                    # A robot plays the mod and says what it broke, and how to get there
 uw balance my_mod                 # New troops and items beside the game's of the same cost

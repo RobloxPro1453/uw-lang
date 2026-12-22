@@ -61,6 +61,13 @@ fn unit(table: &str) -> &'static str {
     if matches!(table, "triggers" | "simple_triggers") { "hour" } else { "second" }
 }
 
+/// `7 days` in hours, `2 minutes` in seconds.
+fn times(n: &Value, by: f64) -> Value {
+    let (Value::Int(text) | Value::Float(text)) = n else { return n.clone() };
+    let much = text.parse::<f64>().unwrap_or_default() * by;
+    if much.fract() == 0.0 { Value::Int(format!("{much:.0}")) } else { Value::Float(much.to_string()) }
+}
+
 /// What a field holds when the text does not say it.
 pub(super) fn default_of(field: &Field) -> Option<Value> {
     match &field.default {
@@ -1081,7 +1088,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// A trigger whose first word (`every` or `on`) is already read.
-    fn trigger(&mut self, atlas: &Atlas, first: &str, kind: Trigger) -> Result<Value, String> {
+    fn trigger(&mut self, atlas: &Atlas, first: &str, kind: Trigger, table: &str) -> Result<Value, String> {
         let line = self.line;
         let interval = if first == "on" {
             let name = self.needed_word("what happens (`on before_mission_start`)")?;
@@ -1099,11 +1106,16 @@ impl<'t> Parser<'t, '_> {
             Value::Int("0".into())
         } else {
             let n = self.number("how often (`every 3 seconds`)")?;
-            let unit = self.needed_word("`seconds` or `hours`")?;
-            if !matches!(unit.as_str(), "second" | "seconds" | "hour" | "hours") {
-                return Err(format!("line {line}: expected `seconds` or `hours`, found `{unit}`"));
+            let (here, bigger) = if unit(table) == "hour" { ("`hours` or `days`", ("day", 24.0)) } else { ("`seconds` or `minutes`", ("minute", 60.0)) };
+            let word = self.needed_word(here)?;
+            let said = word.strip_suffix('s').unwrap_or(&word);
+            match said {
+                _ if said == unit(table) => n,
+                _ if said == bigger.0 => times(&n, bigger.1),
+                "second" | "minute" => return Err(format!("line {line}: time on the map is counted in {here}; `{word}` pass only in a scene")),
+                "hour" | "day" => return Err(format!("line {line}: time in a scene is counted in {here}; `{word}` pass only on the map")),
+                _ => return Err(format!("line {line}: expected {here}, found `{word}`")),
             }
-            n
         };
         let mut given = Vec::new();
         if first == "on" {
@@ -1413,7 +1425,7 @@ pub(super) fn parse_special(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Sche
             if first != "every" && first != "on" {
                 return Err(format!("line {line}: expected `every …` after `{} {id}`", schema.kind));
             }
-            let Value::Tuple(values) = p.trigger(atlas, &first, kind)? else { unreachable!("a trigger is a tuple") };
+            let Value::Tuple(values) = p.trigger(atlas, &first, kind, &schema.table)? else { unreachable!("a trigger is a tuple") };
             return Ok(Some((bare, values)));
         }
         // the id word takes the `-` of `->` when no space stands before it
@@ -1471,5 +1483,5 @@ pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schem
         return Ok(Some((at, p.spawn(atlas, &schema.fields[at])?, true)));
     }
     let Some(kind) = trigger_of(&schema.table).filter(|_| matches!(word, "on" | "every")) else { return Ok(None) };
-    Ok(Some((field("triggers").unwrap_or(next), p.trigger(atlas, word, kind)?, true)))
+    Ok(Some((field("triggers").unwrap_or(next), p.trigger(atlas, word, kind, &schema.table)?, true)))
 }

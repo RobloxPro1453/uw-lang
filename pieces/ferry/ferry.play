@@ -1,0 +1,9 @@
+# A town inland has no harbour; from the coast one sails for money.
+set gold 200
+go suno
+expect no option "harbour"
+go praven
+pick "Go down to the harbour"
+expect no option "Sail to Praven"
+pick "Sail to Sargoth"
+expect gold = 50

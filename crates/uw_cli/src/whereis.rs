@@ -125,6 +125,17 @@ pub fn said(dir: &Path, query: &str, all: bool) -> Option<Found> {
     Some(Found { written, used })
 }
 
+/// Where the mod makes a `kind` called `name`, outside the folder `but`.
+pub fn made(root: &Path, kind: &str, name: &str, but: &Path) -> Option<String> {
+    let mut paths = Vec::new();
+    files(root, &mut paths);
+    paths.into_iter().filter(|path| !path.starts_with(but)).find_map(|path| {
+        let text = std::fs::read_to_string(&path).ok()?;
+        let line = text.lines().position(|line| line.starts_with(kind) && begins(line, name))?;
+        Some(format!("{}:{}", path.strip_prefix(root).unwrap_or(&path).display(), line + 1).replace('\\', "/"))
+    })
+}
+
 /// What a mod has of a name.
 pub struct Found {
     /// The thing itself, empty when the mod does not write it.

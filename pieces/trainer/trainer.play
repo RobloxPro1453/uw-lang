@@ -1,0 +1,11 @@
+# The second lesson costs more than the first, and without money there is none.
+set gold 550
+go praven
+pick "Look for a master"
+expect option "Riding, for 200 denars"
+pick "Riding, for"
+expect gold = 350
+expect skill riding of player = 1
+expect option "Riding, for 300 denars"
+pick "Riding, for"
+expect gold = 50

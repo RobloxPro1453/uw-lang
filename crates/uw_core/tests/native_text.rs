@@ -528,3 +528,26 @@ fn a_loop_goes_over_the_things_it_is_given() {
     assert!(ops.contains(" 0 2") && ops.contains("assign :place p_town_6") && ops.contains("assign :place p_town_7"), "{ops}");
     strict("for place in [] {\n    message(\"a\")\n}\n").unwrap_err();
 }
+
+#[test]
+fn a_named_list_stands_where_it_is_gone_over() {
+    let atlas = atlas();
+    let mut native = Native::new(&atlas).unwrap();
+    native.add_constant("ports", "[party.town_6, party.town_7]").unwrap();
+    let read = |text: &str| native::read::read(&native, text, None).map(|ops| shown(&atlas, &ops).join("\n"));
+    let ops = read("for port in ports {\n    message(\"in ports\")\n}\n").unwrap();
+    assert!(ops.contains("assign :port p_town_7") && ops.contains("in ports"), "{ops}");
+    let ops = read("a = party.town_6\nif a in ports {\n    message(\"b\")\n}\n").unwrap();
+    assert!(ops.contains("p_town_6") && ops.contains("p_town_7"), "{ops}");
+    assert!(native.add_constant("ports", "3").is_err());
+    assert!(native.add_constant("docks", "[nobody_here]").is_err());
+}
+
+#[test]
+fn a_value_keeps_off_what_the_same_screen_shows() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let apart = tidy::Exact::default().avoiding([tidy::Reg::Number(52), tidy::Reg::Number(53)].into());
+    let ops = native::read::read_exact(&native, "a = 1\nmessage(\"{a}\")\n", None, &apart).unwrap();
+    assert!(shown(&atlas, &ops).join("\n").contains("reg54"));
+}
