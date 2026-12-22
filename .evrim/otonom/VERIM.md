@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-22 · kayıt: 196 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -22,6 +22,10 @@ Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | beceri-kutuphanesi | 1 | 1.52 | 8 | 12.1 |
 | tek-claude | 3 | 1.33 | 20 | 26.7 |
 | kucuk-isler | 1 | 1.27 | 9 | 11.5 |
+| ajansiz | 2 | 1.22 | 31 | 37.8 |
+| ornek-mod-raporu | 1 | 1.09 | 45 | 49.0 |
+| oyunsuz-deneme | 1 | 1.09 | 45 | 49.0 |
+| paralel-opus-ajan | 1 | 1.09 | 45 | 49.0 |
 | dosya-basina-karsilastirma | 1 | 1.02 | 5 | 5.1 |
 | tek-akis | 12 | 1.00 | 143 | 143.5 |
 | browser-gorsel-denetim | 1 | 0.95 | 15 | 14.3 |
@@ -38,6 +42,7 @@ Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | tek-ajan | 4 | 0.66 | 46 | 30.3 |
 | claude-solo | 6 | 0.65 | 107 | 69.9 |
 | olcum-scripti | 3 | 0.58 | 25 | 14.6 |
+| kendi-kod | 3 | 0.54 | 111 | 59.4 |
 | gercek-indirme | 1 | 0.47 | 20 | 9.5 |
 | web-arastirma | 1 | 0.47 | 20 | 9.5 |
 | kanit-32-32 | 2 | 0.47 | 20 | 9.4 |
@@ -49,6 +54,7 @@ Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
 | olcum-once | 3 | 0.29 | 67 | 19.1 |
 | alt-ajan-denetim | 1 | 0.27 | 11 | 3.0 |
+| opus-ajan | 1 | 0.27 | 80 | 21.6 |
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
@@ -255,6 +261,10 @@ Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 188 | 2026-12-21T01:26 | tek-ajan, olcum-scripti, dosya-basina-karsilastirma | 5 | 5.1 | 1.02 | init'li konumlar tek satir; sira serbestligi tum kaydi ham yazima dusurdu, dosya basina sayimla yakalandi, geri alindi |
 | 189 | 2026-12-21T10:26 | tek-ajan, olcum-scripti, kanit-32-32 | 6 | 3.2 | 0.53 | betiklerde konum adi; PATH uw 0.4.0 |
 | 190 | 2026-12-21T11:23 | tek-akis, modcu-denemesi | 17 | 6.2 | 0.36 | kendi kayitlar birbirini taniyor, hata mesajlari |
+| 191 | 2026-12-22T00:54 | kendi-kod, ajansiz | 12 | 16.6 | 1.38 (tahmini) | P4: krallik karti uctan uca, Native kartlarinda baslangic degerleri |
+| 192 | 2026-12-22T03:03 | kendi-kod, ajansiz | 19 | 21.2 | 1.12 (tahmini) | P5 resim+ayar, sehir/koy/yoldas kartlari, Pascal renkleri |
+| 193 | 2026-12-22T06:48 | kendi-kod, opus-ajan | 80 | 21.6 | 0.27 (tahmini) | yazi veren fonksiyon, turler, donguler, hata satirlari, slot ayirma, yayin |
+| 194 | 2026-12-22T15:35 | paralel-opus-ajan, oyunsuz-deneme, ornek-mod-raporu | 45 | 49.0 | 1.09 (tahmini) | uw test/balance/compare, kaynaktan acma, kendi alanlar, kart tablolari, 10 kat hizli taklit; test sayisi yaklasik |
 
 ## Sonuç ve sıradaki deneme
 

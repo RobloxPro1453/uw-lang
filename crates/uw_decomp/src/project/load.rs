@@ -425,24 +425,27 @@ pub fn load_with_owners_names_and_lords(
     let mut places = Vec::new();
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
-    let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
+    let mut read: Vec<(usize, &PathBuf, Vec<_>)> = Vec::new();
     let sources = super::source::Sources::open(dir, &files);
     errors.extend(sources.twice.iter().cloned());
+    let mut texts: Vec<(&PathBuf, &str)> = Vec::new();
     for file in &files {
-        let text = match sources.text(file) {
-            Ok(text) => text,
-            Err(e) => {
-                errors.push(e);
-                continue;
-            }
-        };
+        match sources.text(file) {
+            Ok(text) => texts.push((file, text)),
+            Err(e) => errors.push(e),
+        }
+    }
+    let order = if second_text { super::talk::Talks::order(super::talk::Talks::open(dir), &texts.iter().map(|(_, text)| *text).collect::<Vec<_>>()) } else { (0..texts.len()).collect() };
+    for (at, (file, text)) in order.into_iter().map(|at| (at, texts[at])) {
         let pieces = if second_text {
             super::talk::pieces(text, &talks)
         } else {
             super::split_records(text).into_iter().map(|(start, text)| Ok(super::talk::Piece::new(start, text))).collect()
         };
-        read.push((file, pieces));
+        read.push((at, file, pieces));
     }
+    read.sort_by_key(|(at, ..)| *at);
+    let mut read: Vec<(&PathBuf, Vec<_>)> = read.into_iter().map(|(_, file, pieces)| (file, pieces)).collect();
     if second_text {
         let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).flatten().filter(|piece| super::moments::is_moment(&piece.text));
         super::moments::Moments::open(dir).number(&mut nameless.collect::<Vec<_>>());

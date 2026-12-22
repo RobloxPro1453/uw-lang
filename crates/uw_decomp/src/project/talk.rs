@@ -399,6 +399,8 @@ pub struct Talks {
     by_state: HashMap<String, Vec<usize>>,
     /// names given so far
     used: RefCell<HashSet<String>>,
+    /// how many lines were found as they were
+    found: std::cell::Cell<usize>,
 }
 
 impl Talks {
@@ -423,6 +425,27 @@ impl Talks {
         out
     }
 
+    /// The texts in the order their talks are named: first those that still say something of the game's as it was, so
+    /// that what a modder says in a file of their own does not take the place of a line of the game.
+    /// `probe` is another one of these, used up by this.
+    pub fn order(probe: Talks, texts: &[&str]) -> Vec<usize> {
+        let own: Vec<bool> = texts
+            .iter()
+            .map(|text| {
+                let before = probe.found.get();
+                (text.starts_with("talk ") || text.contains("\ntalk ")) && !probe.kept.is_empty() && {
+                    // each text by itself: one of the modder's must not use up a name first
+                    probe.used.borrow_mut().clear();
+                    pieces(text, &probe);
+                    probe.found.get() == before
+                }
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..texts.len()).collect();
+        order.sort_by_key(|at| own[*at]);
+        order
+    }
+
     /// The names for the lines of `from` that lead on without one, by what they say.
     fn names(&self, from: &str, said: &[&str]) -> Vec<String> {
         let known: &[usize] = self.by_state.get(from).map(Vec::as_slice).unwrap_or(&[]);
@@ -432,6 +455,7 @@ impl Talks {
             let sum = sum(said);
             let found = known.iter().copied().find(|n| self.kept[*n].said == sum && !used.contains(&self.kept[*n].to));
             used.extend(found.map(|n| self.kept[n].to.clone()));
+            self.found.set(self.found.get() + usize::from(found.is_some()));
             out.push(found);
         }
         // what a changed line said before: the ones left over in the same talk, in their order
@@ -1012,5 +1036,15 @@ talk guard_end {
             .collect();
         assert_eq!(heads[1], "dialog guard_talk -> guard_ask {");
         assert_eq!(heads[3], "dialog guard_talk -> uw_guard_talk_1 {");
+    }
+
+    /// A modder's own `talk` of a state of the game is read after the game's, wherever its file stands.
+    #[test]
+    fn the_games_own_talk_keeps_its_names() {
+        let talk = |asked: &str| format!("talk guard_talk {{\n    reply \"{asked}\" {{\n        say \"Yes.\"\n        close\n    }}\n}}\n");
+        let (game, own) = (&talk("Who are you?"), &talk("Buy my fish."));
+        let kept = ["Who are you?", "\"Who are you?\""].map(|said| format!("guard_talk guard_ask {}\n", sum(said))).concat();
+        assert_eq!(Talks::order(Talks::of(&kept), &["troop a {\n}\n", own, game]), [0, 2, 1]);
+        assert_eq!(Talks::order(Talks::of(""), &[own, game]), [0, 1]);
     }
 }
