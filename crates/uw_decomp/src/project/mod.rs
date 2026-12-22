@@ -16,6 +16,7 @@ pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
 
+pub use cards::unwatched;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -654,6 +655,16 @@ fn lord_pair(party: &str, troop: &str, lords: &mut HashMap<String, String>) {
     }
 }
 
+/// Who the game gives each town, castle and village to when it starts: party to `owner` and `lord`, by their
+/// kit references.
+pub fn given_at_start(atlas: &Atlas) -> BTreeMap<String, Vec<(&'static str, String)>> {
+    let mut out: BTreeMap<String, Vec<(&'static str, String)>> = BTreeMap::new();
+    for (word, given) in [("owner", owners(atlas)), ("lord", lords(atlas))] {
+        given.into_iter().for_each(|(party, to)| out.entry(party).or_default().push((word, to)));
+    }
+    out
+}
+
 /// `owner <faction>  // who gets it at game start (game_start script); change it here`: the
 /// project's game name for the faction (`swadia`) when it has one, the kit id (`fac_kingdom_1`)
 /// otherwise.
@@ -1252,6 +1263,7 @@ Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Se
       begin
         name := '{Self.nick}';
         level := 12;
+        faction := Commoners;
       end;
       every 24 hours do
         Player.removeGold(Self.wage);
@@ -1261,6 +1273,19 @@ Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Se
     begin
       nick := 'Red Jack';
     end;
+
+Oyundaki şeylere kendi bilgini eklersin (kayıtla saklanır, 0'dan başlar), modun kendi listelerini `var` ile açarsın:
+
+    record Town;
+      warehouse: integer;
+      keeper: Troop;
+      stock: array[1..5] of integer;
+    end;
+
+    var prices: array[1..20] of integer;
+
+Sonra her yerde `Praven.warehouse := 3;`, `Praven.stock[2] += 1;`, `if Praven.keeper = none then`. Numaraları
+`fields.lock` tutar; onu silme, kayıtlı oyunlar ona bağlıdır.
 
 Oyuna yeni bir şey tek kartla gelir; kartın gerisini (sahneler, dükkâncılar, yazılar, bayrak sırası) UW tamamlar:
 

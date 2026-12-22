@@ -10,6 +10,7 @@ cargo test --workspace
 - The full test run includes a real kit build of about 30 seconds. When the Module System kit or Python 2.7 is missing, the integration tests skip themselves.
 - Requirements: Python 2.7 from TaleWorlds' Module System 1.171, run only in the staging copy with `-B -E -s`.
 - Install the `uw` binary with `cargo install --path crates/uw_cli`; re-run it after pulling changes.
+- The game alone is enough for `uw new` (`setup::game_atlas`): the words come from `kit-meta/easy/*.json` and `kit-meta/words.json` (`py/words.py`), what a number means from `kit-meta/easy/meanings.json` (`UW_LEARN=1 cargo test -p uw_decomp --lib the_book_is_what_the_kit_says` writes it from the kit's atlas). These hold names only, never a text or a record.
 - Generate the atlas once, after placing the kit (it is not committed):
   1. `python py/kitrun.py --kit "Module_system 1.171" --staging target/uw-staging/d1`
   2. In `target/uw-staging/d1`: `C:/Python27/python.exe -B -E -s ../../../py/atlas_dump.py ../atlas.json`, which writes `target/uw-staging/atlas.json` (its `globals` list, the kit's `variables.txt`, came 2026-11-29: an

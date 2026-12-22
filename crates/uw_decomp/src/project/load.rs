@@ -366,6 +366,25 @@ pub struct Loaded {
     pub removed: Vec<super::removed::Removed>,
     /// new scene -> the scene whose layout it has
     pub copies: BTreeMap<String, String>,
+    /// Where every record is written.
+    pub places: Vec<Place>,
+}
+
+/// Where a record is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub table: String,
+    /// Its name, or a menu's and its choice's (`camp option rest`); a line of talk is known by [`talk_key`], a
+    /// trigger by all it says.
+    pub id: String,
+    /// `menus/camp.uw: line 40`
+    pub said: String,
+}
+
+/// A line of talk by what it says: it has no name of its own.
+pub fn talk_key(line: &Json) -> String {
+    let part = |at: usize| crate::items(line).and_then(|parts| parts.get(at)).and_then(Json::as_str).unwrap_or_default();
+    format!("{}|{}|{}", part(1), part(4), part(3))
 }
 
 /// [`load_with_owners_and_names`], plus the project's `lord` lines (T-116): the lord each center
@@ -403,6 +422,7 @@ pub fn load_with_owners_names_and_lords(
     // who owns a place may be a record the project adds: (table, id, where it is said)
     let mut late: Vec<(&str, String, String)> = Vec::new();
     let mut copies = BTreeMap::new();
+    let mut places = Vec::new();
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
@@ -541,6 +561,20 @@ pub fn load_with_owners_names_and_lords(
                             text,
                         });
                     }
+                    let known = match schema.table.as_str() {
+                        "dialogs" => talk_key(&value),
+                        "simple_triggers" | "triggers" => value.to_string(),
+                        _ => id.clone(),
+                    };
+                    let said = |n: usize| {
+                        let line = piece.map.get(n).copied().unwrap_or(start + n);
+                        sources.extended.said(format!("{}: line {line}: ", file.display())).trim_end_matches([' ', ':']).to_owned()
+                    };
+                    if schema.table == "menus" {
+                        let options = record.lines().enumerate().filter_map(|(n, line)| Some((n, line.trim().strip_prefix("option ")?.split_whitespace().next()?)));
+                        places.extend(options.map(|(n, option)| Place { table: schema.table.clone(), id: format!("{id} option {option}"), said: said(n) }));
+                    }
+                    places.push(Place { table: schema.table.clone(), id: known, said: said(0) });
                     records.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, lines: piece.map, seq, place });
                     seq += 1;
                 }
@@ -689,7 +723,7 @@ pub fn load_with_owners_names_and_lords(
         errors.extend(card.given.iter().map(|given| format!("{}: `{}` is not a field of this record", (card.said)(given.line), given.word)));
     }
     if errors.is_empty() {
-        Ok(Loaded { records: result, owners, names, lords, removed, copies })
+        Ok(Loaded { records: result, owners, names, lords, removed, copies, places })
     } else {
         Err(errors)
     }

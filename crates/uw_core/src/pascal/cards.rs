@@ -39,14 +39,14 @@ pub struct Made {
     pub from_line: usize,
 }
 
-struct Piece {
-    token: Token,
-    at: Range<usize>,
-    line: usize,
+pub(super) struct Piece {
+    pub(super) token: Token,
+    pub(super) at: Range<usize>,
+    pub(super) line: usize,
 }
 
 /// The words and signs of a text; notes are left out.
-fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
+pub(super) fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
     let (mut at, mut line) = (from, first);
     let mut out = Vec::new();
     while let Some(c) = text[at..].chars().next() {
@@ -56,7 +56,11 @@ fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
             at += 1;
         } else if rest.starts_with("//") {
             at += rest.find('\n').unwrap_or(rest.len());
-        } else if c == '\'' {
+        } else if rest.starts_with("(*") {
+            let len = rest.find("*)").map_or(rest.len(), |end| end + 2);
+            line += rest[..len].matches('\n').count();
+            at += len;
+        } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).unwrap_or_else(|| rest.find('\n').unwrap_or(rest.len()));
             out.push(Piece { token: Token::Text(rest[1..len.max(2) - 1].to_owned()), at: at..at + len, line });
             at += len;
@@ -70,14 +74,14 @@ fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
     out
 }
 
-fn word(piece: &Piece) -> Option<&str> {
+pub(super) fn word(piece: &Piece) -> Option<&str> {
     match &piece.token {
         Token::Word(word) => Some(word),
         _ => None,
     }
 }
 
-fn is(piece: Option<&Piece>, sign: &str) -> bool {
+pub(super) fn is(piece: Option<&Piece>, sign: &str) -> bool {
     piece.is_some_and(|piece| matches!(&piece.token, Token::Sign(said) if *said == sign))
 }
 
@@ -86,7 +90,7 @@ fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
     let mut depth = 0;
     for (n, piece) in pieces.iter().enumerate().skip(from) {
         match word(piece).map(str::to_ascii_lowercase).as_deref() {
-            Some("begin") => depth += 1,
+            Some("begin" | "case") => depth += 1,
             Some("end") => {
                 depth -= 1;
                 if depth == 0 {
@@ -100,7 +104,7 @@ fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
 }
 
 /// Takes a part out of a text; what follows it stays on its line.
-fn blank(text: &mut String, part: Range<usize>) {
+pub(super) fn blank(text: &mut String, part: Range<usize>) {
     let lines: String = text[part.clone()].chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
     // as many bytes as there were, so the places of the others stay
     let lines = lines + &" ".repeat(part.len());
@@ -309,7 +313,7 @@ fn fill(body: &str, name: &str, says: &BTreeMap<String, String>) -> String {
                 if let Some(value) = one {
                     n += 2;
                     end = pieces[n].at.end;
-                    let sum = !value.starts_with(['(', '[', '\'']) && [" + ", " - ", " * ", " / ", " div ", " mod "].iter().any(|sign| value.contains(sign));
+                    let sum = !value.starts_with(['(', '[', '\'', '"']) && [" + ", " - ", " * ", " / ", " div ", " mod "].iter().any(|sign| value.contains(sign));
                     Some(if sum { format!("({value})") } else { value.clone() })
                 } else {
                     own_name(word, name)
@@ -347,7 +351,12 @@ fn in_text(text: &str, name: &str, says: &BTreeMap<String, String>) -> String {
         out.push_str(&rest[..from]);
         let value = inside.trim().strip_prefix("Self.").and_then(|one| says.get(&snake(one)));
         match value {
-            Some(value) if value.starts_with('\'') => out.push_str(&value[1..value.len() - 1]),
+            Some(value) if value.starts_with(['\'', '"']) => {
+                // it may stand between quotes of the other kind
+                let (theirs, ours) = (&value[..1], &text[..1]);
+                let inside = value[1..value.len() - 1].replace(&theirs.repeat(2), theirs);
+                out.push_str(&inside.replace(ours, &ours.repeat(2)));
+            }
             Some(value) if value.starts_with(|c: char| c.is_ascii_digit() || c == '-') => out.push_str(value),
             Some(value) => out.push_str(&format!("{{{value}}}")),
             None if inside.contains(['S', 's']) => out.push_str(&format!("{{{}}}", fill(inside, name, says))),
@@ -368,6 +377,15 @@ mod tests {
         let mut cards = Cards::default();
         let rest = cards.learn(Path::new("guard.uw"), GUARD, &|word| word == "troop").unwrap();
         (cards, rest)
+    }
+
+    #[test]
+    fn a_text_of_a_card_may_hold_the_other_quote() {
+        let mut cards = Cards::default();
+        let kind = "card Note(words);\nbegin\n  procedure SelfShow;\n  begin\n    message('{Self.words}');\n    message(\"{Self.words}\");\n  end;\nend;\n";
+        cards.learn(Path::new("note.uw"), kind, &|word| word == "troop").unwrap();
+        let (_, made) = cards.lay("note First;\nbegin\n  words := \"Jack's (1; 2)\";\nend;\n").unwrap();
+        assert!(made[0].text.contains("message('Jack''s (1; 2)');") && made[0].text.contains("message(\"Jack's (1; 2)\");"), "{}", made[0].text);
     }
 
     #[test]

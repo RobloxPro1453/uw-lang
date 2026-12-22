@@ -1,0 +1,409 @@
+//! The modder's own fields (`place.warehouse`, `place.stock[2]`) and the mod's own lists (`prices[i]`): slots whose
+//! numbers were given before (`uw_decomp::fields`). A line that names one is turned into the same line with
+//! `x.slots[n]` before it is compiled, so everything a slot can do they can.
+//!
+//! A slot nobody has set is 0, and 0 is a thing of the game too (the player is troop 0). So a field that holds a
+//! thing keeps its number plus one: 0 is empty, and reads as -1, which is `none`.
+
+use std::borrow::Cow;
+
+use super::super::words::{space_of_kind, type_meant};
+use super::super::Native;
+use super::{uw_nearest, Block, Cond, Expr, Kind, Res, Role};
+use crate::pascal::{camel, fields::Told};
+
+/// A mod's own lists are kept on the player, the one troop every mod and every saved game has.
+const HOLDER: (&str, i64) = ("troop", 0);
+
+/// So many places one list can have.
+const LONGEST: i64 = 10_000;
+
+/// What a field holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Is {
+    Number,
+    /// yes or no
+    Flag,
+    /// a `troop`, a `party` …
+    Thing(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Field {
+    /// whose it is (`party`); `None` for the mod's own
+    pub of: Option<String>,
+    pub name: String,
+    pub is: Is,
+    /// a list's first and last place
+    pub bounds: Option<(i64, i64)>,
+    /// the slot of its value, or of its first one
+    pub slot: i64,
+}
+
+impl Field {
+    /// Whose slots it is one of.
+    pub fn space(&self) -> &str {
+        let of = self.of.as_deref().unwrap_or(HOLDER.0);
+        space_of_kind(of).unwrap_or(of)
+    }
+
+    pub fn is_word(&self) -> &str {
+        match &self.is {
+            Is::Number => "integer",
+            Is::Flag => "boolean",
+            Is::Thing(kind) => kind,
+        }
+    }
+
+    /// `array[1..5] of integer, kept on the party`
+    pub fn said(&self) -> String {
+        let list = self.bounds.map_or(String::new(), |(low, high)| format!("array[{low}..{high}] of "));
+        let of = self.of.as_ref().map_or("the mod's own".to_owned(), |of| format!("yours, kept on the {of}"));
+        format!("{list}{}, {of}", camel(self.is_word(), matches!(self.is, Is::Thing(_))))
+    }
+
+    fn slots(&self) -> std::ops::RangeInclusive<i64> {
+        self.slot..=self.slot + self.bounds.map_or(0, |(low, high)| high - low)
+    }
+}
+
+impl Native<'_> {
+    /// What the modder told, checked; its slot is still to be given.
+    pub fn field_told(&self, told: &Told) -> Result<Field, String> {
+        let shown = camel(&told.name, false);
+        let of = match &told.of {
+            None => None,
+            Some(of) => {
+                let kind = type_meant(of);
+                if !self.words.is_head(kind) || space_of_kind(kind).is_none() {
+                    return Err(format!("a `{}` cannot be given fields; these can: Troop, Party (and Town, Castle, Village), Faction, Item, Quest, Scene, PartyTemplate, Agent", camel(of, true)));
+                }
+                Some(kind.to_owned())
+            }
+        };
+        match &of {
+            Some(kind) => {
+                let word = self.words.all().any(|word| word.word == told.name && word.has_object() && word.subject == *kind);
+                let slot = self.words.slot(Some(kind), &told.name).is_some_and(|(space, _)| Some(&*space) == space_of_kind(kind));
+                if word || slot || told.name == "slots" {
+                    return Err(format!("a {kind} of the game already has `.{shown}`; pick another name"));
+                }
+            }
+            None if self.is_taken(&told.name) || self.constant(&told.name).is_some() => {
+                return Err(format!("`{shown}` already means something in the game; pick another name"));
+            }
+            None if self.game_calls(&told.name) => {
+                return Err(format!("the game's own code uses `{shown}` for something of its own; pick another name"));
+            }
+            None => {}
+        }
+        let is = match told.is.as_str() {
+            "integer" | "number" => Is::Number,
+            "boolean" => Is::Flag,
+            "text" | "string" | "real" | "position" | "pos" => {
+                return Err(format!("`{shown}` cannot hold a {}: a saved game keeps whole numbers, yes or no (`boolean`), and things (`Troop`, `Town` …)", told.is));
+            }
+            word => match type_meant(word) {
+                kind if self.words.is_head(kind) && (self.words.heads.contains_key(kind) || space_of_kind(kind).is_some()) => Is::Thing(kind.to_owned()),
+                _ => return Err(format!("nothing is a `{}`; a field is an integer, a boolean, a Troop, a Town, a Faction, an Item …", camel(word, true))),
+            },
+        };
+        let bounds = match &told.bounds {
+            None => None,
+            Some((low, high)) => {
+                let number = |said: &String| match said.parse::<i64>().ok().or_else(|| if let Some(super::Arg::Int(n)) = self.constant(said) { Some(n) } else { None }) {
+                    Some(n) if n.abs() <= 1_000_000 => Ok(n),
+                    _ => Err(format!("`{}` is no whole number a list can begin or end with", camel(said, false))),
+                };
+                let (low, high) = (number(low)?, number(high)?);
+                if high < low {
+                    return Err(format!("`{shown}` ends before it begins: array[{low}..{high}]"));
+                }
+                if high - low >= LONGEST {
+                    return Err(format!("`{shown}` is too long: a list has {LONGEST} places at most"));
+                }
+                Some((low, high))
+            }
+        };
+        Ok(Field { of, name: told.name.clone(), is, bounds, slot: 0 })
+    }
+
+    pub fn add_field(&mut self, field: Field) {
+        if !self.fields.contains(&field) {
+            self.fields.push(field);
+        }
+    }
+
+    /// The modder's own fields of a kind of thing (of any, when it is not known).
+    pub fn own_fields<'s>(&'s self, kind: Option<&'s str>) -> impl Iterator<Item = &'s Field> {
+        let space = kind.map(|kind| space_of_kind(type_meant(kind)));
+        self.fields.iter().filter(move |field| field.of.is_some() && space.is_none_or(|space| space == Some(field.space())))
+    }
+
+    /// The mod's own variables and lists.
+    pub fn own_lists(&self) -> impl Iterator<Item = &Field> {
+        self.fields.iter().filter(|field| field.of.is_none())
+    }
+
+    /// Does the game's code call a variable of its own this, as it is written here?
+    fn game_calls(&self, name: &str) -> bool {
+        fn any(value: &serde_json::Value, name: &str) -> bool {
+            match value {
+                serde_json::Value::String(text) => text.strip_prefix(':').is_some_and(|local| local == name || local.strip_suffix("_no").or(local.strip_suffix("_id")) == Some(name)),
+                serde_json::Value::Array(items) => items.iter().any(|item| any(item, name)),
+                serde_json::Value::Object(map) => map.values().any(|item| any(item, name)),
+                _ => false,
+            }
+        }
+        self.atlas.tables.values().flat_map(|table| &table.entries).any(|entry| any(&entry.value, name))
+    }
+}
+
+/// `x + 1`: a thing as a field keeps it.
+fn kept(value: Expr) -> Expr {
+    match value {
+        Expr::Int(n) => Expr::Int(n + 1),
+        // it was just read from one
+        Expr::Call(callee, mut args) if matches!(args.as_slice(), [(None, Expr::Bin("-", cell, one))] if matches!((&**cell, &**one), (Expr::Slot(..), Expr::Int(1)))) => {
+            match args.remove(0).1 {
+                Expr::Bin(_, cell, _) => *cell,
+                _ => Expr::Call(callee, args),
+            }
+        }
+        other => Expr::Bin("+", Box::new(other), Box::new(Expr::Int(1))),
+    }
+}
+
+impl<'n> Block<'n, '_> {
+    /// A value with what is the modder's own in it as slots.
+    pub(super) fn own_value<'e>(&self, expr: &'e Expr) -> Res<Cow<'e, Expr>> {
+        if self.native.fields.is_empty() { Ok(Cow::Borrowed(expr)) } else { self.value(expr).map(Cow::Owned) }
+    }
+
+    pub(super) fn own_cond<'e>(&self, cond: &'e Cond) -> Res<Cow<'e, Cond>> {
+        if self.native.fields.is_empty() { Ok(Cow::Borrowed(cond)) } else { self.asked(cond).map(Cow::Owned) }
+    }
+
+    pub(super) fn own_line<'e>(&self, line: &'e Kind) -> Res<Cow<'e, Kind>> {
+        if self.native.fields.is_empty() {
+            return Ok(Cow::Borrowed(line));
+        }
+        Ok(Cow::Owned(match line {
+            Kind::Set(place, value) => match self.cell(place)? {
+                Some((cell, field)) => {
+                    let value = self.value(value)?;
+                    self.field_takes(field, &value)?;
+                    Kind::Set(cell, if matches!(field.is, Is::Thing(_)) { kept(self.number(value)) } else { value })
+                }
+                None => Kind::Set(self.place_of(place)?, self.value(value)?),
+            },
+            Kind::Change(sign, place, value) => match self.cell(place)? {
+                Some((_, field)) if field.is != Is::Number => return Err(format!("`{}` holds a {}, and only a number can be changed like this", camel(&field.name, false), field.is_word())),
+                Some((cell, _)) => Kind::Change(sign, cell, self.value(value)?),
+                None => Kind::Change(sign, self.place_of(place)?, self.value(value)?),
+            },
+            Kind::Run(expr) => Kind::Run(self.value(expr)?),
+            Kind::Ask(expr) => Kind::Ask(self.value(expr)?),
+            Kind::Return(expr) => Kind::Return(self.value(expr)?),
+            Kind::Require(cond) => Kind::Require(self.asked(cond)?),
+            Kind::Var(names) => {
+                if let Some((name, _)) = names.iter().find(|(name, _)| self.native.own_lists().any(|field| field.name == *name)) {
+                    return Err(format!("`{}` is a variable of the whole mod already; pick another name", camel(name, false)));
+                }
+                return Ok(Cow::Borrowed(line));
+            }
+            Kind::Params(_) | Kind::Arms(_) | Kind::For { .. } | Kind::Continue => return Ok(Cow::Borrowed(line)),
+        }))
+    }
+
+    /// `; you can give it one: …`, when nothing of that name is there.
+    pub(super) fn give_it(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> String {
+        let Some(kind) = kind.filter(|kind| given == 0 && role != Role::Run && self.native.atlas.speaks() && space_of_kind(kind).is_some()) else { return String::new() };
+        if let Some(near) = uw_nearest(word, self.native.own_fields(Some(kind)).map(|field| field.name.as_str())) {
+            return format!("; did you mean your own `.{}`?", camel(near, false));
+        }
+        format!("; to give it one of your own: `record {}; {}: integer; end;`", camel(kind, true), camel(word, false))
+    }
+
+    /// The object and the field `x.stock` or `prices` names, if it is the modder's.
+    fn whose(&self, expr: &Expr) -> Res<Option<(Expr, &'n Field)>> {
+        let native = self.native;
+        match expr {
+            Expr::Name(name) => Ok(native.own_lists().find(|field| field.name == *name).map(|field| (Expr::Int(HOLDER.1), field))),
+            Expr::Dot(object, word) => {
+                let named = || native.fields.iter().filter(|field| field.of.is_some() && field.name == *word);
+                if named().next().is_none() || matches!(&**object, Expr::Name(head) if matches!(head.as_str(), "global" | "local") || native.words.plain_word(head, word, Role::Get, 0).is_some()) {
+                    return Ok(None);
+                }
+                if let Expr::Name(head) = &**object
+                    && !self.is_set(head)
+                    && native.words.heads.contains_key(head)
+                {
+                    // `item.bread`: a thing of the game
+                    return Ok(None);
+                }
+                let object = self.value(object)?;
+                let field = match self.kind(&object) {
+                    Some(kind) => named().find(|field| space_of_kind(&kind) == Some(field.space())),
+                    None => {
+                        let mut all = named();
+                        let first = all.next();
+                        if let (Some(first), Some(other)) = (first, all.next()) {
+                            let word = camel(word, false);
+                            return Err(format!("`.{word}` could be a {}'s or a {}'s; say what it is: `var x: {};`", first.space(), other.space(), camel(first.space(), true)));
+                        }
+                        first
+                    }
+                };
+                Ok(field.map(|field| (object, field)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The slot a field, or a place of a list, is.
+    fn cell(&self, expr: &Expr) -> Res<Option<(Expr, &'n Field)>> {
+        let (found, at) = match expr {
+            Expr::Slot(list, at) => (self.whose(list)?, Some(&**at)),
+            Expr::Name(_) | Expr::Dot(..) => (self.whose(expr)?, None),
+            _ => return Ok(None),
+        };
+        let Some((object, field)) = found else { return Ok(None) };
+        let shown = camel(&field.name, false);
+        let slot = match (field.bounds, at) {
+            (None, None) => Expr::Int(field.slot),
+            (None, Some(_)) => return Err(format!("`{shown}` is one value, not a list")),
+            (Some((low, _)), None) => return Err(format!("`{shown}` is a list; say which one of it: `{shown}[{low}]`")),
+            (Some((low, high)), Some(at)) => {
+                let at = self.value(at)?;
+                match self.value_of(&at) {
+                    Some(n) if n < super::REG0 && !(low..=high).contains(&n) => return Err(format!("`{shown}` has no {n}: it goes from {low} to {high}")),
+                    Some(n) if n < super::REG0 => Expr::Int(field.slot + n - low),
+                    // always a sum of its own, so that two mods can be put together (`uw_decomp::fields::apart`)
+                    _ => Expr::Bin("+", Box::new(at), Box::new(Expr::Int(field.slot - low))),
+                }
+            }
+        };
+        let kind = field.of.as_deref().unwrap_or(HOLDER.0).to_owned();
+        let object = Expr::Call(Box::new(Expr::Name(kind)), vec![(None, object)]);
+        Ok(Some((Expr::Slot(Box::new(object), Box::new(slot)), field)))
+    }
+
+    fn value(&self, expr: &Expr) -> Res<Expr> {
+        if let Some((cell, field)) = self.cell(expr)? {
+            return Ok(match &field.is {
+                Is::Thing(kind) => {
+                    let value = Expr::Bin("-", Box::new(cell), Box::new(Expr::Int(1)));
+                    Expr::Call(Box::new(Expr::Name(kind.clone())), vec![(None, value)])
+                }
+                _ => cell,
+            });
+        }
+        let boxed = |expr: &Expr| self.value(expr).map(Box::new);
+        Ok(match expr {
+            Expr::Dot(..) | Expr::Slot(..) => self.place_of(expr)?,
+            Expr::Call(callee, args) => {
+                let callee = match &**callee {
+                    Expr::Dot(object, word) => Expr::Dot(boxed(object)?, word.clone()),
+                    other => other.clone(),
+                };
+                let args = args.iter().map(|(name, arg)| Ok((name.clone(), self.value(arg)?))).collect::<Res<_>>()?;
+                Expr::Call(Box::new(callee), args)
+            }
+            Expr::Bin(sign, a, b) => Expr::Bin(sign, boxed(a)?, boxed(b)?),
+            Expr::Range(a, b) => Expr::Range(boxed(a)?, boxed(b)?),
+            Expr::List(items) => Expr::List(items.iter().map(|item| self.value(item)).collect::<Res<_>>()?),
+            Expr::Int(_) | Expr::Text(_) | Expr::Name(_) => expr.clone(),
+        })
+    }
+
+    /// Something of the game's, which may stand on something of the modder's: `place.keeper.renown`.
+    fn place_of(&self, expr: &Expr) -> Res<Expr> {
+        Ok(match expr {
+            Expr::Dot(object, word) => Expr::Dot(Box::new(self.value(object)?), word.clone()),
+            Expr::Slot(object, at) => {
+                let (object, at) = (self.value(object)?, self.value(at)?);
+                if let (Some(kind), Some(n)) = (self.kind(&object), self.value_of(&at))
+                    && let Some(field) = self.native.fields.iter().find(|field| space_of_kind(&kind) == Some(field.space()) && field.slots().contains(&n))
+                {
+                    return Err(format!("slot {n} of a {kind} is where your own `{}` is kept; take another number", camel(&field.name, false)));
+                }
+                Expr::Slot(Box::new(object), Box::new(at))
+            }
+            other => other.clone(),
+        })
+    }
+
+    fn asked(&self, cond: &Cond) -> Res<Cond> {
+        let all = |parts: &[Cond]| parts.iter().map(|part| self.asked(part)).collect::<Res<Vec<_>>>();
+        Ok(match cond {
+            Cond::And(parts) => Cond::And(all(parts)?),
+            Cond::Or(parts) => Cond::Or(all(parts)?),
+            Cond::Not(inner) => Cond::Not(Box::new(self.asked(inner)?)),
+            Cond::Compare(sign, left, right) => {
+                let turned = match *sign {
+                    "<" => ">",
+                    ">" => "<",
+                    "<=" => ">=",
+                    ">=" => "<=",
+                    same => same,
+                };
+                for (sign, own, other) in [(*sign, left, right), (turned, right, left)] {
+                    if let Some((cell, field)) = self.cell(own)? {
+                        let other = self.value(other)?;
+                        self.field_takes(field, &other)?;
+                        let other = if matches!(field.is, Is::Thing(_)) { kept(self.number(other)) } else { other };
+                        return Ok(Cond::Compare(sign, cell, other));
+                    }
+                }
+                Cond::Compare(sign, self.value(left)?, self.value(right)?)
+            }
+            Cond::In(value, Expr::List(items)) if self.cell(value)?.is_some() => {
+                let parts = items.iter().map(|item| self.asked(&Cond::Compare("==", value.clone(), item.clone()))).collect::<Res<Vec<_>>>()?;
+                if parts.is_empty() {
+                    return Err("nothing can be in an empty list".to_owned());
+                }
+                Cond::Or(parts)
+            }
+            Cond::In(value, range) => Cond::In(self.value(value)?, self.value(range)?),
+            Cond::Test(expr) => match self.cell(expr)? {
+                Some((cell, Field { is: Is::Flag, .. })) => Cond::Compare("==", cell, Expr::Int(1)),
+                Some((cell, _)) => Cond::Compare("!=", cell, Expr::Int(0)),
+                None => Cond::Test(self.value(expr)?),
+            },
+        })
+    }
+
+    /// The number a value always has, if it does: `none` is -1.
+    fn number(&self, value: Expr) -> Expr {
+        match self.fold(&value) {
+            Some(n) => Expr::Int(n),
+            None => value,
+        }
+    }
+
+    /// Can the field hold this? Only what is sure is refused.
+    fn field_takes(&self, field: &Field, value: &Expr) -> Res<()> {
+        let shown = camel(&field.name, false);
+        let what = match &field.is {
+            Is::Thing(kind) => format!("a {kind}"),
+            Is::Number => "a number".to_owned(),
+            Is::Flag => "yes or no".to_owned(),
+        };
+        if matches!(value, Expr::Text(_)) || self.is_text(value) {
+            return Err(format!("`{shown}` holds {what}, not a text"));
+        }
+        let sure = match value {
+            Expr::Name(name) => self.told.get(name).cloned(),
+            Expr::Dot(object, word) if self.atom_is_plain(object, word) => self.kind(value),
+            Expr::Call(callee, args) if args.len() == 1 && matches!(&**callee, Expr::Name(name) if self.native.words.is_head(name) && !self.is_callable(name)) => self.kind(value),
+            _ => None,
+        };
+        match (&field.is, sure) {
+            (Is::Thing(_), _) if matches!(value, Expr::Int(n) if *n != -1) => Err(format!("`{shown}` holds {what}, not a number; `none` is no {}", field.is_word())),
+            (Is::Thing(kind), Some(sure)) if type_meant(&sure) != kind => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
+            (Is::Number | Is::Flag, Some(sure)) => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
+            _ => Ok(()),
+        }
+    }
+}

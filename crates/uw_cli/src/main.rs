@@ -16,10 +16,12 @@ mod deps;
 mod check;
 mod lsp;
 mod legacy_conv;
+mod compare;
 mod corpus;
 mod patchload;
 mod report;
 mod play;
+mod source;
 mod sim;
 mod tried;
 mod tries;
@@ -33,6 +35,7 @@ mod effects;
 mod embedded_meta;
 mod explain;
 mod extras;
+mod fields;
 mod flow_json;
 mod roundtrip;
 mod graph;
@@ -51,6 +54,7 @@ mod self_update;
 mod setup;
 mod tr;
 mod tui;
+mod uw_names;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -68,7 +72,9 @@ Temel Komutlar:
   uw check [klasör]         Modu derlemeden hata kontrolünden geçirir
   uw build [klasör]         Modu derler ve Warband/Modules içine kurar (--verbose ile ayrıntılı)
   uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
-  uw setup                  Module System 1.171 ve atlas.json kurulumunu yapar
+  uw new <mod-adı>          Oyunun tamamını değiştirilebilir .uw metni olarak açar (yalnız oyun yeter)
+  uw compare <mod> [mod]    Bir modun oyunda neyi değiştirdiğini (ya da iki modun farkını) gösterir
+  uw setup                  İsteğe bağlı: Module System 1.171'i indirir (yerel değişken adları kitteki gibi olur)
 
 İnceleme & Araçlar:
   uw words [arama]          Oyun kelimeleri, işlemler ve sabitler (Atlas)
@@ -93,7 +99,8 @@ const USAGE: &str = "usage:
   uw update [--check] [--force] [--json]
       check GitHub Releases (RobloxPro1453/uw-lang) and update uw / uw-studio in place
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
-      download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
+      optional for `uw new` projects, which need only the game: download the official TaleWorlds Module System 1.171
+      and build atlas.json, for the kit's own names of local variables (`uw create` mods get it on their first build)
   uw create <mod name>
       start a new UW mod folder here (`main.uw` at the root; put `.uw` files in any folder);
       then `cd <mod name>` and `uw check` or `uw build`
@@ -134,6 +141,13 @@ const USAGE: &str = "usage:
       play the mod's menus, conversations, scripts and days in the terminal, without the game;
       type help inside; --script (or piped input) runs a list of commands, and a failed `expect`
       makes the exit code 1; --strict stops at the first problem
+  uw test [folder] [--days <n>] [--steps <n>] [--seed <n>] [--all]
+      a robot plays the mod: it makes every choice it finds in menus and conversations and lets days pass,
+      then names what broke, the file and line, and the shortest way to see it yourself; what the game does
+      without the mod is left out (--all shows it); *.play files of the project run first as your own tests
+  uw balance [folder] [--days <n>] [--all]
+      sets the mod's troops beside the game's of the same wage and its items beside the game's of the same
+      worth, names what stands out, and what some quiet days do to the player's purse with and without the mod
   uw sim <scenario.json> | uw sim --list
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error;
@@ -179,7 +193,7 @@ const USAGE: &str = "usage:
       [folder]: with --json, the project folder whose names.uw is read (default: this folder)
       --tr: the official Turkish csv folder (Modules/Native/languages/tr), to show the
       Turkish in-game text too (the default install is used when it is not given)
-  uw words [folder] [--json] [--atlas <atlas.json>]
+  uw words [<part of a name>] [folder] [--json] [--atlas <atlas.json>]
       every name a .uw file may use (game names, lib/fns words, object fields, keywords),
       one per line: --json gives {\"label\",\"kind\",\"detail\"} (kind: name|word|field|keyword)
       --core: core-language words as JSON lines; --editor-json: one JSON document for editor generators
@@ -210,6 +224,13 @@ const USAGE: &str = "usage:
       shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, a starter features/ folder)
   uw new --check <dir>
       read such a folder back and name the records that are not Native's any more; installs nothing
+  uw compare \"<mod>\" [\"<another mod>\"] [<name>] [--full] [--only troops,items] [--out <file.md>]
+      what a mod changes in the game: how many troops, items, menus … are changed, new or gone, and what changed in each;
+      with two mods (or two versions of one), what the second has another way than the first;
+      inside a `uw new` project without a mod: what you changed so far.
+      <mod> is a name in the game's Modules folder, a folder, or a `uw new` project;
+      <name> (`knight`) or --only (kinds or names) shows just those; --full shows the changed lines;
+      --out writes all of it to a file
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]
       write the project folder's whole tables, build them with the kit and install the mod;
       --compare-native: say how many output files are byte-identical to Native;
@@ -303,6 +324,8 @@ fn main() -> ExitCode {
         Some("lsp") => lsp::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
         Some("play") => play::cmd(&args[1..]),
+        Some("test") => play::robot::cmd(&args[1..]),
+        Some("balance") => play::balance::cmd(&args[1..]),
         Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),
@@ -314,6 +337,7 @@ fn main() -> ExitCode {
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
         Some("decompile") => decompile::cmd(&args[1..]),
         Some("new") => new::cmd(&args[1..]),
+        Some("compare") => compare::cmd(&args[1..]),
         Some("build-project") => build_project::cmd(&args[1..]),
         Some("rename") if args.get(1).map(String::as_str) == Some("module") => rename_module(&args[2..]),
         Some("rename") => rename::cmd(&args[1..]),
@@ -950,12 +974,14 @@ fn parse(args: &[String]) -> Result<Common, String> {
 pub(crate) fn atlas_path(path: Option<PathBuf>) -> Result<PathBuf, String> {
     path.or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(find_atlas)
-        .ok_or_else(|| {
-            format!(
-                "no atlas found ({ATLAS_REL} or standalone cache); run `uw setup` (or `uw build`) to download \
-                 Module System 1.171 and generate it automatically"
-            )
-        })
+        .ok_or_else(no_atlas)
+}
+
+/// What to say when neither the game nor an atlas of the kit is here.
+pub(crate) fn no_atlas() -> String {
+    "Warband was not found, and UW reads the game's words and records from it. Say where its Modules folder is with \
+     `UW_MODULES=<Warband>/Modules`, or run `uw setup` to use the Module System kit instead"
+        .to_owned()
 }
 
 pub fn load(path: Option<PathBuf>) -> Result<model::Model, String> {
@@ -1576,8 +1602,14 @@ fn build_folder_index(args: &[String]) -> Option<usize> {
     None
 }
 
+/// The kit's atlas, else one read from the game's own Native.
 pub(crate) fn find_atlas() -> Option<PathBuf> {
-    setup::find_existing_atlas(None)
+    setup::find_existing_atlas(None).or_else(|| {
+        setup::game_atlas().unwrap_or_else(|message| {
+            eprintln!("the game's Native does not read: {message}");
+            None
+        })
+    })
 }
 
 /// `uw rename module <old.uw> <new.uw> [<dir>]` (C1.4): moves a core project file keeping its saved names.

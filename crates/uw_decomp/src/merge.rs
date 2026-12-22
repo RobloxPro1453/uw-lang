@@ -28,7 +28,7 @@ pub struct Report {
     pub moved: Vec<String>,
 }
 
-type Records = BTreeMap<String, Vec<(String, Json)>>;
+pub(crate) type Records = BTreeMap<String, Vec<(String, Json)>>;
 
 /// The tables of `first` with what `second` changed in `native` put in.
 pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas) -> Result<(Atlas, Report), String> {
@@ -208,7 +208,7 @@ fn keys(entries: &[Entry]) -> Vec<String> {
 }
 
 /// Every record, the ones its numbers point at said by name.
-fn named(atlas: &Atlas, schemas: &[Schema]) -> Records {
+pub(crate) fn named(atlas: &Atlas, schemas: &[Schema]) -> Records {
     let keys: BTreeMap<&String, Vec<String>> = atlas.tables.iter().map(|(name, table)| (name, keys(&table.entries))).collect();
     let name = |table: &str, at: u64| keys.get(&table.to_owned())?.get(usize::try_from(at).ok()?).map(String::as_str);
     let constant = |name: &str| atlas.constant(name).and_then(|constant| constant.value.as_u64()).unwrap_or(0);
@@ -382,11 +382,11 @@ fn listed_table(table: &str, n: &[(String, Json)], a: &[(String, Json)], b: &[(S
 
 // ---- values ------------------------------------------------------------------------------------------------
 
-fn items(value: &Json) -> Option<&Vec<Json>> {
+pub(crate) fn items(value: &Json) -> Option<&Vec<Json>> {
     value.as_array().or_else(|| value.get("list")?.as_array())
 }
 
-fn items_mut(value: &mut Json) -> Option<&mut Vec<Json>> {
+pub(crate) fn items_mut(value: &mut Json) -> Option<&mut Vec<Json>> {
     match value {
         Json::Array(items) => Some(items),
         Json::Object(map) => map.get_mut("list")?.as_array_mut(),
@@ -398,12 +398,12 @@ fn list(value: &Json) -> Option<&Vec<Json>> {
     value.get("list")?.as_array()
 }
 
-fn is_local(value: &Json) -> Option<&str> {
+pub(crate) fn is_local(value: &Json) -> Option<&str> {
     value.as_str().filter(|text| text.starts_with(':'))
 }
 
 /// A value as text to compare by: how a list's locals are called says nothing.
-fn said(value: &Json) -> String {
+pub(crate) fn said(value: &Json) -> String {
     fn walk(value: &Json, locals: &mut HashMap<String, usize>, out: &mut String) {
         if let Some(items) = list(value) {
             let mut own = HashMap::new();
@@ -512,12 +512,12 @@ fn is_whole(code: &[Json]) -> bool {
     open == 0
 }
 
-fn locals(code: &[Json]) -> HashSet<String> {
+pub(crate) fn locals(code: &[Json]) -> HashSet<String> {
     code.iter().filter_map(Json::as_array).flatten().filter_map(is_local).map(str::to_owned).collect()
 }
 
 /// `code` with its locals called as `base` calls them; the ones it adds get names nobody has.
-fn rename(base: &[Json], code: &[Json], taken: &mut HashSet<String>) -> Vec<Json> {
+pub(crate) fn rename(base: &[Json], code: &[Json], taken: &mut HashSet<String>) -> Vec<Json> {
     let blank = |op: &Json| match op.as_array() {
         Some(parts) => parts.iter().map(|part| if is_local(part).is_some() { ":,".to_owned() } else { format!("{part},") }).collect(),
         None => op.to_string(),
@@ -589,7 +589,7 @@ fn hunks(n: &[String], a: &[String], b: &[String]) -> Vec<(Span, Span, Span)> {
 }
 
 /// For each line of `n`, the line of `a` that is it, in order: the longest such run.
-fn pairs(n: &[String], a: &[String]) -> Vec<Option<usize>> {
+pub(crate) fn pairs(n: &[String], a: &[String]) -> Vec<Option<usize>> {
     let start = n.iter().zip(a).take_while(|(n, a)| n == a).count();
     let end = n[start..].iter().rev().zip(a[start..].iter().rev()).take_while(|(n, a)| n == a).count();
     let mut out: Vec<Option<usize>> = (0..n.len()).map(|at| (at < start).then_some(at)).collect();

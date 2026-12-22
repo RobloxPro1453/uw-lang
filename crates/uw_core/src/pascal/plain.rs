@@ -140,44 +140,46 @@ impl Reader<'_> {
 }
 
 /// A tree as plain text, every statement on the line it says it is from.
-pub(super) fn print(nodes: &[Node]) -> String {
+/// The text, and for each of its lines the one its statement was written on.
+pub(super) fn print_lines(nodes: &[Node]) -> (String, Vec<usize>) {
     let mut out = String::new();
-    let mut line = 1;
-    print_all(nodes, 0, &mut out, &mut line);
+    let mut lines = vec![1];
+    print_all(nodes, 0, &mut out, &mut lines);
     out.push('\n');
-    out
+    (out, lines)
 }
 
-fn print_all(nodes: &[Node], depth: usize, out: &mut String, line: &mut usize) {
-    let start = |at: usize, out: &mut String, line: &mut usize| {
+fn print_all(nodes: &[Node], depth: usize, out: &mut String, lines: &mut Vec<usize>) {
+    let start = |at: usize, out: &mut String, lines: &mut Vec<usize>| {
         if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
-            *line += 1;
+            lines.push(at);
         }
-        while *line < at {
+        while lines.len() < at {
             out.push('\n');
-            *line += 1;
+            lines.push(at);
         }
+        *lines.last_mut().expect("it has one") = at;
         out.push_str(&"    ".repeat(depth));
     };
     for node in nodes {
         match node {
             Node::Comment(_) | Node::Blank => {}
             Node::Line(one) => {
-                start(one.at, out, line);
+                start(one.at, out, lines);
                 out.push_str(&tokens(&one.tokens));
             }
             Node::Block { head, body, more } => {
                 if *more {
                     out.push(' ');
                 } else {
-                    start(head.at, out, line);
+                    start(head.at, out, lines);
                 }
                 out.push_str(&tokens(&head.tokens));
                 out.push_str(" {");
-                print_all(body, depth + 1, out, line);
+                print_all(body, depth + 1, out, lines);
                 out.push('\n');
-                *line += 1;
+                lines.push(lines.last().copied().unwrap_or(1));
                 out.push_str(&"    ".repeat(depth));
                 out.push('}');
             }

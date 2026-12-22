@@ -5,7 +5,7 @@
 //! Nothing here knows a mechanic of any mod: only what the engine itself does with the tables.
 //!
 //! What the terminal cannot do is said, not hidden: 3D scenes are answered with `win` / `lose` / `leave`,
-//! parties do not move on their own, and `problems` lists every operation the simulator does not carry out.
+//! parties ride straight to where they were sent, but nobody chases or fights, and `problems` lists every operation the simulator does not carry out.
 //!
 //! Assumptions about the engine (the kit does not settle them):
 //! - a simple trigger first fires one interval after the start; a trigger with interval 0 (every frame in the
@@ -18,26 +18,33 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use serde_json::Value as Json;
 use uw_atlas::Atlas;
+use uw_decomp::project::load::Place;
 use uw_decomp::items;
 use uw_sim::host::{takes_string, Host, PartyTemplate};
 use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
 
+pub mod balance;
+pub mod robot;
+
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
 
 const HELP: &str = "\
-menus    menu <name>, camp, <number> picks an option, look shows it again
-people   talk <troop or party> [from <state>], bye
-map      go <party>, wait <n> hours|days
+menus    menu <name>, camp, <number> or pick \"words of it\" picks an option, look shows it again
+people   talk <troop or party> [from <state>], bye (inside a talk)
+map      go <party>, see <party> (a new party has no name: its number, or a global that holds it), wait <n> hours|days
 scenes   win, lose, leave (when a scene or battle starts)
 look     see gold | $global | <troop> | <party> | <faction> | <quest>, find <word>
 change   set gold|$global <n>, run <script> [numbers or names], do <operation> [arguments]
 test     expect <thing> <op> <value>   (= != < > <= >=)
          expect text \"...\", expect no text \"...\", expect option \"...\", expect menu = <name>
-         things: gold, gold of X, $global, reg0, hours, day, relation A and B, quest X, troops X, item X,
-         size of <party>, skill <name> of X, slot <n> of X, problems
+         things: gold, gold of X, $global, reg0, hours, day, relation A and B, troops X, item X,
+         size of <party>, skill <name> of X, slot <n> of X, problems,
+         quest X (0 not taken, 1 active, 2 succeeded, 3 failed)
+         a line that begins with # is a note
 other    problems, save, load, quit";
 
 /// Warband's operation flags (header_operations.py: neg, this_or_next).
@@ -54,7 +61,7 @@ const CHAIN: usize = 60;
 /// Operations one block may run; the game has no limit, so this only catches endless loops.
 const STEPS: usize = 60_000_000;
 
-type Block = Rc<Vec<Op>>;
+type Block = Arc<Vec<Op>>;
 
 struct MenuOption {
     name: String,
@@ -145,6 +152,8 @@ struct State {
     seen: Seen,
     /// Hours a `rest_for_hours` still has to pass.
     rest: i64,
+    /// The open menu as it was shown: showing it runs its conditions, which may change what it says.
+    face: Rc<str>,
 }
 
 struct Play {
@@ -156,6 +165,19 @@ struct Play {
     quiet: bool,
     /// Set by `--strict` at the first problem.
     stopped: Option<String>,
+    /// What a robot wants to know of the way it went.
+    log: Option<Log>,
+    /// The longest a rest may take: `wait here for some time` is a year.
+    patience: i64,
+}
+
+/// What ran while somebody played, over every copy of the game.
+#[derive(Default)]
+struct Log {
+    /// Record -> the most operations it ever took in one go.
+    records: BTreeMap<String, usize>,
+    /// The lines of talk that were said, by their place in the table.
+    said: BTreeSet<usize>,
 }
 
 fn text(value: Option<&Json>) -> String {
@@ -167,10 +189,14 @@ fn int(value: Option<&Json>) -> i64 {
     big(value) as i64
 }
 
+/// The low 128 bits of a whole number: a troop's level stands below bits the kit sets above them.
 fn big(value: Option<&Json>) -> u128 {
     match value {
         Some(Json::Number(n)) => match n.to_string().parse::<i128>() {
             Ok(n) => n as u128,
+            Err(_) if n.to_string().bytes().all(|b| b.is_ascii_digit()) => {
+                n.to_string().bytes().fold(0, |sum: u128, digit| sum.wrapping_mul(10).wrapping_add((digit - b'0').into()))
+            }
             Err(_) => n.as_f64().unwrap_or(0.0) as i128 as u128,
         },
         _ => 0,
@@ -304,7 +330,7 @@ impl<'a> Loader<'a> {
 
     fn block(&mut self, value: Option<&Json>) -> Block {
         let statements = value.and_then(items).cloned().unwrap_or_default();
-        Rc::new(statements.iter().filter_map(|statement| self.op(statement)).collect())
+        Arc::new(statements.iter().filter_map(|statement| self.op(statement)).collect())
     }
 
     /// A reference inside a record: a number, or a name with or without its table's prefix.
@@ -346,7 +372,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     vm.apply_seed(uw_sim::Seed::new().rng_seed(seed));
     vm.step_limit = STEPS;
     let mut host = Host { strict, ..Host::default() };
-    host.conditions = atlas.ops.iter().filter(|op| op.can_fail).map(|op| op.name.clone()).collect();
+    host.conditions = Arc::new(atlas.ops.iter().filter(|op| op.can_fail).map(|op| op.name.clone()).collect());
 
     let mut names: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut shown = BTreeMap::new();
@@ -448,7 +474,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
             faction: loader.reference(f.get(4), "fac_"),
             stacks: stacks.collect(),
         };
-        host.templates.insert(id, template);
+        Arc::make_mut(&mut host.templates).insert(id, template);
     }
     for (id, f) in rows("parties") {
         vm.parties.push(id);
@@ -479,7 +505,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
         let name = text(f.first());
         // `(name, block)`, or `(name, can fail, block)` as header_scripts allows
         let block = loader.block(f[1..].iter().find(|field| items(field).is_some()));
-        host.script_names.insert(id, name.clone());
+        Arc::make_mut(&mut host.script_names).insert(id, name.clone());
         vm.add_script(name, block.as_ref().clone());
     }
     let mut menus = Vec::new();
@@ -532,7 +558,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     }
     let skills = rows("skills").map(|(_, f)| text(f.first())).collect();
 
-    host.game_strings = loader.strings;
+    host.game_strings = Arc::new(loader.strings);
     for name in loader.unknown {
         host.context = vec!["tables".to_owned()];
         host.problem(format!("unknown name '{name}'"));
@@ -610,6 +636,14 @@ impl World {
         self.atlas.game_name(id).unwrap_or(id)
     }
 
+    /// The shortest word a command finds this menu, party or troop by.
+    fn typed<'a>(&'a self, id: &'a str) -> &'a str {
+        let table = [("mnu_", "menus"), ("p_", "parties"), ("trp_", "troops")].into_iter().find(|(prefix, _)| id.starts_with(prefix));
+        let Some((prefix, table)) = table else { return id };
+        let found = |word: &str| self.find(word, &[table]).is_ok_and(|(found, _)| found == id);
+        [self.name(id), &id[prefix.len()..]].into_iter().filter(|word| *word != id).find(|word| found(word)).unwrap_or(id)
+    }
+
     fn name_at(&self, table: &str, id: i64) -> String {
         let full = usize::try_from(id).ok().and_then(|id| self.names.get(table)?.get(id));
         full.map_or_else(|| format!("{table} {id}"), |full| self.name(full).to_owned())
@@ -624,8 +658,8 @@ impl Play {
     fn new(world: World, vm: Vm) -> Self {
         let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
         let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
-        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0 };
-        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None };
+        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0, face: Rc::from("") };
+        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, patience: i64::MAX };
         play.now.seen.members = play.members();
         play
     }
@@ -673,16 +707,17 @@ impl Play {
     }
 
     /// Runs one block as `record`; a block that broke off counts as not holding.
-    fn run(&mut self, record: &str, ops: &[Op]) -> bool {
-        if ops.is_empty() {
-            return true;
-        }
+    fn run(&mut self, record: &str, ops: &Block) -> bool {
+        ops.is_empty() || self.run_with(record, |vm| vm.run_block(ops))
+    }
+
+    fn run_with(&mut self, record: &str, run: impl FnOnce(&mut Vm) -> Result<bool, uw_sim::SimError>) -> bool {
         let vm = self.vm();
         vm.steps = 0;
         if let Some(host) = vm.host.as_mut() {
             host.context = vec![record.to_owned()];
         }
-        let held = match vm.run_ops(ops) {
+        let held = match run(vm) {
             Ok(held) => held,
             Err(error) => {
                 let message = match error {
@@ -699,8 +734,40 @@ impl Play {
                 false
             }
         };
+        let steps = self.now.vm.steps;
+        if let Some(log) = &mut self.log {
+            match log.records.get_mut(record) {
+                Some(most) => *most = steps.max(*most),
+                None => drop(log.records.insert(record.to_owned(), steps)),
+            }
+        }
         self.news();
         held
+    }
+
+    /// A line of talk was said.
+    fn told(&mut self, line: usize) {
+        if let Some(log) = &mut self.log {
+            log.said.insert(line);
+        }
+    }
+
+    /// Writes down what is wrong with the way the module's records follow each other.
+    fn wrong(&mut self, record: &str, message: String) {
+        if let Some(host) = self.vm().host.as_mut() {
+            host.context = vec![record.to_owned()];
+            host.problem(message);
+        }
+        self.news();
+    }
+
+    /// A `{word}` nothing stands for is shown to the player as it is.
+    fn bare(&mut self, record: &str, text: &str) {
+        let left = text.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(word, _)| word);
+        let word = left.filter(|word| word.bytes().any(|b| b.is_ascii_alphabetic()) && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"_. +-*[]".contains(&b))).next().map(str::to_owned);
+        if let Some(word) = word {
+            self.wrong(record, format!("the player reads `{{{word}}}`: nothing stands for it"));
+        }
     }
 
     /// Says what changed for the player since the last time.
@@ -754,9 +821,9 @@ impl Play {
         self.now.seen = Seen {
             gold,
             members,
-            active: vm.quest_active.clone(),
-            succeeded: vm.quest_succeeded.clone(),
-            failed: vm.quest_failed.clone(),
+            active: (*vm.quest_active).clone(),
+            succeeded: (*vm.quest_succeeded).clone(),
+            failed: (*vm.quest_failed).clone(),
             boxes: vm.dialog_boxes.len(),
             questions: vm.question_boxes.len(),
             problems: problems.len(),
@@ -848,6 +915,8 @@ impl Play {
         let Screen::Menu { id, .. } = self.now.screen else { return };
         let menu = &world.menus[id];
         let title = self.shown(&menu.text);
+        self.bare(&menu.name, &title);
+        let begun = self.heard.len();
         self.say(format!("== {} ==", world.name(&menu.name)));
         self.say(title);
         let mut options = Vec::new();
@@ -855,12 +924,14 @@ impl Play {
             if self.run(&format!("{} option {}", menu.name, option.name), &option.condition) {
                 options.push(index);
                 let line = self.shown(&option.text);
+                self.bare(&format!("{} option {}", menu.name, option.name), &line);
                 self.say(format!(" {}. {line}", options.len()));
             }
         }
         if options.is_empty() {
             self.say(" (no options)");
         }
+        self.now.face = Rc::from(self.heard.get(begun..).unwrap_or_default().trim_end());
         self.now.screen = Screen::Menu { id, options };
     }
 
@@ -885,6 +956,7 @@ impl Play {
                 self.say(format!("You: {said}"));
                 self.listen();
                 self.vm().v09.repeat_object = repeat;
+                self.told(line);
                 self.run(&line_name(line, &world.lines[line]), &world.lines[line].consequence);
                 self.speak(&world.lines[line].to, menu, 0);
                 self.rest();
@@ -916,6 +988,7 @@ impl Play {
     fn speak(&mut self, state: &str, menu: Option<usize>, depth: usize) {
         let world = Rc::clone(&self.world);
         let mut state = state.to_owned();
+        let mut last: Option<String> = None;
         for _ in 0..CHAIN {
             if state == "close_window" {
                 return self.hang_up(menu, depth);
@@ -932,6 +1005,8 @@ impl Play {
                         let text = self.shown(&line.text);
                         let who = self.now.vm.troop_names.get(&self.now.vm.v09.conversation_troop).cloned().unwrap_or_default();
                         self.say(format!("{who}: {text}"));
+                        self.told(index);
+                        last = Some(name.clone());
                         self.run(&name, &line.consequence);
                         next = Some(line.to.clone());
                         break;
@@ -957,6 +1032,9 @@ impl Play {
             match next {
                 Some(to) => state = to,
                 None if options.is_empty() => {
+                    if let Some(last) = &last {
+                        self.wrong(last, format!("the talk breaks off: nobody has anything to say at '{state}'"));
+                    }
                     self.say(format!("(nobody has a line for '{state}'; the conversation ends)"));
                     return self.hang_up(menu, depth);
                 }
@@ -1023,7 +1101,7 @@ impl Play {
     /// Lets the hours of a `rest_for_hours` pass once the player is on the map.
     fn rest(&mut self) {
         if matches!(self.now.screen, Screen::Map) && self.now.rest > 0 {
-            let hours = std::mem::take(&mut self.now.rest);
+            let hours = std::mem::take(&mut self.now.rest).min(self.patience);
             self.say(format!("(resting for {hours} hours)"));
             self.wait(hours);
         }
@@ -1048,8 +1126,61 @@ impl Play {
         self.say(line);
     }
 
+    /// Moves every party an hour's ride toward where it was sent, as the crow flies: the game's roads, rivers and
+    /// speeds are not here, only that who is sent somewhere gets there.
+    fn ride(&mut self) {
+        // `ai_bhvr_*` and `pf_is_static` (header_parties.py)
+        const TO_PARTY: [i64; 5] = [1, 3, 4, 10, 11];
+        const PATROL: i64 = 2;
+        const TO_POINT: [i64; 2] = [6, 9];
+        const STATIC: i64 = 0x400;
+        /// Map units; a middling party's speed.
+        const HOUR: f64 = 5.0;
+        let vm = &self.now.vm;
+        let hours = vm.current_hours;
+        let mut moves = Vec::new();
+        for (&party, ai) in &vm.party_ai {
+            let state = vm.party_states.get(&party);
+            if party == 0 || !vm.parties.contains(&party) || vm.party_attached_to.get(&party).is_some_and(|to| *to >= 0) || state.is_some_and(|state| state.flags & STATIC != 0) {
+                continue;
+            }
+            let (goal, town) = if TO_PARTY.contains(&ai.behavior) && vm.parties.contains(&ai.object) {
+                let there = vm.party_states.get(&ai.object).is_some_and(|state| state.flags & STATIC != 0);
+                (vm.party_position(ai.object), there.then_some(ai.object))
+            } else if ai.behavior == PATROL {
+                // round and round, a sixth of the circle at a time
+                let angle = ((party * 7 + hours / 4) % 6) as f64 * std::f64::consts::FRAC_PI_3;
+                let far = ai.patrol_radius_km.clamp(0, 100) as f64 * 1e6;
+                let at = ai.target_position;
+                (Pos { x_um: at.x_um + (angle.cos() * far) as i64, y_um: at.y_um + (angle.sin() * far) as i64, ..at }, None)
+            } else if TO_POINT.contains(&ai.behavior) {
+                (ai.target_position, None)
+            } else {
+                continue;
+            };
+            let at = vm.party_position(party);
+            let (x, y) = ((goal.x_um - at.x_um) as f64, (goal.y_um - at.y_um) as f64);
+            let left = x.hypot(y);
+            let part = if left <= HOUR * 1e6 { 1.0 } else { HOUR * 1e6 / left };
+            let next = Pos { x_um: at.x_um + (x * part) as i64, y_um: at.y_um + (y * part) as i64, ..at };
+            let town = if part >= 1.0 { town.unwrap_or(-1) } else { -1 };
+            if next != at || state.is_none_or(|state| state.cur_town != town) {
+                moves.push((party, next, town));
+            }
+        }
+        for (party, at, town) in moves {
+            let vm = self.vm();
+            vm.set_party_position(party, at);
+            vm.party_state_mut(party).cur_town = town;
+            for with in vm.party_attachments.get(&party).cloned().unwrap_or_default() {
+                vm.set_party_position(with, at);
+            }
+        }
+    }
+
     /// Fires every map trigger due in the hour that just passed.
     fn hour(&mut self) {
+        self.ride();
         let world = Rc::clone(&self.world);
         let now = self.now.vm.current_hours as f64;
         for (index, trigger) in world.triggers.iter().enumerate() {
@@ -1084,7 +1215,7 @@ impl Play {
         }
     }
 
-    fn fire(&mut self, name: &str, ops: &[Op]) {
+    fn fire(&mut self, name: &str, ops: &Block) {
         self.listen();
         self.run(name, ops);
         self.follow(None, true, 0);
@@ -1119,7 +1250,7 @@ impl Play {
     fn call(&mut self, script: &str, params: &[i64]) -> bool {
         let mut args = vec![Arg::Name(format!("script_{script}"))];
         args.extend(params.iter().map(|n| Arg::Int(*n)));
-        self.run(&format!("script_{script}"), &[Op::new("call_script", args)])
+        self.run_with(&format!("script_{script}"), |vm| vm.run_ops(&[Op::new("call_script", args)]))
     }
 
     /// A number behind a word: a literal, a global, a register or a record's id.
@@ -1218,6 +1349,13 @@ impl Play {
         self.now.vm.globals.contains_key(&dollar).then_some(dollar)
     }
 
+    /// A party by its number, or by a global that holds it: one that came into being has no name of its own.
+    fn party(&self, said: &str) -> Option<i64> {
+        let said = said.trim();
+        let held = || said.strip_prefix('$').and_then(|_| self.global_name(said)).map(|name| self.now.vm.global(&name));
+        number(said).or_else(held).filter(|id| self.now.vm.parties.contains(id))
+    }
+
     fn see(&mut self, what: &str) -> Result<(), String> {
         if let Ok(value) = self.value(what)
             && (self.global_name(what).is_some() || what.contains(' ') || ["gold", "hours", "day", "problems"].contains(&what))
@@ -1226,9 +1364,10 @@ impl Play {
             return Ok(());
         }
         let world = Rc::clone(&self.world);
-        let (id, n) = world.find(what, &["troops", "parties", "factions", "quests", "items", "scenes"])?;
+        let known = |party: i64| (world.names.get("parties").and_then(|names| names.get(party as usize)).cloned().unwrap_or_else(|| "p_new".to_owned()), party);
+        let (id, n) = self.party(what).map_or_else(|| world.find(what, &["troops", "parties", "factions", "quests", "items", "scenes"]), |party| Ok(known(party)))?;
         let vm = &self.now.vm;
-        let shown = world.shown.get(&id).cloned().unwrap_or_default();
+        let shown = if id.starts_with("p_") { vm.party_names.get(&n) } else { world.shown.get(&id) }.cloned().unwrap_or_default();
         let mut lines = vec![format!("{} ({id}, number {n}): {}", world.name(&id), self.shown(&shown))];
         let stacks = |list: Option<&Vec<PartyStack>>| {
             let each = list.into_iter().flatten().map(|s| format!("{} {}", s.count, vm.troop_names.get(&s.troop).cloned().unwrap_or_default()));
@@ -1271,8 +1410,8 @@ impl Play {
             Some(SlotSpace::Scene)
         };
         if let Some(space) = space {
-            let slots = vm.slots.range((space, n, i64::MIN)..=(space, n, i64::MAX)).filter(|(_, value)| **value != 0);
-            let slots: Vec<String> = slots.map(|((_, _, slot), value)| format!("{slot}={value}")).collect();
+            let slots = vm.slots.of(space, n).filter(|(_, value)| *value != 0);
+            let slots: Vec<String> = slots.map(|(slot, value)| format!("{slot}={value}")).collect();
             if !slots.is_empty() {
                 lines.push(format!("  slots: {}", slots.join(" ")));
             }
@@ -1398,7 +1537,10 @@ impl Play {
                 self.pick(choice)?;
             }
             "look" => match self.now.screen.clone() {
-                Screen::Menu { .. } => self.show_menu(),
+                Screen::Menu { .. } => {
+                    let face = Rc::clone(&self.now.face);
+                    self.say(face);
+                }
                 Screen::Talk { options, .. } => {
                     for (n, (_, _, text)) in options.iter().enumerate() {
                         self.say(format!(" {}. {text}", n + 1));
@@ -1410,7 +1552,7 @@ impl Play {
             "talk" => {
                 let (who, state) = rest.rsplit_once(" from ").unwrap_or((rest, "start"));
                 let who = who.trim_start_matches("to ");
-                let (id, n) = self.world.find(who, &["troops", "parties"])?;
+                let (id, n) = self.party(who).map_or_else(|| self.world.find(who, &["troops", "parties"]), |party| Ok(("p_".to_owned(), party)))?;
                 let mut troop = n;
                 if id.starts_with("p_") {
                     let first = self.now.vm.party_member_stacks.get(&n).and_then(|s| s.first()).map(|s| s.troop);
@@ -1436,7 +1578,8 @@ impl Play {
                 self.wait(if unit.starts_with('d') { amount * 24 } else { amount });
             }
             "go" => {
-                let id = self.world.find(rest.trim_start_matches("to "), &["parties"])?.1;
+                let place = rest.trim_start_matches("to ");
+                let id = self.party(place).map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
                 self.go(id);
             }
             "win" | "lose" => self.finish(&word)?,
@@ -1475,7 +1618,7 @@ impl Play {
                 });
                 let op = Op::new(name, args.collect::<Result<Vec<_>, String>>()?);
                 self.listen();
-                let held = self.run("typed command", &[op]);
+                let held = self.run_with("typed command", |vm| vm.run_ops(&[op]));
                 self.say(if held { "(done)" } else { "(no: the condition failed)" });
                 self.follow(None, false, 0);
             }
@@ -1512,6 +1655,7 @@ impl Play {
                 self.now = self.saved.clone().ok_or("nothing is saved yet")?;
                 self.say("(loaded)");
             }
+            "bye" => return Err("nobody is talking to you".to_owned()),
             _ => return Err(format!("I don't know '{word}'; type help")),
         }
         Ok(true)
@@ -1580,8 +1724,15 @@ fn stamp(dir: &Path, atlas: Option<&Path>) -> Option<String> {
     Some(format!("{:016x}", hash.finish()))
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Tables {
+    records: BTreeMap<String, Vec<Json>>,
+    /// Where each record is written.
+    places: Vec<Place>,
+}
+
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
-fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String, Vec<Json>>), String> {
+fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String> {
     use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
     let atlas_file = atlas.clone().or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from)).or_else(crate::find_atlas);
     let (atlas, schemas) = project_atlas(dir, atlas)?;
@@ -1591,26 +1742,41 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String
     if let (Some(stamp), Ok(text)) = (&stamp, std::fs::read_to_string(&kept))
         && let Some((first, rest)) = text.split_once('\n')
         && first == stamp
-        && let Ok(records) = serde_json::from_str(rest)
+        && let Ok(tables) = serde_json::from_str(rest)
     {
-        return Ok((atlas, records));
+        return Ok((atlas, tables));
     }
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
-    let (mut records, owners, _, lords, _) = loaded.map_err(|failure| match failure {
+    let (mut records, owners, _, lords, report) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
         LoadFailure::Records(lines) => lines.join("\n  "),
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
+    let tables = Tables { records, places: report.places };
     // only a speed-up: a folder that cannot be written to is no reason to stop
-    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&records)) {
+    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&tables)) {
         let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
     }
-    Ok((atlas, records))
+    Ok((atlas, tables))
+}
+
+/// A game that has just begun.
+fn begin(world: World, vm: Vm, quiet: bool) -> Play {
+    let mut play = Play::new(world, vm);
+    play.quiet = quiet;
+    play.listen();
+    play.call("game_start", &[]);
+    play.follow(None, false, 0);
+    play
 }
 
 /// `uw play [folder]`.
 pub fn cmd(args: &[String]) -> ExitCode {
+    uw_sim::with_big_stack(|| cmd_here(args))
+}
+
+fn cmd_here(args: &[String]) -> ExitCode {
     let args = match parse_args(args) {
         Ok(args) => args,
         Err(message) => return crate::fail(&message),
@@ -1620,17 +1786,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(error) => return crate::fail(&format!("cannot read the script: {error}")),
     };
     let started = std::time::Instant::now();
-    let (atlas, records) = match project(&args.dir, args.atlas) {
+    let (atlas, Tables { records, .. }) = match project(&args.dir, args.atlas) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
     let (world, vm) = load(atlas, &records, args.seed, args.strict);
-    let mut play = Play::new(world, vm);
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
-    play.listen();
-    play.call("game_start", &[]);
-    play.follow(None, false, 0);
+    let mut play = begin(world, vm, false);
     println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
 
     let typed = script.is_none() && std::io::stdin().is_terminal();
@@ -1638,7 +1801,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Some(text) => Box::new(text.lines().map(str::to_owned)),
         None => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
     };
-    let (mut failed, mut checked, mut number) = (0, 0, 0);
+    let (mut failed, mut undone, mut checked, mut number) = (0, 0, 0, 0);
     while play.stopped.is_none() {
         if typed {
             print!("> ");
@@ -1657,27 +1820,28 @@ pub fn cmd(args: &[String]) -> ExitCode {
             Err(message) => {
                 println!("{}{message}", if typed { String::new() } else { format!("line {number}: ") });
                 // in a written test a command that cannot be done is a failure too
-                failed += usize::from(!typed);
+                failed += usize::from(!typed && test);
+                undone += usize::from(!typed && !test);
             }
         }
     }
     play.problems();
-    if checked > 0 || failed > 0 {
-        println!("{checked} expectations, {failed} failed");
+    if checked > 0 || undone > 0 {
+        println!("{checked} expectations, {failed} failed{}", if undone > 0 { format!("; {undone} commands could not be done") } else { String::new() });
     }
     if let Some(message) = play.stopped {
         return crate::fail(&message);
     }
-    if failed > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if failed + undone > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
 
     /// A small invented module: one menu, one person, one map trigger, one mission.
-    fn game(strict: bool) -> Play {
+    pub(super) fn module() -> (Atlas, BTreeMap<String, Vec<Json>>) {
         let op = |name: &str, code: u64, can_fail: bool| json!({"name": name, "code": code, "line": 1, "signature": "", "lhs": false, "can_fail": can_fail, "global_lhs": false});
         let table = |tag: Option<&str>| json!({"module": "", "var": "", "id_file": null, "id_prefix": tag.map(|t| format!("{t}_")), "ref_tag": tag, "entries": []});
         let atlas = json!({
@@ -1739,7 +1903,11 @@ mod tests {
                 [0, 0, ONCE, [[1003]], [[2133, "$won", 1], [2040]]],
             ]]],
         });
-        let records = serde_json::from_value(records).unwrap();
+        (atlas, serde_json::from_value(records).unwrap())
+    }
+
+    fn game(strict: bool) -> Play {
+        let (atlas, records) = module();
         let (world, vm) = load(atlas, &records, 1, strict);
         let mut play = Play::new(world, vm);
         play.quiet = true;
@@ -1794,6 +1962,14 @@ mod tests {
         let mut play = game(false);
         all(&mut play, &["save", "wait 3 days", "expect $days = 3", "expect $once = 1", "expect day = 4"]);
         all(&mut play, &["load", "expect $days = 0", "expect hours = 0", "wait 2 hours", "expect $once = 0", "wait 1 hour", "expect $once = 1"]);
+    }
+
+    #[test]
+    fn a_level_is_read_below_the_bits_above_it() {
+        // `str_7|agi_5|int_4|cha_4|level(28)` of the kit
+        let packed: Json = serde_json::from_str("365375409417796321281155824044914406892251645191").unwrap();
+        assert_eq!((big(Some(&packed)) >> 32) & 0xff, 28);
+        assert_eq!(big(Some(&json!(-1))), u128::MAX);
     }
 
     #[test]

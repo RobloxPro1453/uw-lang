@@ -699,7 +699,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(crate::find_atlas)
     else {
-        return crate::fail(&format!("no atlas found ({} in this or a parent folder)", crate::ATLAS_REL));
+        return crate::fail(&crate::no_atlas());
     };
     let mut atlas = match uw_atlas::Atlas::from_path(&path) {
         Ok(a) => a,

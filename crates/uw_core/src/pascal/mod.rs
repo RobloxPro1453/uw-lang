@@ -5,6 +5,8 @@
 //! file becomes keeps every statement on the line the modder wrote it on, so an error names the right line.
 
 mod cards;
+pub mod fields;
+mod loops;
 mod plain;
 mod read;
 mod token;
@@ -13,7 +15,7 @@ mod write;
 use std::collections::HashMap;
 
 pub use cards::{Cards, Made};
-pub use read::read;
+pub use read::{read, read_lines};
 pub use token::{camel, snake, Error, RESERVED};
 pub use write::write;
 
@@ -42,6 +44,9 @@ struct Line {
 pub struct Things {
     /// name -> the kind it means when it stands alone
     kinds: HashMap<String, String>,
+    /// functions that answer with a text, by the name the modder calls them -> the script's own
+    /// (`get_prosperity_text` -> `get_prosperity_text_to_s50`)
+    texts: HashMap<String, String>,
 }
 
 /// Whose name it is when several kinds have it: `Praven` is the town, its scene is `scene.praven`.
@@ -61,9 +66,24 @@ impl Things {
 
     /// Adds every card of a file in the compiler's plain text.
     pub fn add_plain(&mut self, text: &str, meant: &dyn Fn(&str) -> String) {
-        for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_lowercase())) {
+        let mut from = 0;
+        for line in text.split_inclusive('\n') {
+            let start = from;
+            from += line.len();
+            if !line.starts_with(|c: char| c.is_ascii_lowercase()) {
+                continue;
+            }
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|word| !word.is_empty());
-            if let (Some(kind), Some(name)) = (words.next(), words.next())
+            let (kind, name) = (words.next(), words.next());
+            if let (Some("fn" | "answers"), Some(script)) = (kind, name) {
+                let body = text[start..].split("\n}").next().unwrap_or_default();
+                let number = kind == Some("fn") && (body.contains("reg0 =") || body.contains(" return "));
+                if let Some((short, _)) = crate::native::text_answer(script).filter(|_| !number) {
+                    self.texts.entry(short.to_owned()).or_insert_with(|| script.to_owned());
+                }
+                continue;
+            }
+            if let (Some(kind), Some(name)) = (kind, name)
                 && !matches!(kind, "fn" | "on" | "every" | "talk")
                 && line[kind.len()..].starts_with(' ')
             {
@@ -74,11 +94,21 @@ impl Things {
 
     /// Adds every card of a Pascal file; `meant` says what kind of record a card's word is.
     pub fn add_pascal(&mut self, text: &str, meant: &dyn Fn(&str) -> String) {
+        for (at, _) in text.match_indices(": text;") {
+            // `function Title(someone): text;`: the first line may have been broken
+            let head = text[..at].rfind("\nfunction ").map(|start| start + 1).or(text.starts_with("function ").then_some(0)).map(|start| &text[start + 9..at]);
+            let Some(head) = head.filter(|head| !head.contains(":=") && !head.contains("begin")) else { continue };
+            let name = snake(head.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default());
+            if !name.is_empty() && crate::native::text_answer(&name).is_none() {
+                self.texts.entry(name.clone()).or_insert_with(|| format!("{name}_to_s0"));
+            }
+        }
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
+                let behind = line[kind.len()..].starts_with(' ');
                 let kind = snake(kind);
-                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card") && line[kind.len()..].starts_with(' ') {
+                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
             }
@@ -111,6 +141,7 @@ impl Things {
     /// The things as lines [`Things::add_plain`] reads.
     pub fn plain(&self) -> String {
         let mut lines: Vec<String> = self.kinds.iter().map(|(name, kind)| format!("{kind} {name}\n")).collect();
+        lines.extend(self.texts.values().map(|script| format!("answers {script}\n")));
         lines.sort();
         lines.concat()
     }
@@ -118,6 +149,17 @@ impl Things {
     /// What kind of thing the name alone means.
     pub fn kind(&self, name: &str) -> Option<&str> {
         self.kinds.get(name).map(String::as_str)
+    }
+
+    /// The script a function that answers with a text is, by the name the modder calls it.
+    pub fn text_script(&self, name: &str) -> Option<&str> {
+        self.texts.get(name).map(String::as_str)
+    }
+
+    /// The name such a script goes by.
+    pub fn text_name<'s>(&self, script: &'s str) -> Option<&'s str> {
+        let (name, _) = crate::native::text_answer(script)?;
+        (self.text_script(name) == Some(script)).then_some(name)
     }
 
     fn has(&self, name: &str) -> bool {
@@ -167,6 +209,29 @@ mod tests {
     }
 
     #[test]
+    fn variables_of_an_event_and_the_branches_of_a_case() {
+        let plain = read("every 1 hour do\nvar\n  n: integer;\nbegin\n  n := 1;\nend;\n", &things()).unwrap();
+        assert!(plain.contains("var n = integer"), "{plain}");
+        let error = |text: &str| read(text, &things()).unwrap_err().to_string();
+        assert!(error("procedure A;\nbegin\n  case n of 1: B(); 1: C(); end;\nend;\n").contains("never runs"));
+        assert!(error("procedure A;\nbegin\n  case n of 5..1: B(); end;\nend;\n").contains("`1..5`"));
+        assert!(error("var n: integer;\n").contains("between its first line and its `begin`"));
+    }
+
+    #[test]
+    fn a_card_of_a_kind_of_two_words_is_known() {
+        let mut things = Things::default();
+        things.add_pascal("partyTemplate MyBand;\nbegin\nend;\n", &|kind| kind.to_owned());
+        assert_eq!(things.kind("my_band"), Some("party_template"));
+    }
+
+    #[test]
+    fn a_thing_with_a_slot_in_a_text() {
+        let plain = read("procedure A;\nbegin\n  Message('{KingHarlaus[5]} {KingHarlaus}');\nend;\n", &things()).unwrap();
+        assert!(plain.contains("{troop.king_harlaus[5]} {troop.king_harlaus}"), "{plain}");
+    }
+
+    #[test]
     fn a_name_alone_gets_its_kind() {
         let mut things = Things::default();
         things.add_plain("troop harlaus {\nparty praven {\nanimation 1 {\nkingdom mine {\n", &|kind| if kind == "kingdom" { "faction" } else { kind }.to_owned());
@@ -212,6 +277,53 @@ mod tests {
         assert!(says("menu X;\nbegin\n  name := 'a';\n").contains("`end` is missing"));
         assert!(says("menu X;\nbegin\n  name := 'a;\nend;\n").contains("line 3: this text has no closing `'`"));
         assert!(says("procedure X;\nbegin\n  if a = 1\n    b := 1;\nend;\n").contains("`then` is missing"));
+    }
+
+    #[test]
+    fn a_function_that_answers_with_a_text() {
+        let mut things = things();
+        things.add_plain("fn wealth_to_s50(town) {\n    s50 = \"Poor\"\n}\n\nfn seek_to_s11(town) {\n    reg0 = 1\n}\n", &str::to_owned);
+        let plain = "fn wealth_to_s50(town) {\n    s50 = \"Poor\"\n    s50 = \"{s50}, {reg0}\"\n    reg0 = seek_to_s11(town)\n}\n";
+        let pascal = "function Wealth(town): text;\nbegin\n  result := 'Poor';\n  result := '{result}, {reg0}';\n  reg0 := SeekToS11(town);\nend;\n";
+        assert_eq!(write(plain, &things).unwrap(), pascal);
+        same_plain(plain, &read(pascal, &things).unwrap()).unwrap();
+        // outside it `result` is a number again; the modder's own is found by its first line
+        let own = "function Rank(who: Troop): text;\nbegin\n  result := Wealth(who.home);\nend;\n\nprocedure Pay;\nbegin\n  result := 1;\n  title := Rank(KingHarlaus);\nend;\n";
+        things.add_pascal(own, &str::to_owned);
+        let back = read(own, &things).unwrap();
+        for line in ["fn rank_to_s0(who) {", "var who = troop", "s0 = wealth_to_s50(who.home)", "reg0 = 1", "title = rank_to_s0(troop.king_harlaus)"] {
+            assert!(back.contains(line), "{line}\n{back}");
+        }
+    }
+
+    #[test]
+    fn loops_and_choices_become_what_the_game_has() {
+        let of = |body: &str| {
+            let plain = read(&format!("procedure X(n);\nbegin\n{body}\nend;\n"), &things()).unwrap();
+            plain.lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect::<Vec<_>>().join(" ").trim_end_matches(" }").to_owned()
+        };
+        assert_eq!(of("for i := 1 to 4 do inc(n, i);"), "for i in 1..5 { n += i");
+        assert_eq!(of("for i := n downto 0 do dec(n);"), "for i in 0..n + 1 backwards { n -= 1");
+        assert_eq!(of("while n > 3 do n -= 1;"), "loop_more_1 = 1000000 for loop_1 in 0..loop_more_1 { if n > 3 { n -= 1 } else { loop_more_1 = 0");
+        assert_eq!(of("repeat n += 1; until n = 5;"), "loop_more_1 = 1000000 for loop_1 in 0..loop_more_1 { n += 1 if n == 5 { loop_more_1 = 0");
+        assert_eq!(of("case n of 1: a := 1; 2, 5..9: a := 2; else a := 3; end;"), "if n == 1 { a = 1 } else if n == 2 or n in 5..10 { a = 2 } else { a = 3");
+        // nothing after a `break` is done, in this turn or another
+        assert_eq!(
+            of("for i := 1 to 4 do begin if i = n then break; a := i; end;"),
+            "loop_more_1 = 1 for i in 1..5 { if loop_more_1 == 1 { loop_turn_1 = 1 if i == n { loop_turn_1 = 0 loop_more_1 = 0 } if loop_turn_1 == 1 { a = i"
+        );
+        assert_eq!(of("if n = 1 then exit; a := 1;"), "loop_stay = 1 if n == 1 { loop_stay = 0 } if loop_stay == 1 { a = 1");
+        // the game's own `continue` stays what it is
+        assert_eq!(of("for i in 0..4 do begin if i = n then continue; a := i; end;"), "for i in 0..4 { if i == n { continue } a = i");
+        let wrong = read("procedure X;\nbegin\n  break;\nend;\n", &things()).unwrap_err().to_string();
+        assert!(wrong.contains("line 3: `break` stands in a loop"), "{wrong}");
+    }
+
+    #[test]
+    fn a_line_that_became_three_is_still_that_line() {
+        let (plain, lines) = read_lines("procedure X(a);\nbegin\n  if a = 1 then b := 2;\n  if a = 1 then b := 2;\n  c := 3;\nend;\n", &things()).unwrap();
+        let at = plain.lines().position(|line| line.trim() == "c = 3").unwrap();
+        assert_eq!(lines[at], 5);
     }
 
     #[test]

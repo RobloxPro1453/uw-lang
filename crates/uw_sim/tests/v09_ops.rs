@@ -1486,7 +1486,7 @@ fn economy_helpers_normal_boundary_and_errors() {
     vm.party_positions.insert(1, Pos { x_um: 0, y_um: 0, z_um: 0, rot_z_deg: 0 });
     vm.party_positions.insert(2, Pos { x_um: 3_000_000, y_um: 4_000_000, z_um: 0, rot_z_deg: 0 });
     ok(&mut vm, "store_distance_to_party_from_party", vec![global("dist"), i(1), i(2)]);
-    assert_eq!(g(&vm, "dist"), 500);
+    assert_eq!(g(&vm, "dist"), 5);
     vm.party_state_mut(3).faction = 7;
     ok(&mut vm, "store_faction_of_party", vec![global("fop"), i(3)]);
     assert_eq!(g(&vm, "fop"), 7);

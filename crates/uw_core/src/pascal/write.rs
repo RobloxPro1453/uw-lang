@@ -16,7 +16,7 @@ enum Place {
 }
 
 pub fn write(text: &str, things: &Things) -> Result<String, Error> {
-    let mut writer = Writer { things, out: String::new() };
+    let mut writer = Writer { things, out: String::new(), answer: None };
     let nodes = plain::parse(text)?;
     for (n, node) in nodes.iter().enumerate() {
         writer.top(node, nodes.get(n + 1));
@@ -27,6 +27,8 @@ pub fn write(text: &str, things: &Things) -> Result<String, Error> {
 struct Writer<'t> {
     things: &'t Things,
     out: String,
+    /// the register the function being written answers with a text in
+    answer: Option<String>,
 }
 
 fn first(line: &Line) -> &str {
@@ -46,9 +48,14 @@ impl Writer<'_> {
     fn top(&mut self, node: &Node, next: Option<&Node>) {
         match node {
             Node::Block { head, body, .. } if !matches!(first(head), "on" | "every") => {
+                let short = match (first(head), head.tokens.get(1)) {
+                    ("fn", Some(Token::Word(script))) => self.things.text_name(script).map(str::to_owned),
+                    _ => None,
+                };
+                self.answer = short.as_ref().and_then(|_| if let Token::Word(script) = &head.tokens[1] { crate::native::text_answer(script) } else { None }).map(|(_, number)| format!("s{number}"));
                 let (kind, place) = match first(head) {
                     "fn" => {
-                        let answers = matches!(body.last(), Some(Node::Line(line)) if first(line) == "return") || gives(body);
+                        let answers = short.is_some() || matches!(body.last(), Some(Node::Line(line)) if first(line) == "return") || gives(body);
                         (if answers { "function" } else { "procedure" }.to_owned(), Place::Code)
                     }
                     "talk" => ("talk".to_owned(), Place::Code),
@@ -59,6 +66,7 @@ impl Writer<'_> {
                 let mut said = vec![kind];
                 if head.tokens.len() > 1 {
                     let name = match &head.tokens[1] {
+                        _ if short.is_some() => camel(short.as_deref().unwrap_or_default(), true),
                         Token::Word(name) if first(&head) != "talk" => camel(name, true),
                         token => self.token(token),
                     };
@@ -67,10 +75,14 @@ impl Writer<'_> {
                     let rest = self.code(&rest).join("");
                     said.push(if rest.is_empty() || tight { format!("{name}{rest}") } else { format!("{name} {rest}") });
                 }
-                let text = said.join(" ");
+                let mut text = said.join(" ");
+                if short.is_some() {
+                    text.push_str(": text");
+                }
                 self.wrapped(0, &text, ";");
                 self.line(0, "begin");
                 self.nodes(body, 1, place);
+                self.answer = None;
                 self.line(0, "end;");
             }
             Node::Line(line) => {
@@ -212,6 +224,9 @@ impl Writer<'_> {
     /// A text with the values between its braces as the code says them: `{troop.player.level}` is `{Player.level}`.
     fn filled(&self, text: &str, code: bool) -> String {
         super::read::between_braces(text, |inside| {
+            if self.answer.is_some() && (inside == "reg0" || Some(inside) == self.answer.as_deref()) {
+                return (code && inside != "reg0").then(|| "result".to_owned());
+            }
             if inside == "reg0" {
                 return code.then(|| "result".to_owned());
             }
@@ -235,7 +250,11 @@ impl Writer<'_> {
                     let name = self.thing(kind, &tokens[n + 1..]).unwrap_or_default();
                     (name, tokens[n + 2].clone())
                 }
-                Token::Word(word) if word == "reg0" && !dotted => ("result".to_owned(), tokens[n].clone()),
+                Token::Word(word) if !dotted && Some(word) == self.answer.as_ref() => ("result".to_owned(), tokens[n].clone()),
+                Token::Word(word) if !dotted && after == Some(&Token::Sign("(")) && self.things.text_name(word).is_some() => {
+                    (camel(self.things.text_name(word).unwrap_or_default(), true), tokens[n].clone())
+                }
+                Token::Word(word) if word == "reg0" && !dotted && self.answer.is_none() => ("result".to_owned(), tokens[n].clone()),
                 Token::Text(text) => (quoted(&self.filled(text, true)), tokens[n].clone()),
                 Token::Word(word) => (camel(word, !dotted && after == Some(&Token::Sign("(")) && !WORDS.contains(&word.as_str())), tokens[n].clone()),
                 Token::Sign(sign) => {

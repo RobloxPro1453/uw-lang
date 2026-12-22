@@ -454,3 +454,53 @@ fn a_new_position_is_written_where_it_is_used() {
     let back = read::read_exact(&native, &text, None, &exact).unwrap();
     assert_eq!(native::first_difference(&ops, &back), None, "{text}");
 }
+
+fn strict(text: &str) -> Result<Vec<String>, String> {
+    let atlas = atlas();
+    let mut native = Native::new(&atlas).expect("the fixture has operations");
+    native.set_script("pay", vec!["who".into(), "amount".into(), "why".into()]);
+    native.set_script_kinds("pay", &[("who".into(), "troop".into()), ("amount".into(), "integer".into()), ("why".into(), "text".into())]);
+    native.be_strict(std::iter::empty());
+    read::read(&native, text, None).map(|ops| shown(&atlas, &ops)).map_err(|e| e.to_string())
+}
+
+#[test]
+fn what_stands_between_braces_has_a_value() {
+    let error = |text: &str| strict(text).expect_err(text);
+    assert!(error("gold = 1\nmessage(\"{gols}\")\n").contains("did you mean `{gold}`"));
+    assert!(error("message(\"{nothingAtAll + 1}\")\n").contains("nothingAtAll"));
+    assert!(error("gold = 1\nmessage(\"{gold/2}\")\n").contains("`div`"));
+    // the game's own marks go on as they are
+    for text in ["{playername}", "{man/woman}", "{!}", "{reg3?a:b}", "{s1}"] {
+        strict(&format!("message(\"{text}\")\n")).unwrap_or_else(|e| panic!("{text}: {e}"));
+    }
+    let ops = strict("n = 4\nmessage(\"{n / 2} {n + 1}\")\n").unwrap().join("\n");
+    assert!(ops.contains("div") && ops.contains(":n 1"), "{ops}");
+}
+
+#[test]
+fn a_thing_in_a_text_is_its_name() {
+    let ops = strict("message(\"{troop.player} {party.town_6}\")\n").unwrap().join("\n");
+    assert!(ops.contains("str_store_troop_name 40 trp_player") && ops.contains("str_store_party_name 41 p_town_6"), "{ops}");
+}
+
+#[test]
+fn a_call_gives_what_is_asked_for() {
+    strict("pay(troop.player, 5, \"for bread\")\n").unwrap();
+    // nobody, and what cannot be known, are no mistakes
+    strict("pay(-1, global.my_gold, \"x\")\npay(global.my_gold, 1, \"x\")\n").unwrap();
+    let error = |text: &str| strict(text).expect_err(text);
+    assert!(error("pay(troop.player)\n").contains("takes 3 values"));
+    assert!(error("pay(troop.player, 1, \"a\", 2)\n").contains("4 are given"));
+    assert!(error("pay(party.town_6, 1, \"a\")\n").contains("is a Troop, and this is a Party"));
+    assert!(error("pay(\"x\", 1, \"a\")\n").contains("this is a text"));
+    assert!(error("pay(troop.player, 1, 2)\n").contains("this is a number"));
+}
+
+#[test]
+fn what_may_be_read_too_early_starts_from_nothing() {
+    let ops = strict("var n = integer\na = 1\nif a > 5 {\n    n = 3\n}\nmessage(\"{n}\")\n").unwrap();
+    assert_eq!(ops[0], "assign :n 0", "{ops:?}");
+    let ops = strict("var n = integer\na = 1\nif a > 5 {\n    n = 3\n} else {\n    n = 4\n}\nmessage(\"{n}\")\n").unwrap();
+    assert_eq!(ops[0], "assign :a 1", "{ops:?}");
+}

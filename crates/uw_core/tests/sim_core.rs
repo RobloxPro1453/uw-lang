@@ -539,7 +539,7 @@ fn a_var_on_a_troop_is_a_slot_round_trip() {
     );
     assert_eq!(var(&vm, "out"), 1_000, "the field reads back what was written");
     assert_eq!(vm.slots.len(), 1, "one hidden field, one slot: {:#?}", vm.slots);
-    let (space, entity, slot_no) = *vm.slots.keys().next().expect("one slot");
+    let ((space, entity, slot_no), _) = vm.slots.iter().next().expect("one slot");
     assert_eq!(space, uw_sim::SlotSpace::Troop);
     assert_eq!(entity, 0, "written on trp_player");
     assert_eq!(vm.slot(space, entity, slot_no), 1_000);

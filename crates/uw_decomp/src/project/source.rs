@@ -31,6 +31,8 @@ pub struct Sources {
     pub extended: Extended,
     /// its own kinds of card
     pub cards: Cards,
+    /// what the modder gives the things of the game, and the mod's own lists
+    pub fields: Vec<pascal::fields::Told>,
     /// what stands in two files
     pub twice: Vec<String>,
 }
@@ -39,7 +41,7 @@ pub struct Sources {
 pub fn taken(word: &str) -> bool {
     super::kind_meant(word) != word
         || super::KINDS.iter().any(|(kit, _)| *kit == word)
-        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "game" | "begin" | "end")
+        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "record" | "var" | "game" | "begin" | "end")
         || super::cards::kind(word).is_some()
         || super::cards::RECORDS.contains(&word)
 }
@@ -65,8 +67,14 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), twice: Vec::new() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), fields: Vec::new(), twice: Vec::new() };
         }
+        let mut fields = Vec::new();
+        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| {
+            let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
+            fields.extend(told);
+            Ok(text)
+        }))).collect();
         let mut cards = Cards::default();
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
         let mut made: Vec<(usize, Made)> = Vec::new();
@@ -82,12 +90,21 @@ impl Sources {
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
         let texts = each(raw, &|(file, text)| {
-            let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
+            let text = text.and_then(|text| pascal::read_lines(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
             (file.clone(), text)
         });
         let mut extras = Extras::default();
-        let mut texts: Vec<(PathBuf, Result<String, String>)> = texts;
         let mut extended = Extended::default();
+        let mut texts: Vec<(PathBuf, Result<String, String>)> = texts
+            .into_iter()
+            .map(|(file, read)| {
+                let text = read.map(|(text, lines)| {
+                    extended.reads(&file, lines);
+                    text
+                });
+                (file, text)
+            })
+            .collect();
         for (at, one) in &made {
             let (file, text) = &mut texts[*at];
             let laid = text.as_mut().ok().and_then(|text| extended.lay(file, text, one, &things).err());
@@ -97,7 +114,7 @@ impl Sources {
         let extended = extend::put(&mut texts, extended);
         for (file, text) in &mut texts {
             if let Ok(plain) = text {
-                *text = extras.take(plain, file).map_err(|e| format!("{}: {e}", file.display()));
+                *text = extras.take(plain, file).map_err(|e| extended.said(format!("{}: {e}", file.display())));
             }
         }
         for (file, text) in &mut texts {
@@ -105,7 +122,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, twice }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, fields, twice }
     }
 
     /// The text of one of the files it was opened with.

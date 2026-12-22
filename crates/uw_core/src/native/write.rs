@@ -528,6 +528,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// The spellings of the value `ops[i]` stores, whatever it is stored in.
     fn value(&self, i: usize) -> Vec<Text> {
         let op = &self.ops[i];
+        if self.text_left(i).is_some() {
+            return self.call(i).map(Text::plain).into_iter().collect();
+        }
         let copies = op.code == self.native.codes.assign || self.native.op_of(op.code).is_some_and(|op| op.name == "str_store_string");
         if op.args.len() == 2 && copies { vec![self.arg(i, 2)] } else { self.carried(i) }
     }
@@ -555,8 +558,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             }
             // one more value for the text, worked out by itself
             let info = self.native.op_of(op.code)?;
-            let reg = op.args.first().and_then(register_of)?;
-            let fits = match reg {
+            let called = self.text_left(user).map(Reg::Text);
+            let reg = called.or_else(|| op.args.first().and_then(register_of))?;
+            let fits = called.is_some() || match reg {
                 Reg::Text(_) => info.name.starts_with("str_store_"),
                 Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
                 Reg::Position(_) => false,
@@ -1172,8 +1176,40 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         Some(format!("{}{name}({})", if clashes { "script." } else { "" }, given.join(", ")))
     }
 
+    /// The register the script `ops[i]` calls leaves its text in.
+    fn text_left(&self, i: usize) -> Option<i64> {
+        let op = &self.ops[i];
+        let Some(Arg::Str(script)) = op.args.first().filter(|_| op.code == self.native.codes.call_script) else { return None };
+        self.native.text_of(script)
+    }
+
+    /// `words = some_text(…)`, `ui.text(some_text(…))`: the call and the line that takes its text.
+    fn call_with_text(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
+        let number = self.text_left(at)?;
+        let op = self.ops.get(at + 1).filter(|_| at + 1 < end)?;
+        let copies = op.args.len() == 2 && op.args[1] == Arg::Int(number) && op.args[0] != Arg::Int(number) && self.native.op_of(op.code)?.name == "str_store_string_reg";
+        let call = self.call(at)?;
+        if copies {
+            let text = format!("{} = {call}", self.arg(at + 1, 1).text);
+            return self.accepts(&text, at..at + 2).then_some((text, at + 2));
+        }
+        let place = self.arg(at + 1, text_taker(self.native, op, number)? + 1).text;
+        for text in self.spellings(at + 1) {
+            if text.matches(&place).count() == 1 && says(&text, &place) {
+                let text = text.replacen(&place, &call, 1);
+                if self.accepts(&text, at..at + 2) {
+                    return Some((text, at + 2));
+                }
+            }
+        }
+        None
+    }
+
     /// `x = script(…)`: the call and the line that takes its answer out of `reg0`.
     fn call_with_answer(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
+        if let Some((text, next)) = self.call_with_text(at, end) {
+            return Some((text, next));
+        }
         let codes = &self.native.codes;
         let next = self.ops.get(at + 1).filter(|_| at + 1 < end)?;
         if self.ops[at].code != codes.call_script || next.code != codes.assign || next.args.get(1) != Some(&Arg::Int(REG0)) {
@@ -1189,6 +1225,8 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let Some(info) = self.native.op_of(op.code) else { return Vec::new() };
         let mut out = Vec::new();
         if op.code == self.native.codes.call_script {
+            // what it is for is seen where its text is kept
+            out.extend(self.text_left(i).and_then(|number| Some(format!("s{number} = {}", self.call(i)?))));
             out.extend(self.call(i));
         }
         let mut plain = false;

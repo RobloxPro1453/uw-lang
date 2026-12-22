@@ -51,7 +51,7 @@ pub(super) fn put(atlas: &Atlas, table: &str, values: &mut Vec<Json>, placed: Ve
 }
 
 /// The name of the record a group ends before.
-fn end_of(atlas: &Atlas, table: &str, group: &str) -> Result<String, String> {
+pub(super) fn end_of(atlas: &Atlas, table: &str, group: &str) -> Result<String, String> {
     let ends = atlas.ranges.iter().filter_map(|range| {
         let (found, entry) = atlas.resolve_ref(range.value.as_str()?)?;
         (found == table).then_some((range.name.strip_suffix("_end")?, entry))

@@ -5,11 +5,13 @@
 //! deterministic truth; engine rendering, audio, networking, physics and AI
 //! are never simulated (choices marked "guess" in the arm comment).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
+use super::K;
 use super::{require_arity, require_arity_range, um_to_fp};
+use crate::ready::{Locals, Op};
 use crate::{
-    ItemDetails, MissileRecord, MpMessage, NoteRecord, Op, PlayerState, Pos, PropDeform,
+    ItemDetails, MissileRecord, MpMessage, NoteRecord, PlayerState, Pos, PropDeform,
     PropOrigin, SimError, SlotSpace, SpawnedItemRecord, TeamOrderState, Vm,
 };
 
@@ -78,17 +80,17 @@ impl Vm {
     pub(super) fn exec_v09(
         &mut self,
         op: &Op,
-        locals: &mut BTreeMap<String, i64>,
+        locals: &mut Locals,
     ) -> Result<Option<Option<bool>>, SimError> {
         let name = op.name.as_str();
-        match name {
+        match op.known {
             // ================= Screen / UI input (13.1) =================
             // header_operations.py:1081-1098 (change_screen_*): recorded screen
             // dispatch: current_screen is the op suffix, screen_args the written
             // operands (guess: no engine screen graph is modeled).
-            "change_screen_buy_mercenaries" | "change_screen_controls" | "change_screen_map"
-            | "change_screen_options" | "change_screen_quit" | "change_screen_trade_prisoners"
-            | "change_screen_training" | "change_screen_view_character" => {
+            K::change_screen_buy_mercenaries | K::change_screen_controls | K::change_screen_map
+            | K::change_screen_options | K::change_screen_quit | K::change_screen_trade_prisoners
+            | K::change_screen_training | K::change_screen_view_character => {
                 require_arity(op, 0)?;
                 self.v09.current_screen = name.strip_prefix("change_screen_").unwrap_or(name).to_owned();
                 self.v09.screen_args.clear();
@@ -97,15 +99,15 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "change_screen_equip_other" | "change_screen_exchange_with_party"
-            | "change_screen_loot" | "change_screen_trade" => {
+            K::change_screen_equip_other | K::change_screen_exchange_with_party
+            | K::change_screen_loot | K::change_screen_trade => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]);
                 self.v09.current_screen = name.strip_prefix("change_screen_").unwrap_or(name).to_owned();
                 self.v09.screen_args = vec![v];
                 Ok(Some(None))
             }
-            "change_screen_exchange_members" => {
+            K::change_screen_exchange_members => {
                 require_arity_range(op, 1, 2)?;
                 let leader = self.read_val(locals, &op.args[0]);
                 let party = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -113,14 +115,14 @@ impl Vm {
                 self.v09.screen_args = vec![leader, party];
                 Ok(Some(None))
             }
-            "change_screen_give_members" => {
+            K::change_screen_give_members => {
                 require_arity_range(op, 0, 1)?;
                 let party = op.args.first().map(|a| self.read_val(locals, a)).unwrap_or(0);
                 self.v09.current_screen = "give_members".to_owned();
                 self.v09.screen_args = vec![party];
                 Ok(Some(None))
             }
-            "change_screen_notes" => {
+            K::change_screen_notes => {
                 require_arity(op, 2)?;
                 let note_type = self.read_val(locals, &op.args[0]);
                 let object = self.read_val(locals, &op.args[1]);
@@ -128,7 +130,7 @@ impl Vm {
                 self.v09.screen_args = vec![note_type, object];
                 Ok(Some(None))
             }
-            "change_screen_map_conversation" => {
+            K::change_screen_map_conversation => {
                 require_arity(op, 1)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 self.v09.current_screen = "map_conversation".to_owned();
@@ -137,33 +139,33 @@ impl Vm {
                 self.v09.conversation_troop = troop;
                 Ok(Some(None))
             }
-            "clear_omitted_keys" => {
+            K::clear_omitted_keys => {
                 require_arity(op, 0)?;
                 self.v09.omitted_keys_once.clear();
                 Ok(Some(None))
             }
-            "close_item_details" => {
+            K::close_item_details => {
                 require_arity(op, 0)?;
                 self.v09.item_details = None;
                 Ok(Some(None))
             }
-            "close_order_menu" => {
+            K::close_order_menu => {
                 require_arity(op, 0)?;
                 self.v09.order_menu_open = false;
                 Ok(Some(None))
             }
-            "context_menu_add_item" => {
+            K::context_menu_add_item => {
                 require_arity(op, 2)?;
                 let text = self.text_operand(&op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.v09.context_menu_items.push((text, value));
                 Ok(Some(None))
             }
-            "conversation_screen_is_active" => {
+            K::conversation_screen_is_active => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.conversation_active)))
             }
-            "cur_item_add_mesh" => {
+            K::cur_item_add_mesh => {
                 require_arity_range(op, 1, 3)?;
                 let mesh = self.text_operand(&op.args[0]);
                 let lod_begin = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -171,7 +173,7 @@ impl Vm {
                 self.v09.cur_item_meshes.push((mesh, lod_begin, lod_end));
                 Ok(Some(None))
             }
-            "cur_item_set_material" => {
+            K::cur_item_set_material => {
                 require_arity_range(op, 2, 4)?;
                 let material = self.text_operand(&op.args[0]);
                 let sub_mesh = self.read_val(locals, &op.args[1]);
@@ -180,16 +182,16 @@ impl Vm {
                 self.v09.cur_item_materials.push((material, sub_mesh, lod_begin, lod_end));
                 Ok(Some(None))
             }
-            "disable_menu_option" => {
+            K::disable_menu_option => {
                 require_arity(op, 0)?;
                 self.v09.menu_option_disabled_count = self.v09.menu_option_disabled_count.saturating_add(1);
                 Ok(Some(None))
             }
             // header_operations.py:1410-1425 face_keys_*: decoded record per
             // string register (guess: field layout is not in the kit).
-            "face_keys_get_hair" | "face_keys_get_beard" | "face_keys_get_face_texture"
-            | "face_keys_get_hair_texture" | "face_keys_get_hair_color"
-            | "face_keys_get_skin_color" | "face_keys_get_age" => {
+            K::face_keys_get_hair | K::face_keys_get_beard | K::face_keys_get_face_texture
+            | K::face_keys_get_hair_texture | K::face_keys_get_hair_color
+            | K::face_keys_get_skin_color | K::face_keys_get_age => {
                 require_arity(op, 2)?;
                 let sreg = self.read_str_reg(locals, &op.args[1], name)?;
                 let fk = self.v09.face_keys.get(&sreg).cloned().unwrap_or_default();
@@ -205,7 +207,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "face_keys_get_morph_key" => {
+            K::face_keys_get_morph_key => {
                 require_arity(op, 3)?;
                 let sreg = self.read_str_reg(locals, &op.args[1], name)?;
                 let key_no = self.read_val(locals, &op.args[2]);
@@ -216,9 +218,9 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "face_keys_set_hair" | "face_keys_set_beard" | "face_keys_set_face_texture"
-            | "face_keys_set_hair_texture" | "face_keys_set_hair_color"
-            | "face_keys_set_skin_color" | "face_keys_set_age" => {
+            K::face_keys_set_hair | K::face_keys_set_beard | K::face_keys_set_face_texture
+            | K::face_keys_set_hair_texture | K::face_keys_set_hair_color
+            | K::face_keys_set_skin_color | K::face_keys_set_age => {
                 require_arity(op, 2)?;
                 let sreg = self.read_str_reg(locals, &op.args[0], name)?;
                 let value = self.read_val(locals, &op.args[1]);
@@ -234,7 +236,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "face_keys_set_morph_key" => {
+            K::face_keys_set_morph_key => {
                 require_arity(op, 3)?;
                 let sreg = self.read_str_reg(locals, &op.args[0], name)?;
                 let key_no = self.read_val(locals, &op.args[1]);
@@ -246,12 +248,12 @@ impl Vm {
                 fk.morph[key_no as usize] = value;
                 Ok(Some(None))
             }
-            "game_key_clicked" => {
+            K::game_key_clicked => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.game_keys_clicked.contains(&id))))
             }
-            "game_key_get_mapped_key_name" => {
+            K::game_key_get_mapped_key_name => {
                 require_arity(op, 2)?;
                 let sreg = self.read_str_reg(locals, &op.args[0], name)?;
                 let gk = self.read_val(locals, &op.args[1]);
@@ -264,32 +266,32 @@ impl Vm {
                 self.strings[sreg] = text;
                 Ok(Some(None))
             }
-            "game_key_is_down" => {
+            K::game_key_is_down => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.game_keys_down.contains(&id))))
             }
-            "is_zoom_disabled" => {
+            K::is_zoom_disabled => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.zoom_disabled)))
             }
-            "key_clicked" => {
+            K::key_clicked => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.keys_clicked.contains(&id))))
             }
-            "key_is_down" => {
+            K::key_is_down => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.keys_down.contains(&id))))
             }
-            "mouse_get_position" => {
+            K::mouse_get_position => {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 self.positions[p] = self.v09.mouse_position;
                 Ok(Some(None))
             }
-            "mouse_get_world_projection" => {
+            K::mouse_get_world_projection => {
                 require_arity(op, 2)?;
                 let p1 = self.read_pos_reg(locals, &op.args[0], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -297,13 +299,13 @@ impl Vm {
                 self.positions[p2] = self.v09.mouse_world_projection;
                 Ok(Some(None))
             }
-            "omit_key_once" => {
+            K::omit_key_once => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 self.v09.omitted_keys_once.insert(id);
                 Ok(Some(None))
             }
-            "position_get_screen_projection" => {
+            K::position_get_screen_projection => {
                 require_arity(op, 2)?;
                 let dst = self.read_pos_reg(locals, &op.args[0], name)?;
                 let src = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -312,22 +314,22 @@ impl Vm {
                 self.v09.screen_projection = pos;
                 Ok(Some(None))
             }
-            "set_background_mesh" => {
+            K::set_background_mesh => {
                 require_arity(op, 1)?;
                 self.v09.background_mesh = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_conversation_speaker_agent" => {
+            K::set_conversation_speaker_agent => {
                 require_arity(op, 1)?;
                 self.v09.conversation_agent = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_conversation_speaker_troop" => {
+            K::set_conversation_speaker_troop => {
                 require_arity(op, 1)?;
                 self.v09.conversation_troop = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_current_color" => {
+            K::set_current_color => {
                 require_arity(op, 3)?;
                 let r = self.read_val(locals, &op.args[0]);
                 let g = self.read_val(locals, &op.args[1]);
@@ -335,17 +337,17 @@ impl Vm {
                 self.v09.current_color = (r, g, b);
                 Ok(Some(None))
             }
-            "set_passage_menu" => {
+            K::set_passage_menu => {
                 require_arity(op, 1)?;
                 self.v09.passage_menu = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_zoom_amount" => {
+            K::set_zoom_amount => {
                 require_arity(op, 1)?;
                 self.v09.zoom_amount_fp = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "show_item_details" => {
+            K::show_item_details => {
                 require_arity(op, 3)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -360,7 +362,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "show_item_details_with_modifier" => {
+            K::show_item_details_with_modifier => {
                 require_arity(op, 4)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let modifier = self.read_val(locals, &op.args[1]);
@@ -376,7 +378,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "show_troop_details" => {
+            K::show_troop_details => {
                 require_arity(op, 3)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -391,25 +393,25 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "store_conversation_agent" => {
+            K::store_conversation_agent => {
                 require_arity(op, 1)?;
                 let v = self.v09.conversation_agent;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_conversation_troop" => {
+            K::store_conversation_troop => {
                 require_arity(op, 1)?;
                 let v = self.v09.conversation_troop;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_repeat_object" => {
+            K::store_repeat_object => {
                 require_arity(op, 1)?;
                 let v = self.v09.repeat_object;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_zoom_amount" => {
+            K::store_zoom_amount => {
                 require_arity(op, 1)?;
                 let v = self.v09.zoom_amount_fp;
                 self.write_val(locals, &op.args[0], v, name)?;
@@ -417,7 +419,7 @@ impl Vm {
             }
 
             // ================= Players & profile (13.2) =================
-            "player_add_spawn_item" => {
+            K::player_add_spawn_item => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
@@ -425,7 +427,7 @@ impl Vm {
                 self.player_entry(player).spawn_items.insert(slot, item);
                 Ok(Some(None))
             }
-            "player_control_agent" => {
+            K::player_control_agent => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let agent = self.read_val(locals, &op.args[1]);
@@ -433,10 +435,10 @@ impl Vm {
                 self.agent_state_mut(agent).player_id = player;
                 Ok(Some(None))
             }
-            "player_get_agent_id" | "player_get_banner_id" | "player_get_death_count"
-            | "player_get_gender" | "player_get_kill_count" | "player_get_ping"
-            | "player_get_score" | "player_get_team_no" | "player_get_troop_id"
-            | "player_get_unique_id" | "player_get_value_of_original_items" => {
+            K::player_get_agent_id | K::player_get_banner_id | K::player_get_death_count
+            | K::player_get_gender | K::player_get_kill_count | K::player_get_ping
+            | K::player_get_score | K::player_get_team_no | K::player_get_troop_id
+            | K::player_get_unique_id | K::player_get_value_of_original_items => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[1]);
                 let st = self.player_snapshot(player);
@@ -456,14 +458,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "player_get_is_muted" => {
+            K::player_get_is_muted => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[1]);
                 let v = i64::from(self.player_snapshot(player).is_muted);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "player_get_item_id" => {
+            K::player_get_item_id => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[1]);
                 let slot = self.read_val(locals, &op.args[2]);
@@ -477,7 +479,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "player_get_slot" => {
+            K::player_get_slot => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[1]);
                 let slot = self.read_val(locals, &op.args[2]);
@@ -485,7 +487,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "player_set_slot" => {
+            K::player_set_slot => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
@@ -494,21 +496,21 @@ impl Vm {
                 self.player_entry(player);
                 Ok(Some(None))
             }
-            "player_slot_eq" => {
+            K::player_slot_eq => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
                 let v = self.read_val(locals, &op.args[2]);
                 Ok(Some(Some(self.slot(SlotSpace::Player, player, slot) == v)))
             }
-            "player_slot_ge" => {
+            K::player_slot_ge => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
                 let v = self.read_val(locals, &op.args[2]);
                 Ok(Some(Some(self.slot(SlotSpace::Player, player, slot) >= v)))
             }
-            "player_has_item" => {
+            K::player_has_item => {
                 require_arity(op, 1)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let st = self.player_snapshot(0);
@@ -521,7 +523,7 @@ impl Vm {
                     .any(|s| s.item == item && s.amount > 0);
                 Ok(Some(Some(in_player || in_troop)))
             }
-            "player_is_active" => {
+            K::player_is_active => {
                 require_arity(op, 1)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let active = match self.v09.players.get(&player) {
@@ -530,30 +532,30 @@ impl Vm {
                 };
                 Ok(Some(Some(active)))
             }
-            "player_is_admin" => {
+            K::player_is_admin => {
                 require_arity(op, 1)?;
                 let player = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.player_snapshot(player).is_admin)))
             }
-            "player_is_busy_with_menus" => {
+            K::player_is_busy_with_menus => {
                 require_arity(op, 1)?;
                 let player = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.player_snapshot(player).is_busy_with_menus)))
             }
-            "player_item_slot_is_picked_up" => {
+            K::player_item_slot_is_picked_up => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
                 Ok(Some(Some(self.player_snapshot(player).picked_up_items.contains_key(&slot))))
             }
-            "player_save_picked_up_items_for_next_spawn" => {
+            K::player_save_picked_up_items_for_next_spawn => {
                 require_arity(op, 1)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let picked = self.player_snapshot(player).picked_up_items;
                 self.player_entry(player).spawn_items.extend(picked);
                 Ok(Some(None))
             }
-            "player_set_death_count" | "player_set_kill_count" | "player_set_score" => {
+            K::player_set_death_count | K::player_set_kill_count | K::player_set_score => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
@@ -565,7 +567,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "player_set_face_keys" => {
+            K::player_set_face_keys => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let sreg = self.read_str_reg(locals, &op.args[1], name)?;
@@ -575,14 +577,14 @@ impl Vm {
                 st.face_keys[1].clear();
                 Ok(Some(None))
             }
-            "player_set_is_admin" => {
+            K::player_set_is_admin => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]) != 0;
                 self.player_entry(player).is_admin = value;
                 Ok(Some(None))
             }
-            "player_set_is_muted" => {
+            K::player_set_is_muted => {
                 require_arity_range(op, 2, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]) != 0;
@@ -592,21 +594,21 @@ impl Vm {
                 st.mute_for_everyone = everyone;
                 Ok(Some(None))
             }
-            "player_set_team_no" => {
+            K::player_set_team_no => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.player_entry(player).team_no = value;
                 Ok(Some(None))
             }
-            "player_set_troop_id" => {
+            K::player_set_troop_id => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.player_entry(player).troop_id = value;
                 Ok(Some(None))
             }
-            "player_spawn_new_agent" => {
+            K::player_spawn_new_agent => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let entry_point = self.read_val(locals, &op.args[1]);
@@ -618,18 +620,18 @@ impl Vm {
                 self.player_entry(player).agent_id = agent;
                 Ok(Some(None))
             }
-            "profile_get_banner_id" => {
+            K::profile_get_banner_id => {
                 require_arity(op, 1)?;
                 let v = self.v09.profile_banner_id;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "profile_set_banner_id" => {
+            K::profile_set_banner_id => {
                 require_arity(op, 1)?;
                 self.v09.profile_banner_id = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_player_troop" => {
+            K::set_player_troop => {
                 require_arity(op, 1)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 self.player_entry(0).troop_id = troop;
@@ -639,7 +641,7 @@ impl Vm {
             // ============ Multiplayer / server / teams (13.3) ============
             // header_operations.py:202-205 (ban/kick/save_ban_info) and :145
             // (get_max_players): recorded dispatch only; no network/server.
-            "ban_player" => {
+            K::ban_player => {
                 require_arity(op, 3)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
@@ -647,18 +649,18 @@ impl Vm {
                 self.v09.mp_actions.push(("ban_player".to_owned(), vec![a, b, c]));
                 Ok(Some(None))
             }
-            "ban_player_using_saved_ban_info" => {
+            K::ban_player_using_saved_ban_info => {
                 require_arity(op, 0)?;
                 self.v09.mp_actions.push(("ban_player_using_saved_ban_info".to_owned(), Vec::new()));
                 Ok(Some(None))
             }
-            "get_max_players" => {
+            K::get_max_players => {
                 require_arity(op, 1)?;
                 let v = self.v09.mp_max_players;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "kick_player" | "save_ban_info_of_player" => {
+            K::kick_player | K::save_ban_info_of_player => {
                 require_arity(op, 1)?;
                 let p = self.read_val(locals, &op.args[0]);
                 self.v09.mp_actions.push((name.to_owned(), vec![p]));
@@ -667,7 +669,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "multiplayer_clear_scene" | "multiplayer_make_everyone_enemy" => {
+            K::multiplayer_clear_scene | K::multiplayer_make_everyone_enemy => {
                 require_arity(op, 0)?;
                 self.v09.mp_actions.push((name.to_owned(), Vec::new()));
                 if name == "multiplayer_make_everyone_enemy" {
@@ -688,7 +690,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "multiplayer_find_spawn_point" => {
+            K::multiplayer_find_spawn_point => {
                 require_arity(op, 4)?;
                 let _team = self.read_val(locals, &op.args[1]);
                 let _examine = self.read_val(locals, &op.args[2]);
@@ -697,8 +699,8 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "multiplayer_get_my_gold" | "multiplayer_get_my_player" | "multiplayer_get_my_team"
-            | "multiplayer_get_my_troop" => {
+            K::multiplayer_get_my_gold | K::multiplayer_get_my_player | K::multiplayer_get_my_team
+            | K::multiplayer_get_my_troop => {
                 require_arity(op, 1)?;
                 let v = match name {
                     "multiplayer_get_my_gold" => self.v09.mp_my_gold,
@@ -709,15 +711,15 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "multiplayer_is_dedicated_server" => {
+            K::multiplayer_is_dedicated_server => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.mp_dedicated_server)))
             }
-            "multiplayer_is_server" => {
+            K::multiplayer_is_server => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.mp_is_server)))
             }
-            "multiplayer_send_message_to_player" => {
+            K::multiplayer_send_message_to_player => {
                 require_arity(op, 2)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let ty = self.read_val(locals, &op.args[1]);
@@ -730,7 +732,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_send_message_to_server" => {
+            K::multiplayer_send_message_to_server => {
                 require_arity(op, 1)?;
                 let ty = self.read_val(locals, &op.args[0]);
                 self.v09.mp_messages.push(MpMessage {
@@ -742,8 +744,8 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_send_int_to_player" | "multiplayer_send_2_int_to_player"
-            | "multiplayer_send_3_int_to_player" | "multiplayer_send_4_int_to_player" => {
+            K::multiplayer_send_int_to_player | K::multiplayer_send_2_int_to_player
+            | K::multiplayer_send_3_int_to_player | K::multiplayer_send_4_int_to_player => {
                 let n = match name {
                     "multiplayer_send_int_to_player" => 3,
                     "multiplayer_send_2_int_to_player" => 4,
@@ -763,8 +765,8 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_send_int_to_server" | "multiplayer_send_2_int_to_server"
-            | "multiplayer_send_3_int_to_server" | "multiplayer_send_4_int_to_server" => {
+            K::multiplayer_send_int_to_server | K::multiplayer_send_2_int_to_server
+            | K::multiplayer_send_3_int_to_server | K::multiplayer_send_4_int_to_server => {
                 let n = match name {
                     "multiplayer_send_int_to_server" => 2,
                     "multiplayer_send_2_int_to_server" => 3,
@@ -783,7 +785,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_send_string_to_player" => {
+            K::multiplayer_send_string_to_player => {
                 require_arity(op, 3)?;
                 let player = self.read_val(locals, &op.args[0]);
                 let ty = self.read_val(locals, &op.args[1]);
@@ -797,7 +799,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_send_string_to_server" => {
+            K::multiplayer_send_string_to_server => {
                 require_arity(op, 2)?;
                 let ty = self.read_val(locals, &op.args[0]);
                 let text = self.text_operand(&op.args[1]);
@@ -810,23 +812,23 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "multiplayer_set_my_troop" => {
+            K::multiplayer_set_my_troop => {
                 require_arity(op, 1)?;
                 self.v09.mp_my_troop = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "num_active_teams_le" => {
+            K::num_active_teams_le => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.active_team_ids().len() as i64 <= v)))
             }
-            "select_enemy" => {
+            K::select_enemy => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]);
                 self.v09.mp_actions.push(("select_enemy".to_owned(), vec![v]));
                 Ok(Some(None))
             }
-            "server_add_message_to_log" => {
+            K::server_add_message_to_log => {
                 require_arity(op, 1)?;
                 let text = self.text_operand(&op.args[0]);
                 self.v09.server.log.push(text);
@@ -834,13 +836,13 @@ impl Vm {
             }
             // header_operations.py:209-236 server settings: recorded literal
             // values, getters read the same ServerState fields.
-            "server_get_add_to_game_servers_list" | "server_get_anti_cheat"
-            | "server_get_changing_game_type_allowed" | "server_get_combat_speed"
-            | "server_get_control_block_dir" | "server_get_friendly_fire"
-            | "server_get_friendly_fire_damage_friend_ratio"
-            | "server_get_friendly_fire_damage_self_ratio" | "server_get_ghost_mode"
-            | "server_get_max_num_players" | "server_get_melee_friendly_fire"
-            | "server_get_renaming_server_allowed" => {
+            K::server_get_add_to_game_servers_list | K::server_get_anti_cheat
+            | K::server_get_changing_game_type_allowed | K::server_get_combat_speed
+            | K::server_get_control_block_dir | K::server_get_friendly_fire
+            | K::server_get_friendly_fire_damage_friend_ratio
+            | K::server_get_friendly_fire_damage_self_ratio | K::server_get_ghost_mode
+            | K::server_get_max_num_players | K::server_get_melee_friendly_fire
+            | K::server_get_renaming_server_allowed => {
                 require_arity(op, 1)?;
                 let s = &self.v09.server;
                 let v = match name {
@@ -860,11 +862,11 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "server_set_add_to_game_servers_list" | "server_set_anti_cheat"
-            | "server_set_combat_speed" | "server_set_control_block_dir"
-            | "server_set_friendly_fire" | "server_set_friendly_fire_damage_friend_ratio"
-            | "server_set_friendly_fire_damage_self_ratio" | "server_set_ghost_mode"
-            | "server_set_max_num_players" | "server_set_melee_friendly_fire" => {
+            K::server_set_add_to_game_servers_list | K::server_set_anti_cheat
+            | K::server_set_combat_speed | K::server_set_control_block_dir
+            | K::server_set_friendly_fire | K::server_set_friendly_fire_damage_friend_ratio
+            | K::server_set_friendly_fire_damage_self_ratio | K::server_set_ghost_mode
+            | K::server_set_max_num_players | K::server_set_melee_friendly_fire => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]);
                 let s = &mut self.v09.server;
@@ -882,7 +884,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "server_set_name" | "server_set_password" | "server_set_welcome_message" => {
+            K::server_set_name | K::server_set_password | K::server_set_welcome_message => {
                 require_arity(op, 1)?;
                 let text = self.text_operand(&op.args[0]);
                 match name {
@@ -892,7 +894,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "store_normalized_team_count" => {
+            K::store_normalized_team_count => {
                 require_arity(op, 2)?;
                 let team = self.read_val(locals, &op.args[1]);
                 let count = self
@@ -906,14 +908,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], count, name)?;
                 Ok(Some(None))
             }
-            "store_remaining_team_no" => {
+            K::store_remaining_team_no => {
                 require_arity(op, 1)?;
                 let v = self.active_team_ids().first().copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "team_get_bot_death_count" | "team_get_bot_kill_count" | "team_get_faction"
-            | "team_get_kill_count" | "team_get_leader" | "team_get_score" => {
+            K::team_get_bot_death_count | K::team_get_bot_kill_count | K::team_get_faction
+            | K::team_get_kill_count | K::team_get_leader | K::team_get_score => {
                 require_arity(op, 2)?;
                 let team = self.read_val(locals, &op.args[1]);
                 let v = match name {
@@ -928,8 +930,8 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "team_set_bot_death_count" | "team_set_bot_kill_count" | "team_set_faction"
-            | "team_set_leader" | "team_set_score" => {
+            K::team_set_bot_death_count | K::team_set_bot_kill_count | K::team_set_faction
+            | K::team_set_leader | K::team_set_score => {
                 require_arity(op, 2)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
@@ -942,8 +944,8 @@ impl Vm {
                 };
                 Ok(Some(None))
             }
-            "team_get_gap_distance" | "team_get_hold_fire_order" | "team_get_movement_order"
-            | "team_get_riding_order" | "team_get_weapon_usage_order" => {
+            K::team_get_gap_distance | K::team_get_hold_fire_order | K::team_get_movement_order
+            | K::team_get_riding_order | K::team_get_weapon_usage_order => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[1]);
                 let sub = self.read_val(locals, &op.args[2]);
@@ -958,7 +960,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "team_get_order_position" => {
+            K::team_get_order_position => {
                 require_arity(op, 3)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let team = self.read_val(locals, &op.args[1]);
@@ -966,7 +968,7 @@ impl Vm {
                 self.positions[p] = self.team_order_snapshot(team, sub).position;
                 Ok(Some(None))
             }
-            "team_get_slot" => {
+            K::team_get_slot => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[1]);
                 let slot = self.read_val(locals, &op.args[2]);
@@ -974,7 +976,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "team_set_slot" => {
+            K::team_set_slot => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
@@ -982,21 +984,21 @@ impl Vm {
                 self.set_slot(SlotSpace::Team, team, slot, v);
                 Ok(Some(None))
             }
-            "team_slot_eq" => {
+            K::team_slot_eq => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
                 let v = self.read_val(locals, &op.args[2]);
                 Ok(Some(Some(self.slot(SlotSpace::Team, team, slot) == v)))
             }
-            "team_slot_ge" => {
+            K::team_slot_ge => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let slot = self.read_val(locals, &op.args[1]);
                 let v = self.read_val(locals, &op.args[2]);
                 Ok(Some(Some(self.slot(SlotSpace::Team, team, slot) >= v)))
             }
-            "team_give_order" => {
+            K::team_give_order => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let sub = self.read_val(locals, &op.args[1]);
@@ -1004,7 +1006,7 @@ impl Vm {
                 self.v09.team_orders.entry((team, sub)).or_default().order_id = order_id;
                 Ok(Some(None))
             }
-            "team_set_order_listener" => {
+            K::team_set_order_listener => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let sub = self.read_val(locals, &op.args[1]);
@@ -1018,7 +1020,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "team_set_order_position" => {
+            K::team_set_order_position => {
                 require_arity(op, 3)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let sub = self.read_val(locals, &op.args[1]);
@@ -1027,7 +1029,7 @@ impl Vm {
                 self.v09.team_orders.entry((team, sub)).or_default().position = pos;
                 Ok(Some(None))
             }
-            "team_set_relation" => {
+            K::team_set_relation => {
                 require_arity(op, 3)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
@@ -1036,14 +1038,14 @@ impl Vm {
                 self.v09.team_relations.insert((b, a), v);
                 Ok(Some(None))
             }
-            "teams_are_enemies" => {
+            K::teams_are_enemies => {
                 require_arity(op, 2)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
                 let enemies = a != b && self.v09.team_relations.get(&(a, b)).copied().unwrap_or(0) == -1;
                 Ok(Some(Some(enemies)))
             }
-            "start_multiplayer_mission" => {
+            K::start_multiplayer_mission => {
                 require_arity(op, 3)?;
                 let template = self.read_val(locals, &op.args[0]);
                 let scene = self.read_val(locals, &op.args[1]);
@@ -1055,52 +1057,52 @@ impl Vm {
             }
 
             // ============ Options / settings / flags (13.4) ============
-            "allow_ironman" => {
+            K::allow_ironman => {
                 require_arity(op, 1)?;
                 self.v09.options.ironman_allowed = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "auto_save" => {
+            K::auto_save => {
                 require_arity(op, 0)?;
                 self.v09.options.auto_save_calls = self.v09.options.auto_save_calls.saturating_add(1);
                 Ok(Some(None))
             }
-            "auto_set_meta_mission_at_end_commited" => {
+            K::auto_set_meta_mission_at_end_commited => {
                 require_arity(op, 0)?;
                 self.v09.options.auto_set_meta_mission_committed = true;
                 Ok(Some(None))
             }
-            "game_get_reduce_campaign_ai" => {
+            K::game_get_reduce_campaign_ai => {
                 require_arity(op, 1)?;
                 let v = self.v09.options.reduce_campaign_ai;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "game_in_multiplayer_mode" => {
+            K::game_in_multiplayer_mode => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.options.in_multiplayer_mode)))
             }
-            "get_average_game_difficulty" => {
+            K::get_average_game_difficulty => {
                 require_arity(op, 1)?;
                 let v = self.v09.options.average_game_difficulty;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "in_meta_mission" => {
+            K::in_meta_mission => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.options.meta_mission)))
             }
-            "is_edit_mode_enabled" => {
+            K::is_edit_mode_enabled => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.options.edit_mode_enabled)))
             }
-            "is_trial_version" => {
+            K::is_trial_version => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.options.trial_version)))
             }
-            "options_get_battle_size" | "options_get_campaign_ai" | "options_get_combat_ai"
-            | "options_get_combat_speed" | "options_get_damage_to_friends"
-            | "options_get_damage_to_player" => {
+            K::options_get_battle_size | K::options_get_campaign_ai | K::options_get_combat_ai
+            | K::options_get_combat_speed | K::options_get_damage_to_friends
+            | K::options_get_damage_to_player => {
                 require_arity(op, 1)?;
                 let o = &self.v09.options;
                 let v = match name {
@@ -1114,9 +1116,9 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "options_set_battle_size" | "options_set_campaign_ai" | "options_set_combat_ai"
-            | "options_set_combat_speed" | "options_set_damage_to_friends"
-            | "options_set_damage_to_player" => {
+            K::options_set_battle_size | K::options_set_campaign_ai | K::options_set_combat_ai
+            | K::options_set_combat_speed | K::options_set_damage_to_friends
+            | K::options_set_damage_to_player => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]);
                 let o = &mut self.v09.options;
@@ -1133,7 +1135,7 @@ impl Vm {
             // ============ Map / math / core helpers (11 & 12) ============
             // header_operations.py:47 (map_free): condition; the sim has no map
             // screen graph, so "free" is read as no active encounter (guess).
-            "map_free" => {
+            K::map_free => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(!self.v09.encounter_active)))
             }
@@ -1142,8 +1144,8 @@ impl Vm {
             // unstated in the kit; treated as fixed-point meters (guess) and
             // the land/water terrain filters are not modeled (same offset for
             // all three; guess).
-            "map_get_land_position_around_position" | "map_get_water_position_around_position"
-            | "map_get_random_position_around_position" => {
+            K::map_get_land_position_around_position | K::map_get_water_position_around_position
+            | K::map_get_random_position_around_position => {
                 require_arity(op, 3)?;
                 let dest_p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let src_p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1173,7 +1175,7 @@ impl Vm {
             }
             // header_operations.py:1193 (shuffle_range,<reg_no>,<reg_no>):
             // Fisher-Yates shuffle over regs[a..=b] with the seeded stream.
-            "shuffle_range" => {
+            K::shuffle_range => {
                 require_arity(op, 2)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
@@ -1199,7 +1201,7 @@ impl Vm {
             // header_operations.py:1181-1182 (store_sqrt / store_pow): fixed
             // point values scaled by the current multiplier. The header comment
             // on store_pow wrongly says square root; the op is a^b.
-            "store_sqrt" => {
+            K::store_sqrt => {
                 require_arity(op, 2)?;
                 let m = self.fixed_point_multiplier;
                 if m == 0 {
@@ -1214,7 +1216,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], r, name)?;
                 Ok(Some(None))
             }
-            "store_pow" => {
+            K::store_pow => {
                 require_arity(op, 3)?;
                 let m = self.fixed_point_multiplier;
                 if m == 0 {
@@ -1230,7 +1232,7 @@ impl Vm {
                 Ok(Some(None))
             }
             // header_operations.py:1111-1112 (store_trigger_param_2 / _3)
-            "store_trigger_param_2" | "store_trigger_param_3" => {
+            K::store_trigger_param_2 | K::store_trigger_param_3 => {
                 require_arity(op, 1)?;
                 let idx = if name == "store_trigger_param_2" { 1 } else { 2 };
                 let v = self.trigger_params.get(idx).copied().unwrap_or(0);
@@ -1242,24 +1244,24 @@ impl Vm {
             // header_operations.py:290-298: audio is never played; calls are
             // recorded and each played sound allocates the next channel number
             // (guess; the kit only names the last-used-channel getter).
-            "music_set_culture" => {
+            K::music_set_culture => {
                 require_arity(op, 1)?;
                 self.v09.music_culture = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "music_set_situation" => {
+            K::music_set_situation => {
                 require_arity(op, 1)?;
                 self.v09.music_situation = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "play_cue_track" => {
+            K::play_cue_track => {
                 require_arity(op, 1)?;
                 let id = self.read_val(locals, &op.args[0]);
                 self.v09.cue_track = id;
                 self.v09.sound_dispatches.push((name.to_owned(), id, 0, None));
                 Ok(Some(None))
             }
-            "play_sound" => {
+            K::play_sound => {
                 require_arity_range(op, 1, 2)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let options = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -1269,7 +1271,7 @@ impl Vm {
                 self.v09.sound_dispatches.push((name.to_owned(), id, options, None));
                 Ok(Some(None))
             }
-            "play_sound_at_position" => {
+            K::play_sound_at_position => {
                 require_arity_range(op, 2, 3)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1281,7 +1283,7 @@ impl Vm {
                 self.v09.sound_dispatches.push((name.to_owned(), id, options, Some(pos)));
                 Ok(Some(None))
             }
-            "play_track" => {
+            K::play_track => {
                 require_arity_range(op, 1, 2)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let options = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -1290,21 +1292,21 @@ impl Vm {
                 self.v09.sound_dispatches.push((name.to_owned(), id, options, None));
                 Ok(Some(None))
             }
-            "stop_all_sounds" => {
+            K::stop_all_sounds => {
                 require_arity_range(op, 0, 1)?;
                 let options = op.args.first().map(|a| self.read_val(locals, a)).unwrap_or(0);
                 self.v09.stop_all_sounds_calls = self.v09.stop_all_sounds_calls.saturating_add(1);
                 self.v09.sound_dispatches.push((name.to_owned(), options, 0, None));
                 Ok(Some(None))
             }
-            "stop_sound_channel" => {
+            K::stop_sound_channel => {
                 require_arity(op, 1)?;
                 let ch = self.read_val(locals, &op.args[0]);
                 self.v09.stopped_sound_channels.push(ch);
                 self.v09.sound_dispatches.push((name.to_owned(), ch, 0, None));
                 Ok(Some(None))
             }
-            "store_last_sound_channel" => {
+            K::store_last_sound_channel => {
                 require_arity(op, 1)?;
                 let v = self.v09.last_sound_channel;
                 self.write_val(locals, &op.args[0], v, name)?;
@@ -1312,7 +1314,7 @@ impl Vm {
             }
 
             // ======== Graphics / light / shader / particles (13.7) ========
-            "add_point_light" | "add_point_light_to_entity" => {
+            K::add_point_light | K::add_point_light_to_entity => {
                 require_arity_range(op, 0, 2)?;
                 let magnitude = op.args.first().map(|a| self.read_val(locals, a)).unwrap_or(0);
                 let interval = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -1330,7 +1332,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "get_global_cloud_amount" | "get_global_haze_amount" => {
+            K::get_global_cloud_amount | K::get_global_haze_amount => {
                 require_arity(op, 1)?;
                 let v = if name == "get_global_cloud_amount" {
                     self.v09.cloud_amount
@@ -1340,8 +1342,8 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_startup_ambient_light" | "get_startup_ground_ambient_light"
-            | "get_startup_sun_light" => {
+            K::get_startup_ambient_light | K::get_startup_ground_ambient_light
+            | K::get_startup_sun_light => {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let (r, g, b) = match name {
@@ -1352,8 +1354,8 @@ impl Vm {
                 self.positions[p] = Pos { x_um: r, y_um: g, z_um: b, rot_z_deg: 0 };
                 Ok(Some(None))
             }
-            "set_startup_ambient_light" | "set_startup_ground_ambient_light"
-            | "set_startup_sun_light" => {
+            K::set_startup_ambient_light | K::set_startup_ground_ambient_light
+            | K::set_startup_sun_light => {
                 require_arity(op, 3)?;
                 let r = self.read_val(locals, &op.args[0]);
                 let g = self.read_val(locals, &op.args[1]);
@@ -1365,7 +1367,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "particle_system_add_new" => {
+            K::particle_system_add_new => {
                 require_arity_range(op, 1, 2)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let pos = match op.args.get(1) {
@@ -1378,7 +1380,7 @@ impl Vm {
                 self.v09.particle_systems_added.push((id, pos));
                 Ok(Some(None))
             }
-            "particle_system_burst" | "particle_system_burst_no_sync" => {
+            K::particle_system_burst | K::particle_system_burst_no_sync => {
                 require_arity_range(op, 2, 3)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1387,7 +1389,7 @@ impl Vm {
                 self.v09.particle_bursts.push((id, pos, strength, name == "particle_system_burst_no_sync"));
                 Ok(Some(None))
             }
-            "particle_system_emit" => {
+            K::particle_system_emit => {
                 // Native calls the two-argument form (module_scene_props.py:290).
                 require_arity_range(op, 2, 3)?;
                 let id = self.read_val(locals, &op.args[0]);
@@ -1396,12 +1398,12 @@ impl Vm {
                 self.v09.particle_emits.push((id, count, period));
                 Ok(Some(None))
             }
-            "rebuild_shadow_map" => {
+            K::rebuild_shadow_map => {
                 require_arity(op, 0)?;
                 self.v09.shadow_rebuild_calls = self.v09.shadow_rebuild_calls.saturating_add(1);
                 Ok(Some(None))
             }
-            "set_fog_distance" => {
+            K::set_fog_distance => {
                 require_arity_range(op, 1, 2)?;
                 self.v09.fog_distance = self.read_val(locals, &op.args[0]);
                 if let Some(a) = op.args.get(1) {
@@ -1409,7 +1411,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "set_global_cloud_amount" | "set_global_haze_amount" => {
+            K::set_global_cloud_amount | K::set_global_haze_amount => {
                 require_arity(op, 1)?;
                 let v = self.read_val(locals, &op.args[0]).clamp(0, 100);
                 if name == "set_global_cloud_amount" {
@@ -1419,38 +1421,38 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "set_postfx" => {
+            K::set_postfx => {
                 // header_operations.py:1350 has no documented parameters (d, ac:d).
                 require_arity_range(op, 0, 16)?;
                 self.v09.postfx_calls = self.v09.postfx_calls.saturating_add(1);
                 Ok(Some(None))
             }
-            "set_rain" => {
+            K::set_rain => {
                 require_arity(op, 2)?;
                 self.v09.rain_type = self.read_val(locals, &op.args[0]);
                 self.v09.rain_strength = self.read_val(locals, &op.args[1]);
                 Ok(Some(None))
             }
-            "set_river_shader_to_mud" => {
+            K::set_river_shader_to_mud => {
                 require_arity(op, 0)?;
                 self.v09.river_mud = true;
                 Ok(Some(None))
             }
-            "set_shader_param_int" => {
+            K::set_shader_param_int => {
                 require_arity(op, 2)?;
                 let pname = self.text_operand(&op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.v09.shader_ints.insert(pname, value);
                 Ok(Some(None))
             }
-            "set_shader_param_float" => {
+            K::set_shader_param_float => {
                 require_arity(op, 2)?;
                 let pname = self.text_operand(&op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.v09.shader_floats.insert(pname, value);
                 Ok(Some(None))
             }
-            "set_shader_param_float4" => {
+            K::set_shader_param_float4 => {
                 require_arity(op, 5)?;
                 let pname = self.text_operand(&op.args[0]);
                 let vals = [
@@ -1462,7 +1464,7 @@ impl Vm {
                 self.v09.shader_float4s.insert(pname, vals);
                 Ok(Some(None))
             }
-            "set_shader_param_float4x4" => {
+            K::set_shader_param_float4x4 => {
                 require_arity(op, 13)?;
                 let pname = self.text_operand(&op.args[0]);
                 let mut vals = [0i64; 12];
@@ -1472,7 +1474,7 @@ impl Vm {
                 self.v09.shader_float4x4s.insert(pname, vals);
                 Ok(Some(None))
             }
-            "set_skybox" => {
+            K::set_skybox => {
                 require_arity(op, 2)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
@@ -1481,7 +1483,7 @@ impl Vm {
             }
 
             // ============ Scene-prop deform / material (13.8) ============
-            "prop_instance_deform_to_time" => {
+            K::prop_instance_deform_to_time => {
                 require_arity(op, 2)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
@@ -1494,7 +1496,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "prop_instance_deform_in_range" | "prop_instance_deform_in_cycle_loop" => {
+            K::prop_instance_deform_in_range | K::prop_instance_deform_in_cycle_loop => {
                 require_arity(op, 4)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let start_frame = self.read_val(locals, &op.args[1]);
@@ -1522,7 +1524,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "prop_instance_get_current_deform_frame" | "prop_instance_get_current_deform_progress" => {
+            K::prop_instance_get_current_deform_frame | K::prop_instance_get_current_deform_progress => {
                 require_arity(op, 2)?;
                 let id = self.read_val(locals, &op.args[1]);
                 let (frame, progress) = self.prop_deform_state(id);
@@ -1530,7 +1532,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "prop_instance_intersects_with_prop_instance" => {
+            K::prop_instance_intersects_with_prop_instance => {
                 require_arity(op, 2)?;
                 let a = self.read_val(locals, &op.args[0]);
                 let b = self.read_val(locals, &op.args[1]);
@@ -1540,7 +1542,7 @@ impl Vm {
                 let hit = if b == -1 { self.prop_instances.contains_key(&a) } else { a == b && self.prop_instances.contains_key(&a) };
                 Ok(Some(Some(hit)))
             }
-            "prop_instance_set_material" => {
+            K::prop_instance_set_material => {
                 require_arity(op, 3)?;
                 let id = self.read_val(locals, &op.args[0]);
                 let sub_mesh = self.read_val(locals, &op.args[1]);
@@ -1551,7 +1553,7 @@ impl Vm {
             }
 
             // ======== Positions / geometry / physics / time (13.5) ========
-            "cast_ray" => {
+            K::cast_ray => {
                 require_arity_range(op, 3, 4)?;
                 let hit_p = self.read_pos_reg(locals, &op.args[1], name)?;
                 let ray_p = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1567,7 +1569,7 @@ impl Vm {
                 // no body is hit, so the condition fails and outputs stay put.
                 Ok(Some(Some(false)))
             }
-            "get_angle_between_positions" => {
+            K::get_angle_between_positions => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1581,7 +1583,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_distance_between_positions_in_meters" => {
+            K::get_distance_between_positions_in_meters => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1590,20 +1592,20 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_level_boundary" => {
+            K::get_level_boundary => {
                 require_arity(op, 2)?;
                 let level = self.read_val(locals, &op.args[1]);
                 let v = self.v09.level_boundaries.get(&level).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_operation_set_version" => {
+            K::get_operation_set_version => {
                 require_arity(op, 1)?;
                 let v = self.v09.operation_set_version;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_scene_boundaries" => {
+            K::get_scene_boundaries => {
                 require_arity(op, 2)?;
                 let min_p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let max_p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1611,7 +1613,7 @@ impl Vm {
                 self.positions[max_p] = self.v09.scene_max;
                 Ok(Some(None))
             }
-            "get_sq_distance_between_position_heights" => {
+            K::get_sq_distance_between_position_heights => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1620,7 +1622,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_sq_distance_between_positions" => {
+            K::get_sq_distance_between_positions => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1629,7 +1631,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_sq_distance_between_positions_in_meters" => {
+            K::get_sq_distance_between_positions_in_meters => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
@@ -1638,19 +1640,19 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_trigger_object_position" => {
+            K::get_trigger_object_position => {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 self.positions[p] = self.v09.trigger_object_position;
                 Ok(Some(None))
             }
-            "is_currently_night" => {
+            K::is_currently_night => {
                 require_arity(op, 0)?;
                 // Night window guess: 20:00..06:00 campaign clock hour.
                 let night = !(6..20).contains(&self.time_of_day);
                 Ok(Some(Some(night)))
             }
-            "position_get_distance_to_ground_level" => {
+            K::position_get_distance_to_ground_level => {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
                 let dz_um = (self.positions[p].z_um - self.v09.ground_z_um).abs();
@@ -1659,7 +1661,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "position_get_distance_to_terrain" => {
+            K::position_get_distance_to_terrain => {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
                 let dz_um = (self.positions[p].z_um - self.v09.ground_z_um).abs();
@@ -1667,13 +1669,13 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "position_has_line_of_sight_to_position" => {
+            K::position_has_line_of_sight_to_position => {
                 require_arity(op, 2)?;
                 let _ = self.read_pos_reg(locals, &op.args[0], name)?;
                 let _ = self.read_pos_reg(locals, &op.args[1], name)?;
                 Ok(Some(Some(self.v09.line_of_sight_clear)))
             }
-            "position_is_behind_position" => {
+            K::position_is_behind_position => {
                 require_arity(op, 2)?;
                 let p1 = self.read_pos_reg(locals, &op.args[0], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1687,13 +1689,13 @@ impl Vm {
                 let dot = dx * rad.cos() + dy * rad.sin();
                 Ok(Some(Some(dot < 0.0)))
             }
-            "position_set_z_to_ground_level" => {
+            K::position_set_z_to_ground_level => {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 self.positions[p].z_um = self.v09.ground_z_um;
                 Ok(Some(None))
             }
-            "rest_for_hours" | "rest_for_hours_interactive" => {
+            K::rest_for_hours | K::rest_for_hours_interactive => {
                 require_arity_range(op, 1, 3)?;
                 let period = self.read_val(locals, &op.args[0]);
                 let speed = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -1705,12 +1707,12 @@ impl Vm {
                 self.v09.rest_calls.push((name.to_owned(), period, speed, remain));
                 Ok(Some(None))
             }
-            "set_physics_delta_time" => {
+            K::set_physics_delta_time => {
                 require_arity(op, 1)?;
                 self.v09.physics_delta_time_fp = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_position_delta" => {
+            K::set_position_delta => {
                 require_arity(op, 3)?;
                 let x = self.read_val(locals, &op.args[0]);
                 let y = self.read_val(locals, &op.args[1]);
@@ -1718,7 +1720,7 @@ impl Vm {
                 self.v09.position_delta = (x, y, z);
                 Ok(Some(None))
             }
-            "store_current_scene" => {
+            K::store_current_scene => {
                 require_arity(op, 1)?;
                 let v = self.current_scene.unwrap_or(-1);
                 self.write_val(locals, &op.args[0], v, name)?;
@@ -1726,7 +1728,7 @@ impl Vm {
             }
 
             // ============ Spawn / battle / scene visitors (13.9) ============
-            "add_missile" => {
+            K::add_missile => {
                 require_arity(op, 7)?;
                 let agent = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1747,7 +1749,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "add_reinforcements_to_entry" => {
+            K::add_reinforcements_to_entry => {
                 require_arity(op, 2)?;
                 let entry = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
@@ -1755,7 +1757,7 @@ impl Vm {
                 *slot = slot.wrapping_add(value);
                 Ok(Some(None))
             }
-            "add_troop_to_site" => {
+            K::add_troop_to_site => {
                 require_arity(op, 3)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let scene = self.read_val(locals, &op.args[1]);
@@ -1763,7 +1765,7 @@ impl Vm {
                 self.v09.site_troops.push((troop, scene, entry));
                 Ok(Some(None))
             }
-            "add_visitors_to_current_scene" => {
+            K::add_visitors_to_current_scene => {
                 require_arity(op, 5)?;
                 let entry = self.read_val(locals, &op.args[0]);
                 let troop = self.read_val(locals, &op.args[1]);
@@ -1778,14 +1780,14 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "ai_mesh_face_group_show_hide" => {
+            K::ai_mesh_face_group_show_hide => {
                 require_arity(op, 2)?;
                 let group = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]) != 0;
                 self.v09.ai_mesh_face_groups.insert(group, value);
                 Ok(Some(None))
             }
-            "all_enemies_defeated" => {
+            K::all_enemies_defeated => {
                 require_arity(op, 0)?;
                 let enemies = self.agents.iter().any(|&ag| {
                     let st = self.agent_state(ag);
@@ -1793,7 +1795,7 @@ impl Vm {
                 });
                 Ok(Some(Some(!enemies)))
             }
-            "end_current_battle" => {
+            K::end_current_battle => {
                 require_arity(op, 0)?;
                 self.v09.battle_end_calls = self.v09.battle_end_calls.saturating_add(1);
                 let parties: Vec<i64> = self.party_states.keys().copied().collect();
@@ -1802,19 +1804,19 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "entry_point_get_position" => {
+            K::entry_point_get_position => {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let entry = self.read_val(locals, &op.args[1]);
                 self.positions[p] = self.v09.entry_positions.get(&entry).copied().unwrap_or_default();
                 Ok(Some(None))
             }
-            "entry_point_is_auto_generated" => {
+            K::entry_point_is_auto_generated => {
                 require_arity(op, 1)?;
                 let entry = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.entry_auto_generated.get(&entry).copied().unwrap_or(true))))
             }
-            "entry_point_set_position" => {
+            K::entry_point_set_position => {
                 require_arity(op, 2)?;
                 let entry = self.read_val(locals, &op.args[0]);
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1823,25 +1825,25 @@ impl Vm {
                 self.v09.entry_auto_generated.insert(entry, false);
                 Ok(Some(None))
             }
-            "finish_mission" => {
+            K::finish_mission => {
                 require_arity(op, 1)?;
                 let delay = self.read_val(locals, &op.args[0]);
                 self.v09.finish_mission_delay = Some(delay);
                 self.v09.mission_finished = true;
                 Ok(Some(None))
             }
-            "finish_party_battle_mode" => {
+            K::finish_party_battle_mode => {
                 require_arity(op, 0)?;
                 self.v09.party_battle_mode = false;
                 Ok(Some(None))
             }
-            "get_battle_advantage" => {
+            K::get_battle_advantage => {
                 require_arity(op, 1)?;
                 let v = self.v09.battle_advantage;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_player_agent_kill_count" | "get_player_agent_own_troop_kill_count" => {
+            K::get_player_agent_kill_count | K::get_player_agent_own_troop_kill_count => {
                 require_arity_range(op, 1, 2)?;
                 let wounded = op.args.get(1).is_some_and(|a| self.read_val(locals, a) != 0);
                 let v = if name == "get_player_agent_kill_count" {
@@ -1856,13 +1858,13 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "get_player_agent_no" => {
+            K::get_player_agent_no => {
                 require_arity(op, 1)?;
                 let v = self.player_snapshot(0).agent_id;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "inflict_casualties_to_party_group" => {
+            K::inflict_casualties_to_party_group => {
                 require_arity(op, 3)?;
                 let parent = self.read_val(locals, &op.args[0]);
                 let rounds = self.read_val(locals, &op.args[1]);
@@ -1870,15 +1872,15 @@ impl Vm {
                 self.v09.casualty_inflicts.push((parent, rounds, target));
                 Ok(Some(None))
             }
-            "is_camera_in_first_person" => {
+            K::is_camera_in_first_person => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.camera_first_person)))
             }
-            "main_hero_fallen" => {
+            K::main_hero_fallen => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.main_hero_fallen_flag)))
             }
-            "remove_agent" => {
+            K::remove_agent => {
                 require_arity(op, 1)?;
                 let agent = self.read_val(locals, &op.args[0]);
                 self.agents.retain(|&a| a != agent);
@@ -1888,14 +1890,14 @@ impl Vm {
                 st.wounded = true;
                 Ok(Some(None))
             }
-            "remove_troop_from_site" => {
+            K::remove_troop_from_site => {
                 require_arity(op, 2)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let scene = self.read_val(locals, &op.args[1]);
                 self.v09.site_troops.retain(|&(t, s, _)| !(t == troop && s == scene));
                 Ok(Some(None))
             }
-            "replace_scene_items_with_scene_props" => {
+            K::replace_scene_items_with_scene_props => {
                 require_arity(op, 2)?;
                 let old_item = self.read_val(locals, &op.args[0]);
                 let new_prop = self.read_val(locals, &op.args[1]);
@@ -1928,71 +1930,71 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "reset_visitors" => {
+            K::reset_visitors => {
                 require_arity(op, 0)?;
                 self.v09.visitor_placements.clear();
                 self.visitors.clear();
                 Ok(Some(None))
             }
-            "set_battle_advantage" => {
+            K::set_battle_advantage => {
                 require_arity(op, 1)?;
                 self.v09.battle_advantage = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_camera_follow_party" => {
+            K::set_camera_follow_party => {
                 require_arity(op, 1)?;
                 self.v09.camera_follow_party = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_camera_in_first_person" => {
+            K::set_camera_in_first_person => {
                 require_arity(op, 1)?;
                 self.v09.camera_first_person = self.read_val(locals, &op.args[0]) != 0;
                 Ok(Some(None))
             }
-            "set_cheer_at_no_enemy" => {
+            K::set_cheer_at_no_enemy => {
                 require_arity(op, 1)?;
                 self.v09.cheer_at_no_enemy = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_jump_entry" => {
+            K::set_jump_entry => {
                 require_arity(op, 1)?;
                 self.v09.jump_entry = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_mission_result" => {
+            K::set_mission_result => {
                 require_arity(op, 1)?;
                 self.v09.mission_result = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_party_battle_mode" => {
+            K::set_party_battle_mode => {
                 require_arity(op, 0)?;
                 self.v09.party_battle_mode = true;
                 Ok(Some(None))
             }
-            "set_spawn_effector_scene_prop_id" => {
+            K::set_spawn_effector_scene_prop_id => {
                 require_arity(op, 1)?;
                 self.v09.spawn_effector_scene_prop_id = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_spawn_effector_scene_prop_kind" => {
+            K::set_spawn_effector_scene_prop_kind => {
                 require_arity(op, 2)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let kind = self.read_val(locals, &op.args[1]);
                 self.v09.spawn_effector_scene_prop_kind.insert(team, kind);
                 Ok(Some(None))
             }
-            "set_spawn_position" => {
+            K::set_spawn_position => {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 self.v09.spawn_position = self.positions[p];
                 Ok(Some(None))
             }
-            "set_spawn_radius" => {
+            K::set_spawn_radius => {
                 require_arity(op, 1)?;
                 self.v09.spawn_radius = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_visitors" => {
+            K::set_visitors => {
                 require_arity(op, 3)?;
                 let entry = self.read_val(locals, &op.args[0]);
                 let troop = self.read_val(locals, &op.args[1]);
@@ -2000,14 +2002,14 @@ impl Vm {
                 self.v09.visitor_placements.insert(entry, (troop, number, 0, 0));
                 Ok(Some(None))
             }
-            "spawn_agent" => {
+            K::spawn_agent => {
                 require_arity(op, 1)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let id = self.spawn_agent_common(troop);
                 self.regs[0] = id;
                 Ok(Some(None))
             }
-            "spawn_around_party" => {
+            K::spawn_around_party => {
                 require_arity(op, 2)?;
                 let source = self.read_val(locals, &op.args[0]);
                 let template = self.read_val(locals, &op.args[1]);
@@ -2022,7 +2024,7 @@ impl Vm {
                 self.regs[0] = new_party;
                 Ok(Some(None))
             }
-            "spawn_horse" => {
+            K::spawn_horse => {
                 require_arity_range(op, 1, 2)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let modifier = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2034,7 +2036,7 @@ impl Vm {
                 self.regs[0] = id;
                 Ok(Some(None))
             }
-            "spawn_item" | "spawn_item_without_refill" => {
+            K::spawn_item | K::spawn_item_without_refill => {
                 require_arity_range(op, 1, 3)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let modifier = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2060,7 +2062,7 @@ impl Vm {
                 });
                 Ok(Some(None))
             }
-            "spawn_scene_prop" => {
+            K::spawn_scene_prop => {
                 // Native also calls a two-operand form (module_mission_templates.py:8607).
                 require_arity_range(op, 1, 2)?;
                 let kind = self.read_val(locals, &op.args[0]);
@@ -2082,7 +2084,7 @@ impl Vm {
                 self.regs[0] = handle;
                 Ok(Some(None))
             }
-            "store_agent_hit_points" => {
+            K::store_agent_hit_points => {
                 require_arity_range(op, 2, 3)?;
                 let agent = self.read_val(locals, &op.args[1]);
                 let absolute = op.args.get(2).is_some_and(|a| self.read_val(locals, a) != 0);
@@ -2097,8 +2099,8 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_ally_count" | "store_attacker_count" | "store_defender_count"
-            | "store_enemy_count" | "store_friend_count" => {
+            K::store_ally_count | K::store_attacker_count | K::store_defender_count
+            | K::store_enemy_count | K::store_friend_count => {
                 require_arity(op, 1)?;
                 let count = self
                     .agents
@@ -2119,20 +2121,20 @@ impl Vm {
                 self.write_val(locals, &op.args[0], count, name)?;
                 Ok(Some(None))
             }
-            "store_troop_health" => {
+            K::store_troop_health => {
                 require_arity_range(op, 2, 3)?;
                 let troop = self.read_val(locals, &op.args[1]);
                 let absolute = op.args.get(2).is_some_and(|a| self.read_val(locals, a) != 0);
-                let health = self.troop_state(troop).health;
+                let health = self.troop_ref(troop).health;
                 let v = if absolute { health } else { health.clamp(0, 100) };
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
 
             // ====== Quests / encounters / notes / achievements (13.10) ======
-            "add_faction_note_from_dialog" | "add_info_page_note_from_dialog"
-            | "add_party_note_from_dialog" | "add_quest_note_from_dialog"
-            | "add_troop_note_from_dialog" => {
+            K::add_faction_note_from_dialog | K::add_info_page_note_from_dialog
+            | K::add_party_note_from_dialog | K::add_quest_note_from_dialog
+            | K::add_troop_note_from_dialog => {
                 require_arity(op, 3)?;
                 let kind = match name {
                     "add_faction_note_from_dialog" => "faction",
@@ -2150,9 +2152,9 @@ impl Vm {
                 self.v09.notes.insert((kind.to_owned(), ent, slot), NoteRecord { text: None, value });
                 Ok(Some(None))
             }
-            "add_faction_note_from_sreg" | "add_info_page_note_from_sreg"
-            | "add_party_note_from_sreg" | "add_quest_note_from_sreg"
-            | "add_troop_note_from_sreg" => {
+            K::add_faction_note_from_sreg | K::add_info_page_note_from_sreg
+            | K::add_party_note_from_sreg | K::add_quest_note_from_sreg
+            | K::add_troop_note_from_sreg => {
                 require_arity(op, 4)?;
                 let kind = match name {
                     "add_faction_note_from_sreg" => "faction",
@@ -2173,7 +2175,7 @@ impl Vm {
                     .insert((kind.to_owned(), ent, slot), NoteRecord { text: Some(text), value });
                 Ok(Some(None))
             }
-            "add_gold_as_xp" => {
+            K::add_gold_as_xp => {
                 require_arity_range(op, 1, 2)?;
                 let value = self.read_val(locals, &op.args[0]);
                 let troop = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2182,13 +2184,13 @@ impl Vm {
                 st.xp = st.xp.wrapping_add(value);
                 Ok(Some(None))
             }
-            "add_xp_as_reward" => {
+            K::add_xp_as_reward => {
                 require_arity(op, 1)?;
                 let value = self.read_val(locals, &op.args[0]);
                 self.v09.reward_xp = self.v09.reward_xp.wrapping_add(value);
                 Ok(Some(None))
             }
-            "add_xp_to_troop" => {
+            K::add_xp_to_troop => {
                 require_arity_range(op, 1, 2)?;
                 let value = self.read_val(locals, &op.args[0]);
                 let troop = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2196,7 +2198,7 @@ impl Vm {
                 st.xp = st.xp.wrapping_add(value);
                 Ok(Some(None))
             }
-            "check_quest_finished" => {
+            K::check_quest_finished => {
                 require_arity(op, 1)?;
                 let qst = self.read_val(locals, &op.args[0]);
                 let finished = self.quest_concluded.contains(&qst)
@@ -2204,22 +2206,22 @@ impl Vm {
                     || self.quest_failed.contains(&qst);
                 Ok(Some(Some(finished)))
             }
-            "encounter_attack" => {
+            K::encounter_attack => {
                 require_arity(op, 0)?;
                 self.v09.encounter_attack_calls = self.v09.encounter_attack_calls.saturating_add(1);
                 self.v09.encounter_active = true;
                 Ok(Some(None))
             }
-            "encountered_party_is_attacker" => {
+            K::encountered_party_is_attacker => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.encountered_party_attacker)))
             }
-            "entering_town" => {
+            K::entering_town => {
                 require_arity(op, 1)?;
                 let town = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.v09.entering_town_id == town)))
             }
-            "get_achievement_stat" => {
+            K::get_achievement_stat => {
                 require_arity(op, 3)?;
                 let ach = self.read_val(locals, &op.args[1]);
                 let idx = self.read_val(locals, &op.args[2]);
@@ -2227,17 +2229,17 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "leave_encounter" => {
+            K::leave_encounter => {
                 require_arity(op, 0)?;
                 self.v09.leave_encounter_calls = self.v09.leave_encounter_calls.saturating_add(1);
                 self.v09.encounter_active = false;
                 Ok(Some(None))
             }
-            "race_completed_by_player" => {
+            K::race_completed_by_player => {
                 require_arity(op, 0)?;
                 Ok(Some(Some(self.v09.race_completed)))
             }
-            "set_achievement_stat" => {
+            K::set_achievement_stat => {
                 require_arity(op, 3)?;
                 let ach = self.read_val(locals, &op.args[0]);
                 let idx = self.read_val(locals, &op.args[1]);
@@ -2245,7 +2247,7 @@ impl Vm {
                 self.v09.achievement_stats.insert((ach, idx), value);
                 Ok(Some(None))
             }
-            "set_encountered_party" => {
+            K::set_encountered_party => {
                 require_arity(op, 1)?;
                 // Native passes the party variable (module_game_menus.py:14332);
                 // low-confidence meaning: sets the recorded encountered party.
@@ -2253,59 +2255,59 @@ impl Vm {
                 self.v09.encountered_party = party;
                 Ok(Some(None))
             }
-            "setup_quest_giver" => {
+            K::setup_quest_giver => {
                 require_arity(op, 2)?;
                 let quest = self.read_val(locals, &op.args[0]);
                 let text = self.text_operand(&op.args[1]);
                 self.v09.quest_givers.insert(quest, text);
                 Ok(Some(None))
             }
-            "setup_quest_text" => {
+            K::setup_quest_text => {
                 require_arity(op, 1)?;
                 let quest = self.read_val(locals, &op.args[0]);
                 self.v09.quest_texts.entry(quest).or_default();
                 self.v09.quest_text_setups.insert(quest);
                 Ok(Some(None))
             }
-            "start_encounter" => {
+            K::start_encounter => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
                 self.v09.encountered_party = party;
                 self.v09.encounter_active = true;
                 Ok(Some(None))
             }
-            "start_map_conversation" | "start_mission_conversation" => {
+            K::start_map_conversation | K::start_mission_conversation => {
                 require_arity(op, 1)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 self.v09.conversation_active = true;
                 self.v09.conversation_troop = troop;
                 Ok(Some(None))
             }
-            "store_encountered_party" => {
+            K::store_encountered_party => {
                 require_arity(op, 1)?;
                 let v = self.v09.encountered_party;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_encountered_party2" => {
+            K::store_encountered_party2 => {
                 require_arity(op, 1)?;
                 let v = self.v09.encountered_party2;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_partner_quest" => {
+            K::store_partner_quest => {
                 require_arity(op, 1)?;
                 let v = self.v09.partner_quest;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_partner_faction" => {
+            K::store_partner_faction => {
                 require_arity(op, 1)?;
                 let v = self.v09.partner_faction;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_quest_item" | "store_quest_troop" | "store_quest_number" => {
+            K::store_quest_item | K::store_quest_troop | K::store_quest_number => {
                 require_arity(op, 2)?;
                 let id = self.read_val(locals, &op.args[1]);
                 // Meaning is unverified (ac:d for item/troop; unused in Native):
@@ -2313,7 +2315,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], id, name)?;
                 Ok(Some(None))
             }
-            "unlock_achievement" => {
+            K::unlock_achievement => {
                 require_arity(op, 1)?;
                 let ach = self.read_val(locals, &op.args[0]);
                 self.v09.unlocked_achievements.insert(ach);
@@ -2321,7 +2323,7 @@ impl Vm {
             }
 
             // ======== Party / troop / economy helpers (13.11) ========
-            "add_companion_party" => {
+            K::add_companion_party => {
                 require_arity(op, 1)?;
                 let hero = self.read_val(locals, &op.args[0]);
                 let party = self.spawn_party_id();
@@ -2331,7 +2333,7 @@ impl Vm {
                 self.party_positions.insert(party, pos);
                 Ok(Some(None))
             }
-            "add_gold_to_party" => {
+            K::add_gold_to_party => {
                 require_arity(op, 2)?;
                 let value = self.read_val(locals, &op.args[0]);
                 let party = self.read_val(locals, &op.args[1]);
@@ -2339,27 +2341,27 @@ impl Vm {
                 *slot = slot.wrapping_add(value);
                 Ok(Some(None))
             }
-            "class_is_listening_order" => {
+            K::class_is_listening_order => {
                 require_arity(op, 2)?;
                 let team = self.read_val(locals, &op.args[0]);
                 let sub = self.read_val(locals, &op.args[1]);
                 Ok(Some(Some(self.v09.team_order_listeners.contains(&(team, sub)))))
             }
-            "class_set_name" => {
+            K::class_set_name => {
                 require_arity(op, 2)?;
                 let sub = self.read_val(locals, &op.args[0]);
                 let text = self.text_operand(&op.args[1]);
                 self.class_names.insert(sub, text);
                 Ok(Some(None))
             }
-            "disable_party" => {
+            K::disable_party => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
                 self.v09.party_disabled.insert(party);
                 self.parties.retain(|&p| p != party);
                 Ok(Some(None))
             }
-            "enable_party" => {
+            K::enable_party => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
                 self.v09.party_disabled.remove(&party);
@@ -2368,7 +2370,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "distribute_party_among_party_group" => {
+            K::distribute_party_among_party_group => {
                 require_arity(op, 2)?;
                 let party = self.read_val(locals, &op.args[0]);
                 let root = self.read_val(locals, &op.args[1]);
@@ -2387,7 +2389,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "heal_party" => {
+            K::heal_party => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
                 if let Some(stacks) = self.party_member_stacks.get_mut(&party) {
@@ -2397,18 +2399,18 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "hero_can_join" | "hero_can_join_as_prisoner" => {
+            K::hero_can_join | K::hero_can_join_as_prisoner => {
                 require_arity_range(op, 0, 1)?;
                 let party = op.args.first().map(|a| self.read_val(locals, a)).unwrap_or(0);
                 let companions = name == "hero_can_join";
                 Ok(Some(Some(self.party_free_capacity(party, companions) >= 1)))
             }
-            "main_party_has_troop" => {
+            K::main_party_has_troop => {
                 require_arity(op, 1)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 Ok(Some(Some(self.roster_count_of(false, 0, troop) > 0)))
             }
-            "remove_member_from_party" => {
+            K::remove_member_from_party => {
                 require_arity_range(op, 1, 2)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let party = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2416,10 +2418,10 @@ impl Vm {
                 self.roster_remove(false, party, troop, 1);
                 Ok(Some(None))
             }
-            "remove_party" => {
+            K::remove_party => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
-                let template = self.party_state(party).template_id;
+                let template = self.party_ref(party).template_id;
                 if let Some(c) = self.v09.destroyed_parties.get_mut(&template) {
                     *c = c.wrapping_add(1);
                 } else {
@@ -2432,7 +2434,7 @@ impl Vm {
                 self.clear_battle_pair(party);
                 Ok(Some(None))
             }
-            "remove_regular_prisoners" => {
+            K::remove_regular_prisoners => {
                 require_arity(op, 1)?;
                 let party = self.read_val(locals, &op.args[0]);
                 let heroes = self.hero_troops.clone();
@@ -2444,7 +2446,7 @@ impl Vm {
                 }
                 Ok(Some(None))
             }
-            "remove_troops_from_companions" | "remove_troops_from_prisoners" => {
+            K::remove_troops_from_companions | K::remove_troops_from_prisoners => {
                 require_arity(op, 2)?;
                 let troop = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
@@ -2452,40 +2454,40 @@ impl Vm {
                 self.roster_remove(prisoners, 0, troop, value);
                 Ok(Some(None))
             }
-            "reset_item_probabilities" => {
+            K::reset_item_probabilities => {
                 require_arity(op, 0)?;
                 self.v09.item_probabilities.clear();
                 Ok(Some(None))
             }
-            "reset_price_rates" => {
+            K::reset_price_rates => {
                 require_arity(op, 0)?;
                 self.v09.price_rate_items.clear();
                 self.v09.price_rate_types.clear();
                 Ok(Some(None))
             }
-            "set_item_probability_in_merchandise" => {
+            K::set_item_probability_in_merchandise => {
                 require_arity(op, 2)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let value = self.read_val(locals, &op.args[1]);
                 self.v09.item_probabilities.insert(item, value);
                 Ok(Some(None))
             }
-            "set_mercenary_source_party" => {
+            K::set_mercenary_source_party => {
                 require_arity(op, 1)?;
                 self.v09.mercenary_source_party = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_merchandise_max_value" => {
+            K::set_merchandise_max_value => {
                 require_arity(op, 1)?;
                 self.v09.merchandise_max_value = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_merchandise_modifier_quality" => {
+            K::set_merchandise_modifier_quality => {
                 require_arity(op, 1)?;
                 self.v09.merchandise_modifier_quality = self.read_val(locals, &op.args[0]);
                 Ok(Some(None))
             }
-            "set_party_creation_random_limits" => {
+            K::set_party_creation_random_limits => {
                 require_arity(op, 2)?;
                 let min = self.read_val(locals, &op.args[0]);
                 let max = self.read_val(locals, &op.args[1]);
@@ -2501,21 +2503,21 @@ impl Vm {
                 self.v09.party_creation_max = max;
                 Ok(Some(None))
             }
-            "set_price_rate_for_item" => {
+            K::set_price_rate_for_item => {
                 require_arity(op, 2)?;
                 let item = self.read_val(locals, &op.args[0]);
                 let pct = self.read_val(locals, &op.args[1]);
                 self.v09.price_rate_items.insert(item, pct);
                 Ok(Some(None))
             }
-            "set_price_rate_for_item_type" => {
+            K::set_price_rate_for_item_type => {
                 require_arity(op, 2)?;
                 let ty = self.read_val(locals, &op.args[0]);
                 let pct = self.read_val(locals, &op.args[1]);
                 self.v09.price_rate_types.insert(ty, pct);
                 Ok(Some(None))
             }
-            "store01_random_parties_in_range" => {
+            K::store01_random_parties_in_range => {
                 require_arity(op, 2)?;
                 let low = self.read_val(locals, &op.args[0]);
                 let high = self.read_val(locals, &op.args[1]);
@@ -2532,63 +2534,44 @@ impl Vm {
                 self.regs[1] = second;
                 Ok(Some(None))
             }
-            "store_attribute_level" => {
+            K::store_attribute_level => {
                 require_arity(op, 3)?;
                 let troop = self.read_val(locals, &op.args[1]);
                 let attr = self.read_val(locals, &op.args[2]);
-                let v = self.troop_state(troop).attributes.get(&attr).copied().unwrap_or(0);
+                let v = self.troop_ref(troop).attributes.get(&attr).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_proficiency_level" => {
+            K::store_proficiency_level => {
                 require_arity(op, 3)?;
                 let troop = self.read_val(locals, &op.args[1]);
                 let prof = self.read_val(locals, &op.args[2]);
-                let v = self.troop_state(troop).proficiencies.get(&prof).copied().unwrap_or(0);
+                let v = self.troop_ref(troop).proficiencies.get(&prof).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_skill_level" => {
+            K::store_skill_level => {
                 require_arity_range(op, 2, 3)?;
                 let skill = self.read_val(locals, &op.args[1]);
                 let troop = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
-                let v = self.troop_state(troop).skills.get(&skill).copied().unwrap_or(0);
+                let v = self.troop_ref(troop).skills.get(&skill).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_distance_to_party_from_party" => {
-                require_arity(op, 3)?;
-                let p1 = self.read_val(locals, &op.args[1]);
-                let p2 = self.read_val(locals, &op.args[2]);
-                let a = self.party_position(p1);
-                let b = self.party_position(p2);
-                // Map distance unit is unstated; use the existing position cm
-                // convention (guess).
-                let cm = (pos_distance_um(&a, &b) / 10_000.0).round() as i64;
-                self.write_val(locals, &op.args[0], cm, name)?;
-                Ok(Some(None))
-            }
-            "store_faction_of_party" => {
-                require_arity(op, 2)?;
-                let party = self.read_val(locals, &op.args[1]);
-                let v = self.party_state(party).faction;
-                self.write_val(locals, &op.args[0], v, name)?;
-                Ok(Some(None))
-            }
-            "store_free_inventory_capacity" => {
+            K::store_free_inventory_capacity => {
                 require_arity_range(op, 1, 2)?;
                 let troop = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
-                let st = self.troop_state(troop);
+                let st = self.troop_ref(troop);
                 let used = st.inventory.values().filter(|s| s.item >= 0).count() as i64;
                 let v = st.inventory_capacity.saturating_sub(used).max(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_item_kind_count" => {
+            K::store_item_kind_count => {
                 require_arity_range(op, 2, 3)?;
                 let item = self.read_val(locals, &op.args[1]);
                 let troop = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
-                let st = self.troop_state(troop);
+                let st = self.troop_ref(troop);
                 let total = st
                     .inventory
                     .values()
@@ -2598,14 +2581,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], total, name)?;
                 Ok(Some(None))
             }
-            "store_item_value" => {
+            K::store_item_value => {
                 require_arity(op, 2)?;
                 let item = self.read_val(locals, &op.args[1]);
                 let v = self.item_values.get(&item).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_free_stacks" | "store_num_free_prisoner_stacks" => {
+            K::store_num_free_stacks | K::store_num_free_prisoner_stacks => {
                 require_arity(op, 2)?;
                 let party = self.read_val(locals, &op.args[1]);
                 let (map, is_pri) = if name == "store_num_free_stacks" {
@@ -2621,39 +2604,39 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_parties_created" => {
+            K::store_num_parties_created => {
                 require_arity(op, 2)?;
                 let template = self.read_val(locals, &op.args[1]);
                 let v = self.v09.created_parties.get(&template).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_parties_destroyed" => {
+            K::store_num_parties_destroyed => {
                 require_arity(op, 2)?;
                 let template = self.read_val(locals, &op.args[1]);
                 let v = self.v09.destroyed_parties.get(&template).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_parties_destroyed_by_player" => {
+            K::store_num_parties_destroyed_by_player => {
                 require_arity(op, 2)?;
                 let template = self.read_val(locals, &op.args[1]);
                 let v = self.v09.destroyed_by_player_parties.get(&template).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_parties_of_template" => {
+            K::store_num_parties_of_template => {
                 require_arity(op, 2)?;
                 let template = self.read_val(locals, &op.args[1]);
                 let parties = self.parties.clone();
                 let v = parties
                     .iter()
-                    .filter(|&&p| self.party_state(p).template_id == template)
+                    .filter(|&&p| self.party_ref(p).template_id == template)
                     .count() as i64;
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_num_regular_prisoners" => {
+            K::store_num_regular_prisoners => {
                 require_arity(op, 2)?;
                 let party = self.read_val(locals, &op.args[1]);
                 let heroes = &self.hero_troops;
@@ -2666,7 +2649,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_party_size" => {
+            K::store_party_size => {
                 require_arity_range(op, 1, 2)?;
                 let party = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
                 let v = self
@@ -2675,14 +2658,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_party_size_wo_prisoners" => {
+            K::store_party_size_wo_prisoners => {
                 require_arity_range(op, 1, 2)?;
                 let party = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
                 let v = self.roster_total(false, party);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_random_armor" | "store_random_equipment" | "store_random_horse" => {
+            K::store_random_armor | K::store_random_equipment | K::store_random_horse => {
                 require_arity(op, 1)?;
                 let mut pool: Vec<i64> = self
                     .item_types
@@ -2707,8 +2690,8 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_random_party_in_range" | "store_random_quest_in_range"
-            | "store_random_troop_to_capture" | "store_random_troop_to_raise" => {
+            K::store_random_party_in_range | K::store_random_quest_in_range
+            | K::store_random_troop_to_capture | K::store_random_troop_to_raise => {
                 require_arity(op, 3)?;
                 let low = self.read_val(locals, &op.args[1]);
                 let high = self.read_val(locals, &op.args[2]);
@@ -2720,14 +2703,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_random_party_of_template" => {
+            K::store_random_party_of_template => {
                 require_arity(op, 2)?;
                 let template = self.read_val(locals, &op.args[1]);
                 let parties: Vec<i64> = self
                     .parties
                     .iter()
                     .copied()
-                    .filter(|&p| self.party_state(p).template_id == template)
+                    .filter(|&p| self.party_ref(p).template_id == template)
                     .collect();
                 if parties.is_empty() {
                     Ok(Some(Some(false)))
@@ -2738,7 +2721,7 @@ impl Vm {
                     Ok(Some(Some(true)))
                 }
             }
-            "store_troop_count_companions" | "store_troop_count_prisoners" => {
+            K::store_troop_count_companions | K::store_troop_count_prisoners => {
                 require_arity_range(op, 2, 3)?;
                 let troop = self.read_val(locals, &op.args[1]);
                 let party = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -2747,7 +2730,7 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_troop_kind_count" => {
+            K::store_troop_kind_count => {
                 // Deprecated header-only op; easy-kit params are
                 // (destination, troop_id); counts main-party members (guess).
                 require_arity(op, 2)?;
@@ -2756,14 +2739,14 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "store_troop_value" => {
+            K::store_troop_value => {
                 require_arity(op, 2)?;
                 let troop = self.read_val(locals, &op.args[1]);
                 let v = self.v09.troop_values.get(&troop).copied().unwrap_or(0);
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(Some(None))
             }
-            "troops_can_join" | "troops_can_join_as_prisoner" => {
+            K::troops_can_join | K::troops_can_join_as_prisoner => {
                 require_arity(op, 1)?;
                 let n = self.read_val(locals, &op.args[0]);
                 let companions = name == "troops_can_join";
@@ -2805,7 +2788,7 @@ impl Vm {
 /// the kit documents no capacity constant (guess).
 const PARTY_STACK_LIMIT: i64 = 64;
 
-fn pos_distance_um(a: &Pos, b: &Pos) -> f64 {
+pub(super) fn pos_distance_um(a: &Pos, b: &Pos) -> f64 {
     let dx = (a.x_um as i128 - b.x_um as i128) as f64;
     let dy = (a.y_um as i128 - b.y_um as i128) as f64;
     let dz = (a.z_um as i128 - b.z_um as i128) as f64;

@@ -4,15 +4,20 @@
 //! (`decompile`), parsed and checked back (`uw_syntax::parse_block`, `uw_check::check_block`) and
 //! turned into [`RawOp`]s again ([`to_raw`]). The block round-trips when both lists are equal.
 
+pub mod compare;
 pub mod decompile;
 pub mod names;
+pub mod locals;
+pub mod meaning;
 pub mod merge;
 pub mod open;
 pub mod extract;
+pub mod fields;
 pub mod project;
 pub mod records;
 pub mod roundtrip;
 pub mod txt;
+pub mod words;
 
 use serde_json::Value as Json;
 use uw_atlas::Atlas;
@@ -49,6 +54,15 @@ pub struct Block {
 pub fn items(v: &Json) -> Option<&Vec<Json>> {
     match v {
         Json::Object(map) => map.get("list")?.as_array(),
+        Json::Array(items) => Some(items),
+        _ => None,
+    }
+}
+
+/// [`items`], to change them.
+pub(crate) fn items_mut(v: &mut Json) -> Option<&mut Vec<Json>> {
+    match v {
+        Json::Object(map) => map.get_mut("list")?.as_array_mut(),
         Json::Array(items) => Some(items),
         _ => None,
     }

@@ -93,10 +93,11 @@ impl Opened {
         let plain = self.things.clone().map(|mut things| {
             let mut cards = self.cards.clone();
             cards.forget(path);
-            let (rest, made) = cards.learn(path, text, &source::taken).and_then(|rest| cards.lay(&rest))?;
+            let (rest, made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(&rest))?;
             things.add_pascal(&rest, &|kind| kind_meant(kind).to_owned());
             made.iter().for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
-            pascal::read(&rest, &things).and_then(|mut plain| {
+            pascal::read_lines(&rest, &things).and_then(|(mut plain, lines)| {
+                extended.reads(path, lines);
                 for one in &made {
                     let lines = extended.lay(path, &mut plain, one, &things).map_err(|message| pascal::Error { line: one.used, message })?;
                     laid.push((lines, one.used));
@@ -110,8 +111,13 @@ impl Opened {
                     .filter(|file| path_key(file) != path_key(path))
                     .collect();
                 // what is added to a thing is read where that thing stands
-                let there = files.into_iter().filter_map(|file| Some((file.clone(), Ok(pascal::read(&std::fs::read_to_string(file).ok()?, &things).ok()?))));
-                let mut texts: Vec<(PathBuf, Result<String, String>)> = there.chain([(path.to_path_buf(), Ok(plain))]).collect();
+                let there = files.into_iter().filter_map(|file| Some((file, pascal::read_lines(&pascal::fields::learn(file, &std::fs::read_to_string(file).ok()?).ok()?.0, &things).ok()?)));
+                let mut texts: Vec<(PathBuf, Result<String, String>)> = Vec::new();
+                for (file, (plain, lines)) in there {
+                    extended.reads(file, lines);
+                    texts.push((file.clone(), Ok(plain)));
+                }
+                texts.push((path.to_path_buf(), Ok(plain)));
                 extended = extend::put(&mut texts, std::mem::take(&mut extended));
                 let own = texts.pop().expect("this file is the last").1;
                 others = texts.into_iter().filter_map(|(file, text)| Some((taken(&text.ok()?, &file).ok()?, file))).collect();
@@ -146,7 +152,8 @@ impl Opened {
             let piece = match piece {
                 Ok(piece) => piece,
                 Err((line, message)) => {
-                    out.push(diag(text, line, &format!("line 1: {message}")));
+                    let error = extended.said(format!("{here}line {line}: {message}"));
+                    out.push(diag(text, 1, error.strip_prefix(&here).unwrap_or(&error)));
                     continue;
                 }
             };
@@ -161,12 +168,16 @@ impl Opened {
                         let line = piece.start;
                         match laid.iter().find(|(lines, _)| lines.contains(&line)) {
                             Some((_, used)) => out.push(diag(text, *used, &format!("line 1: {}", extended.said(format!("{here}{}", piece.at_line(&error)))))),
-                            None => out.push(diag(text, 1, &piece.at_line(&error))),
+                            None => {
+                                let error = extended.said(format!("{here}{}", piece.at_line(&error)));
+                                out.push(diag(text, 1, error.strip_prefix(&here).unwrap_or(&error)));
+                            }
                         }
                     }
                 }
                 None => {
                     let known: Vec<&str> = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger")).map(kind_said).chain(["talk", "every", "on"]).collect();
+                    let start = extended.said(format!("{here}line {start}: ")).strip_prefix(&here).and_then(|said| said.strip_prefix("line ")?.split(':').next()?.parse().ok()).unwrap_or(start);
                     out.push(diag(text, start, &format!("line 1: `{kind}` is no kind of record; a file holds: {}", known.join(", "))));
                 }
             }
@@ -233,6 +244,7 @@ impl Opened {
                 }
             }
             if !native.words().is_head(head) {
+                out.extend(native.own_fields(kind).map(|field| (field.name.clone(), FIELD, field.said())));
                 out.extend(native.words().slot_words(kind).map(|(word, space)| (word.to_owned(), FIELD, format!("kept on the {space}"))));
             }
         } else {
@@ -263,6 +275,7 @@ impl Opened {
                     out.push((name.clone(), VALUE, "talk".to_owned()));
                 }
             }
+            out.extend(native.own_lists().map(|field| (field.name.clone(), VARIABLE, field.said())));
             out.extend(native.words().all_heads().map(|head| (head.to_owned(), VARIABLE, String::new())));
             out.extend(self.atlas.globals.iter().map(|name| (self.atlas.said_global(name).to_owned(), VARIABLE, "kept in the save".to_owned())));
             out.extend(self.atlas.constants.iter().map(|constant| (self.atlas.said(&constant.name).to_owned(), 21, constant.value.to_string())));
@@ -345,9 +358,10 @@ impl Opened {
 use uw_core::native::words as native;
 
 /// Words of a Pascal project that begin or join statements.
-const PASCAL: [&str; 27] = [
+const PASCAL: [&str; 41] = [
+    "record", "array", "none",
     "begin", "end", "extend", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
-    "goto", "close",
+    "goto", "close", "while", "repeat", "until", "case", "of", "break", "exit", "to", "downto", "var", "card",
 ];
 
 /// Where a record begins.

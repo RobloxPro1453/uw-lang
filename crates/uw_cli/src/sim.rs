@@ -629,7 +629,7 @@ fn state_value(vm: &Vm) -> Value {
     let cam = &vm.mission_cam_target_position;
     json!({
         "event": "state",
-        "globals": vm.globals,
+        "globals": vm.globals.to_map(),
         "trigger_result": vm.trigger_result,
         "steps": vm.steps,
         "log_messages": vm

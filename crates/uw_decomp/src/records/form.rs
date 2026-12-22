@@ -1042,13 +1042,25 @@ impl<'t> Parser<'t, '_> {
 
     /// `[when …] { [when { … }] body }`: the condition and the body.
     fn arm(&mut self, given: &str) -> Result<(Value, Value), String> {
-        let mut cond = if self.take("when") { Some(self.when()?) } else { None };
+        self.arm_with(given, None)
+    }
+
+    /// [`Parser::arm`]; with `asked` the condition's code is put there, not compiled.
+    fn arm_with(&mut self, given: &str, mut asked: Option<&mut Option<Code>>) -> Result<(Value, Value), String> {
+        let mut when = |p: &mut Self| match &mut asked {
+            Some(asked) => {
+                **asked = Some(p.when_code()?);
+                Ok(empty_block())
+            }
+            None => p.when(),
+        };
+        let mut cond = if self.take("when") { Some(when(self)?) } else { None };
         self.expect('{')?;
         let mark = self.mark();
         if cond.is_none() && self.take("when") {
             self.skip_gaps();
             if self.peek() == Some('{') {
-                cond = Some(self.when()?);
+                cond = Some(when(self)?);
             } else {
                 self.back(mark);
             }
@@ -1186,8 +1198,20 @@ impl<'t> Parser<'t, '_> {
     fn option(&mut self) -> Result<Value, String> {
         let id = self.needed_word("the option's name")?;
         let text = self.quoted("what the option says")?;
+        let line = self.line;
         let door = if self.take("door") { Some(self.quoted("the door's name")?) } else { None };
-        let (cond, body) = self.arm("")?;
+        let mut asked = None;
+        let shows = text.contains('{') && self.compile.is_some();
+        let (mut cond, body) = self.arm_with("", shows.then_some(&mut asked))?;
+        // the game asks an option's condition right before it shows its text: what the text says is worked out there
+        let mut text = text;
+        let alone = |p: &mut Self| p.said(None, text.clone(), line).ok().filter(|(block, _)| *block == empty_block());
+        if shows {
+            (cond, text) = match alone(self) {
+                Some((_, said)) => (asked.map(|code| self.code(None, &code.text, code.at)).transpose()?.unwrap_or_else(empty_block), said),
+                None => self.said(asked, text, line)?,
+            };
+        }
         let mut parts = vec![Value::Str(id), cond, Value::Str(text), body];
         parts.extend(door.map(Value::Str));
         Ok(Value::Tuple(parts))

@@ -87,9 +87,46 @@ pub struct Native<'a> {
     can_stop: HashSet<String>,
     /// the texts of the game no other one is equal to: `str_you_win` -> `You win.`
     texts: HashMap<String, String>,
+    /// scripts that are called like one that answers with a text, and answer with a number too
+    numbers: HashSet<String>,
+    /// what the game's own texts have between braces, registers aside. With it the reader is strict: what else
+    /// stands there must have a value, and a call must give what the procedure asks for
+    marks: Option<HashSet<String>>,
+    /// procedure -> what its parameters were told to be
+    script_kinds: HashMap<String, Vec<Option<String>>>,
+    /// script -> with how many values the game itself calls it
+    calls: HashMap<String, HashSet<usize>>,
+    /// what the modder gives the things of the game, and the mod's own lists
+    fields: Vec<read::Field>,
+}
+
+/// A script called `…_to_s50` answers with the text it leaves in `s50`: the name without that, and the register.
+/// One that may stop before its end is a question first.
+pub fn text_answer(script: &str) -> Option<(&str, i64)> {
+    let (name, number) = script.strip_prefix("script_").unwrap_or(script).rsplit_once("_to_s")?;
+    let number = number.parse().ok().filter(|n| (0..REGISTERS).contains(n))?;
+    (!name.starts_with("cf_") && !name.is_empty()).then_some((name, number))
+}
+
+/// Does the code of a script put something into `reg0`?
+fn gives_number(atlas: &Atlas, value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Array(items) => {
+            let gives = matches!(items.as_slice(), [code, place, ..] if place.as_i64() == Some(REG0) && atlas.ops.iter().any(|op| op.lhs && Some(op.code) == code.as_u64()));
+            gives || items.iter().any(|item| gives_number(atlas, item))
+        }
+        serde_json::Value::Object(map) => map.values().any(|item| gives_number(atlas, item)),
+        _ => false,
+    }
 }
 
 impl<'a> Native<'a> {
+    /// The register a script leaves the text in that it answers with, when that is all it answers.
+    fn text_of(&self, script: &str) -> Option<i64> {
+        let name = script.strip_prefix("script_").unwrap_or(script).to_lowercase();
+        text_answer(&name).filter(|_| !self.numbers.contains(&name)).map(|(_, number)| number)
+    }
+
     pub fn words(&self) -> &words::Words {
         &self.words
     }
@@ -133,11 +170,14 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
                 native.scripts.entry(name.to_lowercase()).or_default();
+                if text_answer(name).is_some() && gives_number(atlas, &entry.value) {
+                    native.numbers.insert(name.to_lowercase());
+                }
             }
         }
         Some(native)
@@ -151,6 +191,34 @@ impl<'a> Native<'a> {
     /// Tells what a script's parameters are called, so a call can write (and check) their names.
     pub fn set_script(&mut self, name: &str, params: Vec<String>) {
         self.scripts.insert(name.to_lowercase(), params);
+    }
+
+    /// Tells what a script's parameters are, by name: `who = troop`.
+    pub fn set_script_kinds(&mut self, name: &str, told: &[(String, String)]) {
+        let Some(params) = self.script_params(name) else { return };
+        let kinds = params.iter().map(|param| told.iter().find(|(name, _)| name == param).map(|(_, kind)| kind.clone())).collect();
+        self.script_kinds.insert(name.to_lowercase(), kinds);
+    }
+
+    /// From here on a modder's text is read: what would silently go wrong in it is an error. `blocks`: the game's own.
+    pub fn be_strict<'o>(&mut self, blocks: impl Iterator<Item = &'o [Op]>) {
+        fn walk(value: &serde_json::Value, out: &mut HashSet<String>) {
+            match value {
+                serde_json::Value::String(text) => out.extend(text.split('{').skip(1).filter_map(|part| Some(part[..part.find(['}', '?'])?].to_owned()))),
+                serde_json::Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+                serde_json::Value::Object(map) => map.values().for_each(|item| walk(item, out)),
+                _ => {}
+            }
+        }
+        let mut marks = HashSet::new();
+        self.atlas.tables.values().flat_map(|table| &table.entries).for_each(|entry| walk(&entry.value, &mut marks));
+        self.marks = Some(marks);
+        for op in blocks.flatten().filter(|op| op.code == self.codes.call_script) {
+            if let Some(Arg::Str(script)) = op.args.first() {
+                let name = script.strip_prefix("script_").unwrap_or(script).to_lowercase();
+                self.calls.entry(name).or_default().insert(op.args.len() - 1);
+            }
+        }
     }
 
     /// Finds the globals and slots the game only ever gives 0 or 1, from all its code.
@@ -249,6 +317,10 @@ impl<'a> Native<'a> {
         if let Some(bound) = self.bounds.get(name) {
             return Some(bound.clone());
         }
+        // no troop, no party: what the game itself answers with then
+        if name == "none" {
+            return Some(Arg::Int(-1));
+        }
         if let Some(value) = self.atlas.constant(name).and_then(|c| c.value.as_i64()) {
             return Some(Arg::Int(value));
         }
@@ -264,6 +336,7 @@ impl<'a> Native<'a> {
             || self.atlas.global(name).is_some()
             || self.atlas.speaks() && uw_atlas::speech::is_list(name)
             || self.ranges.contains(name)
+            || self.fields.iter().any(|field| field.of.is_none() && field.name == name)
             || !self.own_constants.contains_key(name) && self.constant(name).is_some()
     }
 }

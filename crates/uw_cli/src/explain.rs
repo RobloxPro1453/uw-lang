@@ -32,6 +32,12 @@ pub fn explain(model: &Model, query: &str, all: bool) -> Result<String, String> 
             if let Some(core) = core_explain(query, all) {
                 return Ok(core.text);
             }
+            // a word as UW writes it: `countMembersOfType`
+            let named = crate::uw_names::operations(&model.atlas, query);
+            if !named.is_empty() && !query.contains('_') {
+                let one = |(said, op): &(String, String)| explain(model, op, all).map(|text| format!("{said}\n{text}"));
+                return named.iter().map(one).collect::<Result<Vec<_>, _>>().map(|texts| texts.join("\n"));
+            }
             // Not in the atlas: what the kit's meaning/trap notes say about the exact name, if anything.
             let kit = anlam.section(&[query], all);
             match matches(model, query) {

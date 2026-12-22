@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Arg, Op, PartyStack, SimError, Vm};
+use crate::ready::{Arg, Locals, Op};
+use crate::{PartyStack, SimError, Vm};
 
 /// A party template as `spawn_around_party` / `party_add_template` use it.
 #[derive(Debug, Clone, Default)]
@@ -26,6 +27,8 @@ pub struct Problem {
     pub record: String,
     pub message: String,
     pub count: usize,
+    /// How it got there the first time: the record that began, then every script called from there.
+    pub path: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -33,12 +36,12 @@ pub struct Host {
     /// Stop at the first problem instead of going on.
     pub strict: bool,
     /// The string table (`str_*`) and the quick strings handed to scripts as values.
-    pub game_strings: BTreeMap<i64, String>,
+    pub game_strings: std::sync::Arc<BTreeMap<i64, String>>,
     /// Operations that are conditions; an unmodelled one counts as false.
-    pub conditions: BTreeSet<String>,
+    pub conditions: std::sync::Arc<BTreeSet<String>>,
     /// Script id -> bare script name, for calls through a variable.
-    pub script_names: BTreeMap<i64, String>,
-    pub templates: BTreeMap<i64, PartyTemplate>,
+    pub script_names: std::sync::Arc<BTreeMap<i64, String>>,
+    pub templates: std::sync::Arc<BTreeMap<i64, PartyTemplate>>,
     /// The records whose operations are running now, innermost last.
     pub context: Vec<String>,
     /// Operations the simulator does not know -> the records that used them.
@@ -46,6 +49,8 @@ pub struct Host {
     /// Operations that were only written down ([`RECORDED_ONLY`]) -> how often.
     pub recorded: BTreeMap<String, usize>,
     pub problems: Vec<Problem>,
+    /// Set by a test of the module.
+    pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
 }
 
 /// Operations the simulator accepts but only writes down: their effect on the game is missing, so a player of
@@ -65,7 +70,7 @@ pub const RECORDED_ONLY: &[&str] = &[
 ];
 
 /// Where an operation takes a string id. A number there is a string of the table (or a string register), not a value.
-fn string_position(op: &str) -> Option<usize> {
+pub(crate) fn string_position(op: &str) -> Option<usize> {
     Some(match op {
         "str_store_string" | "troop_set_name" | "troop_set_plural_name" | "party_set_name" | "party_set_extra_text"
         | "faction_set_name" | "class_set_name" | "create_text_overlay" | "create_button_overlay"
@@ -93,7 +98,7 @@ impl Host {
         let (record, message) = (self.record(), message.into());
         match self.problems.iter_mut().find(|p| p.record == record && p.message == message) {
             Some(known) => known.count += 1,
-            None => self.problems.push(Problem { record, message, count: 1 }),
+            None => self.problems.push(Problem { record, message, count: 1, path: self.context.clone() }),
         }
     }
 }
@@ -103,13 +108,12 @@ impl Vm {
     ///
     /// Assumption: a bare number under 128 is a string register (`s5` is the number 5 in the kit), a value in a
     /// variable is a string id. The engine tells them apart by the tag bits a value loses here.
-    pub(crate) fn host_text(&self, op: &Op, locals: &BTreeMap<String, i64>) -> Option<Op> {
+    pub(crate) fn host_text(&self, op: &Op, index: usize, locals: &Locals) -> Option<Op> {
         let host = self.host.as_ref()?;
-        let index = string_position(&op.name)?;
         let id = match op.args.get(index)? {
             Arg::Int(n) => *n,
-            Arg::Local(name) => locals.get(name).copied().unwrap_or(0),
-            Arg::Global(name) => self.globals.get(name).copied().unwrap_or(0),
+            Arg::Local(var) => locals[var.place],
+            Arg::Global(var) => self.globals.at(var.place),
             Arg::Reg(r) => self.regs.get(*r as usize).copied().unwrap_or(0),
             _ => return None,
         };
@@ -122,6 +126,22 @@ impl Vm {
         let mut changed = op.clone();
         changed.args[index] = arg;
         Some(changed)
+    }
+
+    /// Writes down the operands of `op` that name something that is not there.
+    pub(crate) fn host_watch(&mut self, op: &Op, locals: &Locals) {
+        let Some(watch) = self.host.as_ref().and_then(|host| host.watch.as_ref()) else { return };
+        if watch.wants(op).is_empty() {
+            return;
+        }
+        let watch = std::sync::Arc::clone(watch);
+        for (index, wanted) in watch.wants(op) {
+            let Some(arg) = op.args.get(*index) else { continue };
+            let value = self.read_val(locals, arg);
+            if let (Some(wrong), Some(host)) = (wanted.wrong(value, &self.parties), self.host.as_mut()) {
+                host.problem(format!("'{}' is given {wrong}", op.name));
+            }
+        }
     }
 
     /// What a failed operation counts as when the run goes on; the error again when it must stop.

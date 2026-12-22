@@ -13,9 +13,7 @@ pub(crate) fn atlas_and_schemas(dir: &Path, atlas_path: Option<PathBuf>) -> Resu
     let path = atlas_path
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(crate::find_atlas)
-        .ok_or_else(|| {
-            format!("no atlas found ({} in this or a parent folder)", crate::ATLAS_REL)
-        })?;
+        .ok_or_else(crate::no_atlas)?;
     let atlas = Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let atlas = crate::base::atlas(atlas, dir)?;
     let schemas = match crate::roundtrip::find_schemas() {
@@ -85,7 +83,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     // A field that should be a block but cannot be read exports as raw text, so say how many there
     // are instead of letting it pass for a readable body.
     let unreadable = uw_decomp::extract::unreadable(&atlas);
-    let (mut texts, lost) = match crate::readable::export(&atlas, &schemas, crate::base::is_own(dir)) {
+    // the kit's records say which line they are from: one read out of a game's files may hold what no text says
+    let compiled = atlas.tables.values().flat_map(|table| &table.entries).all(|entry| entry.line.is_none());
+    let (mut texts, lost) = match crate::readable::export(&atlas, &schemas, compiled) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
@@ -100,16 +100,8 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     texts.values().for_each(|text| things.add_plain(text, &str::to_owned));
     let mut render = |schema: &Schema, entry: &Entry| {
         let mut text = texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
-        let Some((word, lines)) = cards.get(&(schema.table.clone(), entry.index)) else { return text };
-        if let Some(word) = word {
-            text = text.replacen(&*schema.kind, word, 1);
-        }
-        if let Some(end) = text.rfind("\n}").filter(|_| !lines.is_empty()) {
-            text.insert_str(end + 1, &lines.iter().map(|(word, value)| {
-                // a name says its kind only when another thing has the same one
-                let alone = value.split_once('.').map(|(_, name)| name).filter(|name| things.with_kinds(name) == *value);
-                format!("    {word} {}\n", alone.unwrap_or(value))
-            }).collect::<String>());
+        if let Some(card) = cards.get(&(schema.table.clone(), entry.index)) {
+            put_on_card(&mut text, &schema.kind, card, &things);
         }
         text
     };
@@ -153,6 +145,23 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),
+    }
+}
+
+/// What a card says beyond its record's fields: the card's own word (`kingdom`), and its lines.
+pub(crate) type Card = (Option<&'static str>, Vec<(String, String)>);
+
+/// Writes `card` into the text of its record.
+pub(crate) fn put_on_card(text: &mut String, kind: &str, (word, lines): &Card, things: &uw_core::pascal::Things) {
+    if let Some(word) = word {
+        *text = text.replacen(kind, word, 1);
+    }
+    if let Some(end) = text.rfind("\n}").filter(|_| !lines.is_empty()) {
+        text.insert_str(end + 1, &lines.iter().map(|(word, value)| {
+            // a name says its kind only when another thing has the same one
+            let alone = value.split_once('.').map(|(_, name)| name).filter(|name| things.with_kinds(name) == *value);
+            format!("    {word} {}\n", alone.unwrap_or(value))
+        }).collect::<String>());
     }
 }
 
