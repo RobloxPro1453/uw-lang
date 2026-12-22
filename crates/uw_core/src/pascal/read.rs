@@ -17,7 +17,15 @@ pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), E
     let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {
-        nodes.push(super::loops::lower(reader.top()?)?);
+        let node = reader.top()?;
+        let text = match &node {
+            Node::Block { head, .. } => head.tokens.iter().find_map(|token| match token {
+                Token::Word(name) if things.text_name(name).is_some() => crate::native::text_answer(name).map(|(_, number)| format!("s{number}")),
+                _ => None,
+            }),
+            _ => None,
+        };
+        nodes.push(super::loops::lower(node, text.as_deref())?);
     }
     Ok(plain::print_lines(&nodes))
 }
@@ -38,7 +46,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
-            token = Some(Token::Text(between_braces(&escaped(&inside), |value| match &answer {
+            token = Some(Token::Text(between_braces(&unquoted(&escaped(&inside)), |value| match &answer {
                 Some(register) if value == "result" => Some(register.clone()),
                 _ => value_meant(value, things),
             })));
@@ -66,6 +74,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         before = rest[..len].chars().next_back();
         rest = &rest[len..];
     }
+    super::hints::foreign(&out)?;
     Ok(out)
 }
 
@@ -174,6 +183,9 @@ impl Reader<'_> {
                     self.at += usize::from(matches!(end, End::Do | End::Then));
                     return Ok((out, end));
                 }
+            }
+            if open.is_empty() && self.at > 0 && self.tokens[self.at - 1].0 < line && super::hints::runs_on(&out.tokens, &token) {
+                return Self::error(self.tokens[self.at - 1].0, "`;` is missing at the end of this line");
             }
             out.tokens.push(token);
             self.at += 1;
@@ -342,6 +354,34 @@ impl Reader<'_> {
         if !told.is_empty() && self.word().as_deref() != Some("begin") {
             return Self::error(told_at, "`begin` is missing after these variables");
         }
+        if matches!((first.as_str(), end), ("if", End::Then) | ("while", End::Do)) {
+            let mut open = 0i32;
+            for token in &line.tokens {
+                match token {
+                    Token::Sign("(" | "[") => open += 1,
+                    Token::Sign(")" | "]") => open -= 1,
+                    Token::Sign(":=") if open == 0 => return Self::error(at, format!("`=` asks whether two are the same, `:=` gives a value: `{first} gold = 5 …`")),
+                    _ => {}
+                }
+            }
+        }
+        if first == "for" && matches!(line.tokens.get(2), Some(Token::Word(word)) if word.eq_ignore_ascii_case("of")) {
+            return Self::error(at, "`for … in …`: `for town in towns do`");
+        }
+        // `every day do` is `every 1 day do`
+        if first == "every" && line.tokens.len() == 2 && matches!(line.tokens.get(1), Some(Token::Word(unit)) if ["second", "minute", "hour", "day", "week"].contains(&unit.to_ascii_lowercase().as_str())) {
+            line.tokens.insert(1, Token::Number("1".into()));
+        }
+        // `option 'Pay him.' do`: its words are its name
+        if first == "option"
+            && let Some(Token::Text(text)) = line.tokens.get(1)
+        {
+            let words: Vec<String> = text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| word.starts_with(|c: char| c.is_ascii_alphabetic())).take(5).map(str::to_ascii_lowercase).collect();
+            if words.is_empty() {
+                return Self::error(at, "an option has a name before its words: `option PayHim 'Pay him.' do`");
+            }
+            line.tokens.insert(1, Token::Word(words.join("_")));
+        }
         if first == "for" && line.tokens.get(2) == Some(&Token::Sign(":=")) {
             line.tokens = Self::counted(&line.tokens, at)?;
         }
@@ -356,7 +396,9 @@ impl Reader<'_> {
                 let depth = |upto: usize| line.tokens[..upto].iter().fold(0i32, |n, token| n + i32::from(*token == Token::Sign("(")) - i32::from(*token == Token::Sign(")")));
                 let equals = line.tokens.iter().position(|token| *token == Token::Sign("="));
                 let plain = !asks && !matches!(first.as_str(), "require" | "when" | "return" | "say" | "reply" | "goto" | "close");
-                if plain && equals.is_some_and(|n| depth(n) == 0) {
+                // `won := wins = 3` asks, and keeps the answer
+                let kept = line.tokens.iter().position(|token| *token == Token::Sign(":="));
+                if plain && equals.is_some_and(|n| depth(n) == 0 && kept.is_none_or(|kept| kept > n)) {
                     return Self::error(at, "`:=` gives a value; `=` only asks whether two are the same");
                 }
                 self.code(&line.tokens, at)?
@@ -573,6 +615,10 @@ impl Reader<'_> {
                     "!=" => return Self::error(at, "`<>` asks whether two differ"),
                     other => other,
                 })),
+                // `every 0.1 seconds` may be one
+                Token::Number(number) if number.contains('.') && n > 0 && matches!(tokens[n - 1], Token::Sign("*" | "/" | "+" | "-" | ":=" | "=" | "+=" | "-=" | "*=" | ">" | "<")) => {
+                    return Self::error(at, format!("the game counts in whole numbers, not `{number}`: for `price * 1.5` write `price * 3 div 2`"));
+                }
                 other => out.push(other.clone()),
             }
         }
@@ -667,11 +713,30 @@ pub(super) fn value_tokens(inside: &str) -> Option<Vec<Token>> {
     fits.then_some(out)
 }
 
+/// `{won ? "Hurray!" : "Alas."}` is `{won?Hurray!:Alas.}`, as the game reads it: the quotes would be shown.
+fn unquoted(text: &str) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        let Some(len) = rest.find('}') else { break };
+        let part = |text: &str| text.trim().strip_prefix("\\\"").and_then(|text| text.strip_suffix("\\\"")).filter(|text| !text.contains("\\\"") && !text.contains(':')).map(str::to_owned);
+        let halves = rest[..len].split_once('?').and_then(|(value, halves)| Some((value.trim(), halves.split_once("\\\" : \\\"").or_else(|| halves.split_once("\\\":\\\""))?)));
+        if let Some((value, (yes, no))) = halves
+            && let (Some(yes), Some(no)) = (part(&format!("{yes}\\\"")), part(&format!("\\\"{no}")))
+        {
+            out.push_str(&format!("{value}?{yes}:{no}"));
+            rest = &rest[len..];
+        }
+    }
+    out + rest
+}
+
 /// A value between braces as the plain text has it, when that is something else.
 pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     let capital = inside.contains(|c: char| c.is_ascii_uppercase()) || inside.contains(" div ") || inside.contains(" mod ");
     // `{He}` is a word of the game's own
-    if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() {
+    if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() && !things.functions.contains(&snake(inside)) {
         return None;
     }
     let tokens = value_tokens(inside)?;

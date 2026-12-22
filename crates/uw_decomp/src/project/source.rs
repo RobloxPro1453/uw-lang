@@ -41,7 +41,7 @@ pub struct Sources {
 pub fn taken(word: &str) -> bool {
     super::kind_meant(word) != word
         || super::KINDS.iter().any(|(kit, _)| *kit == word)
-        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "record" | "var" | "game" | "begin" | "end")
+        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "record" | "screen" | "hud" | "var" | "game" | "begin" | "end")
         || super::cards::kind(word).is_some()
         || super::cards::RECORDS.contains(&word)
 }
@@ -79,7 +79,7 @@ impl Sources {
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
         let mut made: Vec<(usize, Made)> = Vec::new();
         let raw: Vec<_> = raw.into_iter().enumerate().map(|(at, (file, text))| {
-            let laid = text.and_then(|text| cards.lay(&text).map_err(|e| format!("{}: {e}", file.display())));
+            let laid = text.and_then(|text| cards.lay(file, &text).map_err(|e| format!("{}: {e}", file.display())));
             (file, laid.map(|(text, all)| {
                 cards.count(file, &all);
                 made.extend(all.into_iter().map(|one| (at, one)));
@@ -92,7 +92,7 @@ impl Sources {
         for (at, one) in &mut made {
             match cards.ask(&one.text, &mut asked) {
                 Ok(text) => one.text = text,
-                Err(e) => raw[*at].1 = Err(format!("{}: line {}: {}", one.from.display(), one.from_line + e.line - 1, e.message)),
+                Err(e) => raw[*at].1 = Err(format!("{}: line {}: {}", one.from.display(), one.line(e.line), e.message)),
             }
         }
         let mut things = Things::default();
@@ -115,6 +115,7 @@ impl Sources {
         });
         let mut extras = Extras::default();
         let mut extended = Extended::default();
+        extended.things = things.clone();
         let mut texts: Vec<(PathBuf, Result<String, String>)> = texts
             .into_iter()
             .map(|(file, read)| {

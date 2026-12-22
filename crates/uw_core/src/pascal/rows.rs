@@ -26,7 +26,7 @@ impl Cards {
     /// Remembers the cards of a file, in their order.
     pub fn count(&mut self, file: &Path, made: &[Made]) {
         self.rows.retain(|row| row.file != file);
-        self.rows.extend(made.iter().map(|made| Row { file: file.to_path_buf(), kind: made.kind.clone(), name: made.name.clone(), says: made.says.clone() }));
+        self.rows.extend(made.iter().filter(|made| !made.kind.is_empty()).map(|made| Row { file: file.to_path_buf(), kind: made.kind.clone(), name: made.name.clone(), says: made.says.clone() }));
         self.rows.sort_by(|a, b| a.file.cmp(&b.file));
     }
 
@@ -174,7 +174,7 @@ impl Cards {
         };
         let arms: String = rows.iter().enumerate().map(|(at, (_, value))| format!("    {}: result := {value};\n", at + 1)).collect();
         let text = format!("function {name}(which: integer): {of};\nbegin\n{start}  case which of\n{arms}  end;\nend;\n");
-        Ok(Made { card: shown, used: meant.line, text, from: meant.file.clone(), from_line: meant.line, kind: String::new(), name, says: BTreeMap::new() })
+        Ok(Made { card: shown, used: meant.line, text, from: meant.file.clone(), from_line: meant.line, lines: None, kind: String::new(), name, says: BTreeMap::new() })
     }
 }
 
@@ -193,7 +193,7 @@ mod tests {
         cards.learn(Path::new("trouble.uw"), &kind, &|_| false).unwrap();
         // the second file is read first
         for (file, text) in [("b.uw", "trouble Rain;\nbegin\n  what := 'It rains.';\n  who := KingHarlaus;\nend;\n"), ("a.uw", "trouble Toll;\nbegin\n  what := 'A toll.';\n  cost := 5;\nend;\n")] {
-            let (_, made) = cards.lay(text).unwrap();
+            let (_, made) = cards.lay(Path::new("a.uw"), text).unwrap();
             cards.count(Path::new(file), &made);
         }
         cards

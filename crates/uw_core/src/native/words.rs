@@ -313,8 +313,12 @@ impl Words {
                 let mut kinds: Vec<&str> = many.iter().map(|w| w.subject.as_str()).collect();
                 kinds.sort_unstable();
                 kinds.dedup();
-                let said: Vec<String> = kinds.iter().map(|kind| format!("`{kind}(…).{word}`")).collect();
-                Err(format!("say whose `.{word}` this is: {}", said.join(" or ")))
+                let word = crate::pascal::camel(word, false);
+                let said: Vec<String> = kinds.iter().map(|kind| format!("`{}(…).{word}`", crate::pascal::camel(kind, false))).collect();
+                Err(match kind {
+                    Some(kind) => format!("a {} has no `.{word}` of its own; there is {}", crate::pascal::camel(kind, false), said.join(" and ")),
+                    None => format!("say whose `.{word}` this is: {}", said.join(" or ")),
+                })
             }
         }
     }
@@ -328,19 +332,21 @@ impl Words {
         if near.is_empty() && kind.is_some() && slots.is_empty() && words.len() <= 8 {
             near = words.keys().copied().collect();
         }
-        let whose = kind.map_or("nothing here is called".to_owned(), |kind| format!("`{kind}` has no"));
+        let camel = |name: &str| crate::pascal::camel(name, false);
+        let shown = camel(word);
+        let whose = kind.map_or("nothing here is called".to_owned(), |kind| format!("`{}` has no", camel(kind)));
         if near.first() == Some(&word) {
-            let whose = kind.unwrap_or("thing");
+            let whose = camel(kind.unwrap_or("thing"));
             let asked = self.all().any(|found| found.word == word && found.role == Role::Get && kind.is_none_or(|kind| kind == found.subject));
             return match asked {
-                true => format!("`.{word}` of a `{whose}` can be read, but the game has no way to set it"),
-                false => format!("`.{word}` of a `{whose}` can be given a value, but the game has no way to read it"),
+                true => format!("`.{shown}` of a `{whose}` can be read, but the game has no way to set it"),
+                false => format!("`.{shown}` of a `{whose}` can be given a value, but the game has no way to read it"),
             };
         }
-        let said: Vec<String> = near.iter().map(|name| format!("`.{name}{}`", if words.get(name) == Some(&true) { "(…)" } else { "" })).collect();
+        let said: Vec<String> = near.iter().map(|name| format!("`.{}{}`", camel(name), if words.get(name) == Some(&true) { "(…)" } else { "" })).collect();
         match said.is_empty() {
-            true => format!("{whose} `.{word}`"),
-            false => format!("{whose} `.{word}`; there is {}", said.join(", ")),
+            true => format!("{whose} `.{shown}`"),
+            false => format!("{whose} `.{shown}`; there is {}", said.join(", ")),
         }
     }
 

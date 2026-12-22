@@ -1423,7 +1423,7 @@ impl Vm {
             if op.recorded_only
                 && let Some(host) = self.host.as_mut()
             {
-                *host.recorded.entry(op.name.clone()).or_insert(0) += 1;
+                host.missed(&op.name, true);
             }
             if let Some(raw_ok) = cond_result {
                 let passed = if op.neg { !raw_ok } else { raw_ok };
@@ -1504,7 +1504,9 @@ impl Vm {
             match self.exec_single(&fitted, locals, params, depth) {
                 Err(error @ SimError::BadArity { .. }) => last = error,
                 Ok(result) => {
+                    // the game's own missions end with a bare `(finish_mission)`
                     if count > got
+                        && op.name != "finish_mission"
                         && let Some(host) = self.host.as_mut()
                     {
                         host.problem(format!("'{}' has {got} operands, {count} needed; the missing ones count as 0", op.name));
@@ -5709,7 +5711,7 @@ impl Vm {
                 if value2 < value {
                     return Err(SimError::InvalidValue { op: name.to_owned(), arg: "max_value", value: value2 });
                 }
-                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), value, value2, ..Default::default() })
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), value, value2, boundaries: (value, value2), ..Default::default() })
             }
             K::create_check_box_overlay => {
                 // header says only dest, but Native passes (dest, off mesh,

@@ -1,0 +1,28 @@
+# The screen shows every town; money goes in and comes out by its lines, and earns every week.
+set gold 2000
+go praven
+pick "Look at your investments"
+expect text "You have 2000 denars in your purse and 0 in the shops"
+expect text "Praven   your part: 0"
+expect no option "Take all out"
+pick "Praven: Put in 500"
+expect gold = 1500
+expect text "1500 denars in your purse and 500 in the shops"
+expect text "Praven   your part: 500"
+pick "Take all out"
+expect gold = 2000
+expect no option "Take all out"
+pick "Suno: Put in 500"
+pick "Suno: Put in 500"
+pick "Done"
+expect menu = town
+wait 8 days
+expect gold = 1050
+# the share stays in the shops when the box is ticked
+go praven
+pick "Look at your investments"
+1
+leave
+expect menu = town
+wait 7 days
+expect gold = 1050

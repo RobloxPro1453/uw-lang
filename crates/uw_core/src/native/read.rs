@@ -1104,6 +1104,7 @@ impl<'n, 'a> Block<'n, 'a> {
             .chain(self.native.atlas.constants.iter().map(|c| self.native.atlas.said(&c.name)));
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
+            None if self.native.marks.is_some() => format!("nothing is called `{name}` here: no line above sets it (a variable of the whole mod is told outside, `var {}: integer;`)", crate::pascal::camel(name, false)),
             None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
         })
     }
@@ -1391,6 +1392,7 @@ impl<'n, 'a> Block<'n, 'a> {
             if words && let Expr::Call(callee, _) = &value
                 && let Some(number) = script_text(self.native, callee)
                 && !rest.contains('(')
+                && !self.asks_a_script(rest)
             {
                 // nothing after it asks another script: the text is read where it stands
                 self.compute(&value, None)?;
@@ -1420,6 +1422,14 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         out.push_str(rest);
         Ok(out)
+    }
+
+    /// Does a `{someone.rank}` further on in the text run a script, which may write over what an earlier one left?
+    fn asks_a_script(&self, rest: &str) -> bool {
+        let inside = rest.split('{').skip(1).filter_map(|part| part.split(['}', '?']).next()).filter(|part| part.contains('.'));
+        inside.filter_map(|part| syntax::parse_value(part, self.native.atlas.speaks())).any(|expr| {
+            matches!(&expr, Expr::Dot(..)) && self.own_value(&expr).is_ok_and(|value| matches!(&*value, Expr::Call(callee, _) if matches!(&**callee, Expr::Name(name) if self.native.script_params(name).is_some())))
+        })
     }
 
     /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?
@@ -1790,6 +1800,18 @@ impl<'n, 'a> Block<'n, 'a> {
         let (target, kind) = self.object_before(object, word)?;
         let target = self.guard(target, value);
         let member = self.member(kind.as_deref(), word, Role::Set, 0)?;
+        if self.native.marks.is_some() && matches!(value, Expr::Text(_)) {
+            // the kit calls what takes a text `string_id`, `name` …
+            let texts = |names: &[String]| names.iter().any(|name| ["str", "text", "name", "msg", "message", "url"].iter().any(|part| name.contains(part)));
+            let takes = match &member {
+                Member::Word(found) => found.op.contains("str") || found.op.contains("name") || found.op.contains("text") || self.native.words.params.get(&found.op).is_none_or(|names| texts(names)),
+                Member::Slot { .. } => true,
+                Member::Able(_) => false,
+            };
+            if !takes {
+                return Err(format!("`.{}` is a number, and this is a text", crate::pascal::camel(word, false)));
+            }
+        }
         let value = self.atom(value)?;
         match member {
             Member::Word(found) => self.emit(found, None, Some(target), Some(value), Vec::new()),
@@ -1916,6 +1938,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 .keys()
                 .map(String::as_str)
                 .chain(self.native.atlas.ops.iter().map(|op| op.name.as_str()));
+            if matches!(name.as_str(), "print" | "println" | "writeln" | "write" | "show" | "echo" | "log" | "display" | "messege" | "mesage" | "massage") {
+                return Err("a text is shown with `message('…');`".to_owned());
+            }
             return Err(match uw_nearest(name, known) {
                 Some(near) => format!("there is no script called `{name}`; did you mean `{near}`?"),
                 None => format!("there is no script called `{name}`"),
@@ -1935,6 +1960,11 @@ impl<'n, 'a> Block<'n, 'a> {
             && self.native.script_params(name).is_some_and(<[String]>::is_empty)
         {
             return self.call(expr, &[]);
+        }
+        // so is what a thing can do: `BankBook.start;`
+        if let Expr::Dot(..) = expr {
+            let called = Expr::Call(Box::new(expr.clone()), Vec::new());
+            return self.run(&called).map_err(|_| "this line does nothing: a call needs `()`".to_owned());
         }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());
@@ -1966,6 +1996,14 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             Expr::Dot(object, word) if !is_script_head(object) => {
                 if let Expr::Name(head) = &**object {
+                    // `message('It is gone.', red)`
+                    if let ("display", [text, (None, Expr::Name(color))]) = (head.as_str(), args.as_slice())
+                        && self.name(color).is_err()
+                        && let Some((_, color)) = crate::pascal::screens::COLORS.iter().find(|(name, _)| name == color)
+                    {
+                        let args = vec![text.clone(), (None, Expr::Int(i64::from(*color)))];
+                        return self.run(&Expr::Call(callee.clone(), args));
+                    }
                     if let Some(found) = self.native.words.plain_word(head, word, Role::Run, args.len()) {
                         let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
                         return self.emit(found, None, None, None, given);

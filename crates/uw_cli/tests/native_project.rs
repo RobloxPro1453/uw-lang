@@ -88,7 +88,7 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     send(change(2, &typo));
     let told = wait(&marks(2))["params"]["diagnostics"].clone();
     let line = typo.lines().position(|line| line.contains("campMod := true")).expect("just written");
-    assert!(told[0]["message"].as_str().is_some_and(|message| message.contains("did you mean `camp_mode`")), "{told}");
+    assert!(told[0]["message"].as_str().is_some_and(|message| message.contains("did you mean `campMode`")), "{told}");
     assert_eq!(told[0]["range"]["start"]["line"], line);
 
     let ask = |id: i64, method: &str, text: &str, at: usize| {
@@ -315,11 +315,11 @@ end;
     std::fs::write(&praven, before).expect("write");
     // what is wrong in a record is said by name
     let wrong = [
-        ("faction := MyLand;\n  inventory", "faction := MyLnd;\n  inventory", "nothing in factions is called `my_lnd`"),
-        ("inventory := [MyBlade]", "flags := [isMerchnt]", "`flags` has no `is_merchnt`; it has `is_merchant`"),
+        ("faction := MyLand;\n  inventory", "faction := MyLnd;\n  inventory", "nothing in factions is called `MyLnd`"),
+        ("inventory := [MyBlade]", "flags := [isMerchnt]", "`flags` has no `isMerchnt`; it has `isMerchant`"),
         ("inventory := [MyBlade]", "skills := (ridding: 3)", "`skills` has no `ridding`; it has `riding`"),
         ("  value := 5;\n", "", "this item still needs `value`"),
-        ("with MyGuard", "with MyGurd", "there is nobody called `my_gurd`"),
+        ("with MyGuard", "with MyGurd", "there is nobody called `MyGurd`"),
         ("faction MyLand;", "country MyLand;", "a file has no `country`"),
     ];
     std::fs::remove_file(dir.join("own.uw")).expect("remove");
@@ -337,12 +337,12 @@ end;
     // so is a name nobody has, and everything that still uses what was taken out
     change(&dir.join("menus/camp.uw"), "campMode := true", "campMod := true");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
-    assert!(!ok && text.contains("`camp_mod`") && text.contains("`camp_mode`"), "{text}");
+    assert!(!ok && text.contains("`campMod`") && text.contains("`campMode`"), "{text}");
     change(&dir.join("menus/camp.uw"), "campMod := true", "campMode := true");
     std::fs::remove_file(dir.join("menus/camp_action.uw")).expect("remove");
     // the only answer to a line of talk: the talk would stop there
     take_out(file, "talk arenaIntro_1;");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
-    assert!(!ok && text.contains("camp.uw: line ") && text.contains("uses menu camp_action, which this project removed"), "{text}");
-    assert!(text.contains("the talk goes on in `arena_intro_1`, but this project removed every line that starts there"), "{text}");
+    assert!(!ok && text.contains("camp.uw: line ") && text.contains("uses menu `CampAction`, which this project removed"), "{text}");
+    assert!(text.contains("the talk goes on in `arenaIntro_1`, but this project removed every line that starts there"), "{text}");
 }

@@ -1,0 +1,75 @@
+// A caravan of your own: it rides from town to town, earns at every stop, and can be lost on the road.
+
+const caravanPrice = 1500;
+const stopPay = 60;                       // earned at a stop, and more for a longer road
+
+var
+  onTheRoad: boolean;
+  myCaravan: Party;
+  caravanGoal: Town;
+  caravanPurse: integer;                  // waits with the caravan until you fetch it
+
+partyTemplate MyTraders;
+begin
+  name := 'Your Caravan';
+  partyFlags := (icon: iconMule; carryGoods: 10);
+  faction := PlayerSSupporters;
+  personality := (courage: 9);
+  stacks := [(CaravanMaster, 1, 1), (CaravanGuard, 12, 18)];
+end;
+
+extend menu Town;
+begin
+  option BuyCaravan 'Fit out a caravan of your own. ({caravanPrice} denars)' when not onTheRoad and Player.gold >= caravanPrice do
+  begin
+    dec(Player.gold, caravanPrice);
+    game.spawnRadius := 1;
+    currentTown.spawnAround(MyTraders);
+    myCaravan := result;
+    onTheRoad := true;
+    caravanPurse := 0;
+    myCaravan.sendOn(currentTown);
+    message('Your caravan leaves for {caravanGoal.name}.');
+    Town.jump;
+  end;
+end;
+
+procedure SendOn(caravan: Party; from: Town);
+begin
+  caravanGoal := from;
+  while caravanGoal = from do
+    caravanGoal := math.randomInRange(Sargoth, CastlesBegin);
+  caravan.aiBehavior := behavior.travelToParty;
+  caravan.aiObject := caravanGoal;
+end;
+
+every 1 hour when onTheRoad do
+begin
+  if not myCaravan.isActive then
+  begin
+    onTheRoad := false;
+    message('Word comes that your caravan was taken on the road. {caravanPurse} denars are gone with it.', red);
+  end
+  else if myCaravan.distanceTo(caravanGoal) <= 2 then
+  begin
+    inc(caravanPurse, stopPay + math.randomInRange(0, 60));
+    myCaravan.sendOn(caravanGoal);
+  end;
+end;
+
+talk start;
+begin
+  when game.encounteredParty = myCaravan and onTheRoad;
+  say 'Good to see you, {playername}! We are on our way to {caravanGoal.name}, with {caravanPurse} denars for you in the chest.';
+
+  reply 'I will take the money.' when caravanPurse > 0 do
+  begin
+    inc(Player.gold, caravanPurse);
+    caravanPurse := 0;
+    say 'It is all there. Safe roads!' do
+      leaveEncounter := true;
+  end;
+
+  reply 'Ride on, and keep your eyes open.' do
+    leaveEncounter := true;
+end;

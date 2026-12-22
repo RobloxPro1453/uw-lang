@@ -344,7 +344,11 @@ def vscode_grammar(vocab):
                 ]
             },
             "keywords": {
-                "patterns": [{"name": "keyword.control.uw", "match": r"\b(?:" + keywords + r")\b"}]
+                "patterns": [
+                    # the parts of a `screen`, at the start of their line
+                    {"name": "keyword.control.uw", "match": r"^\s*(?:label|button|link|image|portrait|slider|number|bar|checkbox|choice|edit|list)\b(?=\s+[\w'\"])"},
+                    {"name": "keyword.control.uw", "match": r"\b(?:" + keywords + r")\b"},
+                ]
             },
             "units": {
                 "patterns": [{"name": "keyword.other.unit.uw", "match": r"\b(?:" + units + r")\b"}]

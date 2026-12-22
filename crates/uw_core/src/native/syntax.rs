@@ -317,12 +317,12 @@ impl Parser {
             if matches!(self.peek(), Tok::Line | Tok::End | Tok::Sign("}")) {
                 return Err(self.error("say what the script answers: `return 1`"));
             }
-            return Ok(Kind::Return(self.range()?));
+            return self.told(Kind::Return);
         }
         if self.word("for") {
             let var = self.name()?;
             if !self.word("in") {
-                return Err(self.error("`in` is missing: `for town in towns {`"));
+                return Err(self.error("`in` is missing: `for town in towns`"));
             }
             let over = self.range()?;
             let backwards = self.word("backwards");
@@ -368,7 +368,7 @@ impl Parser {
         self.word("let");
         let place = self.postfix()?;
         if self.sign("=") {
-            return Ok(Kind::Set(place, self.range()?));
+            return self.told(|value| Kind::Set(place.clone(), value));
         }
         for (sign, plain) in [("+=", "+"), ("-=", "-"), ("*=", "*"), ("/=", "/"), ("%=", "%")] {
             if self.sign(sign) {
@@ -376,6 +376,27 @@ impl Parser {
             }
         }
         Ok(Kind::Run(place))
+    }
+
+    /// What is set or answered: a value, or a condition that is then true or false (`won := not lost and gold > 5`).
+    fn told(&mut self, is: impl Fn(Expr) -> Kind) -> Res<Kind> {
+        let (back, line) = (self.at, self.line());
+        let ends = |parser: &Self| matches!(parser.peek(), Tok::Line | Tok::End | Tok::Sign("}"));
+        let value = self.range();
+        if value.is_ok() && ends(self) {
+            return value.map(is);
+        }
+        let there = std::mem::replace(&mut self.at, back);
+        match self.condition() {
+            Ok(cond) if ends(self) && !matches!(cond, Cond::Test(_)) => {
+                let arm = |n: i64| vec![Stmt { line, kind: is(Expr::Int(n)) }];
+                Ok(Kind::Arms(vec![(Some(cond), arm(1)), (None, arm(0))]))
+            }
+            _ => {
+                self.at = there;
+                value.map(is)
+            }
+        }
     }
 
     fn condition(&mut self) -> Res<Cond> {

@@ -6,7 +6,10 @@ pick "Take the letter"
 expect quest carry_letter = 1
 expect no option "Ask whether anyone"
 expect no option "Hand over"
-go $letter_to
+# somebody may stop you at the gate the first time
+go letterTo
+leave
+go letterTo
 pick "Hand over the letter"
 expect gold > 50
 expect no option "Hand over"

@@ -118,6 +118,32 @@ begin
   Praven.keeper := none;
   if Praven.keeper = none then message('nobody');
 end;
+
+procedure Heal(who: Troop; much: integer);
+begin
+  who.health := much;
+end;
+
+function Worth(place: Town): integer;
+begin
+  if place.warehouse > 5 then return 50;
+  for i := 1 to 5 do
+    if place.stock[i] = 24 then return i;
+  return 7;
+end;
+
+function Rank(who: Troop): text;
+begin
+  if who = KingHarlaus then return 'king';
+  return 'nobody';
+end;
+
+procedure SayAll;
+begin
+  Player.heal(50);
+  message('{Praven.worth} {Suno.worth} {Tihr.worth} {Player.health} {KingHarlaus.rank} {Rank(Player)} {Praven.keeper.rank}');
+  if Praven.worth > 1 and not (Tihr.worth <> 7) then message('worth it');
+end;
 ";
 
 const PLAY: &str = "run fill_all
@@ -131,6 +157,9 @@ expect $all_kept = 1
 expect $all_free = 1
 expect $nobody = -1
 expect $made = 13
+run say_all
+expect text \"2 50 7 50 king nobody king\"
+expect text \"worth it\"
 save
 run clear_all
 expect text \"nobody\"
@@ -158,7 +187,7 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
 
     // only a build writes the lock
     let (ok, text) = project.uw(&["new", "--check", "modum"]);
-    assert!(ok && text.contains(" 3 different"), "{text}");
+    assert!(ok && text.contains(" 7 different"), "{text}");
     assert!(!project.root.join("modum/fields.lock").exists());
     project.builds();
     let first = project.lock();

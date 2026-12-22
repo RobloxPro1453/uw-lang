@@ -77,7 +77,7 @@ fn an_error_names_its_line_and_what_to_write() {
     let unset = error("a = 1\nb = missing_name\n");
     assert!(unset.contains("line 2") && unset.contains("missing_name"), "{unset}");
     let word = error("troop.player.no_such_word()\n");
-    assert!(word.contains("line 1") && word.contains("no_such_word"), "{word}");
+    assert!(word.contains("line 1") && word.contains("noSuchWord"), "{word}");
     let open = error("if 1 == 1 {\n    reg0 = 1\n");
     assert!(open.contains("line"), "{open}");
 }

@@ -36,6 +36,8 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
     let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
     let mut out = text.to_owned();
     let mut told = Vec::new();
+    // where a variable begins with a value, and which
+    let mut starts: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     if !text.lines().map(|line| line.trim_start().trim_start_matches('\u{feff}')).any(|line| begins(line, "record") || begins(line, "var")) {
         return Ok((out, told));
     }
@@ -59,7 +61,7 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     if n >= pieces.len() {
                         return Err(Error { line, message: "this `record` has no `end;`".into() });
                     }
-                    n = one(&pieces, n, file, Some(&of), &mut told)?;
+                    n = one(&pieces, n, file, Some(&of), &mut told, None)?;
                 }
                 n += 1;
                 n += usize::from(is(pieces.get(n), ";"));
@@ -77,7 +79,7 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     return Err(Error { line: pieces[from].line, message: "a variable of the mod is told like this: `var prices: array[1..20] of integer;`".into() });
                 }
                 while tells(&pieces, n) {
-                    n = one(&pieces, n, file, None, &mut told)?;
+                    n = one(&pieces, n, file, None, &mut told, Some((text, &mut starts)))?;
                 }
                 blank(&mut out, pieces[from].at.start..pieces[n - 1].at.end);
             }
@@ -88,6 +90,10 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
             }
         }
     }
+    // the game begins with them, said on the same line
+    for (at, start) in starts.into_iter().rev() {
+        out.replace_range(at, &start);
+    }
     Ok((out, told))
 }
 
@@ -97,7 +103,8 @@ fn tells(pieces: &[Piece], n: usize) -> bool {
 }
 
 /// Reads one line of names and what they are; the piece behind it.
-fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut Vec<Told>) -> Result<usize, Error> {
+fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut Vec<Told>, starts: Option<(&str, &mut Vec<(std::ops::Range<usize>, String)>)>) -> Result<usize, Error> {
+    let first = n;
     let line = pieces[n].line;
     let wrong = || Error { line, message: "a field is told like this: `warehouse: integer;`, `keeper: Troop;` or `stock: array[1..5] of integer;`".into() };
     if !tells(pieces, n) {
@@ -130,6 +137,19 @@ fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut
         kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
     }
     n += 1;
+    if is(pieces.get(n), ":=") || is(pieces.get(n), "=") {
+        let Some((text, starts)) = starts.filter(|_| bounds.is_none()) else {
+            return Err(Error { line, message: "what a list or a field of a thing begins with is given when the game begins: `extend procedure GameStart; begin for place in towns do place.open := true; end;`".into() });
+        };
+        let end = (n..pieces.len()).find(|n| is(pieces.get(*n), ";")).ok_or_else(|| Error { line, message: "`;` is missing at the end".into() })?;
+        if end == n + 1 || pieces[end].line != line {
+            return Err(Error { line, message: "a value it begins with stands on its line: `daysLeft: integer := 10;`".into() });
+        }
+        let value = &text[pieces[n + 1].at.start..pieces[end].at.start];
+        let gives: String = names.iter().map(|(name, _)| format!(" {} := {};", super::camel(name, false), value.trim())).collect();
+        starts.push((pieces[first].at.start..pieces[end].at.end, format!("extend procedure GameStart; begin{gives} end;")));
+        n = end;
+    }
     match pieces.get(n) {
         Some(piece) if is(Some(piece), ";") => n += 1,
         Some(piece) if word(piece).is_some_and(|word| word.eq_ignore_ascii_case("end")) => {}
@@ -192,6 +212,14 @@ mod tests {
     fn a_var_behind_any_block_is_the_mods() {
         let text = "every 3 hours do\n  if a = 1 then begin b(); end else c();\nvar x: integer;\nprocedure Q;\nbegin\n  case n of 1: a(); end;\nend;\nvar y: integer;\nrecord Troop; begin z: boolean; end;\n";
         assert_eq!(read(text).unwrap().1, ["3 .x: integer", "8 .y: integer", "9 troop.z: boolean"]);
+    }
+
+    #[test]
+    fn a_variable_may_begin_with_a_value() {
+        let (rest, told) = read("var\n  a: integer;\n  daysLeft, more: integer := 5 * 2;\n  home: Town := Praven;\n").unwrap();
+        assert_eq!(rest, "extend procedure GameStart; begin daysLeft := 5 * 2; more := 5 * 2; end; extend procedure GameStart; begin home := Praven; end;");
+        assert_eq!(told.len(), 4);
+        assert!(read("record Town;\n  open: boolean := true;\nend;\n").unwrap_err().starts_with("line 2: what a list or a field"));
     }
 
     #[test]

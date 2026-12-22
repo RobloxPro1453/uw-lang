@@ -530,7 +530,14 @@ impl<'a> Project<'a> {
         errors.extend(crate::extras::problems(dir, &sources.extras));
         project.extended = sources.extended.clone();
         for file in &files {
-            let text = sources.text(file).map_err(|e| vec![e])?;
+            let text = match sources.text(file) {
+                Ok(text) => text,
+                // the other files have theirs to say too
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
             for (n, line) in text.lines().enumerate() {
                 if let Some(rest) = line.strip_prefix("const ") {
                     constants.push((file, n + 1, rest.split("//").next().unwrap_or(rest).to_owned()));

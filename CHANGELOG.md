@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+- **Screens of your own are said as what is on them**: `screen Book; begin label 'Gold: {Player.gold}'; slider share from 0 to 100; button 'Pay' do dec(Player.gold, 5); end;`, opened with `Book.start;`. Labels, buttons, links, pictures, portraits, sliders, numbers, bars, check boxes, choices, a text to edit, and a `list … in …` that scrolls. The compiler places them, finds which one was clicked and keeps what they show fresh. `hud Clock;` lies over the game. Not tried in the game yet.
+- **`uw play` opens the mod's own screens**: they are read as lines, their buttons are numbered, `put 2 50` moves a slider, and the robot of `uw test` clicks them too.
+- A fifth piece: `uw add investor`.
+- **Your procedures and functions may be said after the thing they are about**: with `procedure Heal(who: Troop; much: integer);` it is `Player.heal(50);`, with `function Price(place: Town): integer;` it is `currentTown.price`, in a text too. The game's own work the same way: `CarryLetter.start(currentTown.elder);` runs `StartQuest`.
+- **`return` ends the function**, wherever it stands: `if who.level > 5 then return 'old hand'; return 'new';`. A `return` before the last line was refused or, inside an `if`, went on; in a function that answers with a text it gave nothing at all, silently.
+- **Errors say what to write instead**: `&&` is written `and`, `x++` is `inc(x)`, `elsif` is `else if`, `5 * 1.5` is `5 * 3 div 2`, a missing `;` is told at the line that lacks it, and names are said as you wrote them, with the nearest one there is (`SwadianFotman`; did you mean `SwadianFootman`?). A mistake in one file no longer hides those in the others.
+- `Player.gold := 'five'` is an error; it built, and gave a meaningless number.
+- `var daysToGo: integer := 10;`: a variable of the mod may begin with a value.
+- `option 'Pay him.' do`: an option needs no name of its own. `every day do` is `every 1 day do`.
+- `uw test` tells the game's own faults from yours more surely: what it finds in a menu you only added to is tried in the game without your mod too.
+- **`uw test` no longer passes over what it cannot know.** Operations the simulator does not have, or runs without their effect (`troop_equip_items`, `party_join` …), were counted inside and never told. They are now listed under "Not verified", with where they are used, and a `.play` test that used one says so. It also says how much of what you wrote it reached.
+- The robot goes to parties your mod makes, and understands your own variables in `.play` files; `win` ends a fight that waits for one team to be left.
+- `won := not lost and gold > 5;`: a condition may be kept in a variable or returned.
+- `message('It is gone.', red);`, and `$FF8800` as a colour.
+- A function that takes nothing is asked by its name: `inc(Player.gold, Prize);`.
+- `{won ? "Hurray!" : "Alas."}` in a text shows no quotes.
+- Two more pieces: `uw add caravan`, `uw add challenge`. Every piece is now built and played by a test.
+- Fixed: two answers of your own functions in one text (`{Rank(a)} … {b.rank}`) could show the same one.
+- `Player.hitPoints` says that a troop has none and what has; it asked whose it is.
+- `Book.start;`: what a thing does may be written without `()` when it takes nothing.
 - **Your own kinds of card are a table**: `Trouble.count` is how many cards there are, `Trouble[n].cost` what the n-th says, `Trouble[n]` the card itself, `Self.number` a card's own number. To pick one: `Trouble[math.randomInRange(1, Trouble.count + 1)]`.
 - A function may say which thing it answers with (`function Richest(from: Town): Troop;`), so `Richest(Praven).name` works, and `{Richest(Praven)}` in a text is a name.
 - **A new thing like an old one**: `troop RedGuard like SwadianFootman; begin name := 'Red Guard'; level := 25; end;` is that card once more with only these lines new. Also for items, menus, party templates, scenes and the rest, and for cards that are like another of your own.

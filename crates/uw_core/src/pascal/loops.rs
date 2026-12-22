@@ -96,10 +96,51 @@ struct Lower {
 
 const STAY: &str = "loop_stay";
 
-/// The card or function with only what the plain text has.
-pub(super) fn lower(node: Node) -> Result<Node, Error> {
+/// `return x` is the answer, and the end: where more would come after it an `exit` stands behind it. `text`: the
+/// register a function that answers with a text leaves it in. `last`: does nothing come after these lines?
+fn returns(nodes: Vec<Node>, text: Option<&str>, last: bool) -> Vec<Node> {
+    let mut out = Vec::new();
+    let mut left = nodes.into_iter().peekable();
+    // an `else` after an `if` is no line of its own
+    let mut ends = false;
+    while let Some(node) = left.next() {
+        if !matches!(node, Node::Block { more: true, .. }) {
+            ends = false;
+        }
+        match node {
+            Node::Line(mut line) if first(&line) == "return" => {
+                let last = last && left.peek().is_none();
+                let at = line.at;
+                if line.tokens.len() > 1 {
+                    if text.is_some() || !last {
+                        line.tokens.splice(..1, [word(text.unwrap_or("reg0")), Token::Sign("=")]);
+                    }
+                    out.push(Node::Line(line));
+                }
+                if !last {
+                    out.push(Node::Line(Line { at, tokens: vec![word("exit")], note: None }));
+                }
+            }
+            Node::Block { head, body, more } => {
+                if !more {
+                    let rest: Vec<Node> = left.by_ref().collect();
+                    ends = last && !rest.iter().any(|node| !matches!(node, Node::Block { more: true, .. }));
+                    left = rest.into_iter().peekable();
+                }
+                let body = returns(body, text, ends && !is_loop(&head));
+                out.push(Node::Block { head, body, more });
+            }
+            node => out.push(node),
+        }
+    }
+    out
+}
+
+/// The card or function with only what the plain text has. `text`: see [`returns`].
+pub(super) fn lower(node: Node, text: Option<&str>) -> Result<Node, Error> {
     Ok(match node {
         Node::Block { head, body, more } => {
+            let body = if matches!(first(&head), "fn" | "script") { returns(body, text, true) } else { body };
             let body = Lower::default().root(body, head.at)?;
             Node::Block { head, body, more }
         }
@@ -150,7 +191,7 @@ impl Lower {
                             line.tokens.insert(1, Token::Sign("="));
                         }
                         "require" if self.loops.is_empty() => {
-                            return Err(Error { line: line.at, message: "`require` cannot come after an `exit`; ask it before, or with `if`".into() });
+                            return Err(Error { line: line.at, message: "`require` cannot come after an `exit` or `return`; ask it before, or with `if`".into() });
                         }
                         _ => {}
                     }

@@ -10,6 +10,8 @@ mod loops;
 mod plain;
 mod read;
 mod rows;
+pub mod hints;
+pub mod screens;
 mod token;
 mod write;
 
@@ -49,6 +51,8 @@ pub struct Things {
     /// functions that answer with a text, by the name the modder calls them -> the script's own
     /// (`get_prosperity_text` -> `get_prosperity_text_to_s50`)
     texts: HashMap<String, String>,
+    /// the functions, by name
+    functions: std::collections::HashSet<String>,
 }
 
 /// Whose name it is when several kinds have it: `Praven` is the town, its scene is `scene.praven`.
@@ -110,6 +114,9 @@ impl Things {
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
                 let behind = line[kind.len()..].starts_with(' ');
                 let kind = snake(kind);
+                if kind == "function" && behind {
+                    self.functions.insert(snake(name));
+                }
                 if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
@@ -146,6 +153,11 @@ impl Things {
         lines.extend(self.texts.values().map(|script| format!("answers {script}\n")));
         lines.sort();
         lines.concat()
+    }
+
+    /// The names of the game's things and the mod's.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
     }
 
     /// What kind of thing the name alone means.
@@ -251,8 +263,8 @@ mod tests {
     #[test]
     fn code() {
         both(
-            "fn pay(town, amount) {\n    if town.lord == troop.king_harlaus and not amount != 3 {\n        town.gold += amount\n    } else if amount > 5 {\n        message(\"Don't\")\n        spend(amount = 2)\n    } else {\n        return 1\n    }\n    for x in towns where x != party.praven and x != scene.praven {\n        x.gold = x.gold % 2\n    }\n}\n",
-            "procedure Pay(town, amount);\nbegin\n  if town.lord = KingHarlaus and not amount <> 3 then\n    town.gold += amount\n  else if amount > 5 then\n  begin\n    Message(\"Don't\");\n    Spend(amount := 2);\n  end\n  else\n    return 1;\n  for x in towns where x <> Praven and x <> scene.praven do\n    x.gold := x.gold mod 2;\nend;\n",
+            "fn pay(town, amount) {\n    if town.lord == troop.king_harlaus and not amount != 3 {\n        town.gold += amount\n    } else if amount > 5 {\n        message(\"Don't\")\n        spend(amount = 2)\n    } else {\n        amount = 1\n    }\n    for x in towns where x != party.praven and x != scene.praven {\n        x.gold = x.gold % 2\n    }\n}\n",
+            "procedure Pay(town, amount);\nbegin\n  if town.lord = KingHarlaus and not amount <> 3 then\n    town.gold += amount\n  else if amount > 5 then\n  begin\n    Message(\"Don't\");\n    Spend(amount := 2);\n  end\n  else\n    amount := 1;\n  for x in towns where x <> Praven and x <> scene.praven do\n    x.gold := x.gold mod 2;\nend;\n",
         );
     }
 
@@ -319,6 +331,19 @@ mod tests {
         assert_eq!(of("for i in 0..4 do begin if i = n then continue; a := i; end;"), "for i in 0..4 { if i == n { continue } a = i");
         let wrong = read("procedure X;\nbegin\n  break;\nend;\n", &things()).unwrap_err().to_string();
         assert!(wrong.contains("line 3: `break` stands in a loop"), "{wrong}");
+    }
+
+    #[test]
+    fn a_return_ends_the_function() {
+        let mut things = things();
+        let of = |text: &str, things: &Things| read(text, things).unwrap().lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect::<Vec<_>>().join(" ");
+        assert_eq!(of("function X(n): integer;\nbegin\n  if n = 1 then return 5;\n  return 6;\nend;\n", &things), "loop_stay = 1 if n == 1 { reg0 = 5 loop_stay = 0 } if loop_stay == 1 { reg0 = 6 } }");
+        // nothing comes after these
+        assert_eq!(of("function X(n): integer;\nbegin\n  if n = 1 then return 5 else return 6;\nend;\n", &things), "if n == 1 { return 5 } else { return 6 } }");
+        assert!(of("procedure X(n);\nbegin\n  for i := 1 to 4 do\n    if i = n then return;\nend;\n", &things).contains("loop_more_1 = 0"));
+        let rank = "function Rank(who: Troop): text;\nbegin\n  if who.level > 5 then return 'old';\n  return 'new';\nend;\n";
+        things.add_pascal(rank, &str::to_owned);
+        assert!(of(rank, &things).contains("{ s0 = \"old\" loop_stay = 0 } if loop_stay == 1 { s0 = \"new\" }"), "{}", of(rank, &things));
     }
 
     #[test]

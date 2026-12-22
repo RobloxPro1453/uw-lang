@@ -18,16 +18,16 @@ begin
   option AskForLetters 'Ask whether anyone has a letter to send.' when not CarryLetter.active do
   begin
     ChooseTown;
-    LetterOffer.jump();
+    LetterOffer.jump;
   end;
 
   option HandOverLetter 'Hand over the letter.' when CarryLetter.active and currentTown = letterTo do
   begin
     inc(Player.gold, letterPay);
     inc(currentTown.lord.faction.relation(PlayerFaction), 1);
-    EndQuest(CarryLetter);
+    CarryLetter.endQuest;
     message('The merchant counts out {letterPay} denars.');
-    Town.jump();
+    Town.jump;
   end;
 end;
 
@@ -54,11 +54,11 @@ begin
   option TakeLetter 'Take the letter.' do
   begin
     CarryLetter.expirationDays := 10;
-    StartQuest(CarryLetter, currentTown.elder);
+    CarryLetter.start(currentTown.elder);
     message('The letter goes to {letterTo.name}.');
-    Town.jump();
+    Town.jump;
   end;
 
   option LeaveLetter 'Not this time.' do
-    Town.jump();
+    Town.jump;
 end;

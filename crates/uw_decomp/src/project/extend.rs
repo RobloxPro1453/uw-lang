@@ -31,6 +31,8 @@ pub struct Extended {
     cards: Vec<(usize, Vec<usize>)>,
     /// kind and name of a card that is like another -> that one's name
     likes: std::collections::HashMap<(String, String), String>,
+    /// what the project's names mean, to say them as the modder does
+    pub(super) things: pascal::Things,
 }
 
 /// A line as the modder has it: file, line, for which card, and that card's text.
@@ -372,8 +374,10 @@ impl Extended {
 
     /// Puts what a card of the modder's own kind stands for at the end of the file it is in. The lines it takes.
     pub fn lay(&mut self, file: &Path, text: &mut String, made: &Made, things: &Things) -> Result<std::ops::Range<usize>, String> {
-        let of = format!(" (in `{}`, {} line {})", made.card, file.display(), made.used);
-        let (plain, own) = pascal::read_lines(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.from_line + e.line - 1, e.message))?;
+        // a screen says it at its own line
+        let here = made.lines.is_some() && made.from == file;
+        let of = if here { String::new() } else { format!(" (in `{}`, {} line {})", made.card, file.display(), made.used) };
+        let (plain, own) = pascal::read_lines(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.line(e.line), e.message))?;
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
@@ -381,7 +385,7 @@ impl Extended {
         text.push_str(&plain);
         text.push_str(if plain.ends_with('\n') { "" } else { "\n" });
         self.moved.push(Moved { file: file.to_path_buf(), at, lines, instead: 0, from: made.from.clone(), from_line: 1, of, card: Some(self.cards.len()) });
-        self.cards.push((made.from_line, own));
+        self.cards.push((1, own.into_iter().map(|line| made.line(line)).collect()));
         Ok(at..at + lines)
     }
 
@@ -431,6 +435,21 @@ impl Extended {
     /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
     /// A line past [`AS_WRITTEN`] is one of the file as it is.
     pub fn said(&self, error: String) -> String {
+        let error = self.placed(error);
+        // `camp.uw: line 40: …`, with the names as that line has them
+        let Some((place, message)) = error.split_once(": line ").and_then(|(file, rest)| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let message = rest[digits..].strip_prefix(": ")?;
+            Some(((file, rest[..digits].parse::<usize>().ok()?), message))
+        }) else {
+            return error;
+        };
+        let text = std::fs::read_to_string(place.0.trim_start()).unwrap_or_default();
+        let line = text.lines().nth(place.1.saturating_sub(1)).unwrap_or_default();
+        format!("{}: line {}: {}", place.0, place.1, pascal::hints::told(message, line, &text, &self.things))
+    }
+
+    fn placed(&self, error: String) -> String {
         let Some((file, rest)) = error.split_once(": line ") else { return error };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         let path = Path::new(file.trim_start());

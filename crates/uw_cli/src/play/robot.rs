@@ -66,7 +66,8 @@ struct Walk {
     /// Lines of talk by [`talk_key`](uw_decomp::project::load::talk_key).
     said: BTreeSet<String>,
     heavy: BTreeMap<String, usize>,
-    unmodelled: BTreeSet<String>,
+    /// Operations whose effect the simulator does not have, and the ways they were run.
+    missed: uw_sim::host::Missed,
     /// Menus the robot opened by their name, because nothing led to them.
     doors: BTreeSet<String>,
     days: i64,
@@ -128,7 +129,9 @@ impl Robot {
         self.play.now.seen.problems = 0;
         let Some(host) = self.play.now.vm.host.as_mut() else { return };
         let problems = std::mem::take(&mut host.problems);
-        self.walk.unmodelled.extend(std::mem::take(&mut host.unmodelled).into_keys());
+        for (op, ways) in std::mem::take(&mut host.unmodelled).into_iter().chain(std::mem::take(&mut host.recorded)) {
+            self.walk.missed.entry(op).or_default().extend(ways);
+        }
         for problem in problems {
             self.find(problem.record, problem.message, problem.path, End::Found);
         }
@@ -163,6 +166,12 @@ impl Robot {
                 let mission = mission.map_or(0, |id| id + 1);
                 ["win", "lose", "leave"].iter().enumerate().map(|(n, word)| ((2, mission, n), (*word).to_owned())).collect()
             }
+            Screen::Drawn { parts, .. } => {
+                let id = self.play.now.vm.current_presentation.map_or(0, |id| id as usize);
+                let mut all: Vec<_> = parts.iter().enumerate().map(|(n, part)| ((3, id, n), said(n, &part.said))).collect();
+                all.push(((3, id, usize::MAX), "leave".to_owned()));
+                all
+            }
         }
     }
 
@@ -188,6 +197,7 @@ impl Robot {
         self.steps = way.to_vec();
         self.act(&format!("set gold {RICH}"));
         let everywhere = self.beginnings(mine);
+        let known: BTreeSet<i64> = self.play.now.vm.parties.iter().copied().collect();
         if everywhere.is_empty() || (mine.options.is_empty() && lines.is_empty()) {
             return;
         }
@@ -250,7 +260,12 @@ impl Robot {
                     }
                     came = match roll(10) {
                         0 => "wait 1 days".to_owned(),
-                        1..=6 if !good.is_empty() => good[roll(good.len())].clone(),
+                        // a party that came to be since: the modder's own may be among them
+                        1 => match self.play.now.vm.parties.iter().copied().filter(|id| !known.contains(id)).collect::<Vec<_>>() {
+                            new if new.is_empty() => "wait 1 days".to_owned(),
+                            new => format!("go {}", new[roll(new.len())]),
+                        },
+                        2..=6 if !good.is_empty() => good[roll(good.len())].clone(),
                         _ => everywhere[roll(everywhere.len())].clone(),
                     };
                     self.act(&came.clone());
@@ -328,6 +343,9 @@ impl Robot {
 
     /// Is the choice that was just made one that gives gold for nothing, as often as it is asked?
     fn free_gold(&mut self, edge: Edge, before: &State) {
+        if edge.0 != 0 {
+            return;
+        }
         let gold = |state: &State| state.vm.troop_gold.get(&0).copied().unwrap_or(0);
         let has = |state: &State| {
             let bag: BTreeMap<i64, i64> = state.vm.troop_state(0).inventory.iter().map(|(slot, held)| (*slot, held.item)).collect();
@@ -363,7 +381,7 @@ impl Robot {
         for _ in 0..30 {
             match self.play.now.screen {
                 Screen::Map => return,
-                Screen::Scene { .. } => self.act("leave"),
+                Screen::Scene { .. } | Screen::Drawn { .. } => self.act("leave"),
                 _ => match self.choices().pop() {
                     Some((_, command)) => self.act(&command),
                     None => break,
@@ -681,9 +699,11 @@ fn plainly(message: &str) -> String {
     format!("`{said}`{rest}")
 }
 
-/// Walks through the whole module: once with a full purse, once with an empty one.
-fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
-    let (world, mut vm) = load(atlas, records, args.seed, false);
+/// A robot at the first moment of a new game, and what notes which operations ran.
+fn start(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> (Robot, Arc<Watch>) {
+    let (mut world, mut vm) = load(atlas, records, args.seed, false);
+    // a `.play` file calls the mod's own variables by name
+    world.vars = names.map(|names| names.tables.vars.clone()).unwrap_or_default();
     let counts = records.iter().map(|(table, list)| (table.clone(), list.len())).collect();
     let watch = Arc::new(Watch::new(world.atlas.ops.iter().map(|op| (op.name.as_str(), op.signature.as_str())), &counts));
     if let Some(host) = vm.host.as_mut() {
@@ -695,11 +715,45 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     play.quiet = true;
     play.log = Some(Log::default());
     play.patience = 2;
+    play.keep_drawn(Some(&mine.records));
     let mut robot = Robot { play, steps: Vec::new(), walk: Walk::default(), taken: HashMap::new(), ways: BTreeMap::new(), open: BTreeSet::new(), first: BTreeMap::new(), depth: 0, most: args.steps };
     robot.play.listen();
     robot.play.call("game_start", &[]);
     robot.play.follow(None, false, 0);
     robot.look();
+    (robot, watch)
+}
+
+/// What the robot found in a record of the game that the mod only adds to may be the game's own, met on a way it did
+/// not take without the mod. The same steps are gone in the game as it was: these are found there too.
+fn the_games_own(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, finds: &[(String, Find)]) -> Vec<String> {
+    let (mut robot, _) = start(atlas.clone(), records, args, &Mine::default(), None);
+    let (new_game, known) = (robot.play.now.clone(), robot.walk.finds.clone());
+    let mut out = Vec::new();
+    for (name, find) in finds {
+        robot.play.now = new_game.clone();
+        robot.walk.finds.clone_from(&known);
+        for step in &find.steps {
+            // a choice is found by its words: the mod's own may stand before it
+            let command = match step.split_once("   # ") {
+                None => step.clone(),
+                Some((_, said)) => match robot.choices().into_iter().find(|(_, command)| command.split_once("   # ").is_some_and(|(_, other)| other == said)) {
+                    Some((_, command)) => command,
+                    None => break,
+                },
+            };
+            robot.act(&command);
+        }
+        if robot.walk.finds.contains_key(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
+/// Walks through the whole module: once with a full purse, once with an empty one.
+fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
+    let (mut robot, watch) = start(atlas, records, args, mine, names);
     let new_game = robot.play.now.clone();
     // a day later the lords have set out and the towns have their goods
     robot.home();
@@ -842,13 +896,27 @@ pub fn cmd(args: &[String]) -> ExitCode {
         let with = uw_sim::with_big_stack(|| walk(atlas.clone(), &tables.records, &wants, &mine, Some(&names)));
         (with, without.join())
     });
-    let Ok(without) = without else { return crate::fail("the walk through the game without the mod broke off") };
+    let Ok(mut without) = without else { return crate::fail("the walk through the game without the mod broke off") };
+    let doubted: Vec<(String, Find)> = with
+        .finds
+        .iter()
+        .filter(|(name, find)| find.end == End::Found && !without.finds.contains_key(*name) && !find.steps.is_empty() && mine.on(&names, &find.path).is_some())
+        .take(40)
+        .map(|(name, find)| (name.clone(), find.clone()))
+        .collect();
+    if !doubted.is_empty() {
+        for name in uw_sim::with_big_stack(|| the_games_own(&atlas, &game, &wants, &doubted)) {
+            if let Some(find) = with.finds.get(&name) {
+                without.finds.insert(name, find.clone());
+            }
+        }
+    }
     let found = report(&names, &mine, &with, &without, &wants);
     println!("\n{} choices in {} menus, {} lines of talk, {} days, {:.0} s.", with.picked.len(), with.picked.iter().filter_map(|option| option.split(' ').next()).collect::<BTreeSet<_>>().len(), with.said.len(), with.days, begun.elapsed().as_secs_f64());
     if with.cut {
         println!("There was more to see: --steps {} lets the robot go on.", wants.steps * 4);
     }
-    println!("Not tried: 3D scenes (won, lost and left without being played), drawn screens, parties that chase and fight each other.");
+    println!("Not tried: 3D scenes (won, lost and left without being played), how a screen looks, parties that chase and fight each other.");
     if found + failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
@@ -878,6 +946,7 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
 fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
     let files = scripts(&wants.dir);
     let mut failed = 0;
+    let records = if files.is_empty() { BTreeSet::new() } else { Mine::of(atlas, &tables.records).records };
     for file in files {
         let name = file.strip_prefix(&wants.dir).unwrap_or(&file).display().to_string();
         let script = match std::fs::read_to_string(&file) {
@@ -888,20 +957,33 @@ fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
                 continue;
             }
         };
-        let wrong = uw_sim::with_big_stack(|| {
-            let (world, vm) = load(atlas.clone(), &tables.records, wants.seed, false);
-            let mut play = begin(world, vm, true);
+        let (wrong, missed) = uw_sim::with_big_stack(|| {
+            let (mut world, vm) = load(atlas.clone(), &tables.records, wants.seed, false);
+            world.vars.clone_from(&tables.vars);
+            let theirs = Theirs { records: records.clone(), old: BTreeSet::new(), missed: BTreeSet::new() };
+            let mut play = begin_for(Some(theirs), world, vm, true);
+            // the beginning of a game is the robot's to look at
+            play.now.vm.host.iter_mut().for_each(|host| {
+                host.unmodelled.clear();
+                host.recorded.clear();
+            });
+            let mut wrong = None;
             for (number, line) in script.lines().enumerate() {
                 match play.command(line) {
                     Ok(true) => {}
                     Ok(false) => break,
-                    Err(message) => return Some(format!("line {}: {message}", number + 1)),
+                    Err(message) => {
+                        wrong = Some(format!("line {}: {message}", number + 1));
+                        break;
+                    }
                 }
             }
-            None
+            let missed = play.now.vm.host.map(|host| host.unmodelled.into_iter().chain(host.recorded).filter(|(_, ways)| ways.iter().flatten().any(|record| records.contains(record))).map(|(op, _)| plainly(&format!("'{op}'"))).collect::<Vec<_>>());
+            (wrong, missed.unwrap_or_default())
         });
         match wrong {
-            None => println!("ok      {name}"),
+            None if missed.is_empty() => println!("ok      {name}"),
+            None => println!("ok      {name}, but not verified, for it has no effect here: {}", missed.join(", ")),
             Some(message) => {
                 println!("FAILED  {name}: {message}");
                 failed += 1;
@@ -929,6 +1011,21 @@ fn scripts(dir: &Path) -> Vec<PathBuf> {
     walk(dir, &mut files);
     files.sort();
     files
+}
+
+/// What ran in the modder's records and has no effect in the simulator, which says nothing about the mod: neither
+/// right nor wrong. The operation, and the records.
+fn not_verified<'w>(names: &Names, mine: &Mine, with: &'w Walk, without: &Walk) -> BTreeMap<&'w str, BTreeSet<String>> {
+    let mut missed: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for (op, ways) in &with.missed {
+        let known = without.missed.get(op);
+        for way in ways.iter().filter(|way| !known.is_some_and(|known| known.contains(*way))) {
+            if let Some(record) = mine.on(names, way) {
+                missed.entry(op).or_default().insert(names.call(&record));
+            }
+        }
+    }
+    missed
 }
 
 /// Says what was found. How many of them are in what the modder wrote.
@@ -961,8 +1058,10 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
         }
     };
     say(&mut own);
+    let missed = not_verified(names, mine, with, without);
     match own.len() {
-        0 => println!("\nThe robot found nothing wrong in what you wrote."),
+        0 if missed.is_empty() && !with.cut => println!("\nThe robot found nothing wrong in what you wrote."),
+        0 => println!("\nThe robot found nothing wrong in the part of it that it could try."),
         1 => println!("\n1 problem in what you wrote (above)."),
         n => println!("\n{n} problems in what you wrote (above)."),
     }
@@ -973,6 +1072,26 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
         } else {
             println!("{} more in records you did not touch, which the game without your mod did not show: `uw test --all` lists them.", others.len());
         }
+    }
+
+    if !missed.is_empty() {
+        println!("\nNot verified: these have no effect here, so what follows from them is only seen in the game:");
+        for (op, records) in &missed {
+            println!("  {}, in {}", plainly(&format!("'{op}'")), records.iter().map(String::as_str).collect::<Vec<_>>().join(", "));
+        }
+    }
+    let tried = |all: usize, left: usize, what: &str| (all > 0).then(|| format!("{} of {all} {what}", all - left));
+    let runs = |record: &&String| record.starts_with("mnu_") || record.starts_with("script_");
+    let parts: Vec<String> = [
+        tried(mine.options.len(), mine.options.iter().filter(|option| !with.picked.contains(*option)).count(), "options"),
+        tried(mine.lines.len(), mine.lines.iter().filter(|line| !with.said.contains(*line)).count(), "lines of talk"),
+        tried(mine.records.iter().filter(runs).count(), mine.records.iter().filter(runs).filter(|record| !with.ran.contains(*record)).count(), "menus and procedures"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !parts.is_empty() {
+        println!("Of what you wrote or changed it reached {}.", parts.join(", "));
     }
 
     let (mut before, mut now) = (without.heavy.iter().collect::<Vec<_>>(), with.heavy.iter().collect::<Vec<_>>());
@@ -1025,7 +1144,7 @@ mod tests {
         let before = walk(atlas.clone(), &records, &wants(), &Mine::default(), None);
         let menus = records.get_mut("menus").unwrap();
         let options = menus[0][5].as_array_mut().unwrap();
-        options.insert(0, json!(["beg", [], "Beg", [[1528, "trp_player", 10]]]));
+        options.insert(0, json!(["beg", [], "Beg", [[1528, "trp_player", 10], [1726, "trp_player"]]]));
         options.insert(1, json!(["split", [], "Split", [[2123, "$x", 5, 0]]]));
         options.insert(2, json!(["fall", [], "Fall", [[2060, "mnu_pit"]]]));
         options.insert(3, json!(["wish", [[30, 1, 2]], "Wish", []]));
@@ -1053,6 +1172,8 @@ mod tests {
         assert!(after.doors.contains("mnu_wall") && !after.picked.contains("mnu_hut option wish"));
         // the game's own faults are known by the walk without the mod
         assert!(before.finds.keys().all(|key| after.finds.contains_key(key)), "{:#?}", before.finds);
+        // an operation that only writes itself down is no fault, and is not passed over in silence either
+        assert_eq!(not_verified(&names, &mine, &after, &before).into_iter().map(|(op, records)| (op, records.len())).collect::<Vec<_>>(), [("troop_equip_items", 1)]);
         assert_eq!(report(&names, &mine, &after, &before, &wants()), 4);
         assert_eq!(report(&names, &Mine::default(), &before, &before, &wants()), 0);
     }
