@@ -70,7 +70,7 @@
     "after" "array" "as" "attempt" "backwards" "before" "begin" "break"
     "cancel" "card" "case" "class" "close" "const" "continue" "delay"
     "div" "do" "downto" "else" "emit" "end" "event" "every"
-    "exit" "extend" "fn" "for" "function" "global" "goto" "if"
+    "exit" "extend" "fn" "for" "function" "global" "goto" "hud" "if"
     "import" "in" "inline" "kit" "let" "like" "max" "menu"
     "migrate" "mod" "ms" "new" "of" "on" "once" "option"
     "otherwise" "override" "procedure" "rearm" "record" "repeat" "reply" "require"

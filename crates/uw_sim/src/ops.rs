@@ -5709,7 +5709,7 @@ impl Vm {
                 if value2 < value {
                     return Err(SimError::InvalidValue { op: name.to_owned(), arg: "max_value", value: value2 });
                 }
-                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), value, value2, ..Default::default() })
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), value, value2, boundaries: (value, value2), ..Default::default() })
             }
             K::create_check_box_overlay => {
                 // header says only dest, but Native passes (dest, off mesh,

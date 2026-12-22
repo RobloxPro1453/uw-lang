@@ -39,10 +39,22 @@ pub struct Made {
     /// where the text's first line comes from
     pub from: PathBuf,
     pub from_line: usize,
+    /// the file's line of each line of the text, when they do not simply follow one another
+    pub lines: Option<Vec<usize>>,
     /// `guard`, `RedJack` and what it says
     pub kind: String,
     pub name: String,
     pub says: BTreeMap<String, String>,
+}
+
+impl Made {
+    /// The line of its file that a line of its text (from 1) comes from.
+    pub fn line(&self, line: usize) -> usize {
+        match &self.lines {
+            Some(lines) => lines.get(line.saturating_sub(1)).or(lines.last()).copied().unwrap_or(self.from_line),
+            None => self.from_line + line - 1,
+        }
+    }
 }
 
 pub(super) struct Piece {
@@ -190,8 +202,26 @@ impl Cards {
         Ok(out)
     }
 
-    /// The text without the cards of these kinds, and what each stands for.
-    pub fn lay(&self, text: &str) -> Result<(String, Vec<Made>), Error> {
+    /// The text without the cards of these kinds and without its screens, and what each stands for.
+    pub fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
+        let (rest, mut screens) = super::screens::lay(file, text)?;
+        let (rest, mut made) = self.lay_cards(&rest)?;
+        // a kind of card may have a screen of its own
+        for one in &mut made {
+            let (text, own) = super::screens::lay(&one.from, &one.text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
+            one.text = text;
+            screens.extend(own.into_iter().map(|mut screen| {
+                let lines = screen.lines.iter_mut().flatten();
+                lines.for_each(|line| *line = one.line(*line));
+                (screen.used, screen.card) = (one.used, one.card.clone());
+                screen
+            }));
+        }
+        made.extend(screens);
+        Ok((rest, made))
+    }
+
+    fn lay_cards(&self, text: &str) -> Result<(String, Vec<Made>), Error> {
         let mut out = text.to_owned();
         let mut made = Vec::new();
         if self.kinds.is_empty() {
@@ -264,7 +294,7 @@ impl Cards {
                 };
                 says.insert(one.clone(), value);
             }
-            made.push(Made { card: format!("{shown} {name}"), used: first, text: fill(&kind.body, name, &says), from: kind.file.clone(), from_line: kind.line, kind: kind_word, name: name.to_owned(), says });
+            made.push(Made { card: format!("{shown} {name}"), used: first, text: fill(&kind.body, name, &says), from: kind.file.clone(), from_line: kind.line, lines: None, kind: kind_word, name: name.to_owned(), says });
         }
         // from the last, so the places before stay
         heads.into_iter().rev().for_each(|(at, head)| out.replace_range(at, &head));
@@ -390,7 +420,7 @@ mod tests {
         let mut cards = Cards::default();
         let kind = "card Note(words);\nbegin\n  procedure SelfShow;\n  begin\n    message('{Self.words}');\n    message(\"{Self.words}\");\n  end;\nend;\n";
         cards.learn(Path::new("note.uw"), kind, &|word| word == "troop").unwrap();
-        let (_, made) = cards.lay("note First;\nbegin\n  words := \"Jack's (1; 2)\";\nend;\n").unwrap();
+        let (_, made) = cards.lay_cards("note First;\nbegin\n  words := \"Jack's (1; 2)\";\nend;\n").unwrap();
         assert!(made[0].text.contains("message('Jack''s (1; 2)');") && made[0].text.contains("message(\"Jack's (1; 2)\");"), "{}", made[0].text);
     }
 
@@ -399,7 +429,7 @@ mod tests {
         let (cards, rest) = cards();
         assert_eq!(rest.lines().count(), GUARD.lines().count());
         assert_eq!(rest.split_whitespace().collect::<Vec<_>>().join(" "), "// who watches const after = 1;");
-        let (left, made) = cards.lay("const a = 1;\nguard RedJack;\nbegin\n  level := 20;\nend;\nconst b = 2;\n").unwrap();
+        let (left, made) = cards.lay_cards("const a = 1;\nguard RedJack;\nbegin\n  level := 20;\nend;\nconst b = 2;\n").unwrap();
         assert_eq!(left.split_whitespace().collect::<Vec<_>>().join(" "), "const a = 1; const b = 2;");
         assert_eq!(left.lines().nth(5), Some("const b = 2;"));
         let [made] = made.as_slice() else { panic!("{made:?}") };
@@ -413,9 +443,21 @@ mod tests {
     }
 
     #[test]
+    fn a_kind_may_have_a_screen_of_its_own() {
+        let mut cards = Cards::default();
+        let kind = "card Shop(cost);\nbegin\n  screen SelfBook;\n  begin\n    label 'It costs {Self.cost}';\n  end;\nend;\n";
+        cards.learn(Path::new("shop.uw"), kind, &|_| false).unwrap();
+        let (_, made) = cards.lay(Path::new("a.uw"), "shop Inn;\nbegin\n  cost := 5;\nend;\n").unwrap();
+        let book = &made[1];
+        assert!(book.text.starts_with("presentation InnBook;") && book.text.contains("'It costs 5'"), "{}", book.text);
+        // said where the kind says it
+        assert_eq!((book.from.as_path(), book.line(book.text.lines().position(|line| line.contains("It costs")).unwrap() + 1)), (Path::new("shop.uw"), 5));
+    }
+
+    #[test]
     fn what_a_kind_does_not_ask_goes_to_the_card_itself() {
         let (cards, _) = cards();
-        let (left, made) = cards.lay("guard RedJack;\nbegin\n  level := 20;\n  faction := Swadia;\nend;\n").unwrap();
+        let (left, made) = cards.lay_cards("guard RedJack;\nbegin\n  level := 20;\n  faction := Swadia;\nend;\n").unwrap();
         let lines: Vec<&str> = left.lines().map(str::trim).collect();
         assert_eq!(lines, ["extend troop RedJack;", "begin", "", "faction := Swadia;", "end;"]);
         assert_eq!(made.len(), 1);
@@ -424,11 +466,11 @@ mod tests {
     #[test]
     fn what_is_wrong_is_said() {
         let (cards, _) = cards();
-        let error = |text: &str| cards.lay(text).unwrap_err().to_string();
+        let error = |text: &str| cards.lay_cards(text).unwrap_err().to_string();
         assert_eq!(error("\nguard RedJack;\n"), "line 2: `guard RedJack` still needs `level`");
         let mut cards = Cards::default();
         cards.learn(Path::new("a.uw"), "card Rest(hours);\nbegin\n  every 5 hours do\n    x();\nend;\n", &|_| false).unwrap();
-        assert_eq!(cards.lay("rest Long;\nbegin\n  days := 2;\nend;\n").unwrap_err().to_string(), "line 3: a `rest` has no `days`; it has `hours`");
+        assert_eq!(cards.lay_cards("rest Long;\nbegin\n  days := 2;\nend;\n").unwrap_err().to_string(), "line 3: a `rest` has no `days`; it has `hours`");
         assert_eq!(cards.learn(Path::new("b.uw"), "card Troop();\nbegin\nend;\n", &|word| word == "troop").unwrap_err().to_string(), "line 1: there is already a kind of card called `troop`");
     }
 }

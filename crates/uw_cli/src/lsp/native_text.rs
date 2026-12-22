@@ -93,7 +93,7 @@ impl Opened {
         let plain = self.things.clone().map(|mut things| {
             let mut cards = self.cards.clone();
             cards.forget(path);
-            let (rest, mut made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(&rest))?;
+            let (rest, mut made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(path, &rest))?;
             cards.count(path, &made);
             let mut asked = pascal::Asked::new();
             let rest = cards.ask(&rest, &mut asked)?;
@@ -108,7 +108,10 @@ impl Opened {
                 extended.reads(path, lines);
                 for one in &made {
                     let lines = extended.lay(path, &mut plain, one, &things).map_err(|message| pascal::Error { line: one.used, message })?;
-                    laid.push((lines, one.used));
+                    // a screen is written in this file: its lines are found as they are
+                    if one.lines.is_none() || one.from != path {
+                        laid.push((lines, one.used));
+                    }
                 }
                 // the card of the game and the pictures are no records
                 let taken = |plain: &str, path: &Path| Extras::default().take(plain, path);
@@ -270,7 +273,7 @@ impl Opened {
             match &self.things {
                 Some(things) => {
                     let known = self.schemas.iter().map(|schema| kind_said(&schema.kind)).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger" | "fn"));
-                    let words = PASCAL.iter().copied().chain(uw_decomp::project::cards::words()).chain(known);
+                    let words = PASCAL.iter().chain(&pascal::screens::PARTS).chain(&pascal::screens::SAID).copied().chain(uw_decomp::project::cards::words()).chain(known);
                     out.extend(words.map(|word| (word.to_owned(), KEYWORD, String::new())));
                     // a thing of the game by its name alone
                     for (name, places) in &self.places {
@@ -376,10 +379,10 @@ impl Opened {
 use uw_core::native::words as native;
 
 /// Words of a Pascal project that begin or join statements.
-const PASCAL: [&str; 41] = [
+const PASCAL: [&str; 45] = [
     "record", "array", "none",
     "begin", "end", "extend", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
-    "goto", "close", "while", "repeat", "until", "case", "of", "break", "exit", "to", "downto", "var", "card",
+    "goto", "close", "while", "repeat", "until", "case", "of", "break", "exit", "to", "downto", "var", "card", "screen", "hud", "list", "open",
 ];
 
 /// Where a record begins.

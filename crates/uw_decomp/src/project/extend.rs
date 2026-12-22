@@ -372,8 +372,10 @@ impl Extended {
 
     /// Puts what a card of the modder's own kind stands for at the end of the file it is in. The lines it takes.
     pub fn lay(&mut self, file: &Path, text: &mut String, made: &Made, things: &Things) -> Result<std::ops::Range<usize>, String> {
-        let of = format!(" (in `{}`, {} line {})", made.card, file.display(), made.used);
-        let (plain, own) = pascal::read_lines(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.from_line + e.line - 1, e.message))?;
+        // a screen says it at its own line
+        let here = made.lines.is_some() && made.from == file;
+        let of = if here { String::new() } else { format!(" (in `{}`, {} line {})", made.card, file.display(), made.used) };
+        let (plain, own) = pascal::read_lines(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.line(e.line), e.message))?;
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
@@ -381,7 +383,7 @@ impl Extended {
         text.push_str(&plain);
         text.push_str(if plain.ends_with('\n') { "" } else { "\n" });
         self.moved.push(Moved { file: file.to_path_buf(), at, lines, instead: 0, from: made.from.clone(), from_line: 1, of, card: Some(self.cards.len()) });
-        self.cards.push((made.from_line, own));
+        self.cards.push((1, own.into_iter().map(|line| made.line(line)).collect()));
         Ok(at..at + lines)
     }
 

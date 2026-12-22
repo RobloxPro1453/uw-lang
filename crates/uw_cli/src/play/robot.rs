@@ -163,6 +163,12 @@ impl Robot {
                 let mission = mission.map_or(0, |id| id + 1);
                 ["win", "lose", "leave"].iter().enumerate().map(|(n, word)| ((2, mission, n), (*word).to_owned())).collect()
             }
+            Screen::Drawn { parts, .. } => {
+                let id = self.play.now.vm.current_presentation.map_or(0, |id| id as usize);
+                let mut all: Vec<_> = parts.iter().enumerate().map(|(n, part)| ((3, id, n), said(n, &part.said))).collect();
+                all.push(((3, id, usize::MAX), "leave".to_owned()));
+                all
+            }
         }
     }
 
@@ -328,6 +334,9 @@ impl Robot {
 
     /// Is the choice that was just made one that gives gold for nothing, as often as it is asked?
     fn free_gold(&mut self, edge: Edge, before: &State) {
+        if edge.0 != 0 {
+            return;
+        }
         let gold = |state: &State| state.vm.troop_gold.get(&0).copied().unwrap_or(0);
         let has = |state: &State| {
             let bag: BTreeMap<i64, i64> = state.vm.troop_state(0).inventory.iter().map(|(slot, held)| (*slot, held.item)).collect();
@@ -363,7 +372,7 @@ impl Robot {
         for _ in 0..30 {
             match self.play.now.screen {
                 Screen::Map => return,
-                Screen::Scene { .. } => self.act("leave"),
+                Screen::Scene { .. } | Screen::Drawn { .. } => self.act("leave"),
                 _ => match self.choices().pop() {
                     Some((_, command)) => self.act(&command),
                     None => break,
@@ -695,6 +704,7 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     play.quiet = true;
     play.log = Some(Log::default());
     play.patience = 2;
+    play.keep_drawn(Some(&mine.records));
     let mut robot = Robot { play, steps: Vec::new(), walk: Walk::default(), taken: HashMap::new(), ways: BTreeMap::new(), open: BTreeSet::new(), first: BTreeMap::new(), depth: 0, most: args.steps };
     robot.play.listen();
     robot.play.call("game_start", &[]);
@@ -848,7 +858,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     if with.cut {
         println!("There was more to see: --steps {} lets the robot go on.", wants.steps * 4);
     }
-    println!("Not tried: 3D scenes (won, lost and left without being played), drawn screens, parties that chase and fight each other.");
+    println!("Not tried: 3D scenes (won, lost and left without being played), how a screen looks, parties that chase and fight each other.");
     if found + failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
@@ -878,6 +888,7 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
 fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
     let files = scripts(&wants.dir);
     let mut failed = 0;
+    let records = if files.is_empty() { BTreeSet::new() } else { Mine::of(atlas, &tables.records).records };
     for file in files {
         let name = file.strip_prefix(&wants.dir).unwrap_or(&file).display().to_string();
         let script = match std::fs::read_to_string(&file) {
@@ -889,8 +900,10 @@ fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
             }
         };
         let wrong = uw_sim::with_big_stack(|| {
-            let (world, vm) = load(atlas.clone(), &tables.records, wants.seed, false);
-            let mut play = begin(world, vm, true);
+            let (mut world, vm) = load(atlas.clone(), &tables.records, wants.seed, false);
+            world.vars.clone_from(&tables.vars);
+            let theirs = Theirs { records: records.clone(), old: BTreeSet::new() };
+            let mut play = begin_for(Some(theirs), world, vm, true);
             for (number, line) in script.lines().enumerate() {
                 match play.command(line) {
                     Ok(true) => {}

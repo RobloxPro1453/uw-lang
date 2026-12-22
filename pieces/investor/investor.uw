@@ -1,0 +1,76 @@
+// Put money into the shops of a town and get a share of what they earn, all from one screen.
+
+const share = 5;                          // out of a hundred, every week
+const stakeSize = 500;
+
+record Town;
+  stake: integer;                         // what you have put into its shops
+end;
+
+var
+  shareSaved: boolean;                    // leave the share in the shops instead of taking it
+  shareTotal: integer;
+
+extend menu Town;
+begin
+  option OpenInvestments 'Look at your investments.' do
+    Investments.start();
+end;
+
+screen Investments;
+begin
+  on open do
+    CountStakes;
+
+  label 'Your investments' size 2;
+  label 'You have {Player.gold} denars in your purse and {shareTotal} in the shops of Calradia.';
+  checkbox shareSaved 'Leave my share in the shops' at (420, 560);
+
+  list town in towns at (120, 120) size (760, 400) do
+  begin
+    label '{town.name}';
+    label 'your part: {town.stake}' at 220;
+    link 'Put in {stakeSize}' at 440 color green when Player.gold >= stakeSize do
+    begin
+      dec(Player.gold, stakeSize);
+      inc(town.stake, stakeSize);
+      CountStakes;
+    end;
+    link 'Take all out' at 600 color red when town.stake > 0 do
+    begin
+      inc(Player.gold, town.stake);
+      town.stake := 0;
+      CountStakes;
+    end;
+  end;
+
+  button 'Done' at (500, 50) do
+    close;
+end;
+
+procedure CountStakes;
+begin
+  shareTotal := 0;
+  for town in towns do
+    inc(shareTotal, town.stake);
+end;
+
+every 7 days do
+var
+  earned: integer;
+begin
+  earned := 0;
+  for town in towns do
+  begin
+    part := town.stake * share div 100;
+    if shareSaved then
+      inc(town.stake, part)
+    else
+      inc(earned, part);
+  end;
+  if earned > 0 then
+  begin
+    inc(Player.gold, earned);
+    message('Your part in the shops brought you {earned} denars.');
+  end;
+end;

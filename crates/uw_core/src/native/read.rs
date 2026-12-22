@@ -1936,6 +1936,11 @@ impl<'n, 'a> Block<'n, 'a> {
         {
             return self.call(expr, &[]);
         }
+        // so is what a thing can do: `BankBook.start;`
+        if let Expr::Dot(..) = expr {
+            let called = Expr::Call(Box::new(expr.clone()), Vec::new());
+            return self.run(&called).map_err(|_| "this line does nothing: a call needs `()`".to_owned());
+        }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());
         };
