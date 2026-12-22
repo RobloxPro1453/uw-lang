@@ -7,6 +7,7 @@
 - **A new thing like an old one**: `troop RedGuard like SwadianFootman; begin name := 'Red Guard'; level := 25; end;` is that card once more with only these lines new. Also for items, menus, party templates, scenes and the rest, and for cards that are like another of your own.
 - `{currentTown}`, `{talkTroop}` and the game's other variables show a name in a text; they showed a number.
 - `Player.gold := 500;`, `inc(Player.strength);`, `Player.riding := 5;`, `if someone.oneHanded > 100 then`: gold, attributes, skills and weapon proficiencies of a troop are read and given by the names its card has.
+- In the editor `Player.` offers the hero's words; it offered those of a player in a game of many.
 - `for place in [Praven, Suno, Tihr] do`: a loop over the things you name.
 - `uw explain SwadianFootman` inside a mod shows the thing as the mod writes it, where, and every line that uses it; your own things, functions and variables too. For an operation of the kit it says how UW writes it (`party.addMembers(troopId, number)`) and shows the mod's lines that do so.
 - `uw play` tells of what is wrong in your own records only; the game's own old faults are a line with their number, and `problems all` shows them. `uw test --all` lists every place the robot did not reach.

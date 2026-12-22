@@ -9,7 +9,8 @@ use uw_core::pascal::{camel, snake};
 /// `party.countMembersOfType(troop)`.
 fn written(word: &Word) -> String {
     let name: Vec<String> = word.word.split('.').map(|part| camel(part, false)).collect();
-    let given: Vec<String> = word.given().map(|name| camel(name, false)).collect();
+    // two values of one kind: the kit's list numbers them, `faction_id__dup2`
+    let given: Vec<String> = word.given().map(|name| camel(&name.replace("__dup", "_"), false)).collect();
     let given = if given.is_empty() { String::new() } else { format!("({})", given.join(", ")) };
     format!("{}.{}{given}", camel(head_said(&word.subject), false), name.join("."))
 }

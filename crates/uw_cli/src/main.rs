@@ -1098,10 +1098,11 @@ fn cmd_explain(args: &[String]) -> ExitCode {
     }
     match told {
         Ok(text) => {
+            print!("{text}");
             if let Some(said) = &said {
-                println!("{said}");
+                println!("\nin UW: {said}");
             }
-            print!("{text}{}{used}", if used.is_empty() { "" } else { "\n" });
+            print!("{}{used}", if used.is_empty() { "" } else { "\n" });
             ExitCode::SUCCESS
         }
         Err(message) => fail(&message),

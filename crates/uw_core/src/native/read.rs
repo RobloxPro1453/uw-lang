@@ -417,6 +417,16 @@ struct Able {
 }
 
 impl<'a> Native<'a> {
+    /// What may stand after a troop beside its words, as `able` reads it: `strength`, `one_handed`, `riding`.
+    pub fn abilities(&self) -> Vec<String> {
+        let constants = self.atlas.constants.iter().filter_map(|constant| {
+            let name = constant.name.as_str();
+            name.strip_prefix("ca_").or_else(|| name.strip_prefix("wpt_").map(|name| name.strip_suffix("_weapon").unwrap_or(name)))
+        });
+        let skills = self.atlas.tables.get("skills").into_iter().flat_map(|table| &table.entries).filter_map(|entry| entry.id.as_deref()?.strip_prefix("skl_"));
+        constants.chain(skills.filter(|name| !name.starts_with("reserved"))).map(str::to_owned).collect()
+    }
+
     /// `party.town_1`, `troop.player`: a thing of the game by name. `None` when `head` names no table.
     fn reference(&self, head: &str, name: &str) -> Option<Res<Arg>> {
         let atlas = self.atlas;

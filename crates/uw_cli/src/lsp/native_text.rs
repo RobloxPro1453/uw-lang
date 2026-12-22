@@ -210,6 +210,7 @@ impl Opened {
 
     /// What can stand at the end of `fragment` (`troop.arena_m`, `center.lo`, `give_ce`).
     fn complete(&self, fragment: &str, text: &str) -> Vec<(String, u32, String)> {
+        let capital = fragment.starts_with(|c: char| c.is_uppercase());
         let fragment = &self.plain(fragment);
         // names written with a capital: `KingHarlaus`, `PayGuard`
         let mut big: HashSet<String> = HashSet::new();
@@ -234,14 +235,16 @@ impl Opened {
                 }
             }
             let thing = self.things.as_ref().and_then(|things| things.kind(head)).filter(|_| !before.contains('.'));
-            let kind = if native.words().is_head(head) { Some(head) } else { thing.or_else(|| native::kind_of_name(head)) };
+            // `Player` is the hero, `player` somebody in a game of many
+            let is_head = native.words().is_head(head) && !(capital && thing.is_some());
+            let kind = if is_head { Some(head) } else { thing.or_else(|| native::kind_of_name(head)) };
             for word in native.words().all() {
                 let of_this = match kind {
                     Some(kind) => word.subject == kind,
                     None => word.has_object(),
                 };
                 // `game.current_hours` has nothing before the dot, `center.lord` has
-                if of_this && word.has_object() == !native.words().is_head(head) {
+                if of_this && word.has_object() != is_head {
                     let given: Vec<&str> = word.given().collect();
                     let called = matches!(word.role, native::Role::Run) || !given.is_empty();
                     let detail = if called { format!("{}({})", word.word, given.join(", ")) } else { word.subject.clone() };
@@ -255,7 +258,10 @@ impl Opened {
                     out.push((word.to_owned(), VALUE, constant.value.to_string()));
                 }
             }
-            if !native.words().is_head(head) {
+            if !is_head {
+                if kind == Some("troop") {
+                    out.extend(native.abilities().into_iter().map(|name| (name, FIELD, "of the troop".to_owned())));
+                }
                 out.extend(native.own_fields(kind).map(|field| (field.name.clone(), FIELD, field.said())));
                 out.extend(native.words().slot_words(kind).map(|(word, space)| (word.to_owned(), FIELD, format!("kept on the {space}"))));
             }
