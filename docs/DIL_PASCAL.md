@@ -56,6 +56,37 @@ ikisi de `do`'dan sonra, `begin`'den önce `var` alır. Yordam çağrısında de
 `for place in [Praven, Suno] do` yazdığın şeylerin üzerinden geçer; liste ad da alır: `const ports = [Praven, Suno];`. Süre haritada saat/gün (`every 7 days do`), sahnede saniye/dakikadır. Bir askerin altını, özellikleri, becerileri ve silah ustalığı
 kartındaki adıyla okunur ve değişir: `Player.gold := 500;`, `inc(Player.strength);`, `if someone.riding > 3 then`.
 
+### Nesnenin arkasına yazılan fonksiyon ve `return`
+
+- İlk değeri bir oyun nesnesi olan her `procedure`/`function` o nesnenin arkasına yazılabilir: `Heal(Player, 50)` = `Player.heal(50)`, `Price(Praven)` = `Praven.price`
+  (metinde `{Praven.price}`). Adın sonundaki tür düşebilir: `CarryLetter.start(elder)` = `StartQuest(CarryLetter, elder)`. Oyunun o ada kendi kelimesi varsa
+  kelime kazanır (`quest.succeed` ham işlemdir, günlük notunu yazan `SucceedQuest` değil). `end` ayrılmış kelimedir: `CarryLetter.endQuest`. Kod: `native/read/own.rs` `as_script`.
+- `return x` fonksiyonu nerede durursa dursun bitirir; değersiz `return;` = `exit;`. Kod: `pascal/loops.rs` `returns`.
+
+### Ekranlar (`pascal/screens.rs`; oyunda denenmedi)
+
+```pascal
+screen Bank;
+begin
+  on open do CountMoney;
+  label 'Purse: {Player.gold}' size 2;               // yeri yazılmayan parçalar alt alta dizilir
+  slider share from 0 to 100;                         // sürüklenince share değişir
+  checkbox saved 'Leave it here' at (420, 560);
+  choice mood of 'Calm', 'Angry';
+  list town in towns when town.stake > 0 at (120, 120) size (760, 400) do
+  begin
+    label '{town.name}';
+    link 'Take out' at 440 color green do TakeOut(town);
+  end;
+  button 'Done' at (500, 50) do close;
+end;
+```
+
+`Bank.start;` açar, `close;` ya da Escape kapatır (`escape := false;` kapatmaz). Parçalar: `label button link image portrait slider number bar checkbox choice edit list`.
+Ekler: `at size width height color tip left when do`; ekran 1000 x 750 birim, sol alt köşe (0, 0). `when` tutmayan parça görünmez. Ayrıca `every 2 seconds do`,
+`background := PicCamp;`. `hud Clock;` aynı biçimde, oyunun üstünde durur ve tıklanmaz. Bir ekranda en çok bir `list`. Yazılanlar 250 ms'de bir tazelenir.
+Üretilen olağan `presentation` kaydıdır; `uw play` onu satır satır gösterir (`put 1 50`, düğmeye numarasıyla basılır).
+
 ### Kendi alanların ve listelerin
 
 ```pascal

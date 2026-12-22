@@ -175,17 +175,56 @@ fn kept(value: Expr) -> Expr {
 }
 
 impl<'n> Block<'n, '_> {
+    /// Is there nothing of the modder's in what is read here?
+    fn plain(&self) -> bool {
+        self.native.fields.is_empty() && self.native.marks.is_none()
+    }
+
+    /// `someone.heal(5)` is `Heal(someone, 5)`: a procedure or function whose first value is such a thing is said after
+    /// it, and `letter.start(giver)` is `StartQuest(letter, giver)`. What the game's own words mean stays theirs.
+    fn as_script(&self, object: &Expr, word: &str, args: &[(Option<String>, Expr)]) -> Option<Expr> {
+        let native = self.native;
+        native.marks.as_ref()?;
+        if let Expr::Name(head) = object
+            && !self.is_set(head)
+            && (matches!(head.as_str(), "script" | "global" | "local") || native.words.is_head(head))
+        {
+            return None;
+        }
+        let kind = self.kind(object);
+        let fits = |name: &str| {
+            let params = native.script_params(name)?;
+            let count = args.len() + 1;
+            let key = name.to_lowercase();
+            if params.len() != count && !native.calls.get(&key).is_some_and(|known| known.contains(&count)) {
+                return None;
+            }
+            let told = native.script_kinds.get(&key).and_then(|kinds| kinds.first()?.as_deref());
+            let first = told.or_else(|| super::kind_of_name(params.first()?)).map(type_meant)?;
+            kind.as_deref().is_none_or(|kind| type_meant(kind) == first).then(|| name.to_owned())
+        };
+        let script = fits(word)
+            .or_else(|| fits(&format!("{word}_{}", kind.as_deref()?)))
+            .or_else(|| native.scripts.keys().find(|script| super::super::text_answer(script).is_some_and(|(name, _)| name == word) && native.text_of(script).is_some()).and_then(|script| fits(script)))?;
+        let of_the_game = [Role::Run, Role::Get].into_iter().any(|role| self.member(kind.as_deref(), word, role, args.len()).is_ok());
+        if of_the_game {
+            return None;
+        }
+        let args = std::iter::once((None, object.clone())).chain(args.iter().cloned()).collect();
+        Some(Expr::Call(Box::new(Expr::Name(script)), args))
+    }
+
     /// A value with what is the modder's own in it as slots.
     pub(super) fn own_value<'e>(&self, expr: &'e Expr) -> Res<Cow<'e, Expr>> {
-        if self.native.fields.is_empty() { Ok(Cow::Borrowed(expr)) } else { self.value(expr).map(Cow::Owned) }
+        if self.plain() { Ok(Cow::Borrowed(expr)) } else { self.value(expr).map(Cow::Owned) }
     }
 
     pub(super) fn own_cond<'e>(&self, cond: &'e Cond) -> Res<Cow<'e, Cond>> {
-        if self.native.fields.is_empty() { Ok(Cow::Borrowed(cond)) } else { self.asked(cond).map(Cow::Owned) }
+        if self.plain() { Ok(Cow::Borrowed(cond)) } else { self.asked(cond).map(Cow::Owned) }
     }
 
     pub(super) fn own_line<'e>(&self, line: &'e Kind) -> Res<Cow<'e, Kind>> {
-        if self.native.fields.is_empty() {
+        if self.plain() {
             return Ok(Cow::Borrowed(line));
         }
         Ok(Cow::Owned(match line {
@@ -301,13 +340,23 @@ impl<'n> Block<'n, '_> {
         }
         let boxed = |expr: &Expr| self.value(expr).map(Box::new);
         Ok(match expr {
-            Expr::Dot(..) | Expr::Slot(..) => self.place_of(expr)?,
+            Expr::Dot(..) => match self.place_of(expr)? {
+                Expr::Dot(object, word) => self.as_script(&object, &word, &[]).unwrap_or(Expr::Dot(object, word)),
+                other => other,
+            },
+            Expr::Slot(..) => self.place_of(expr)?,
             Expr::Call(callee, args) => {
+                let args: Vec<_> = args.iter().map(|(name, arg)| Ok((name.clone(), self.value(arg)?))).collect::<Res<_>>()?;
                 let callee = match &**callee {
-                    Expr::Dot(object, word) => Expr::Dot(boxed(object)?, word.clone()),
+                    Expr::Dot(object, word) => {
+                        let object = boxed(object)?;
+                        if let Some(call) = self.as_script(&object, word, &args) {
+                            return Ok(call);
+                        }
+                        Expr::Dot(object, word.clone())
+                    }
                     other => other.clone(),
                 };
-                let args = args.iter().map(|(name, arg)| Ok((name.clone(), self.value(arg)?))).collect::<Res<_>>()?;
                 Expr::Call(Box::new(callee), args)
             }
             Expr::Bin(sign, a, b) => Expr::Bin(sign, boxed(a)?, boxed(b)?),

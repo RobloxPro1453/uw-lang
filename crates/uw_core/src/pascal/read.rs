@@ -17,7 +17,15 @@ pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), E
     let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {
-        nodes.push(super::loops::lower(reader.top()?)?);
+        let node = reader.top()?;
+        let text = match &node {
+            Node::Block { head, .. } => head.tokens.iter().find_map(|token| match token {
+                Token::Word(name) if things.text_name(name).is_some() => crate::native::text_answer(name).map(|(_, number)| format!("s{number}")),
+                _ => None,
+            }),
+            _ => None,
+        };
+        nodes.push(super::loops::lower(node, text.as_deref())?);
     }
     Ok(plain::print_lines(&nodes))
 }

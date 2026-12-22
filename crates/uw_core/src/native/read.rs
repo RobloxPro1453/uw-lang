@@ -1391,6 +1391,7 @@ impl<'n, 'a> Block<'n, 'a> {
             if words && let Expr::Call(callee, _) = &value
                 && let Some(number) = script_text(self.native, callee)
                 && !rest.contains('(')
+                && !self.asks_a_script(rest)
             {
                 // nothing after it asks another script: the text is read where it stands
                 self.compute(&value, None)?;
@@ -1420,6 +1421,14 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         out.push_str(rest);
         Ok(out)
+    }
+
+    /// Does a `{someone.rank}` further on in the text run a script, which may write over what an earlier one left?
+    fn asks_a_script(&self, rest: &str) -> bool {
+        let inside = rest.split('{').skip(1).filter_map(|part| part.split(['}', '?']).next()).filter(|part| part.contains('.'));
+        inside.filter_map(|part| syntax::parse_value(part, self.native.atlas.speaks())).any(|expr| {
+            matches!(&expr, Expr::Dot(..)) && self.own_value(&expr).is_ok_and(|value| matches!(&*value, Expr::Call(callee, _) if matches!(&**callee, Expr::Name(name) if self.native.script_params(name).is_some())))
+        })
     }
 
     /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?

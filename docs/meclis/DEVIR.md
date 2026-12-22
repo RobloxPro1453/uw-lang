@@ -15,15 +15,21 @@ Bu gece bitenler: `uw add` (`uw_cli/src/add.rs`: hazır parça, klasör, git), p
 `native/read.rs` `parse`), `every 7 days`/`2 minutes` (`records/form.rs` `trigger`), menü etiketlerinin değerleri çakışmıyor
 (`readable.rs` `on_screen`), `uw play` modun `var`'larını tanıyor (`play.rs` `own_var`), `uw explain` modun içinde (`whereis.rs`), `Player.gold := 500` (`able`), `for x in [A, B]`.
 
-Sırada, bu sırayla:
-1. **Parça kütüphanesini büyüt**, her biri dili zorlasın: han (kirala, dinlen), loncada iş (görev kartı), kervan sahibi olma (parti şablonu),
-   dövüş arenası (sahne), kendi ekranı olan bir defter (sunum), yoldaşla sohbet (konuşma ağacı). Takılınan yer = derleyici işi.
-2. **Ekranlar kolay olsun:** kendi ekranını (düğme, liste, resim, sayı) kart gibi yazmak; bugün ham sunum olaylarıyla yazılıyor. En büyük eksik bu.
-3. **Öğretim:** `docs/guide.md`, `docs/ogretici/`, `docs/kilavuz/` hâlâ **eski** dili anlatıyor. Yeni dil için denenmiş örneklerle tek kılavuz; eskiler arşive.
-4. **Yazılamayan doğal satırlar:** her parçada bir tane daha çıkıyor; bitenler: `Swadia.relation(X) := n`, `MainParty.riding`, `ChooseTown;` (parantezsiz). Sırada: `CarryLetter.start(…)`/`finish()` (bugün `StartQuest`/`EndQuest`).
-5. **Taklit:** kovalama ve savaş yok, sahne oynanmıyor; `uw play` bunları yapınca parçalar tam denenebilir.
-6. **Editör:** `uw add` ve `uw explain` bilgisi editörde; kaydedilmemiş dosyadaki yeni adlar.
-7. **Oyun denemeleri** (`docs/CHECKUP.md`): sahibinin işi; hiçbiri geçti sayılmaz.
+**Geliştirme planı (sahibi, 2026-12-22 gece: "eklenecek şeylerin planını yap … mükemmele yaklaşalım her açıdan … durma").** Tek konuya
+saplanma; her başlıktan sırayla bir adım. "Bitti" = parçası ya da testi var.
+
+| # | Açı | Yapılacak | Bitti sayılması |
+|---|---|---|---|
+| 1 | Ekran | `screen`/`hud` (yazıldı: `pascal/screens.rs`, `play/drawn.rs`); sonra: taşan/üst üste binen parçayı derlerken söyle (`uw_sim/src/ui.rs` `layout_overlays` hazır), iki sütun, sekme | `investor` parçası, uyarı testi, oyunda deneme |
+| 2 | Görev | `CarryLetter.start(…)`, `.finish`, `.fail`; görev kartında `on start/finish/fail` | `courier` böyle yazılır |
+| 3 | Hata mesajı | modcunun sık yanlışlarını topla (eksik `end`, `=`/`:=`, yanlış ad, yanlış tür), her biri satır + ne yazmalı | yanlış örneklerin listesi test olur |
+| 4 | Hazır parça | han, lonca işi, kervan (parti), arena (sahne), yoldaş sohbeti (konuşma ağacı) | her biri `.play` ile geçer |
+| 5 | Editör | ekran kelimeleri (yazıldı), hazır kalıplar, `uw add`/`uw explain` bilgisi, kaydedilmemiş dosyadaki adlar | sunucu testi |
+| 6 | Öğretim | yeni dilin tek kılavuzu, her örneği derlenen; eski `guide.md`, `ogretici/`, `kilavuz/` arşive | örnekler testte derlenir |
+| 7 | Taklit | `uw play` kovalama ve savaşı da oynasın | kervan parçası baştan sona denenir |
+| 8 | Hız | büyük modda `uw build` ve editör süresi ölçülüp en yavaş adım düşürülür | önce/sonra sayısı |
+
+Oyun denemeleri (`docs/CHECKUP.md`) sahibinin işi; hiçbiri geçti sayılmaz.
 
 Yürütme notları: yayın `py/yayin.py` ile (yerel `main` doğrudan push edilmez), sonra bulut testini bekle. `docs/CHECKUP.md` ve
 `examples/merchant/main.uw` sahibinin elindedir, commit'lenmez. Haftalık gerçek limit yalnız `get_usage`'dan okunur; kanca uyarısı yanlış.

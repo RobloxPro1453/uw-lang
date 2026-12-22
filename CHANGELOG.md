@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- **Screens of your own are said as what is on them**: `screen Book; begin label 'Gold: {Player.gold}'; slider share from 0 to 100; button 'Pay' do dec(Player.gold, 5); end;`, opened with `Book.start;`. Labels, buttons, links, pictures, portraits, sliders, numbers, bars, check boxes, choices, a text to edit, and a `list … in …` that scrolls. The compiler places them, finds which one was clicked and keeps what they show fresh. `hud Clock;` lies over the game. Not tried in the game yet.
+- **`uw play` opens the mod's own screens**: they are read as lines, their buttons are numbered, `put 2 50` moves a slider, and the robot of `uw test` clicks them too.
+- A fifth piece: `uw add investor`.
+- **Your procedures and functions may be said after the thing they are about**: with `procedure Heal(who: Troop; much: integer);` it is `Player.heal(50);`, with `function Price(place: Town): integer;` it is `currentTown.price`, in a text too. The game's own work the same way: `CarryLetter.start(currentTown.elder);` runs `StartQuest`.
+- **`return` ends the function**, wherever it stands: `if who.level > 5 then return 'old hand'; return 'new';`. A `return` before the last line was refused or, inside an `if`, went on; in a function that answers with a text it gave nothing at all, silently.
+- Fixed: two answers of your own functions in one text (`{Rank(a)} … {b.rank}`) could show the same one.
+- `Player.hitPoints` says that a troop has none and what has; it asked whose it is.
+- `Book.start;`: what a thing does may be written without `()` when it takes nothing.
 - **Your own kinds of card are a table**: `Trouble.count` is how many cards there are, `Trouble[n].cost` what the n-th says, `Trouble[n]` the card itself, `Self.number` a card's own number. To pick one: `Trouble[math.randomInRange(1, Trouble.count + 1)]`.
 - A function may say which thing it answers with (`function Richest(from: Town): Troop;`), so `Richest(Praven).name` works, and `{Richest(Praven)}` in a text is a name.
 - **A new thing like an old one**: `troop RedGuard like SwadianFootman; begin name := 'Red Guard'; level := 25; end;` is that card once more with only these lines new. Also for items, menus, party templates, scenes and the rest, and for cards that are like another of your own.
