@@ -17,7 +17,7 @@ private=(".evrim/",".claude/",".codex/",".agent/",".agents/",".opencode/",".gemi
 tree={p:m for p,m in head.items() if not p.startswith(private)}
 tree.update({p:m for p,m in pub.items() if p.startswith("studio/")})
 tree.update({p:head.get(p,m) for p,m in pub.items() if p.startswith("docs/")})
-extra=("docs/std/","docs/guide-classic.md","docs/bilgi/SIM_EKSIK.md","docs/bilgi/REUSE.md")
+extra=("docs/std/","docs/kilavuz/REHBER.md","docs/guide-classic.md","docs/bilgi/SIM_EKSIK.md","docs/bilgi/REUSE.md")
 tree.update({p:m for p,m in head.items() if p.startswith(extra)})
 env=dict(os.environ,GIT_INDEX_FILE=os.path.join(S,"yayin_%d.index"%os.getpid()))
 git("update-index","--index-info",inp=b"".join(m[0]+b" "+m[2]+b"\t"+p.encode()+b"\n" for p,m in tree.items()),env=env)

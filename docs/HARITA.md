@@ -58,8 +58,8 @@
 | `docs/DEVELOPMENT.md` | Derleme, test, çekirdek dile genel olanak ekleme |
 | `docs/KNOWLEDGE.md` | Denenerek öğrenilmiş tuzaklar (kısa günlük) |
 | `docs/WORKER.md` | "Çalış" denince tur düzeni |
-| `docs/kilavuz/UW_KILAVUZU.md` | Çekirdek dilin (`uw_core`, `main.uw` + `features/*.uw`) Türkçe kullanıcı kılavuzu |
-| `docs/ogretici/` | SAL-E11/E12 öğretici dersleri (grup 1: menü/diyalog/when/wait; grup 2: class/override/std/assets); kod blokları derlenen örnek projelerden birebir |
+| `docs/kilavuz/UW_KILAVUZU.md` | Eski `{ }` yazımının Türkçe kılavuzu (`guide_examples.rs` okur) |
+| `docs/kilavuz/REHBER.md` | Türkçe kılavuz (yeni dil). Sözü `docs/kilavuz/rehber.metin.md`'de, örnekleri `docs/guide.md`'den; `python py/kilavuz.py` üretir, elle düzenlenmez |
 | `docs/std/` | Standart kütüphane (`std.*`) başvurusu: `crates/uw_core/std/*.uw` doc yorumlarından üretilen indeks (`docs/std/README.md`) ve modül sayfaları; `python tools/gen_std_docs.py` ile yenilenir, `--check` bayatı yakalar (`std_docs` testi) |
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
 | `docs/bilgi/WSE2.md` | WSE2 işlem/tetik/kanca envanteri (M01): `header_operations_addon.py` 705 satır / 489 tanım / 484 benzersiz opcode, kit 1.171 ile 35 genişletilmiş + 1 çakışan kod (1004), 20+1 tetik, 11 kanca, kit sınırları (`process_operations.py:432`, `process_skins.py:47`), lisans durumu, `target = "wse2"` hedef profili tasarım önerisi/riskler/ROADMAP adayları ve 484 adlık Ek A; kod/kit-meta değişmedi | WSE2 hedef profili tasarlanırken ya da izin/bağımsız doğrulama, kit sınırı ve sürüm kapısı kararları için |
@@ -143,6 +143,7 @@
 | `docs/arsiv/devir-2026-12-06.md` | 2026-12-05/06 DEVIR bloklarının tamamı (temizlik planı, E durağı açılışı, oyundan kanıtlar, sahibinin yönü) | Kısa DEVIR `docs/meclis/DEVIR.md` |
 | `docs/arsiv/meclis-yon1-yon2/` | İlk büyük meclis (KARAR, kanıt H1-H3, tasarım/eleştiri/itiraz), YÖN-2 proje modeli, opencode meclisi | Kalıcı kuralları KARARNAMELER + ARCHITECTURE'da; yön: maden |
 | `docs/arsiv/kilavuz-yon1-yon2/` | Klasik v1 `.uw` (`uw_syntax`) döneminin 1.950 satırlık eski Türkçe kılavuzu (`UW_KILAVUZU.md`) | `docs/kilavuz/UW_KILAVUZU.md` + `docs/dil/CORE-v0.md` |
+| `docs/arsiv/ogretici-eski-yazim/` | SAL-E11/E12 öğretici dersleri: eski `{ }` yazımını öğretiyordu | `docs/kilavuz/REHBER.md`, `docs/guide.md` |
 | `docs/arsiv/meclis-yon3/` | YÖN-3A dünya durumu derleyicisi (`KARAR`, `M1-M4`) ve YÖN-3B ilk dil taslakları (`dil/KARAR-DIL`, `D1`, `D2`, `D4`) | `docs/arsiv/meclis-maden/KARAR.md`, `docs/dil/CORE-v0.md`, `docs/dil/D3-SOZLUK.md` |
 | `docs/arsiv/MECLIS_GUNDEMI.md` | İlk meclisin gündemi | — |
 | `docs/arsiv/devir-2026-11.md` | Eski devir notları (üst üste yığılmış) | `docs/meclis/DEVIR.md` |

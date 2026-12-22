@@ -12,6 +12,7 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 ## ETKİN ÖZET
 
 Aşağıdaki kararnamelerin şu an geçerli çekirdeği (ayrıntı ve gerekçe ilgili başlıkta; yerini alanlar başlıklarında işaretli):
+- **Tempo (2026-12-22, sahibi):** tur bir kırıntı değil bir cephedir; aşağıdaki "Cephe düzeni".
 - **Kota freni (2026-12-05):** tek fren 5 saatlik plan limiti (`get_usage`, ~%90); `cv guard` haftalık/kalibre uyarıları işi durdurmaz.
 - **Verim döngüsü (2026-12-06):** her iş turu sonunda `python py/verim.py kaydet …`; `ANALIZ_ZAMANI` (4 tur) ise aynı turda `analiz`; en verimli yöntem varsayılan.
 - **Tur verimi (2026-12-05):** limit = yük; bağlam ~250k'yı geçince devir notu yazıp oturum değiştir.
@@ -30,6 +31,11 @@ Aşağıdaki kararnamelerin şu an geçerli çekirdeği (ayrıntı ve gerekçe i
 - **İş bölümü + tek tezgâh (2026-12-14):** ince/karmaşık iş Claude+Antigravity'de, hacimli inşaat bu hatta; her şey UW Studio platformu altında, mevcut tasarım dili bozulmadan; dokunulan her şey anında DEVIR/PROGRESS'e (devirde mal kalmasın).
 
 ## Etkin kararnameler
+
+## [2026-12-22] [tempo] Cephe düzeni: büyük işler aynı anda, eksikler toptan (sahibi kararı)
+- **Bulgu:** Sahibi: "çok ince işlerle boğuluyoruz". Tek yürütücü sırayla küçük düzeltme yapıyor, vaktin çoğu derleme ve test beklemeye gidiyordu.
+- **Karar:** (1) Tur, modcunun yeni yapabileceği 3-4 büyük cepheye bölünür; her cephe kendi worktree'sinde bir Opus ajanına, dosya sahipliği ayrık verilir. (2) Eksikler tek tek aranmaz: `opencode-go/deepseek-v4.1-flash` (fast değil) 8 yazar yalnız `docs/guide.md` ile gerçek mod yazar, takıldıkları `LOG.md`'den toplanıp kök nedene göre bir pakette düzeltilir. (3) Ana oturum böler, denetler, birleştirir; test ve yayın birleşmiş paket için bir kez. (4) Bulut sonucu beklenmez, sıradaki işte bakılır. (5) Dört Opus'un açılışı 5 saatlik pencereden ~25 puan yedi, sonra yavaşladı: ajanlara sık commit söylenir, `get_usage` izlenir.
+- **Beklenen etki:** Aynı kaliteyle, tur başına kapanan iş birkaç katı; ölçüsü `py/verim.py`.
 
 ## [2026-12-15] [arac] Hibrit test & derleme düzeni: hafif yerelde, ağır GitHub Actions bulutunda (sahibi kararı)
 - **Bulgu:** Yerel PC eski ve 2.300+ testlik `cargo test --workspace`, `uw coverage` ve release `.exe` / Tauri derlemelerinde aşırı ısınıp zorlanıyor; buna karşın yerel ajanlı geliştirme (Antigravity, Claude, OpenCode) konforlu.
