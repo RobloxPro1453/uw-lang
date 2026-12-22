@@ -31,6 +31,8 @@ repository = "https://github.com/RobloxPro1453/uw-lang"
 # Line numbers in a backtrace, no full debugger data: the build folder stays a fraction of the size.
 [profile.dev]
 debug = "line-tables-only"
+# A whole project is read on every build and in most tests; unoptimized that is most of a minute.
+opt-level = 1
 
 [profile.dev.package."*"]
 debug = false

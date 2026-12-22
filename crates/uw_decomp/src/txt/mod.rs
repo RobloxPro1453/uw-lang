@@ -17,6 +17,7 @@ pub mod records_b;
 pub mod records_c;
 pub mod scripts;
 pub mod triggers;
+pub mod write;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

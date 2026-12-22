@@ -383,6 +383,7 @@ impl Cards<'_> {
     /// The values the game is given when a new game starts. `kinds` puts `troop.` before a troop's name.
     pub fn start(&mut self, tables: &mut Tables, kinds: &dyn Fn(&str) -> String, parse: &mut Parse<'_>) {
         let cards = std::mem::take(&mut self.cards);
+        let native = given_by_native(self.atlas);
         for card in &cards {
             let gives = card.kind.map(|kind| kind.gives.as_slice()).unwrap_or(&[]);
             let partners: Vec<&str> = self.beside(tables, card).filter(|beside| !beside.slot).map(|beside| beside.property.as_str()).collect();
@@ -399,10 +400,10 @@ impl Cards<'_> {
                     }
                 };
                 let before = self.before(tables, card);
-                if before.is_none() && !self.own.contains(&(card.table.clone(), card.id.clone())) && self.is_native(&statements, text.as_deref()) {
+                if before.is_none() && !self.own.contains(&(card.table.clone(), card.id.clone())) && is_native(&native, &statements, text.as_deref()) {
                     continue;
                 }
-                if let (Some(text), Some(at)) = (&text, self.said_by_native(&statements, tables)) {
+                if let (Some(text), Some(at)) = (&text, self.said_by_native(&native, &statements, tables)) {
                     if let Err(message) = self.change(tables, "strings", at, text) {
                         self.errors.push(format!("{}: {message}", (card.said)(given.line)));
                     }
@@ -424,16 +425,10 @@ impl Cards<'_> {
         self.cards = cards;
     }
 
-    /// Native gives this very value: a change made where Native gives it counts too.
-    fn is_native(&self, statements: &[Json], text: Option<&str>) -> bool {
-        text.is_none() && statements.len() == 1 && given_by_native(self.atlas).iter().any(|(_, own)| *own == statements[0])
-    }
-
     /// Where the text stands that Native gives the same record for the same thing.
-    fn said_by_native(&self, statements: &[Json], tables: &Tables) -> Option<usize> {
+    fn said_by_native(&self, native: &[((String, usize), Json)], statements: &[Json], tables: &Tables) -> Option<usize> {
         let new = crate::items(statements.first()?)?;
-        let given = given_by_native(self.atlas);
-        let own = given.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
+        let own = native.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
         let (table, entry) = self.atlas.entry_by_id(own[3].as_str()?)?;
         let name = entry.name.as_deref().filter(|_| table == "strings")?;
         tables.get("strings")?.iter().position(|value| name_of(value) == Some(name))
@@ -460,6 +455,11 @@ impl Cards<'_> {
         let id = values[..at].iter().rev().filter_map(name_of).find(|id| !own(id))?;
         Some(format!("{}_{id}", card.tag))
     }
+}
+
+/// Native gives this very value: a change made where Native gives it counts too.
+fn is_native(native: &[((String, usize), Json)], statements: &[Json], text: Option<&str>) -> bool {
+    text.is_none() && statements.len() == 1 && native.iter().any(|(_, own)| *own == statements[0])
 }
 
 /// The text between the quotes.

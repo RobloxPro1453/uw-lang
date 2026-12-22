@@ -186,6 +186,12 @@ impl Atlas {
         Ok(atlas)
     }
 
+    /// The atlas after its tables were changed by hand: what is looked up by name follows them.
+    pub fn reindexed(mut self) -> Atlas {
+        self.build_indexes();
+        self
+    }
+
     fn build_indexes(&mut self) {
         let mut op_index = HashMap::with_capacity(self.ops.len());
         for (pos, op) in self.ops.iter().enumerate() {

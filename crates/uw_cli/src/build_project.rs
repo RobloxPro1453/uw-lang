@@ -152,6 +152,39 @@ pub fn build(
     Ok(Built { report, out })
 }
 
+/// Set, a project in Pascal is built by the kit's own Python too, to compare the two.
+const WITH_KIT: &str = "UW_WITH_KIT";
+
+/// Writes the game's files from the records, without the kit and without Python, to the place [`build`] uses.
+fn write_module(root: &Path, dir: &Path, name: &str, atlas: &uw_atlas::Atlas, records: &BTreeMap<String, Vec<Json>>) -> Result<Built, String> {
+    use uw_decomp::txt::write;
+    let start = std::time::Instant::now();
+    let kept = crate::build::kept_order(dir);
+    let bytes = |text: Option<String>| text.map(|text| uw_kitrun::to_latin1(&text));
+    let kept = write::Kept::read(bytes(kept.variables).as_deref(), bytes(kept.quick_strings).as_deref());
+    let written = write::module(atlas, records, &kept)?;
+    let staging = root.join("target").join("uw-build").join(name).join("staging");
+    crate::build::reset_dir(&staging, uw_kitrun::STAGING_MARKER)?;
+    let out = staging.join("out");
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for (file, bytes) in &written.files {
+        std::fs::write(out.join(file), bytes).map_err(|e| format!("{}: {e}", out.join(file).display()))?;
+    }
+    for problem in &written.problems {
+        eprintln!("warning: {problem}");
+    }
+    let report = uw_kitrun::Report {
+        kit_hash: atlas.kit_hash.clone().unwrap_or_default(),
+        no_ids: true,
+        overlay: None,
+        steps: Vec::new(),
+        failed_steps: Vec::new(),
+        outputs: uw_kitrun::outputs(&out).map_err(|e| e.to_string())?,
+        total_seconds: start.elapsed().as_secs_f64(),
+    };
+    Ok(Built { report, out })
+}
+
 /// Copies the project's `assets/` tree into `<out>/assets`, preserving relative paths, and returns
 /// how many files were copied (`None` when the project has no `assets/` folder: the build is then
 /// exactly as before). Entries are visited in sorted order at every level, so the copy is
@@ -1196,7 +1229,9 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     // record values and operation codes, so using it would write the wrong tables without a word. Check it
     // here, before the records load, so a wrong atlas is named as such rather than as a flood of record
     // problems; when this machine has no kit yet (`ensure_kit` downloads one on first use), check below.
-    let existing_kit = crate::setup::find_existing_kit(dir, None);
+    // A project in Pascal is written without a kit, so there is nothing to disagree with.
+    let own = uw_decomp::project::source::is_pascal(dir) && std::env::var_os(WITH_KIT).is_none();
+    let existing_kit = (!own).then(|| crate::setup::find_existing_kit(dir, None)).flatten();
     if let (Some(given), Some(kit)) = (args.atlas.as_deref(), existing_kit.as_deref()) {
         match check_atlas_kit(&atlas, given, kit) {
             Ok(None) => {}
@@ -1281,6 +1316,15 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return fail(args.json, &format!("mod name '{name}' may only use letters, digits and _"));
     }
+    let built = if own {
+        if args.json {
+            crate::build::json_event(serde_json::json!({"event": "checked", "modules": records.len()}));
+        }
+        match write_module(&root, dir, &name, &atlas, &records) {
+            Ok(built) => built,
+            Err(message) => return fail(args.json, &message),
+        }
+    } else {
     let modules = match modules_with_items(&atlas, &schemas, dir, &name, &records) {
         Ok(modules) => modules,
         Err(message) => return fail(args.json, &message),
@@ -1310,9 +1354,10 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let Some(python) = crate::setup::find_python27(None) else {
         return fail(args.json, "Python 2.7 not found");
     };
-    let built = match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
+    match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
         Ok(built) => built,
         Err(message) => return fail(args.json, &message),
+    }
     };
     for line in failure_lines(&built.report) {
         eprintln!("{line}");
@@ -1325,7 +1370,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             serde_json::json!({"event": "built", "files": built.report.outputs.len(), "seconds": built.report.total_seconds}),
         );
     } else {
-        println!("built     {} files in {:.0} s", built.report.outputs.len(), built.report.total_seconds);
+        println!("built     {} files in {:.1} s", built.report.outputs.len(), built.report.total_seconds);
     }
     let mut ok = built.report.failed_steps.is_empty();
     if args.compare_native {
