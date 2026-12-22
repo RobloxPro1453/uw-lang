@@ -205,7 +205,9 @@ fn entries(prefix: Option<&str>, table: &str, found: Vec<(String, Json)>, native
 
 /// The names Native's source gives the parts of its record, where the module's has the same part.
 fn names(native: &Entry, value: &Json) -> BTreeMap<String, String> {
-    let part = |value: &Json, path: &str| path.split('.').try_fold(value.clone(), |value, n| items(&value)?.get(n.parse::<usize>().ok()?).cloned());
+    fn part<'v>(value: &'v Json, path: &str) -> Option<&'v Json> {
+        path.split('.').try_fold(value, |value, n| items(value)?.get(n.parse::<usize>().ok()?))
+    }
     native.names.iter().filter(|(path, _)| part(&native.value, path).is_some_and(|own| part(value, path) == Some(own))).map(|(path, name)| (path.clone(), name.clone())).collect()
 }
 
