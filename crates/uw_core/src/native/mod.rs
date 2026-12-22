@@ -89,6 +89,13 @@ pub struct Native<'a> {
     texts: HashMap<String, String>,
     /// scripts that are called like one that answers with a text, and answer with a number too
     numbers: HashSet<String>,
+    /// what the game's own texts have between braces, registers aside. With it the reader is strict: what else
+    /// stands there must have a value, and a call must give what the procedure asks for
+    marks: Option<HashSet<String>>,
+    /// procedure -> what its parameters were told to be
+    script_kinds: HashMap<String, Vec<Option<String>>>,
+    /// script -> with how many values the game itself calls it
+    calls: HashMap<String, HashSet<usize>>,
 }
 
 /// A script called `…_to_s50` answers with the text it leaves in `s50`: the name without that, and the register.
@@ -161,7 +168,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), calls: HashMap::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
@@ -182,6 +189,34 @@ impl<'a> Native<'a> {
     /// Tells what a script's parameters are called, so a call can write (and check) their names.
     pub fn set_script(&mut self, name: &str, params: Vec<String>) {
         self.scripts.insert(name.to_lowercase(), params);
+    }
+
+    /// Tells what a script's parameters are, by name: `who = troop`.
+    pub fn set_script_kinds(&mut self, name: &str, told: &[(String, String)]) {
+        let Some(params) = self.script_params(name) else { return };
+        let kinds = params.iter().map(|param| told.iter().find(|(name, _)| name == param).map(|(_, kind)| kind.clone())).collect();
+        self.script_kinds.insert(name.to_lowercase(), kinds);
+    }
+
+    /// From here on a modder's text is read: what would silently go wrong in it is an error. `blocks`: the game's own.
+    pub fn be_strict<'o>(&mut self, blocks: impl Iterator<Item = &'o [Op]>) {
+        fn walk(value: &serde_json::Value, out: &mut HashSet<String>) {
+            match value {
+                serde_json::Value::String(text) => out.extend(text.split('{').skip(1).filter_map(|part| Some(part[..part.find(['}', '?'])?].to_owned()))),
+                serde_json::Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+                serde_json::Value::Object(map) => map.values().for_each(|item| walk(item, out)),
+                _ => {}
+            }
+        }
+        let mut marks = HashSet::new();
+        self.atlas.tables.values().flat_map(|table| &table.entries).for_each(|entry| walk(&entry.value, &mut marks));
+        self.marks = Some(marks);
+        for op in blocks.flatten().filter(|op| op.code == self.codes.call_script) {
+            if let Some(Arg::Str(script)) = op.args.first() {
+                let name = script.strip_prefix("script_").unwrap_or(script).to_lowercase();
+                self.calls.entry(name).or_default().insert(op.args.len() - 1);
+            }
+        }
     }
 
     /// Finds the globals and slots the game only ever gives 0 or 1, from all its code.

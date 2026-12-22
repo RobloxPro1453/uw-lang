@@ -278,6 +278,9 @@ pub(super) fn case(at: usize, value: &[Token], arms: Vec<(usize, Option<Vec<Toke
         return Err(Error { line: at, message: format!("keep this in a name first, so that it is worked out once: `it := {}; case it of …`", plain::tokens(value)) });
     }
     let mut out = Vec::new();
+    // the numbers that have their branch already
+    let mut taken: Vec<(i64, i64)> = Vec::new();
+    let number = |tokens: &[Token]| if let [Token::Number(text)] = tokens { text.parse::<i64>().ok() } else { None };
     for (n, (at, labels, body)) in arms.into_iter().enumerate() {
         let mut tokens = if n > 0 { vec![word("else")] } else { Vec::new() };
         if let Some(labels) = labels {
@@ -288,6 +291,19 @@ pub(super) fn case(at: usize, value: &[Token], arms: Vec<(usize, Option<Vec<Toke
                 }
                 if label.is_empty() {
                     return Err(Error { line: at, message: "a value is missing before the `:`".into() });
+                }
+                let range = match label.iter().position(|token| *token == Token::Sign("..")) {
+                    Some(to) => number(&label[..to]).zip(number(&label[to + 1..])),
+                    None => number(label).map(|one| (one, one)),
+                };
+                if let Some((from, to)) = range {
+                    if from > to {
+                        return Err(Error { line: at, message: format!("nothing is from {from} to {to}; the smaller number stands first: `{to}..{from}`") });
+                    }
+                    if taken.iter().any(|(a, b)| *a <= from && to <= *b) {
+                        return Err(Error { line: at, message: format!("`{}` has a branch above this one, so this one never runs", plain::tokens(label)) });
+                    }
+                    taken.push((from, to));
                 }
                 tokens.extend(value.iter().cloned());
                 match label.iter().position(|token| *token == Token::Sign("..")) {

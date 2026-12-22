@@ -105,8 +105,9 @@ impl Things {
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
+                let behind = line[kind.len()..].starts_with(' ');
                 let kind = snake(kind);
-                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card") && line[kind.len()..].starts_with(' ') {
+                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
             }
@@ -204,6 +205,29 @@ mod tests {
             "fn pay(troop_no) {\n    message(\"{troop_no.gold} of {troop.king_harlaus.name}, {sir/madam} {playername} {reg0?a:b} {He}\")\n    reg0 = 1\n}\n",
             "function Pay(troopNo);\nbegin\n  Message('{troopNo.gold} of {KingHarlaus.name}, {sir/madam} {playername} {result?a:b} {He}');\n  result := 1;\nend;\n",
         );
+    }
+
+    #[test]
+    fn variables_of_an_event_and_the_branches_of_a_case() {
+        let plain = read("every 1 hour do\nvar\n  n: integer;\nbegin\n  n := 1;\nend;\n", &things()).unwrap();
+        assert!(plain.contains("var n = integer"), "{plain}");
+        let error = |text: &str| read(text, &things()).unwrap_err().to_string();
+        assert!(error("procedure A;\nbegin\n  case n of 1: B(); 1: C(); end;\nend;\n").contains("never runs"));
+        assert!(error("procedure A;\nbegin\n  case n of 5..1: B(); end;\nend;\n").contains("`1..5`"));
+        assert!(error("var n: integer;\n").contains("between its first line and its `begin`"));
+    }
+
+    #[test]
+    fn a_card_of_a_kind_of_two_words_is_known() {
+        let mut things = Things::default();
+        things.add_pascal("partyTemplate MyBand;\nbegin\nend;\n", &|kind| kind.to_owned());
+        assert_eq!(things.kind("my_band"), Some("party_template"));
+    }
+
+    #[test]
+    fn a_thing_with_a_slot_in_a_text() {
+        let plain = read("procedure A;\nbegin\n  Message('{KingHarlaus[5]} {KingHarlaus}');\nend;\n", &things()).unwrap();
+        assert!(plain.contains("{troop.king_harlaus[5]} {troop.king_harlaus}"), "{plain}");
     }
 
     #[test]

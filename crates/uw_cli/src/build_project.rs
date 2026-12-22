@@ -1204,6 +1204,9 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
                 for gone in &loaded.removed {
                     eprintln!("  {}", gone.note());
                 }
+                for note in uw_decomp::project::unwatched(atlas, &loaded.records) {
+                    eprintln!("  {note}");
+                }
                 (loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report)
             })
             .map_err(LoadFailure::Records);

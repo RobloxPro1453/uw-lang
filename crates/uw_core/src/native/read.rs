@@ -52,6 +52,8 @@ fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, e
     block.free_positions.retain(|n| open(Reg::Position(*n)));
     block.foresee(stmts);
     block.body(stmts, script.is_some())?;
+    let starts = block.starts(names);
+    block.ops.splice(..0, starts);
     Ok(block.ops)
 }
 
@@ -225,6 +227,95 @@ pub fn kept(native: &Native, first: &str, rest: &str, known: &HashMap<String, Re
     out
 }
 
+/// What gives the names of [`kept`] a value to start from when the menu may open without giving them one: another
+/// menu's may still stand in the register.
+pub fn starts(native: &Native, first: &str, kept: &HashMap<String, Reg>) -> Vec<Op> {
+    fn sets(stmts: &[Stmt], name: &str) -> bool {
+        for stmt in stmts {
+            match &stmt.kind {
+                Kind::Set(Expr::Name(set), _) if set == name => return true,
+                // nothing below it is sure to run
+                Kind::Require(_) | Kind::Ask(_) => return false,
+                Kind::Arms(arms) if arms.last().is_some_and(|(cond, _)| cond.is_none()) && arms.iter().all(|(_, body)| sets(body, name)) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+    let Ok(stmts) = syntax::parse(first, native.atlas.speaks()) else { return Vec::new() };
+    let mut unsure: Vec<Reg> = kept.iter().filter(|(name, _)| !sets(&stmts, name)).map(|(_, reg)| *reg).collect();
+    unsure.sort();
+    unsure.into_iter().filter_map(|reg| empty(native, reg)).collect()
+}
+
+/// The operation that leaves nothing in a register.
+fn empty(native: &Native, reg: Reg) -> Option<Op> {
+    match reg {
+        Reg::Text(n) => Some(Op { code: native.atlas.op("str_clear")?.code, args: vec![Arg::Int(n)] }),
+        Reg::Number(n) => Some(Op { code: native.codes.assign, args: vec![Arg::Int(REG0 + n), Arg::Int(0)] }),
+        Reg::Position(_) => None,
+    }
+}
+
+/// The locals `ops` may read before it gave them a value.
+fn read_early(native: &Native, ops: &[Op]) -> HashSet<String> {
+    let (mut early, mut set): (HashSet<String>, HashSet<String>) = Default::default();
+    // of each open block: what was set before it, what every arm of it so far has set, may its last arm be left out
+    let mut open: Vec<(HashSet<String>, Option<HashSet<String>>, bool)> = Vec::new();
+    for op in ops {
+        let Some(info) = native.op_of(op.code) else { continue };
+        let own = |arg: &Arg| if let Arg::Str(text) = arg { text.strip_prefix(':').map(str::to_owned) } else { None };
+        let gives = info.name.starts_with("try_for_") || info.lhs && !info.name.starts_with("val_");
+        early.extend(op.args.iter().skip(usize::from(gives)).filter_map(own).filter(|name| !set.contains(name)));
+        let given = op.args.first().filter(|_| gives).and_then(own);
+        if op.code == native.codes.try_begin || info.name.starts_with("try_for_") {
+            open.push((set.clone(), None, op.code != native.codes.try_begin));
+        } else if let (true, Some((before, arms, asks))) = (op.code == native.codes.else_try, open.last_mut()) {
+            let arm = std::mem::replace(&mut set, before.clone());
+            *arms = Some(arms.take().map_or(arm.clone(), |arms| &arms & &arm));
+            *asks = false;
+        } else if op.code == native.codes.try_end {
+            if let Some((before, arms, asks)) = open.pop() {
+                set = if asks { before } else { arms.map_or(set.clone(), |arms| &arms & &set) };
+            }
+        } else if let (true, Some(last)) = (info.can_fail && !info.lhs, open.last_mut()) {
+            last.2 = true;
+        }
+        set.extend(given);
+    }
+    early
+}
+
+/// A text no code runs before (a quest's description, a `string`): the values between its braces that never change
+/// as numbers. `Err`: what stands between braces and cannot be known, and why.
+pub fn settle_text(native: &Native, text: &str) -> Result<String, (String, String)> {
+    let block = Block::new(native);
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let Some(end) = rest[1..].find(['{', '}', '?']).map(|end| end + 1).filter(|end| !rest[*end..].starts_with('{')) else {
+            out.push('{');
+            rest = &rest[1..];
+            continue;
+        };
+        let inside = &rest[1..end];
+        let value = syntax::parse_value(inside, native.atlas.speaks()).filter(|_| !block.is_games(inside));
+        match value.as_ref().and_then(|value| block.value_of(value)).filter(|_| rest[end..].starts_with('}') && register(inside).is_none()) {
+            Some(number) => {
+                out.push_str(&number.to_string());
+                rest = &rest[end + 1..];
+            }
+            None if block.is_games(inside) => {
+                out.push_str(&rest[..end]);
+                rest = &rest[end..];
+            }
+            None => return Err((inside.to_owned(), format!("`{{{inside}}}` cannot be worked out here: no code runs before this text is shown, so it can only hold numbers that never change (a `const`)"))),
+        }
+    }
+    Ok(out + rest)
+}
+
 /// Does the text say `name` as a value? The word after a dot and the name a value is given by are none.
 fn reads(text: &str, name: &str) -> bool {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -273,6 +364,8 @@ pub(super) struct Block<'n, 'a> {
     kinds: HashMap<String, String>,
     /// and what the modder says they are: `var town = party`
     told: HashMap<String, String>,
+    /// those told to be a number
+    numbers: HashSet<String>,
     temps: usize,
     /// `{…}` values the line at hand has filled in, as written
     fills: Vec<String>,
@@ -369,7 +462,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -463,6 +556,26 @@ impl<'n, 'a> Block<'n, 'a> {
             self.registers.insert(name.to_owned(), Reg::Position(self.free_positions.remove(0)));
         }
         Ok(())
+    }
+
+    /// What may be read before the block gave it a value starts from nothing: a text's register may hold another
+    /// text, and a variable the modder told of is a 0. The rest is the game's own way to write.
+    fn starts(&self, names: &HashMap<String, Reg>) -> Vec<Op> {
+        let texts: Vec<Reg> = self.registers.iter().filter(|(name, reg)| matches!(reg, Reg::Text(_)) && !names.contains_key(*name)).map(|(_, reg)| *reg).collect();
+        let mut out = Vec::new();
+        if !texts.is_empty() {
+            let first = Registers::default().reads_first(self.native, &self.ops);
+            let mut early: Vec<Reg> = texts.into_iter().filter(|reg| first.contains(reg)).collect();
+            early.sort();
+            out.extend(early.into_iter().filter_map(|reg| empty(self.native, reg)));
+        }
+        if !self.told.is_empty() || !self.numbers.is_empty() {
+            let known = |name: &String| self.numbers.contains(name) || self.told.get(name).is_some_and(|kind| kind != "pos" && kind != "string");
+            let mut early: Vec<String> = read_early(self.native, &self.ops).into_iter().filter(known).collect();
+            early.sort();
+            out.extend(early.into_iter().map(|name| Op { code: self.native.codes.assign, args: vec![Arg::Str(format!(":{name}")), Arg::Int(0)] }));
+        }
+        out
     }
 
     /// Runs `step`; when it fails, or `keep` refuses what it made, nothing of it stays.
@@ -571,7 +684,12 @@ impl<'n, 'a> Block<'n, 'a> {
             Kind::Params(names) => self.params(names),
             Kind::Var(told) => {
                 for (name, word) in told {
-                    if matches!(word.as_str(), "integer" | "number" | "boolean" | "text" | "string") {
+                    if matches!(word.as_str(), "integer" | "number" | "boolean") {
+                        self.numbers.insert(name.clone());
+                        continue;
+                    }
+                    if matches!(word.as_str(), "text" | "string") {
+                        self.told.insert(name.clone(), "string".to_owned());
                         continue;
                     }
                     let kind = super::words::type_meant(word);
@@ -712,7 +830,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 _ => kind_of_name(word).map(str::to_owned),
             },
             Expr::Call(callee, args) => match (&**callee, args.len()) {
-                (Expr::Name(kind), 1) if self.native.words.is_head(kind) => Some(kind.clone()),
+                (Expr::Name(kind), 1) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
                 (Expr::Dot(_, word), _) => kind_of_name(word).map(str::to_owned),
                 _ => None,
             },
@@ -915,7 +1033,7 @@ impl<'n, 'a> Block<'n, 'a> {
                             _ => Err("`kit(…)` takes one text, written as the kit writes it".to_owned()),
                         };
                     }
-                    if self.native.words.is_head(name) && !self.is_callable(name) {
+                    if self.is_cast(name) {
                         return self.atom(only);
                     }
                 }
@@ -925,6 +1043,11 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::List(items) if (2..=3).contains(&items.len()) => self.place_at(items),
             Expr::Range(..) | Expr::List(_) => Err("a range cannot stand here".to_owned()),
         }
+    }
+
+    /// `Party(x)`, `Town(x)`: says what `x` is, and is `x`.
+    fn is_cast(&self, name: &str) -> bool {
+        (self.native.words.is_head(name) || super::words::type_meant(name) != name) && !self.is_callable(name)
     }
 
     /// `(x, y)` or `(x, y, z)`: a position of its own at that place, turned nowhere.
@@ -1075,15 +1198,17 @@ impl<'n, 'a> Block<'n, 'a> {
                 rest = after;
                 continue;
             }
-            let value = match syntax::parse_condition(inside, self.native.atlas.speaks()) {
-                Ok(Cond::Test(expr)) if self.is_ours(&expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*".contains(c)) => expr,
-                _ => {
-                    // the game's own; a choice may hold more of ours
-                    out.push('{');
-                    rest = &rest[open + 1..];
-                    continue;
+            let found = syntax::parse_value(inside, self.native.atlas.speaks()).filter(|expr| (!inside.contains('/') || inside.contains(" / ")) && self.is_ours(expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*%/[]".contains(c)));
+            let Some(value) = found else {
+                if !self.is_games(inside) {
+                    return Err(self.not_known(inside));
                 }
+                // the game's own; a choice may hold more of ours
+                out.push('{');
+                rest = &rest[open + 1..];
+                continue;
             };
+            let value = if choice.is_empty() { self.with_name(value, inside)? } else { value };
             rest = after;
             let words = self.is_text(&value);
             if words && !choice.is_empty() {
@@ -1111,7 +1236,10 @@ impl<'n, 'a> Block<'n, 'a> {
                 out.push_str(&format!("s{number}"));
             } else if words {
                 let place = Arg::Int(FIRST_TEXT + at as i64);
-                if matches!(&value, Expr::Dot(object, word) if self.atom_is_plain(object, word)) {
+                if self.is_told_text(&value) {
+                    let value = self.atom(&value)?;
+                    self.store(Some(Register::Text), place, value)?;
+                } else if matches!(&value, Expr::Dot(object, word) if self.atom_is_plain(object, word)) {
                     let value = self.atom(&value)?;
                     self.store(Some(Register::Text), place, value)?;
                 } else {
@@ -1134,16 +1262,89 @@ impl<'n, 'a> Block<'n, 'a> {
     /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?
     fn is_ours(&self, expr: &Expr) -> bool {
         match expr {
-            Expr::Name(name) => self.register(name).is_none() && (self.is_set(name) || self.native.atlas.global(name).is_some()),
-            Expr::Dot(..) | Expr::Call(..) => true,
-            Expr::Bin(_, a, b) => self.is_ours(a) || self.is_ours(b),
+            Expr::Name(name) => self.register(name).is_none() && (self.is_set(name) || self.native.atlas.global(name).is_some() || self.native.constant(name).is_some()),
+            Expr::Dot(..) | Expr::Call(..) | Expr::Slot(..) => true,
+            // `{man / woman}` is the game's
+            Expr::Bin("/", a, b) => [a, b].iter().all(|side| matches!(***side, Expr::Int(_)) || self.is_ours(side) || matches!(&***side, Expr::Name(name) if self.register(name).is_some())),
+            Expr::Bin(..) => true,
             _ => false,
         }
     }
 
+    /// Is what stands between braces something the game itself reads? Always, where nobody asked to be told.
+    fn is_games(&self, inside: &str) -> bool {
+        let Some(marks) = &self.native.marks else { return true };
+        let of_two = inside.split_once('/').is_some_and(|(_, other)| !other.trim().starts_with(|c: char| c.is_ascii_digit()));
+        inside.trim().is_empty() || inside.starts_with('!') || of_two || inside == "playername" || register(inside).is_some() || marks.contains(inside)
+    }
+
+    /// Why nothing can stand for `{inside}`.
+    fn not_known(&self, inside: &str) -> String {
+        if inside.contains('/') {
+            return format!("`{{{inside}}}`: whole numbers are divided with `div`");
+        }
+        let Some(Expr::Name(name)) = syntax::parse_value(inside, self.native.atlas.speaks()) else {
+            return format!("`{{{inside}}}` is not a value; the player would read it as it stands");
+        };
+        if self.told.contains_key(&name) || self.numbers.contains(&name) {
+            return format!("no line above gives `{name}` a value, so there is nothing to show for `{{{name}}}`");
+        }
+        let own = self.set.iter().chain(self.registers.keys()).chain(self.native.own_constants.keys()).map(String::as_str);
+        let known = own.chain(self.native.atlas.globals.iter().map(|name| self.native.atlas.said_global(name))).filter(|name| !name.starts_with("uw_t"));
+        let near = uw_nearest(&name, known).map(|near| crate::pascal::camel(&near, false));
+        let name = crate::pascal::camel(&name, false);
+        match near {
+            Some(near) => format!("nothing is called `{name}` here, and the player would read `{{{name}}}`; did you mean `{{{near}}}`?"),
+            None => format!("nothing is called `{name}` here, and the player would read `{{{name}}}`"),
+        }
+    }
+
+    /// Is it a variable told to be a text? It holds the number of one.
+    fn is_told_text(&self, value: &Expr) -> bool {
+        matches!(value, Expr::Name(name) if self.register(name).is_none() && self.told.get(name).is_some_and(|kind| kind == "string"))
+    }
+
+    /// What a value surely is: a thing of the game, a `string` or an `integer`. A name alone only tells little.
+    fn plainly(&self, value: &Expr) -> Option<String> {
+        if self.fold(value).is_some() || matches!(value, Expr::Bin(..)) {
+            return Some("integer".to_owned());
+        }
+        match value {
+            Expr::Text(_) => Some("string".to_owned()),
+            Expr::Name(name) if self.register(name).is_some() || self.native.atlas.global(name).is_some() => None,
+            Expr::Name(name) if self.is_set(name) => match self.numbers.contains(name) {
+                true => Some("integer".to_owned()),
+                false => self.told.get(name).cloned(),
+            },
+            Expr::Name(name) => self.kind_of_value(self.native.own_constants.get(name)?),
+            Expr::Dot(head, word) if self.atom_is_plain(head, word) => match &**head {
+                Expr::Name(head) if head != "global" && head != "local" => Some(super::words::head_meant(head).to_owned()),
+                _ => None,
+            },
+            Expr::Call(callee, args) if args.len() == 1 => match &**callee {
+                Expr::Name(kind) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `{Praven}` in a text is his name, not his number.
+    fn with_name(&self, value: Expr, inside: &str) -> Res<Expr> {
+        let plain = self.plainly(&value).filter(|kind| kind != "integer");
+        let sure = plain.is_some();
+        let guessed = || if let Expr::Name(name) = &value { self.kinds.get(name).filter(|_| self.is_set(name) && !self.numbers.contains(name)).cloned() } else { None };
+        let Some(kind) = plain.or_else(guessed).filter(|kind| kind != "string") else { return Ok(value) };
+        if !matches!(self.member(Some(&kind), "name", Role::Get, 0), Ok(Member::Word(word)) if word.subject == kind) {
+            return if sure && self.native.marks.is_some() { Err(format!("`{{{inside}}}` is a {}, and the game knows no name to show for one", said_kind(&kind))) } else { Ok(value) };
+        }
+        let value = if matches!(value, Expr::Name(_)) { Expr::Call(Box::new(Expr::Name(kind)), vec![(None, value)]) } else { value };
+        Ok(Expr::Dot(Box::new(value), "name".to_owned()))
+    }
+
     /// Does the value go into a text register?
     fn is_text(&self, value: &Expr) -> bool {
-        matches!(value, Expr::Call(callee, _) if script_text(self.native, callee).is_some()) || self.is_made_by(value, |op| op.starts_with("str_store"))
+        self.is_told_text(value) || matches!(value, Expr::Call(callee, _) if script_text(self.native, callee).is_some()) || self.is_made_by(value, |op| op.starts_with("str_store"))
     }
 
     /// Is the value a position: `agent(x).position`, `(10, 20)`, another position's name?
@@ -1184,7 +1385,7 @@ impl<'n, 'a> Block<'n, 'a> {
         match value {
             Expr::Bin(..) | Expr::Slot(..) => true,
             Expr::Dot(object, word) => !self.atom_is_plain(object, word),
-            Expr::Call(callee, _) => !matches!(&**callee, Expr::Name(name) if name == "kit" || (self.native.words.is_head(name) && !self.is_callable(name))),
+            Expr::Call(callee, _) => !matches!(&**callee, Expr::Name(name) if name == "kit" || self.is_cast(name)),
             _ => false,
         }
     }
@@ -1265,6 +1466,18 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// The values between the parentheses, put where their names say.
     fn labelled(&mut self, names: Vec<String>, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
+        if self.native.marks.is_some() {
+            for (name, (label, arg)) in names.iter().zip(args) {
+                let got = if label.is_none() && matches!(name.as_str(), "string" | "string_id" | "string_no") { self.plainly(arg) } else { None };
+                if let Some(got) = got.filter(|got| got != "string") {
+                    return Err(format!("a text belongs here, and this is a {}; to show it write it into one: `'{{…}}'`", said_kind(&got)));
+                }
+            }
+        }
+        self.placed(names, args)
+    }
+
+    fn placed(&mut self, names: Vec<String>, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
         let mut places: Vec<Option<&Expr>> = Vec::new();
         for (i, (label, arg)) in args.iter().enumerate() {
             let at = match label {
@@ -1335,7 +1548,7 @@ impl<'n, 'a> Block<'n, 'a> {
         match value {
             Expr::Slot(..) => drop(self.compute(value, Some(dest))?),
             Expr::Bin(..) if self.fold(value).is_none() => drop(self.compute(value, Some(dest))?),
-            Expr::Call(callee, _) if !matches!(&**callee, Expr::Name(name) if name == "kit" || (self.native.words.is_head(name) && !self.is_callable(name))) => {
+            Expr::Call(callee, _) if !matches!(&**callee, Expr::Name(name) if name == "kit" || self.is_cast(name)) => {
                 self.compute(value, Some(dest))?;
             }
             Expr::Dot(object, word) if self.atom_is_plain(object, word) => {
@@ -1443,6 +1656,42 @@ impl<'n, 'a> Block<'n, 'a> {
         }
     }
 
+    /// Are these the values a procedure asks for: as many, and none of a kind that is plainly another? The game's own
+    /// may be called the way the game itself calls them.
+    fn fits(&self, script: &str, params: &[String], args: &[(Option<String>, Expr)]) -> Res<()> {
+        if self.native.marks.is_none() {
+            return Ok(());
+        }
+        let key = script.to_lowercase();
+        let kinds = self.native.script_kinds.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let kind = |n: usize| kinds.get(n).and_then(Option::as_deref);
+        let called = || crate::pascal::camel(super::text_answer(script).filter(|_| self.native.text_of(script).is_some()).map_or(script, |(name, _)| name), true);
+        if args.len() != params.len() && !self.native.calls.get(&key).is_some_and(|known| known.contains(&args.len())) {
+            let all: Vec<String> = params.iter().enumerate().map(|(n, name)| format!("{}{}", crate::pascal::camel(name, false), kind(n).map(|kind| format!(": {}", said_type(kind))).unwrap_or_default())).collect();
+            let takes = match params.len() {
+                0 => "nothing between its parentheses".to_owned(),
+                1 => format!("one value ({})", all[0]),
+                n => format!("{n} values ({})", all.join("; ")),
+            };
+            return Err(format!("`{}` takes {takes}, and here {} given", called(), if args.len() == 1 { "1 is".to_owned() } else { format!("{} are", args.len()) }));
+        }
+        for (n, (label, arg)) in args.iter().enumerate() {
+            let n = label.as_ref().and_then(|label| params.iter().position(|name| name == label)).unwrap_or(n);
+            let (Some(told), Some(got)) = (kind(n), self.plainly(arg)) else { continue };
+            let want = match told {
+                "integer" | "number" | "boolean" => "integer",
+                "text" => "string",
+                told => super::words::type_meant(told),
+            };
+            // a thing is a number to the game, and `-1` is nobody
+            if got == want || want == "integer" && got != "string" || got == "integer" && want != "string" {
+                continue;
+            }
+            return Err(format!("`{}` of `{}` is a {}, and this is a {}", crate::pascal::camel(&params[n], false), called(), said_type(told), said_kind(&got)));
+        }
+        Ok(())
+    }
+
     fn call(&mut self, callee: &Expr, args: &[(Option<String>, Expr)]) -> Res<()> {
         let name = match callee {
             Expr::Name(name) => name,
@@ -1461,7 +1710,8 @@ impl<'n, 'a> Block<'n, 'a> {
                 None => format!("there is no script called `{name}`"),
             });
         };
-        let given = self.labelled(params.to_vec(), args)?;
+        self.fits(name, params, args)?;
+        let given = self.placed(params.to_vec(), args)?;
         let script = Arg::Str(format!("script_{name}"));
         self.push(self.native.codes.call_script, std::iter::once(script).chain(given).collect());
         Ok(())
@@ -1761,6 +2011,24 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             _ => Err("this is not a question".to_owned()),
         }
+    }
+}
+
+/// A type as the modder writes it.
+fn said_type(word: &str) -> String {
+    match word {
+        "integer" | "number" | "boolean" | "text" => word.to_owned(),
+        word => crate::pascal::camel(word, true),
+    }
+}
+
+/// What a value is, in a message.
+fn said_kind(kind: &str) -> String {
+    match kind {
+        "integer" => "number".to_owned(),
+        "string" => "text".to_owned(),
+        "pos" => "position".to_owned(),
+        kind => said_type(super::words::head_said(kind)),
     }
 }
 

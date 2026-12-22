@@ -40,13 +40,19 @@ end;
 5. `begin … end` tek satırda gerekmez (Pascal'daki gibi). `else`'ten önce `;` Pascal'da hatadır, burada **kabul edilir**.
 6. Karşılaştırma `and`/`or`'dan önce gelir: `if gold >= 5 and hour < 6 then` parantezsiz doğrudur (Pascal'dan bilerek ayrılır).
 7. Metin `'…'` ya da `"…"`. İçinde tırnak iki kez yazılır. Metnin içine değer `{gold}` ile girer.
+   Süslü ayraçta her değer yazılabilir: `{warehousePrice * 2}`, `{gold div 2}`, `{Praven[slotGrip]}`, `{Pay(5)}`; bir şeyin
+   kendisi adıyla görünür (`{Praven}` = `{Praven.name}`). Seçeneğin yazısı da öyledir; değeri `when`'den hemen sonra
+   hesaplanır. Önünde kod çalışmayan yazıda (görev adı, `string`) yalnız sabitler olur. Çözülemeyen ad derleme hatasıdır;
+   oyunun kendi işaretleri (`{playername}`, `{sir/madam}`, `{!}`) olduğu gibi kalır.
 8. Yorum `// …`, `(* … *)`. `{ … }` yorum değildir; metinlerdeki `{gold}` ile karışmasın diye.
 9. Bir ad iki şeye uyuyorsa ve yerinden anlaşılmıyorsa tür öne yazılır: `Scene.Praven`. UW söyler, tahmin etmez.
 10. Yazmaç (`reg0`, `s4`, `pos1`), slot numarası, sabit nokta çarpanı, kayıt sırası ve bit bayrağı dilde yoktur.
     Motorun kendisinin okuduğu tek tük yazmaç `result`, `answer` gibi adla görünür.
 
 Denetim: `if … then … else`, `case … of`, `for x in liste do`, `for i := 1 to 10 do` (`downto`), `while … do`,
-`repeat … until`, `continue`, `break`, `exit`, `inc`, `dec` (`pascal/loops.rs` oyunda olan döngülere çevirir). Olaylar: `on <olay> do`, `every 3 seconds do`.
+`repeat … until`, `continue`, `break`, `exit`, `inc`, `dec` (`pascal/loops.rs` oyunda olan döngülere çevirir). Olaylar: `on <olay> do`, `every 3 seconds do`;
+ikisi de `do`'dan sonra, `begin`'den önce `var` alır. Yordam çağrısında değerlerin sayısı ve belli olan türü denetlenir.
+`var` ile yazılan bir değişken her yolda değer almıyorsa 0'dan (yazı boştan) başlar.
 
 ## 3. Sessiz bağlar
 

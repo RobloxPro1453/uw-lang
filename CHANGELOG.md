@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- **A text shows any value, or the build says why not**: `{companyPrice + 1}`, `{gold div 2}`, `{Praven[slotGrip]}`, constants and calls work between braces, in an option's label too. A thing shows its name (`{Praven}`), not its number. What cannot be worked out used to reach the player as it was written; it is an error with its line and the nearest name.
+- A call is checked: too few or too many values, or a text where a town belongs, is an error that says what the procedure takes. So is a number where a text belongs: `message(5)`.
+- `var` works in `every … do` and `on … do`; a stray `var`, `begin` or `end` says what is wrong with it. A `case` with the same value twice, or `5..1`, is an error.
+- A variable or a menu's name that got a value in only one branch starts from 0 or an empty text; it showed another menu's value.
+- A new quest outside `AllQuests` gets a note: the game never ends it by itself.
+- `uw words <part of a name>` finds a word and says what it is, and `uw explain countMembersOfType` knows the names as UW writes them.
+- Fixed: a card of one's own kind could not hold an apostrophe between `"…"`; one's own `partyTemplate` was not known by its name alone; `uw words | head` crashed; the `card Guard` example of a new project's README lacked its faction.
 - **`uw test`: a robot plays your mod and says what it broke.** It makes every choice it finds in menus and conversations, lets a month pass, and plays the game without the mod beside it, so only your own mistakes are reported: a menu nobody can leave, a conversation that breaks off, gold for nothing, a party or troop that does not exist, division by zero, endless loops, choices nobody ever sees. Each comes with the file and line and the shortest list of `uw play` commands that shows it. `*.play` files in the project run first as your own tests.
 - **`uw new --from "<folder>"` also opens a mod's Module System source** (the folder with `module_scripts.py`): the source is built in a copy, never written into, and the project has the names its authors gave to local variables and slots. It needs Python 2.7, as the source itself does; a source is a program and runs on your computer when it is built, so open only those you trust. Pictures and sounds come from the mod's folder when the game has it.
 - **The robot of `uw test` lives on with what it has**: it keeps the game wherever something of yours was done and goes on from there, so it buys the second warehouse and sends the caravan. A bare `{word}` in a shown text is found, and a line of the game's talk is no longer called yours.

@@ -23,6 +23,33 @@ pub const RECORDS: [&str; 27] = [
 struct Book {
     card: Vec<Kind>,
     list: Vec<List>,
+    #[serde(default)]
+    watched: Vec<Watched>,
+}
+
+/// A group the game looks after by itself.
+#[derive(Debug, Deserialize)]
+struct Watched {
+    table: String,
+    group: String,
+    /// what does not happen to those outside
+    missed: String,
+}
+
+/// A note for each new record that stands outside a group the game looks after.
+pub fn unwatched(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Vec<String> {
+    let mut out = Vec::new();
+    for watched in &book().watched {
+        let (Some(values), Some(table)) = (records.get(&watched.table), atlas.tables.get(&watched.table)) else { continue };
+        let Ok(end) = super::place::end_of(atlas, &watched.table, &watched.group) else { continue };
+        let theirs: HashSet<&str> = table.entries.iter().filter_map(|entry| entry.name.as_deref()).collect();
+        let behind = values.iter().filter_map(name_of).skip_while(|name| *name != end).filter(|name| !theirs.contains(name));
+        out.extend(behind.map(|name| {
+            let (name, group) = (uw_core::pascal::camel(name, true), uw_core::pascal::camel(&watched.group, true));
+            format!("note: {name} is not one of `{group}`, so {}; for that write `group := {group};` in it (a saved game from before will not fit)", watched.missed)
+        }));
+    }
+    out
 }
 
 /// A kind of card the game has no kind of record for.

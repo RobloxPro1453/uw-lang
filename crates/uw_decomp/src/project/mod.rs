@@ -16,6 +16,7 @@ pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
 
+pub use cards::unwatched;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -1262,6 +1263,7 @@ Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Se
       begin
         name := '{Self.nick}';
         level := 12;
+        faction := Commoners;
       end;
       every 24 hours do
         Player.removeGold(Self.wage);

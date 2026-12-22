@@ -120,6 +120,26 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     server.wait().expect("the server ends");
 }
 
+fn a_text_says_what_it_can_and_the_rest_is_an_error(dir: &Path, atlas: &str) {
+    let own = dir.join("own_texts.uw");
+    let project = dir.to_str().expect("utf-8 path");
+    let check = |text: &str| {
+        std::fs::write(&own, text).expect("write");
+        uw(&["new", "--check", project, "--atlas", atlas])
+    };
+    let menu = |label: &str| format!("const ownPrice = 20;\nmenu OwnMenu;\nbegin\n  text := 'x';\n  option OwnOption '{label}' when Player.gold > ownPrice do\n    screen.return();\nend;\n");
+    let (ok, text) = check(&menu("{Player} has {Player.gold}, {ownPrice + 1} needed, {Player[900]}"));
+    assert!(ok, "{text}");
+    let (ok, text) = check(&menu("{ownPrize}"));
+    assert!(!ok && text.contains("own_texts.uw: line 5") && text.contains("did you mean `{ownPrice}`"), "{text}");
+    let quest = |text: &str| format!("const ownPrice = 20;\nquest OwnQuest;\nbegin\n  name := '{text}';\n  description := 'y';\nend;\n");
+    let (ok, text) = check(&quest("costs {ownPrice * 2}, {sir/madam}"));
+    assert!(ok, "{text}");
+    let (ok, text) = check(&quest("costs {Player.gold}"));
+    assert!(!ok && text.contains("no code runs before this text"), "{text}");
+    std::fs::remove_file(&own).expect("remove");
+}
+
 #[test]
 fn the_whole_game_is_written_read_back_and_changed_in_place() {
     let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/uw-staging/atlas.json");
@@ -139,6 +159,7 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     assert!(ok && text.contains(" 0 different"), "{text}");
 
     an_editor_is_told_what_is_wrong_and_where_things_are(&dir, atlas);
+    a_text_says_what_it_can_and_the_rest_is_an_error(&dir, atlas);
 
     // one change, one added record, one removed line of talk
     change(&dir.join("menus/camp.uw"), "Resume travelling.", "Yola devam.");

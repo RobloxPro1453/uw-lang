@@ -14,8 +14,9 @@ use uw_atlas::Atlas;
 use crate::model::{entry_hint, kind_of};
 
 const USAGE: &str = "usage:
-  uw words [folder] [--json] [--atlas <atlas.json>]
-      list every name a .uw file may use, one per line;
+  uw words [<part of a name>] [folder] [--json] [--atlas <atlas.json>]
+      with a part of a name: what contains it, the words of UW first and what each is;
+      without: list every name a .uw file may use, one per line;
       --json: {\"label\":\"praven\",\"kind\":\"name|word|field|keyword\",\"detail\":\"…\", \"table\":\"parties\"|null}
       table: the raw atlas table of a game name (parties, ...); null for word/field/keyword
   uw words --core
@@ -543,6 +544,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut json = false;
     let mut atlas = None;
     let mut dir = None;
+    let mut query: Option<&str> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -551,7 +553,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 Some(path) => atlas = Some(PathBuf::from(path)),
                 None => return crate::fail("--atlas needs a path"),
             },
-            _ if dir.is_none() => dir = Some(PathBuf::from(arg)),
+            _ if dir.is_none() && std::path::Path::new(arg).is_dir() => dir = Some(PathBuf::from(arg)),
+            _ if query.is_none() && !arg.starts_with('-') => query = Some(arg),
             _ => return crate::fail(&format!("unexpected argument '{arg}'\n{USAGE}")),
         }
     }
@@ -561,28 +564,51 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(message) => return crate::fail(&message),
     };
     let dir = dir.canonicalize().unwrap_or(dir);
-    let words = match collect(&dir, atlas) {
+    let mut words = match collect(&dir, atlas.clone()) {
         Ok(words) => words,
         Err(message) => return crate::fail(&message),
     };
-    for word in &words {
-        if json {
-            println!("{}", word_json(word));
-        } else {
-            println!("{:<28} {:<8} {}", word.label, word.kind, word.detail);
+    let mut out = String::new();
+    if let Some(query) = query {
+        let part = query.to_lowercase().replace('_', "");
+        words.retain(|word| word.label.to_lowercase().replace('_', "").contains(&part));
+        if !json {
+            let found = match open_atlas(&dir, atlas) {
+                Ok(atlas) => crate::uw_names::matching(&atlas, query),
+                Err(message) => return crate::fail(&message),
+            };
+            if found.is_empty() && words.is_empty() {
+                return crate::fail(&format!("no name contains `{query}`"));
+            }
+            for (name, what) in found {
+                out.push_str(&format!("{name:<44} {what}\n"));
+            }
         }
     }
+    for word in &words {
+        if json {
+            out.push_str(&format!("{}\n", word_json(word)));
+        } else {
+            out.push_str(&format!("{:<28} {:<8} {}\n", word.label, word.kind, word.detail));
+        }
+    }
+    // `uw words | head` closes the pipe before the end: nothing went wrong
+    let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), out.as_bytes());
     ExitCode::SUCCESS
 }
 
-/// Every word of `dir`, in that order: game names, `fn` words, object fields, keywords.
-pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
+fn open_atlas(dir: &Path, atlas: Option<PathBuf>) -> Result<Atlas, String> {
     let path = atlas
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(|| crate::build::find_up(dir, crate::ATLAS_REL))
         .or_else(crate::find_atlas)
         .ok_or_else(crate::no_atlas)?;
-    let atlas = Atlas::from_path(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    Atlas::from_path(&path).map_err(|err| format!("{}: {err}", path.display()))
+}
+
+/// Every word of `dir`, in that order: game names, `fn` words, object fields, keywords.
+pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
+    let atlas = open_atlas(dir, atlas)?;
     let mut words = Vec::new();
     let mut seen = BTreeSet::new();
 

@@ -53,6 +53,7 @@ mod self_update;
 mod setup;
 mod tr;
 mod tui;
+mod uw_names;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -191,7 +192,7 @@ const USAGE: &str = "usage:
       [folder]: with --json, the project folder whose names.uw is read (default: this folder)
       --tr: the official Turkish csv folder (Modules/Native/languages/tr), to show the
       Turkish in-game text too (the default install is used when it is not given)
-  uw words [folder] [--json] [--atlas <atlas.json>]
+  uw words [<part of a name>] [folder] [--json] [--atlas <atlas.json>]
       every name a .uw file may use (game names, lib/fns words, object fields, keywords),
       one per line: --json gives {\"label\",\"kind\",\"detail\"} (kind: name|word|field|keyword)
       --core: core-language words as JSON lines; --editor-json: one JSON document for editor generators

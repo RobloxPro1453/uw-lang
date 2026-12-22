@@ -15,6 +15,9 @@
 #                the new one is taken again
 #   counted    = a number in the game's own code that is how long the list is; it follows the list
 #   every      = the partners stand this far apart (1 when not said)
+#
+# [[watched]]  a group the game goes through by itself. A new record outside of it gets a note when the mod is built.
+#   missed     = what does not happen to it
 
 [[card]]
 word = "kingdom"
@@ -241,3 +244,9 @@ beside = [
     { property = "woman_to_woman", first = "str_npc1_woman_to_woman" },
     { property = "turn_against", first = "str_npc1_turn_against" },
 ]
+
+# simple_triggers: once a day `try_for_range, ":quest_no", all_quests_begin, all_quests_end` ends what ran out
+[[watched]]
+table = "quests"
+group = "all_quests"
+missed = "the game does not count its days (`expirationDays`) and never ends it by itself"

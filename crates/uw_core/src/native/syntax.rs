@@ -209,6 +209,14 @@ pub fn parse_condition(text: &str, lists: bool) -> Res<Cond> {
     parser.condition()
 }
 
+/// One value that is all of `text`.
+pub fn parse_value(text: &str, lists: bool) -> Option<Expr> {
+    let mut parser = Parser { toks: tokens(text).ok()?, at: 0, depth: 0, bare: false, lists };
+    let value = parser.sum().ok()?;
+    parser.lines();
+    matches!(parser.peek(), Tok::End).then_some(value)
+}
+
 impl Parser {
     fn peek(&self) -> &Tok {
         &self.toks[self.at.min(self.toks.len() - 1)].1

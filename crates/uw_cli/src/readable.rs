@@ -554,6 +554,10 @@ impl<'a> Project<'a> {
                         project.new_params.push(format!("{id}("));
                     }
                     project.native.set_script(&id, params);
+                    let first = text.lines().skip(n + 1).map(str::trim).find(|line| !line.is_empty());
+                    let told = first.and_then(|line| line.strip_prefix("var ")).unwrap_or_default().split(',');
+                    let told: Vec<(String, String)> = told.filter_map(|one| one.split_once('=')).map(|(name, kind)| (name.trim().to_owned(), kind.trim().to_owned())).collect();
+                    project.native.set_script_kinds(&id, &told);
                 }
                 if !project.entries.contains_key(&(schema.table.as_str(), id.clone()))
                     && let Some(tag) = atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
@@ -573,6 +577,8 @@ impl<'a> Project<'a> {
                 errors.push(format!("{}: line {line}: {message}", file.display()));
             }
         }
+        let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
+        project.native.be_strict(blocks.iter().map(Vec::as_slice));
         if errors.is_empty() { Ok(project) } else { Err(errors) }
     }
 
@@ -678,11 +684,13 @@ impl<'a> Project<'a> {
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
         let mut own = None;
+        let mut starts = None;
         if schema.table == "menus"
             && let Some((first, rest)) = opening(text)
         {
             let kept = native::read::kept(&self.native, first, &rest, &exact.names);
             if !kept.is_empty() {
+                starts = Some((first, native::read::starts(&self.native, first, &kept)));
                 own.insert(exact.clone()).names.extend(kept);
             }
         }
@@ -698,6 +706,8 @@ impl<'a> Project<'a> {
                     .map_err(|e| format!("{e} (a script called here keeps texts of its own)"))?,
                 None => read(&self.native, text, script.as_deref(), exact)?,
             };
+            let opens = starts.as_ref().filter(|(first, _)| text.strip_prefix(first).is_some_and(|rest| rest.is_empty() || rest.starts_with("\nmessage(")));
+            let ops: Vec<RawOp> = opens.map(|(_, ops)| to_raw(ops.clone())).into_iter().flatten().chain(ops).collect();
             self.changed.lock().expect("no reader panicked").insert(text.to_owned(), (script.clone(), to_native(&ops)));
             let slips = native::read::suspects(&self.native, text, script.as_deref(), exact);
             match slips.into_iter().find(|(name, _)| !self.native_locals().contains(name)) {
@@ -709,6 +719,10 @@ impl<'a> Project<'a> {
         if schema.table == "menus" {
             fill_menu(&mut value, &exact.names);
         }
+        settle(&self.native, &mut value).map_err(|(inside, message)| {
+            let line = text.lines().position(|line| line.contains(&format!("{{{inside}"))).map_or(1, |line| line + 1);
+            format!("line {line}: {message}")
+        })?;
         let mut own = Vec::new();
         form::own_refs(&value, &mut own);
         for (table, name) in own {
@@ -812,6 +826,21 @@ impl<'a> Project<'a> {
             }
             Err(message) => Err(format!("{message}\n{}", text.lines().take(12).collect::<Vec<_>>().join("\n"))),
         }
+    }
+}
+
+/// Every text of a record that no code runs before, with its constants as numbers ([`native::read::settle_text`]).
+/// The ones that code shows have their values already.
+fn settle(native: &Native, value: &mut Json) -> Result<(), (String, String)> {
+    match value {
+        Json::String(text) if text.contains('{') => {
+            let new = native::read::settle_text(native, text)?;
+            *text = new;
+            Ok(())
+        }
+        Json::Array(items) => items.iter_mut().try_for_each(|item| settle(native, item)),
+        Json::Object(map) => map.values_mut().try_for_each(|item| settle(native, item)),
+        _ => Ok(()),
     }
 }
 

@@ -56,7 +56,7 @@ fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
             at += 1;
         } else if rest.starts_with("//") {
             at += rest.find('\n').unwrap_or(rest.len());
-        } else if c == '\'' {
+        } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).unwrap_or_else(|| rest.find('\n').unwrap_or(rest.len()));
             out.push(Piece { token: Token::Text(rest[1..len.max(2) - 1].to_owned()), at: at..at + len, line });
             at += len;
@@ -309,7 +309,7 @@ fn fill(body: &str, name: &str, says: &BTreeMap<String, String>) -> String {
                 if let Some(value) = one {
                     n += 2;
                     end = pieces[n].at.end;
-                    let sum = !value.starts_with(['(', '[', '\'']) && [" + ", " - ", " * ", " / ", " div ", " mod "].iter().any(|sign| value.contains(sign));
+                    let sum = !value.starts_with(['(', '[', '\'', '"']) && [" + ", " - ", " * ", " / ", " div ", " mod "].iter().any(|sign| value.contains(sign));
                     Some(if sum { format!("({value})") } else { value.clone() })
                 } else {
                     own_name(word, name)
@@ -347,7 +347,12 @@ fn in_text(text: &str, name: &str, says: &BTreeMap<String, String>) -> String {
         out.push_str(&rest[..from]);
         let value = inside.trim().strip_prefix("Self.").and_then(|one| says.get(&snake(one)));
         match value {
-            Some(value) if value.starts_with('\'') => out.push_str(&value[1..value.len() - 1]),
+            Some(value) if value.starts_with(['\'', '"']) => {
+                // it may stand between quotes of the other kind
+                let (theirs, ours) = (&value[..1], &text[..1]);
+                let inside = value[1..value.len() - 1].replace(&theirs.repeat(2), theirs);
+                out.push_str(&inside.replace(ours, &ours.repeat(2)));
+            }
             Some(value) if value.starts_with(|c: char| c.is_ascii_digit() || c == '-') => out.push_str(value),
             Some(value) => out.push_str(&format!("{{{value}}}")),
             None if inside.contains(['S', 's']) => out.push_str(&format!("{{{}}}", fill(inside, name, says))),
@@ -368,6 +373,15 @@ mod tests {
         let mut cards = Cards::default();
         let rest = cards.learn(Path::new("guard.uw"), GUARD, &|word| word == "troop").unwrap();
         (cards, rest)
+    }
+
+    #[test]
+    fn a_text_of_a_card_may_hold_the_other_quote() {
+        let mut cards = Cards::default();
+        let kind = "card Note(words);\nbegin\n  procedure SelfShow;\n  begin\n    message('{Self.words}');\n    message(\"{Self.words}\");\n  end;\nend;\n";
+        cards.learn(Path::new("note.uw"), kind, &|word| word == "troop").unwrap();
+        let (_, made) = cards.lay("note First;\nbegin\n  words := \"Jack's (1; 2)\";\nend;\n").unwrap();
+        assert!(made[0].text.contains("message('Jack''s (1; 2)');") && made[0].text.contains("message(\"Jack's (1; 2)\");"), "{}", made[0].text);
     }
 
     #[test]
