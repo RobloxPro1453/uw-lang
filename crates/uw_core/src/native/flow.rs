@@ -344,7 +344,8 @@ pub(super) const SPARE: std::ops::Range<i64> = 68..128;
 
 /// `ops` is a block as it compiles; `apart` the same block with some names in registers of their own (`names`:
 /// that register -> the one the name shares). Which of them do not find their value in the shared one?
-pub(super) fn strays(native: &Native, ops: &[Op], apart: &[Op], names: &HashMap<Reg, Reg>, registers: &Registers, outside: &HashSet<Reg>) -> HashSet<Reg> {
+/// `kept`: those a reader outside the block knows by their name.
+pub(super) fn strays(native: &Native, ops: &[Op], apart: &[Op], names: &HashMap<Reg, Reg>, kept: &HashSet<Reg>, registers: &Registers, outside: &HashSet<Reg>) -> HashSet<Reg> {
     let (shared, own) = (Flow::new(native, ops, Some(registers)), Flow::new(native, apart, Some(registers)));
     let mut out = HashSet::new();
     if ops.len() != apart.len() {
@@ -364,6 +365,15 @@ pub(super) fn strays(native: &Native, ops: &[Op], apart: &[Op], names: &HashMap<
         check(*reg, from, shared.uses.get(&(*op, names.get(reg).copied().unwrap_or(*reg))));
     }
     for reg in outside {
+        if let Some(mine) = kept.iter().find(|mine| names.get(mine) == Some(reg)) {
+            let there = shared.ends.get(reg);
+            match own.ends.get(mine) {
+                Some(from) => check(*reg, from, there),
+                None if there.is_some() => check(*reg, &From::new(), None),
+                None => {}
+            }
+            continue;
+        }
         if let Some(from) = own.ends.get(reg) {
             check(*reg, from, shared.ends.get(reg));
         } else if shared.ends.contains_key(reg) {

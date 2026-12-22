@@ -1236,6 +1236,14 @@ Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:
       who.removeGold(wage * days);
     end;
 
+Oyunda olana kendi dosyandan eklersin (`extend menu`, `extend troop`, `extend procedure` …):
+
+    extend menu Camp;
+    begin
+      option TellFortune 'Falına bak.' do
+        message('Yolun açık.');
+    end;
+
 Oyuna yeni bir şey tek kartla gelir; kartın gerisini (sahneler, dükkâncılar, yazılar, bayrak sırası) UW tamamlar:
 
     town MyTown;
@@ -1250,7 +1258,8 @@ kendi kartlarında durur (`factions/swadia.uw`, `troops/companions/borcha.uw`). 
 `arms := 'my_arms.png';`. Ana menünün arkası ve oyunun ayarları `game.uw` içindedir.
 
 `'Tırnak içi'` ekrandaki yazıdır; tırnaksız `Hunter` oyundaki şeyin kendisidir. `:=` değer verir, `=` karşılaştırır.
-Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`.
+Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`
+(yazıda `'{global.heroGold}'`); `message('…')` ekranın soluna yazar. `uw play .` modu oyunu açmadan uçbirimde dener.
 Hatalar yazarken görünsün diye: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 

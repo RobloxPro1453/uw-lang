@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use uw_core::pascal::{self, Made, Things};
+
 /// Lines that now stand in another file than the one they were written in.
 #[derive(Debug, Clone, PartialEq)]
 struct Moved {
@@ -14,6 +16,8 @@ struct Moved {
     instead: usize,
     from: PathBuf,
     from_line: usize,
+    /// ``(in `guard RedJack`)``: the card of the modder's own kind they were made for
+    of: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -69,6 +73,11 @@ fn inner(card: &[&str], line: &str) -> Option<(usize, String)> {
     Some((n, format!("{before}{said}{value}{}", &rest[rest.find([',', '}'])?..])))
 }
 
+/// The things a plain text adds to: kind and name.
+pub fn targets(plain: &str) -> Vec<(String, String)> {
+    plain.lines().filter_map(|line| head(line.strip_prefix("extend ")?)).map(|(kind, name)| (kind.to_owned(), name)).collect()
+}
+
 /// `(kind, name)` of a card's or a function's first line.
 fn head(line: &str) -> Option<(&str, String)> {
     let (kind, rest) = line.split_once(' ')?;
@@ -111,7 +120,7 @@ pub fn twice(texts: &mut [(PathBuf, Result<String, String>)]) {
 }
 
 /// Takes every `extend` out of the texts and puts what it says where it belongs.
-pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
+pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> Extended {
     struct Wish {
         file: PathBuf,
         line: usize,
@@ -143,14 +152,14 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
         }
         *plain = lines.join("\n");
     }
-    let mut out = Extended::default();
+    let mut out = made.clone();
     for wish in wishes {
         let place = texts.iter().position(|(_, text)| {
             text.as_ref().is_ok_and(|text| text.contains(&wish.name) && text.lines().any(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)))
         });
         let Some(place) = place else {
             let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
-            own.1 = Err(format!("{}: line {}: there is no {} called `{}` to extend", wish.file.display(), wish.line - 1, wish.kind, wish.name));
+            own.1 = Err(made.said(format!("{}: line {}: there is no {} called `{}` to extend", wish.file.display(), wish.line - 1, wish.kind, wish.name)));
             continue;
         };
         let file = texts[place].0.clone();
@@ -171,7 +180,7 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
                 && let Some((at, new)) = inner(&all[from + 1..end], body[*line])
             {
                 lines[from + 1 + at] = new;
-                out.moved.push(Moved { file: file.clone(), at: from + 2 + at, lines: 1, instead: 1, from: wish.file.clone(), from_line: wish.line + line });
+                out.moves(&file, from + 1 + at, 1, 1, made.written(&wish.file, wish.line + line));
                 continue;
             }
             let opens = |line: &str| line.trim() == "on open {";
@@ -187,16 +196,16 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
             } else if piece.word == "option" {
                 // the way out stays last
                 (there.iter().rfind(|part| part.word == "option").map_or(end, |last| from + 1 + last.first), 0)
+            } else if let Some(last) = there.last().filter(|last| code && all[from + 1 + last.first..from + 1 + last.end].iter().any(|line| line.trim() == "return" || line.trim().starts_with("return "))) {
+                // the answer is the last thing a function says
+                (from + 1 + last.first, 0)
             } else {
                 (end, 0)
             };
             let new: Vec<String> = body[first..last].iter().map(|line| (*line).to_owned()).collect();
             let count = new.len();
             lines.splice(at..at + instead, new);
-            for moved in out.moved.iter_mut().filter(|moved| moved.file == file && moved.at > at) {
-                moved.at = moved.at + count - instead;
-            }
-            out.moved.push(Moved { file: file.clone(), at: at + 1, lines: count, instead, from: wish.file.clone(), from_line: wish.line + first });
+            out.moves(&file, at, count, instead, made.written(&wish.file, wish.line + first));
         }
         *text = lines.join("\n");
     }
@@ -204,18 +213,56 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
 }
 
 impl Extended {
-    /// Where the modder wrote what stands in `line` of `file`.
-    fn written(&self, file: &Path, line: usize) -> (PathBuf, usize) {
+    /// Whether something written in `from` now stands in these lines (from 1) of `file`.
+    pub fn stands_in(&self, file: &Path, lines: std::ops::Range<usize>, from: &Path) -> bool {
+        self.moved.iter().any(|moved| moved.file == file && moved.from == from && moved.at < lines.end && moved.at + moved.lines > lines.start)
+    }
+
+    /// Puts what a card of the modder's own kind stands for at the end of the file it is in. The lines it takes.
+    pub fn lay(&mut self, file: &Path, text: &mut String, made: &Made, things: &Things) -> Result<std::ops::Range<usize>, String> {
+        let of = format!(" (in `{}`, {} line {})", made.card, file.display(), made.used);
+        let plain = pascal::read(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.from_line + e.line - 1, e.message))?;
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        let (at, lines) = (text.matches('\n').count() + 1, plain.lines().count());
+        text.push_str(&plain);
+        text.push_str(if plain.ends_with('\n') { "" } else { "\n" });
+        self.moved.push(Moved { file: file.to_path_buf(), at, lines, instead: 0, from: made.from.clone(), from_line: made.from_line, of });
+        Ok(at..at + lines)
+    }
+
+    /// `lines` lines come in front of the line `at` (from 0) of `file`, for the `instead` that stood there.
+    fn moves(&mut self, file: &Path, at: usize, lines: usize, instead: usize, (from, from_line, of): (PathBuf, usize, &str)) {
+        let (mut inside, mut rest) = (false, Vec::new());
+        for moved in self.moved.iter_mut().filter(|moved| moved.file == file) {
+            if moved.at > at {
+                moved.at = moved.at + lines - instead;
+            } else if at + 1 < moved.at + moved.lines {
+                // these came from elsewhere themselves: one part stays before, one comes behind
+                inside = true;
+                let before = at + 1 - moved.at;
+                let behind = moved.lines.saturating_sub(before + instead);
+                rest.push(Moved { at: at + 1 + lines, lines: behind, instead: 0, from_line: moved.from_line + before + instead, ..moved.clone() });
+                moved.lines = before;
+            }
+        }
+        self.moved.extend(rest);
+        self.moved.push(Moved { file: file.to_path_buf(), at: at + 1, lines, instead: if inside { 0 } else { instead }, from, from_line, of: of.to_owned() });
+    }
+
+    /// Where the modder wrote what stands in `line` of `file`, and for which card.
+    fn written(&self, file: &Path, line: usize) -> (PathBuf, usize, &str) {
         let mut own = line;
         for moved in self.moved.iter().filter(|moved| moved.file == file) {
             if (moved.at..moved.at + moved.lines).contains(&line) {
-                return (moved.from.clone(), moved.from_line + line - moved.at);
+                return (moved.from.clone(), moved.from_line + line - moved.at, &moved.of);
             }
             if line >= moved.at + moved.lines {
                 own = own + moved.instead - moved.lines;
             }
         }
-        (file.to_path_buf(), own)
+        (file.to_path_buf(), own, "")
     }
 
     /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
@@ -225,8 +272,8 @@ impl Extended {
         let path = Path::new(file.trim_start());
         match rest[..digits].parse() {
             Ok(line) if self.moved.iter().any(|moved| moved.file == path) => {
-                let (file, line) = self.written(path, line);
-                format!("{}: line {line}{}", file.display(), &rest[digits..])
+                let (file, line, of) = self.written(path, line);
+                format!("{}: line {line}{}{of}", file.display(), &rest[digits..])
             }
             _ => error,
         }
@@ -239,7 +286,7 @@ mod tests {
 
     fn run(game: &str, own: &str) -> (String, String, Extended) {
         let mut texts = vec![(PathBuf::from("camp.uw"), Ok(game.to_owned())), (PathBuf::from("own.uw"), Ok(own.to_owned()))];
-        let extended = put(&mut texts);
+        let extended = put(&mut texts, Extended::default());
         let mut texts = texts.into_iter().map(|(_, text)| text.unwrap_or_else(|error| error));
         (texts.next().unwrap(), texts.next().unwrap(), extended)
     }
@@ -260,6 +307,19 @@ mod tests {
         assert_eq!(extended.said("camp.uw: line 8: bad".into()), "camp.uw: line 7: bad");
         assert_eq!(extended.said("camp.uw: line 14: bad".into()), "camp.uw: line 10: bad");
         assert_eq!(extended.said("other.uw: line 14: bad".into()), "other.uw: line 14: bad");
+    }
+
+    #[test]
+    fn a_card_of_an_own_kind_that_is_added_to_keeps_its_lines() {
+        let (of, file) = (" (in x)".to_owned(), PathBuf::from("camp.uw"));
+        let made = Extended { moved: vec![Moved { file: file.clone(), at: 4, lines: 5, instead: 0, from: "kind.uw".into(), from_line: 10, of }] };
+        let own = "a\nextend troop b {\n    x 1\n    y 2\n}\n";
+        let mut texts = vec![(file, Ok("\n\n\ntroop b {\n    x 0\n    z 3\n    w 4\n}\nlast\n".to_owned())), (PathBuf::from("own.uw"), Ok(own.to_owned()))];
+        let extended = put(&mut texts, made);
+        assert_eq!(texts[0].1.as_deref(), Ok("\n\n\ntroop b {\n    x 1\n    z 3\n    w 4\n    y 2\n}\nlast\n"));
+        let said = |line: usize| extended.said(format!("camp.uw: line {line}: bad"));
+        assert_eq!([said(5), said(6), said(7)], ["own.uw: line 3: bad", "kind.uw: line 12: bad (in x)", "kind.uw: line 13: bad (in x)"]);
+        assert_eq!([said(8), said(9), said(10)], ["own.uw: line 4: bad", "kind.uw: line 14: bad (in x)", "camp.uw: line 4: bad"]);
     }
 
     #[test]
@@ -286,6 +346,8 @@ mod tests {
     fn a_function_goes_on_and_what_is_not_there_is_said() {
         let (game, ..) = run("fn pay(who) {\n    a = 1\n}\n", "extend fn pay {\n    b = 2\n}\n");
         assert_eq!(game, "fn pay(who) {\n    a = 1\n    b = 2\n}\n");
+        let (game, ..) = run("fn pay(who) {\n    a = 1\n    return a\n}\n", "extend fn pay {\n    b = 2\n}\n");
+        assert_eq!(game, "fn pay(who) {\n    a = 1\n    b = 2\n    return a\n}\n");
         let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");
         assert_eq!(own, "own.uw: line 2: there is no menu called `kamp` to extend");
     }

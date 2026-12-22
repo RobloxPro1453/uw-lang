@@ -13,6 +13,12 @@ use uw_atlas::Atlas;
 use super::place::{name_of, Place};
 use crate::records::Schema;
 
+/// What the game's own records are called.
+pub const RECORDS: [&str; 27] = [
+    "animation", "dialog", "faction", "info_page", "item", "map_icon", "menu", "mesh", "mission_template", "track", "particle_system", "party", "party_template",
+    "postfx_param", "presentation", "quest", "scene_prop", "scene", "script", "simple_trigger", "skill", "skin", "sound", "string", "tableau_material", "trigger", "troop",
+];
+
 #[derive(Debug, Deserialize)]
 struct Book {
     card: Vec<Kind>,

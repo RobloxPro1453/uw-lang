@@ -31,6 +31,8 @@ pub struct Exact {
     blocks: HashMap<String, (String, Option<Vec<Op>>)>,
     /// what the text calls Native's registers: `{hero_name}` is `{s4}`
     pub names: HashMap<String, Reg>,
+    /// those of `names` that one block of the record leaves for the others: they keep their register
+    pub kept: HashSet<String>,
     /// text registers the block's own texts may not have: a script it calls has them ([`clashes`])
     pub avoid: HashSet<Reg>,
     /// what something reads after the blocks, by its number
@@ -69,6 +71,10 @@ impl Exact {
     pub fn text_of(&self, ops: &[Op]) -> Option<&str> {
         self.blocks.values().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()
     }
+    /// The blocks that say `name`, as the game has them.
+    pub(super) fn texts_with(&self, name: &str) -> impl Iterator<Item = &str> {
+        self.blocks.values().map(|(text, _)| text.as_str()).filter(move |text| super::write::says(text, name))
+    }
     /// The same without whole blocks: what a text with any change in it compiles to.
     pub fn lines_only(&self) -> Exact {
         Exact { blocks: HashMap::new(), ..self.clone() }
@@ -88,6 +94,7 @@ impl Exact {
         self.texts.extend(other.texts);
         self.registers = self.registers.take().or(other.registers);
         self.names.extend(other.names);
+        self.kept.extend(other.kept);
         for (line, ops) in other.lines {
             match ops {
                 Some(ops) => self.add_line(&line, &ops),

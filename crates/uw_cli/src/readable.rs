@@ -225,6 +225,7 @@ impl Printer<'_, '_> {
         let names = |op: usize, arg: usize| self.entry.names.get(&format!("{base}{op}.{arg}")).map(String::as_str);
         self.shared = native::shape::kept_names(self.native, &ops, &names, &reads.registers, &outside, &locals);
         self.exact.names.extend(self.shared.iter().map(|(reg, name)| (name.clone(), *reg)));
+        self.exact.kept.extend(self.shared.values().cloned());
     }
 
     /// What is read after the block at `path`, outside of it. `said` comes with the block itself.

@@ -4,6 +4,7 @@
 //! that text into Pascal and back. Both directions go through one tree ([`tree`]), and the plain text a Pascal
 //! file becomes keeps every statement on the line the modder wrote it on, so an error names the right line.
 
+mod cards;
 mod plain;
 mod read;
 mod token;
@@ -11,6 +12,7 @@ mod write;
 
 use std::collections::HashMap;
 
+pub use cards::{Cards, Made};
 pub use read::read;
 pub use token::{camel, snake, Error, RESERVED};
 pub use write::write;
@@ -76,7 +78,7 @@ impl Things {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
                 let kind = snake(kind);
-                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end") && line[kind.len()..].starts_with(' ') {
+                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card") && line[kind.len()..].starts_with(' ') {
                     self.add(&meant(&kind), &snake(name));
                 }
             }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use uw_core::pascal::{self, Things};
+use uw_core::pascal::{self, Cards, Made, Things};
 
 use super::extend::{self, Extended};
 use super::extras::Extras;
@@ -29,6 +29,17 @@ pub struct Sources {
     pub extras: Extras,
     /// what one file says of another one's things
     pub extended: Extended,
+    /// its own kinds of card
+    pub cards: Cards,
+}
+
+/// A word that begins something already, so no card can be called that.
+pub fn taken(word: &str) -> bool {
+    super::kind_meant(word) != word
+        || super::KINDS.iter().any(|(kit, _)| *kit == word)
+        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "game" | "begin" | "end")
+        || super::cards::kind(word).is_some()
+        || super::cards::RECORDS.contains(&word)
 }
 
 /// What was read last, and the text it was read from: a build asks twice for the same files.
@@ -52,19 +63,36 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default() };
         }
+        let mut cards = Cards::default();
+        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
+        let mut made: Vec<(usize, Made)> = Vec::new();
+        let raw: Vec<_> = raw.into_iter().enumerate().map(|(at, (file, text))| {
+            let laid = text.and_then(|text| cards.lay(&text).map_err(|e| format!("{}: {e}", file.display())));
+            (file, laid.map(|(text, all)| {
+                made.extend(all.into_iter().map(|one| (at, one)));
+                text
+            }))
+        }).collect();
         let mut things = Things::default();
         things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
+        made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
         let texts = each(raw, &|(file, text)| {
             let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
             (file.clone(), text)
         });
         let mut extras = Extras::default();
         let mut texts: Vec<(PathBuf, Result<String, String>)> = texts;
+        let mut extended = Extended::default();
+        for (at, one) in &made {
+            let (file, text) = &mut texts[*at];
+            let laid = text.as_mut().ok().and_then(|text| extended.lay(file, text, one, &things).err());
+            laid.into_iter().for_each(|error| *text = Err(error));
+        }
         extend::twice(&mut texts);
-        let extended = extend::put(&mut texts);
+        let extended = extend::put(&mut texts, extended);
         for (file, text) in &mut texts {
             if let Ok(plain) = text {
                 *text = extras.take(plain, file).map_err(|e| format!("{}: {e}", file.display()));
@@ -75,7 +103,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards }
     }
 
     /// The text of one of the files it was opened with.

@@ -33,6 +33,10 @@
 - `companion` cards: `companion Borcha;` holds all a companion says, whom he likes and quarrels with, his home and price; a new companion is one card (not tried in the game yet).
 - A new `lord` or `lady` stands on their own: Native would have made a new lord the son of whoever stands twelve places before him. Family, age and character can be said on the card (`spouse := LadyElif;`).
 - More names: `Borcha` for `Npc1`, `SwadianCulture` for `Culture_1`.
+- **`uw new <mod> --from "<another mod>"` opens any compiled mod as UW text**, its sources are not needed (Viking Conquest: 20,290 records, Napoleonic Wars: 6,855). `uw build` in that folder writes the mod again.
+- **`--with "<another>"` puts two mods into one project**: what each changed in Native is joined record by record, and inside a script operation by operation. Every place both changed is listed (not tried in the game yet).
+- **`extend menu Camp; begin … end;`** adds to a thing of the game from a file of your own: an option to a menu, a value to a troop (`level := 9;`), lines to the end of a procedure.
+- `uw build` writes the game's files itself: a Pascal project needs neither Python nor the Module System. A big mod builds in 8 seconds.
 - Zed and VS Code colour the Pascal text: `begin … end`, single-quoted texts, cards and their fields, names of the game.
 
 ## [0.4.0] - 2026-12-20
