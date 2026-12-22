@@ -2,6 +2,21 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
+## Paralel cepheler (2026-12-23, yarım; önce bunu bitir)
+
+Dört Opus ajanı ayrı dalda durdu (hepsi WIP, **birleştirme öncesi test şart**); aynı ajana SendMessage ile ya da dalın üstünde devam edilir:
+
+| Dal (`worktree-agent-…`) | Biten | Kalan |
+|---|---|---|
+| `a25a309e6d5681494` görev + konuşma | `X.start/finish/fail/note`, `questions:`, konuşmada `if`/`say when`, parçalar inn/guildjob/companion | inn ve companion oyunu geçmedi (uw_sim yer sınırı düzeltildi, denenmedi), testler hiç koşmadı |
+| `acfd2db03858c8668` tuzaklar | `kit-meta/traps.toml` kuralları, kayıt bozma raporu | Native'de 2 yanlış alarm (`stuck`), `--with` çakışmaları, hız |
+| `a813e2dddd08a3778` taklit | sahne kaba oynanıyor, robot süre sınırlı | harita kovalama denenmedi, testler yok |
+| `a3cf830ced72dff2d` editör | modu tanıyan tamamlama, hızlı düzeltme, gezinme (yazıldı) | açılış yavaşladı (30 sn'den 59 sn'ye), test yok |
+
+Sekiz DeepSeek yazarı yalnız kılavuzla mod yazdı: 7 çalışıyor, 1 kısmen (battle). Dil takılmaları `main`'de kapandı; kalan: `uw check`
+başarıda susuyor, `uw explain Town/screen/list/every` UW'nin kendi sözünü anlatmıyor, `uw add --to` tam yolu demiyor, kılavuzda liste
+satırları / `on open` / diziler / `const` bloğu / `.play` dili eksik. Bitince: birleştir, bir kez test et, bir kez yayınla.
+
 ## Buradan devam (2026-12-22 gecesi, limit sıfırlanınca ilk oturum)
 
 **Yön (sahibi, bu gece, kesin):** "biz tercüman mıyız … derleyiciyi, ekosistemi geliştirmek … her şeyi yapacağız". Başkasının modunu

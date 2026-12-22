@@ -89,7 +89,7 @@
   },
   "If": {
     "prefix": "if",
-    "description": "",
+    "description": "Do something only when it is so",
     "body": [
       "if ${1:Player.gold > 100} then",
       "begin",
@@ -99,7 +99,7 @@
   },
   "If else": {
     "prefix": "if else",
-    "description": "",
+    "description": "Do one thing or the other",
     "body": [
       "if ${1:Player.gold > 100} then",
       "  ${2:message('Rich.')}",
@@ -129,7 +129,7 @@
   },
   "While": {
     "prefix": "while",
-    "description": "",
+    "description": "Do it again as long as it is so",
     "body": [
       "while ${1:Player.gold > 100} do",
       "begin",
