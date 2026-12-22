@@ -152,6 +152,15 @@ fn native_strays(native: &Native, script: Option<&str>, exact: &Exact, registers
     })
 }
 
+/// The register a called script leaves its text in.
+fn script_text(native: &Native, callee: &Expr) -> Option<i64> {
+    match callee {
+        Expr::Name(name) => native.text_of(name),
+        Expr::Dot(object, name) if is_script_head(object) => native.text_of(name),
+        _ => None,
+    }
+}
+
 /// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`
 /// where the game has `g_camp_mode`. The kit would quietly make a new variable of each.
 pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Vec<(String, Error)> {
@@ -252,6 +261,8 @@ pub(super) struct Block<'n, 'a> {
     set: HashSet<String>,
     /// what a local is known to hold (`agent`, `party`)
     kinds: HashMap<String, String>,
+    /// and what the modder says they are: `var town = party`
+    told: HashMap<String, String>,
     temps: usize,
     /// `{…}` values the line at hand has filled in, as written
     fills: Vec<String>,
@@ -348,7 +359,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -398,7 +409,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     self.look(body, other);
                 }
                 Kind::Params(names) => other.extend(names.iter().cloned()),
-                Kind::Require(_) | Kind::Continue => {}
+                Kind::Require(_) | Kind::Continue | Kind::Var(_) => {}
             }
         }
     }
@@ -548,6 +559,19 @@ impl<'n, 'a> Block<'n, 'a> {
     pub fn line(&mut self, stmt: &Stmt) -> Res<()> {
         match &stmt.kind {
             Kind::Params(names) => self.params(names),
+            Kind::Var(told) => {
+                for (name, word) in told {
+                    if matches!(word.as_str(), "integer" | "number" | "boolean" | "text" | "string") {
+                        continue;
+                    }
+                    let kind = super::words::type_meant(word);
+                    if kind != "pos" && !self.native.words.is_head(kind) {
+                        return Err(format!("nothing is a `{word}`; a variable is a troop, a party, a faction, an agent, an item, an integer …"));
+                    }
+                    self.told.insert(name.clone(), kind.to_owned());
+                }
+                Ok(())
+            }
             Kind::Set(place, value) => self.set(place, value),
             Kind::Change(sign, place, value) => self.change(sign, place, value),
             Kind::Run(expr) => self.run(expr),
@@ -669,7 +693,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Name(name) => match self.register(name) {
                 Some((Register::Position, _)) => Some("pos".to_owned()),
                 Some(_) => None,
-                None => self.kinds.get(name).cloned().or_else(|| kind_of_name(name).map(str::to_owned)),
+                None => self.told.get(name).or_else(|| self.kinds.get(name)).cloned().or_else(|| kind_of_name(name).map(str::to_owned)),
             },
             Expr::Dot(..) | Expr::Call(..) | Expr::List(_) if self.is_position(expr) => Some("pos".to_owned()),
             Expr::Dot(object, word) => match &**object {
@@ -992,6 +1016,17 @@ impl<'n, 'a> Block<'n, 'a> {
                 }
                 _ => {
                     self.call(callee, args)?;
+                    if let Some(number) = script_text(self.native, callee) {
+                        // its text stands in the register its name says
+                        let from = Arg::Int(number);
+                        let Some(dest) = dest.filter(|dest| *dest != from) else { return Ok(from) };
+                        if !self.is_text_register(Some(&dest)) {
+                            return Err("this gives a text, and here a number is needed".into());
+                        }
+                        let code = self.code("str_store_string_reg")?;
+                        self.push(code, vec![dest.clone(), from]);
+                        return Ok(dest);
+                    }
                     let Some(dest) = dest else { return Ok(Arg::Int(REG0)) };
                     self.push(self.native.codes.assign, vec![dest.clone(), Arg::Int(REG0)]);
                     Ok(dest)
@@ -1055,7 +1090,16 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Err(format!("one line can fill in {FILLS} values; put the rest in `s` registers first"));
             }
             self.fills.push(inside.to_owned());
-            if words {
+            if words && let Expr::Call(callee, _) = &value
+                && let Some(number) = script_text(self.native, callee)
+                && !rest.contains('(')
+            {
+                // nothing after it asks another script: the text is read where it stands
+                self.compute(&value, None)?;
+                let len = out.len() - name.len();
+                out.truncate(len);
+                out.push_str(&format!("s{number}"));
+            } else if words {
                 let place = Arg::Int(FIRST_TEXT + at as i64);
                 if matches!(&value, Expr::Dot(object, word) if self.atom_is_plain(object, word)) {
                     let value = self.atom(&value)?;
@@ -1089,7 +1133,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Does the value go into a text register?
     fn is_text(&self, value: &Expr) -> bool {
-        self.is_made_by(value, |op| op.starts_with("str_store"))
+        matches!(value, Expr::Call(callee, _) if script_text(self.native, callee).is_some()) || self.is_made_by(value, |op| op.starts_with("str_store"))
     }
 
     /// Is the value a position: `agent(x).position`, `(10, 20)`, another position's name?

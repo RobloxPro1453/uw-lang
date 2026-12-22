@@ -9,17 +9,24 @@ use super::{Line, Node, Things};
 const MAX_DEPTH: usize = 100;
 
 pub fn read(text: &str, things: &Things) -> Result<String, Error> {
+    read_lines(text, things).map(|(plain, _)| plain)
+}
+
+/// And for each line of the plain text the one of `text` it says.
+pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), Error> {
     let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {
-        nodes.push(reader.top()?);
+        nodes.push(super::loops::lower(reader.top()?)?);
     }
-    Ok(plain::print(&nodes))
+    Ok(plain::print_lines(&nodes))
 }
 
 fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
     let mut out = Vec::new();
     let (mut rest, mut line, mut before) = (text.trim_start_matches('\u{feff}'), 1, None);
+    // the register the function being read answers with a text in
+    let mut answer: Option<String> = None;
     while let Some(c) = rest.chars().next() {
         let mut token = None;
         let len = if c.is_whitespace() {
@@ -31,10 +38,26 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
-            token = Some(Token::Text(between_braces(&escaped(&inside), |value| value_meant(value, things))));
+            token = Some(Token::Text(between_braces(&escaped(&inside), |value| match &answer {
+                Some(register) if value == "result" => Some(register.clone()),
+                _ => value_meant(value, things),
+            })));
             len
         } else {
-            let (found, len) = next(rest, before).ok_or(Error { line, message: format!("`{c}` does not belong here") })?;
+            let (mut found, len) = next(rest, before).ok_or(Error { line, message: format!("`{c}` does not belong here") })?;
+            if let Token::Word(word) = &mut found {
+                if matches!(before, None | Some('\n')) && !word.eq_ignore_ascii_case("begin") && !word.eq_ignore_ascii_case("var") {
+                    answer = None;
+                }
+                if matches!(out.last(), Some((_, Token::Word(kind))) if kind.eq_ignore_ascii_case("procedure") || kind.eq_ignore_ascii_case("function"))
+                    && let Some(script) = things.text_script(&snake(word))
+                {
+                    answer = crate::native::text_answer(script).map(|(_, number)| format!("s{number}"));
+                    *word = script.to_owned();
+                } else if let Some(register) = answer.as_ref().filter(|_| word.eq_ignore_ascii_case("result") && !matches!(out.last(), Some((_, Token::Sign("."))))) {
+                    word.clone_from(register);
+                }
+            }
             token = Some(found);
             len
         };
@@ -205,7 +228,7 @@ impl Reader<'_> {
             line.tokens.extend(if kind == "const" { self.code(&value, at)? } else { self.value(&value, at)? });
             return Ok(Node::Line(line));
         }
-        self.variables()?;
+        let mut told = self.variables()?;
         if self.word().as_deref() != Some("begin") {
             let line = Line { tokens: self.code(&line.tokens, at)?, ..line };
             return Ok(Node::Line(line));
@@ -217,19 +240,30 @@ impl Reader<'_> {
         }
         if matches!(kind.as_str(), "procedure" | "function") {
             line.tokens[0] = Token::Word("fn".into());
-            line.tokens.extend(parameters(rest));
+            let (names, kinds) = parameters(rest);
+            line.tokens.extend(names);
+            told.splice(0..0, kinds);
         } else {
             line.tokens.extend(self.code(&rest, at)?);
         }
-        let body = self.block(code, false)?;
+        let mut body = self.block(code, false)?;
+        if !told.is_empty() {
+            let names = told.iter().enumerate().flat_map(|(n, (name, kind))| {
+                let first = Token::Sign(if n == 0 { "" } else { "," });
+                [first, Token::Word(name.clone()), Token::Sign("="), Token::Word(kind.clone())]
+            });
+            let tokens = std::iter::once(Token::Word("var".into())).chain(names.filter(|token| *token != Token::Sign(""))).collect();
+            body.insert(0, Node::Line(Line { at, tokens, note: None }));
+        }
         self.sign(";");
         Ok(Node::Block { head: line, body, more: false })
     }
 
-    /// `var a, b: Troop;` says what a variable is for the reader's sake.
-    fn variables(&mut self) -> Result<(), Error> {
+    /// `var a, b: Troop;` says what a variable is.
+    fn variables(&mut self) -> Result<Vec<(String, String)>, Error> {
+        let mut out = Vec::new();
         if !self.take("var") {
-            return Ok(());
+            return Ok(out);
         }
         while !matches!(self.word().as_deref(), Some("begin") | None) {
             let at = self.line();
@@ -237,8 +271,9 @@ impl Reader<'_> {
             if end != End::Semicolon || !line.tokens.contains(&Token::Sign(":")) {
                 return Self::error(at, "a variable is told like this: `var town: Town;`");
             }
+            out.extend(parameters(line.tokens).1);
         }
-        Ok(())
+        Ok(out)
     }
 
     /// `begin … end`
@@ -274,19 +309,30 @@ impl Reader<'_> {
         let at = self.line();
         let more = self.take("else");
         let first = self.word().unwrap_or_default();
-        let opens = matches!(first.as_str(), "if" | "for" | "on" | "every" | "option" | "operations" | "attempt" | "say" | "reply" | "when");
+        let opens = matches!(first.as_str(), "if" | "for" | "while" | "on" | "every" | "option" | "operations" | "attempt" | "say" | "reply" | "when");
         if more && first != "if" {
             // a plain `else`
             let body = self.body()?;
             return Ok(Node::Block { head: Line { at, tokens: vec![Token::Word("else".into())], note: None }, body, more });
         }
+        if code && first == "repeat" {
+            self.at += 1;
+            return self.repeat(at);
+        }
+        if code && first == "case" {
+            self.at += 1;
+            return self.case(at);
+        }
         let (mut line, end) = self.words()?;
         line.at = at;
+        if first == "for" && line.tokens.get(2) == Some(&Token::Sign(":=")) {
+            line.tokens = Self::counted(&line.tokens, at)?;
+        }
         let block = matches!(end, End::Do | End::Then | End::Begin);
         if !block {
             match first.as_str() {
                 "if" => return Self::error(at, "`then` is missing: `if gold > 5 then`"),
-                "for" | "on" | "every" | "option" | "operations" => return Self::error(at, format!("`do` is missing after this `{first}`")),
+                "for" | "while" | "on" | "every" | "option" | "operations" => return Self::error(at, format!("`do` is missing after this `{first}`")),
                 _ => {}
             }
             line.tokens = if code || first == "spawn" {
@@ -315,6 +361,85 @@ impl Reader<'_> {
         }
         let body = if first == "when" { self.block(true, true)? } else { self.body()? };
         Ok(Node::Block { head: line, body, more })
+    }
+
+    /// `for i := 1 to 10`, `for i := 10 downto 1`: `for i in 1..11`, `… backwards`
+    fn counted(tokens: &[Token], at: usize) -> Result<Vec<Token>, Error> {
+        let to = tokens.iter().position(|token| matches!(token, Token::Word(word) if word.eq_ignore_ascii_case("to") || word.eq_ignore_ascii_case("downto")));
+        let Some(to) = to.filter(|to| *to > 3 && to + 1 < tokens.len()) else {
+            return Self::error(at, "a loop that counts is written like this: `for i := 1 to 10 do`");
+        };
+        let down = matches!(&tokens[to], Token::Word(word) if word.eq_ignore_ascii_case("downto"));
+        let (from, until) = (&tokens[3..to], &tokens[to + 1..]);
+        let (low, high) = if down { (until, from) } else { (from, until) };
+        let mut out = vec![tokens[0].clone(), tokens[1].clone(), Token::Word("in".into())];
+        out.extend(low.iter().cloned());
+        out.push(Token::Sign(".."));
+        out.extend(super::loops::one_more(high));
+        out.extend(down.then(|| Token::Word("backwards".into())));
+        Ok(out)
+    }
+
+    /// `repeat … until x`
+    fn repeat(&mut self, at: usize) -> Result<Node, Error> {
+        let mut body = Vec::new();
+        while self.word().as_deref() != Some("until") {
+            if self.done() || self.word().as_deref() == Some("end") {
+                return Self::error(at, "this `repeat` has no `until`: `repeat …; until gold > 5;`");
+            }
+            if !self.sign(";") {
+                body.push(self.statement(true, false)?);
+            }
+        }
+        self.at += 1;
+        let (line, _) = self.words()?;
+        let mut tokens = vec![Token::Word("repeat".into())];
+        tokens.extend(self.code(&line.tokens, at)?);
+        Ok(Node::Block { head: Line { at, tokens, note: None }, body, more: false })
+    }
+
+    /// `case x of 1: …; 2, 3: …; else …; end`
+    fn case(&mut self, at: usize) -> Result<Node, Error> {
+        let mut value = Vec::new();
+        while !self.take("of") {
+            let Some((_, token)) = self.tokens.get(self.at).filter(|(_, token)| *token != Token::Sign(";")) else {
+                return Self::error(at, "`of` is missing: `case n of`");
+            };
+            value.push(token.clone());
+            self.at += 1;
+        }
+        let mut arms = Vec::new();
+        while !self.take("end") {
+            if self.done() {
+                return Self::error(at, "`end` is missing for this `case`");
+            }
+            if self.sign(";") {
+                continue;
+            }
+            let line = self.line();
+            if self.take("else") {
+                let mut body = Vec::new();
+                while !self.done() && self.word().as_deref() != Some("end") {
+                    if !self.sign(";") {
+                        body.push(self.statement(true, false)?);
+                    }
+                }
+                arms.push((line, None, body));
+                continue;
+            }
+            let mut labels = Vec::new();
+            while !self.sign(":") {
+                let Some((_, token)) = self.tokens.get(self.at).filter(|(_, token)| !matches!(token, Token::Sign(";" | ":="))) else {
+                    return Self::error(line, "`:` is missing after the value: `1: gold := 5;`");
+                };
+                labels.push(token.clone());
+                self.at += 1;
+            }
+            let labels = self.code(&labels, line)?;
+            arms.push((line, Some(labels), self.body()?));
+        }
+        self.sign(";");
+        super::loops::case(at, &self.code(&value, at)?, arms)
     }
 
     /// What a head holds: `begin … end`, or one statement.
@@ -399,7 +524,10 @@ impl Reader<'_> {
             let dotted = n > 0 && tokens[n - 1] == Token::Sign(".");
             match token {
                 Token::Word(word) => {
-                    let name = snake(word);
+                    let mut name = snake(word);
+                    if let Some(script) = self.things.text_script(&name).filter(|_| !dotted && after == Some(&Token::Sign("("))) {
+                        name = script.to_owned();
+                    }
                     let thing = !dotted && word.starts_with(|c: char| c.is_ascii_uppercase()) && after != Some(&Token::Sign("("));
                     match name.as_str() {
                         "result" if !dotted && !word.starts_with('&') => out.push(Token::Word("reg0".into())),
@@ -440,9 +568,10 @@ fn lower(token: &mut Token) {
     }
 }
 
-/// `(town: Town; amount, more: integer): integer` as the names alone.
-fn parameters(tokens: Vec<Token>) -> Vec<Token> {
+/// `(town: Town; amount, more: integer): integer` as the names alone, and what the ones that are told are.
+fn parameters(tokens: Vec<Token>) -> (Vec<Token>, Vec<(String, String)>) {
     let mut out = Vec::new();
+    let (mut told, mut waiting) = (Vec::new(), Vec::new());
     let mut kind = false;
     for mut token in tokens {
         match token {
@@ -453,16 +582,21 @@ fn parameters(tokens: Vec<Token>) -> Vec<Token> {
             Token::Sign(":") => kind = true,
             Token::Sign(";") => {
                 kind = false;
+                waiting.clear();
                 out.push(Token::Sign(","));
             }
+            Token::Word(word) if kind => told.extend(waiting.drain(..).map(|name| (name, snake(&word)))),
             _ if kind => {}
             _ => {
                 lower(&mut token);
+                if let Token::Word(name) = &token {
+                    waiting.push(name.clone());
+                }
                 out.push(token);
             }
         }
     }
-    if out == [Token::Sign("("), Token::Sign(")")] { Vec::new() } else { out }
+    (if out == [Token::Sign("("), Token::Sign(")")] { Vec::new() } else { out }, told)
 }
 
 /// `text` with what stands behind each `{`, up to its `}` or `?`, as `with` says it.

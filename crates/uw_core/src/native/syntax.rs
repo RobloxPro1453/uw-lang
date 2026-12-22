@@ -34,6 +34,8 @@ pub struct Stmt {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
     Params(Vec<String>),
+    /// What some names stand for: `var town = party`
+    Var(Vec<(String, String)>),
     Set(Expr, Expr),
     /// `+=` and the rest, by the arithmetic sign.
     Change(&'static str, Expr, Expr),
@@ -287,6 +289,18 @@ impl Parser {
                 names.push(self.name()?);
             }
             return Ok(Kind::Params(names));
+        }
+        if matches!((self.peek(), self.toks.get(self.at + 1)), (Tok::Word(var), Some((_, Tok::Word(_)))) if var == "var") {
+            self.word("var");
+            let mut told = Vec::new();
+            loop {
+                let name = self.name()?;
+                self.need("=")?;
+                told.push((name, self.name()?));
+                if !self.sign(",") {
+                    return Ok(Kind::Var(told));
+                }
+            }
         }
         if self.word("require") {
             return Ok(Kind::Require(self.condition()?));

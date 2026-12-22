@@ -82,12 +82,21 @@ impl Sources {
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
         let texts = each(raw, &|(file, text)| {
-            let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
+            let text = text.and_then(|text| pascal::read_lines(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
             (file.clone(), text)
         });
         let mut extras = Extras::default();
-        let mut texts: Vec<(PathBuf, Result<String, String>)> = texts;
         let mut extended = Extended::default();
+        let mut texts: Vec<(PathBuf, Result<String, String>)> = texts
+            .into_iter()
+            .map(|(file, read)| {
+                let text = read.map(|(text, lines)| {
+                    extended.reads(&file, lines);
+                    text
+                });
+                (file, text)
+            })
+            .collect();
         for (at, one) in &made {
             let (file, text) = &mut texts[*at];
             let laid = text.as_mut().ok().and_then(|text| extended.lay(file, text, one, &things).err());
@@ -97,7 +106,7 @@ impl Sources {
         let extended = extend::put(&mut texts, extended);
         for (file, text) in &mut texts {
             if let Ok(plain) = text {
-                *text = extras.take(plain, file).map_err(|e| format!("{}: {e}", file.display()));
+                *text = extras.take(plain, file).map_err(|e| extended.said(format!("{}: {e}", file.display())));
             }
         }
         for (file, text) in &mut texts {

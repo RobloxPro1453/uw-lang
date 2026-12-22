@@ -171,6 +171,23 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
 
     // what a project adds can name each other, in any order and in any file
     let own = "\
+function Rank(someone: Troop): text;
+begin
+  if someone.level > 20 then
+    result := 'veteran'
+  else
+    result := 'recruit';
+end;
+
+procedure Tax(place: Town; gold: integer);
+var
+  owner: Lord;
+begin
+  owner := place.lord;
+  owner.addGold(gold);
+  message('{Rank(owner)} {owner.name} takes {gold} from {place.name}.');
+end;
+
 menu MyMenu;
 begin
   text := 'You have {purse} denars.';

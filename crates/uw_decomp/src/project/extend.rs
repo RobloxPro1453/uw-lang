@@ -18,12 +18,21 @@ struct Moved {
     from_line: usize,
     /// ``(in `guard RedJack`)``: the card of the modder's own kind they were made for
     of: String,
+    /// that card's text: `from_line` is a line of it
+    card: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Extended {
     moved: Vec<Moved>,
+    /// for each line of a file's plain text the line the modder wrote it on
+    lines: std::collections::HashMap<PathBuf, Vec<usize>>,
+    /// the same for the texts of the modder's own cards, with where each begins
+    cards: Vec<(usize, Vec<usize>)>,
 }
+
+/// A line as the modder has it: file, line, for which card, and that card's text.
+type Written<'e> = (PathBuf, usize, &'e str, Option<usize>);
 
 /// One entry of a card: its lines, counted from the card's first.
 struct Part {
@@ -219,19 +228,20 @@ impl Extended {
     /// Puts what a card of the modder's own kind stands for at the end of the file it is in. The lines it takes.
     pub fn lay(&mut self, file: &Path, text: &mut String, made: &Made, things: &Things) -> Result<std::ops::Range<usize>, String> {
         let of = format!(" (in `{}`, {} line {})", made.card, file.display(), made.used);
-        let plain = pascal::read(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.from_line + e.line - 1, e.message))?;
+        let (plain, own) = pascal::read_lines(&made.text, things).map_err(|e| format!("{}: line {}: {}{of}", made.from.display(), made.from_line + e.line - 1, e.message))?;
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
         let (at, lines) = (text.matches('\n').count() + 1, plain.lines().count());
         text.push_str(&plain);
         text.push_str(if plain.ends_with('\n') { "" } else { "\n" });
-        self.moved.push(Moved { file: file.to_path_buf(), at, lines, instead: 0, from: made.from.clone(), from_line: made.from_line, of });
+        self.moved.push(Moved { file: file.to_path_buf(), at, lines, instead: 0, from: made.from.clone(), from_line: 1, of, card: Some(self.cards.len()) });
+        self.cards.push((made.from_line, own));
         Ok(at..at + lines)
     }
 
     /// `lines` lines come in front of the line `at` (from 0) of `file`, for the `instead` that stood there.
-    fn moves(&mut self, file: &Path, at: usize, lines: usize, instead: usize, (from, from_line, of): (PathBuf, usize, &str)) {
+    fn moves(&mut self, file: &Path, at: usize, lines: usize, instead: usize, (from, from_line, of, card): Written) {
         let (mut inside, mut rest) = (false, Vec::new());
         for moved in self.moved.iter_mut().filter(|moved| moved.file == file) {
             if moved.at > at {
@@ -246,21 +256,26 @@ impl Extended {
             }
         }
         self.moved.extend(rest);
-        self.moved.push(Moved { file: file.to_path_buf(), at: at + 1, lines, instead: if inside { 0 } else { instead }, from, from_line, of: of.to_owned() });
+        self.moved.push(Moved { file: file.to_path_buf(), at: at + 1, lines, instead: if inside { 0 } else { instead }, from, from_line, of: of.to_owned(), card });
     }
 
-    /// Where the modder wrote what stands in `line` of `file`, and for which card.
-    fn written(&self, file: &Path, line: usize) -> (PathBuf, usize, &str) {
+    /// `file` is read, and its plain text has these lines of it.
+    pub fn reads(&mut self, file: &Path, lines: Vec<usize>) {
+        self.lines.insert(file.to_path_buf(), lines);
+    }
+
+    /// Where what stands in `line` of `file` comes from: a line of that file's, or that card's, plain text.
+    fn written(&self, file: &Path, line: usize) -> Written<'_> {
         let mut own = line;
         for moved in self.moved.iter().filter(|moved| moved.file == file) {
             if (moved.at..moved.at + moved.lines).contains(&line) {
-                return (moved.from.clone(), moved.from_line + line - moved.at, &moved.of);
+                return (moved.from.clone(), moved.from_line + line - moved.at, &moved.of, moved.card);
             }
             if line >= moved.at + moved.lines {
                 own = own + moved.instead - moved.lines;
             }
         }
-        (file.to_path_buf(), own, "")
+        (file.to_path_buf(), own, "", None)
     }
 
     /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
@@ -269,8 +284,13 @@ impl Extended {
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         let path = Path::new(file.trim_start());
         match rest[..digits].parse() {
-            Ok(line) if self.moved.iter().any(|moved| moved.file == path) => {
-                let (file, line, of) = self.written(path, line);
+            Ok(line) if self.lines.contains_key(path) || self.moved.iter().any(|moved| moved.file == path) => {
+                let (file, line, of, card) = self.written(path, line);
+                let on = |lines: &Vec<usize>| lines.get(line.saturating_sub(1)).copied().unwrap_or(line);
+                let line = match card {
+                    Some(card) => self.cards[card].0 + on(&self.cards[card].1) - 1,
+                    None => self.lines.get(&file).map_or(line, on),
+                };
                 format!("{}: line {line}{}{of}", file.display(), &rest[digits..])
             }
             _ => error,
@@ -310,7 +330,7 @@ mod tests {
     #[test]
     fn a_card_of_an_own_kind_that_is_added_to_keeps_its_lines() {
         let (of, file) = (" (in x)".to_owned(), PathBuf::from("camp.uw"));
-        let made = Extended { moved: vec![Moved { file: file.clone(), at: 4, lines: 5, instead: 0, from: "kind.uw".into(), from_line: 10, of }] };
+        let made = Extended { moved: vec![Moved { file: file.clone(), at: 4, lines: 5, instead: 0, from: "kind.uw".into(), from_line: 10, of, card: None }], ..Extended::default() };
         let own = "a\nextend troop b {\n    x 1\n    y 2\n}\n";
         let mut texts = vec![(file, Ok("\n\n\ntroop b {\n    x 0\n    z 3\n    w 4\n}\nlast\n".to_owned())), (PathBuf::from("own.uw"), Ok(own.to_owned()))];
         let extended = put(&mut texts, made);

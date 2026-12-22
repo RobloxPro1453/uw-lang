@@ -38,6 +38,10 @@
 - **`extend menu Camp; begin … end;`** adds to a thing of the game from a file of your own: an option to a menu, a value to a troop (`level := 9;`), lines to the end of a procedure.
 - **Your own kinds of card**: `card Guard(nick, wage := 10); begin … end;` says once what a guard is made of (a troop, his talk, what happens each day, an option in a menu); `guard RedJack; begin nick := 'Red Jack'; end;` makes one. `Self` is the card that is made.
 - Every menu and procedure of the game can be changed: `menu Town` and 5 others said there was no place left for a text or a position.
+- `while`, `repeat … until`, `case … of`, `for i := 1 to 10`, `break`, `exit`, `inc` and `dec`: the game has none of them, UW builds them out of what it has. `continue` may stand anywhere in a loop.
+- Fixed: an error after a line like `if a = 1 then b := 2;` named a line too far down.
+- A function can answer with a text: `function Rank(someone: Troop): text; begin … result := 'a {name}'; end;`, used as `message(Rank(Player));` or `'You are {Rank(Player)}.'`. Fifteen of the game's own read that way now (`s50 := GetProsperityText(center);`).
+- `place: Town` in a procedure's first line or its `var` tells UW what the variable is, so `place.lord` is understood; before, it was only a note for the reader.
 - Interface code shows its text where it is used: `ui.text('Men left: {n}')` instead of `s1 := '…'` and `ui.text(s1)`; a text kept in a name goes by that name everywhere.
 - `level := 12;` and `strength := 20;` can stand on a troop's card by themselves.
 - `uw build` writes the game's files itself: a Pascal project needs neither Python nor the Module System. A big mod builds in 8 seconds.

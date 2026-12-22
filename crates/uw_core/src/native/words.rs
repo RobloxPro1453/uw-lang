@@ -378,6 +378,18 @@ impl Words {
     }
 }
 
+/// What a variable told to be a `town` is: a party.
+pub fn type_meant(word: &str) -> &str {
+    match word {
+        "town" | "castle" | "village" | "center" => "party",
+        "king" | "lord" | "lady" | "companion" => "troop",
+        "kingdom" | "culture" => "faction",
+        "scene_prop" => "prop",
+        "position" => "pos",
+        word => head_meant(word),
+    }
+}
+
 /// `mission.lead_charge` is a `mission_template` of the kit.
 pub fn head_meant(head: &str) -> &str {
     if head == "mission" { "mission_template" } else { head }

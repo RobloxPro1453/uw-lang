@@ -87,9 +87,37 @@ pub struct Native<'a> {
     can_stop: HashSet<String>,
     /// the texts of the game no other one is equal to: `str_you_win` -> `You win.`
     texts: HashMap<String, String>,
+    /// scripts that are called like one that answers with a text, and answer with a number too
+    numbers: HashSet<String>,
+}
+
+/// A script called `…_to_s50` answers with the text it leaves in `s50`: the name without that, and the register.
+/// One that may stop before its end is a question first.
+pub fn text_answer(script: &str) -> Option<(&str, i64)> {
+    let (name, number) = script.strip_prefix("script_").unwrap_or(script).rsplit_once("_to_s")?;
+    let number = number.parse().ok().filter(|n| (0..REGISTERS).contains(n))?;
+    (!name.starts_with("cf_") && !name.is_empty()).then_some((name, number))
+}
+
+/// Does the code of a script put something into `reg0`?
+fn gives_number(atlas: &Atlas, value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Array(items) => {
+            let gives = matches!(items.as_slice(), [code, place, ..] if place.as_i64() == Some(REG0) && atlas.ops.iter().any(|op| op.lhs && Some(op.code) == code.as_u64()));
+            gives || items.iter().any(|item| gives_number(atlas, item))
+        }
+        serde_json::Value::Object(map) => map.values().any(|item| gives_number(atlas, item)),
+        _ => false,
+    }
 }
 
 impl<'a> Native<'a> {
+    /// The register a script leaves the text in that it answers with, when that is all it answers.
+    fn text_of(&self, script: &str) -> Option<i64> {
+        let name = script.strip_prefix("script_").unwrap_or(script).to_lowercase();
+        text_answer(&name).filter(|_| !self.numbers.contains(&name)).map(|(_, number)| number)
+    }
+
     pub fn words(&self) -> &words::Words {
         &self.words
     }
@@ -133,11 +161,14 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
                 native.scripts.entry(name.to_lowercase()).or_default();
+                if text_answer(name).is_some() && gives_number(atlas, &entry.value) {
+                    native.numbers.insert(name.to_lowercase());
+                }
             }
         }
         Some(native)

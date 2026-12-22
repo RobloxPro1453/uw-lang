@@ -2,6 +2,19 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
+## Yarın buradan (2026-12-22 gecesi durduruldu)
+
+Sahibinin sözü: "daha büyük işler de yapak, sadece uw'ye çevirmek yetmez, o bize yeni bişey katmaz; yeni şeyler de katmalı". Yani öncelik, Module System'in **hiç veremediği** şeylerde; dönüştürme işi ikinci sırada.
+
+1. **`uw test` robotu** (modu oyunsuz kendi kendine oynayıp bozuk yeri söyler): dal `worktree-agent-a0fdff6fc7a939262`, yarım; yeni başlamıştı, işe yarayan parça yoksa baştan. Amaç: menü, konuşma, gün gezip yalnız modun eklediği hataları, dosya satırı ve oraya giden adımlarla söylemek.
+2. **Yalnız oyunla kurulum** (kitsiz `uw new`): dal `worktree-agent-af25838632d7800bd`, yarım, denetlenmedi. `main`'e almadan önce sayıları ve farkı kendin ölç.
+3. Yeni şey adayları, sahibiyle seçilecek: robotun üstüne denge ölçümü (ekonomi ve savaş yüz kez oynatılır), oyun açıkken değişikliği görme (motorun izin verip vermediği araştırılmadı), modcunun kendi kart türlerinin birbirini kullanması.
+4. Module System kaynağından açma (`uw new --from <kaynak klasör>`): düşünüldü, başlanmadı; `base.rs` `find` bugün reddediyor.
+
+`main`'deki son commit yerelde, **yayınlanmadı**. Tam test turu yarıda kesildi: `uw_cli --bin uw`, `native_project`, `new`, `docs_map`, `editor_assets` son değişiklikle koşulmadı; önce onlar. Editör renklendirmesi (VS Code/Zed) `while`, `case`, `repeat`, `card` sözcüklerini bilip bilmediği bakılmadı. `git worktree` `agent-a8438965921495d6f` eski ve alınmış, silinebilir.
+
+Bu gecenin son işi: yazı veren fonksiyon (`function Rank(x: Troop): text;`; plain metinde `rank_to_s0`, `native::text_answer`, `Things::text_script`), türlerin anlamı (`place: Town` -> plain `var place = party`), `pascal/loops.rs` (`while`, `repeat`, `case`, `break`, `exit`, `inc`), hata satırları (`pascal::read_lines`, `Extended::reads`). Döngüden çıkış Native'in kendi yolunu kullanır; oyunda denenmedi.
+
 ## En son (2026-12-22): kitsiz derleme, mod açma ve birleştirme, `extend`, kendi kart türü
 
 - Pascal projesi kiti kullanmaz: `uw_decomp/src/txt/write.rs`. Karşılaştırmak için `UW_WITH_KIT=1`.

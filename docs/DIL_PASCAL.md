@@ -46,7 +46,7 @@ end;
     Motorun kendisinin okuduğu tek tük yazmaç `result`, `answer` gibi adla görünür.
 
 Denetim: `if … then … else`, `case … of`, `for x in liste do`, `for i := 1 to 10 do` (`downto`), `while … do`,
-`repeat … until`, `continue`, `break`, `exit`. Olaylar: `on <olay> do`, `every 3 seconds do`.
+`repeat … until`, `continue`, `break`, `exit`, `inc`, `dec` (`pascal/loops.rs` oyunda olan döngülere çevirir). Olaylar: `on <olay> do`, `every 3 seconds do`.
 
 ## 3. Sessiz bağlar
 
