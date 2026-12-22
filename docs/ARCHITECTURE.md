@@ -10,6 +10,24 @@ UW is a general-purpose, high-level language targeting the Warband 1.174 virtual
 
 ## 2. Build pipeline
 
+There are two. Mods made with `uw new` (the language of [guide.md](guide.md), `native_text = 4` in `uw.toml`) need only
+the installed game:
+
+```
+ the game's text + your own *.uw, in any folder
+      |
+      v  uw_core::pascal    reads the Pascal form into plain lines (loops, screens, records, cards, talks)
+      v  uw_core::native    one plain line -> operations, by the words of kit-meta/easy
+      v  uw_decomp::project puts `extend`, `like` and new records together with the game's
+      v  uw_decomp::txt     writes the game's .txt files; numbers in saves are kept by uw.lock
+ <Warband>/Modules/<mod>/
+```
+
+`uw play`, `uw test` and `uw balance` run the same records in `uw_sim`, without writing a module.
+
+The rest of this section is the older one, for mods in the classic syntax (`uw create`, [guide-classic.md](guide-classic.md)),
+which runs the Module System kit:
+
 ```
  main.uw + project *.uw in any folders (+ slots.lock)
       |

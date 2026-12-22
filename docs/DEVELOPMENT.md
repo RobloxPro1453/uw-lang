@@ -9,6 +9,7 @@ cargo test --workspace
 
 - The full test run includes a real kit build of about 30 seconds. When the Module System kit or Python 2.7 is missing, the integration tests skip themselves.
 - Requirements: Python 2.7 from TaleWorlds' Module System 1.171, run only in the staging copy with `-B -E -s`.
+- Today's language ([guide.md](guide.md)) is read by `crates/uw_core/src/pascal` and `native`, and put together by `crates/uw_decomp/src/project`. The examples of the guide, the README, the snippets and `pieces/` are built by `cargo test -p uw_cli --test pieces`; the Turkish guide is written by `python py/kilavuz.py`.
 - Install the `uw` binary with `cargo install --path crates/uw_cli`; re-run it after pulling changes.
 - The game alone is enough for `uw new` (`setup::game_atlas`): the words come from `kit-meta/easy/*.json` and `kit-meta/words.json` (`py/words.py`), what a number means from `kit-meta/easy/meanings.json` (`UW_LEARN=1 cargo test -p uw_decomp --lib the_book_is_what_the_kit_says` writes it from the kit's atlas). These hold names only, never a text or a record.
 - Generate the atlas once, after placing the kit (it is not committed):
@@ -27,6 +28,8 @@ cargo test --workspace
   - `uw build examples/alex --no-install` compiles the example with the real kit without writing to the Warband folder.
 
 ## Adding a general facility to the core language (`uw_core`)
+
+This section is about the classic syntax (`{ }`, `fn`).
 
 Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `.uw` file of the mod (any folder; `features/` is only a convention). If it is a general mechanism that every modder can use for many different things, it does.
 

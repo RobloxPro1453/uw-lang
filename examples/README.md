@@ -1,6 +1,6 @@
 # Examples
 
-Example mods written in UW. Build one with `uw build examples/<name>` (add `--no-install` to compile without installing into Warband), or just look at it with `uw check examples/<name>`.
+Example mods in the classic syntax (`{ }`, `fn`; see [guide-classic.md](../docs/guide-classic.md)). For the language of today look at [`pieces/`](../pieces/README.md) and the [guide](../docs/guide.md). Build one with `uw build examples/<name>` (add `--no-install` to compile without installing into Warband), or just look at it with `uw check examples/<name>`.
 
 The release package ships `company/`, `merchant/`, `alex/`, `steve/`, `menu_demo/` and `praven_start/`; the rest are development examples and probes.
 
