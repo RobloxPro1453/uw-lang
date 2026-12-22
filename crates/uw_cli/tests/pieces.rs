@@ -166,3 +166,73 @@ fn the_pieces_that_come_with_uw_hold_together() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+const FIRST: &str = "
+quest Zebra;
+begin
+  name := 'The zebra';
+  days := 3;
+  reward := 20;
+  on fail do
+    message('No zebra.');
+end;
+
+procedure Hunt;
+begin
+  Zebra.start(KingHarlaus);
+end;
+
+procedure Again(what: Quest);
+begin
+  what.start(KingHarlaus);
+end;
+
+procedure HuntAgain;
+begin
+  Zebra.finish;
+  Zebra.finish;
+  Again(Zebra);
+end;
+";
+const SECOND: &str = "
+quest Ant;
+begin
+  name := 'The ant of {Praven.name}';
+  every 1 day do
+    Ant.note('Day by day.');
+end;
+
+procedure HuntAnt;
+begin
+  Ant.start;
+end;
+";
+
+/// A quest that is new in the next version of a mod comes behind the ones a saved game knows, wherever its file stands;
+/// and one that ran before the mod counted its days is counted from then on.
+#[test]
+fn a_saved_game_still_fits_when_a_quest_is_added() {
+    let Some((root, uw)) = begin("quests") else { return };
+    let quests = || -> Vec<String> {
+        let (ok, text) = uw(&["build", "modum", "--no-install"]);
+        assert!(ok, "{text}");
+        let out = text.split("output in ").nth(1).and_then(|rest| rest.split(" (not installed").next()).expect("where it is");
+        let text = std::fs::read_to_string(Path::new(out).join("quests.txt")).expect("quests.txt");
+        text.lines().filter_map(|line| line.split(' ').next().filter(|word| word.starts_with("qst_")).map(str::to_owned)).collect()
+    };
+    let game = quests();
+    std::fs::write(root.join("modum/zebra.uw"), FIRST).expect("write");
+    let before = quests();
+    std::fs::write(root.join("modum/ant.uw"), SECOND).expect("write");
+    let after = quests();
+    assert!(game.len() > 80, "{}", game.len());
+    assert_eq!((&before[..game.len()], &before[game.len()..]), (&game[..], &["qst_zebra".to_owned()][..]));
+    assert_eq!((&after[..before.len()], &after[before.len()..]), (&before[..], &["qst_ant".to_owned()][..]));
+
+    // both are 0 in a game saved before the mod had them; the two finishes pay once, and one started through a variable lives too
+    let play = "set gold 0\nrun Hunt\nrun Hunt\nexpect quest zebra = 1\nset $zebraRuns 0\nset $zebraUntil 0\nrun HuntAgain\nexpect gold = 20\nexpect quest zebra = 1\nrun Hunt\nset $zebraRuns 0\nset $zebraUntil 0\nrun HuntAnt\ndo quest_set_slot zebra 23 2\nwait 1 days\nexpect no text \"No zebra.\"\nwait 2 days\nexpect text \"No zebra.\"\nexpect quest zebra = 3\nexpect quest ant = 1\n";
+    std::fs::write(root.join("zebra.play"), play).expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "zebra.play"]);
+    assert!(ok, "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -1,0 +1,106 @@
+// Work for the merchants' guild: bring furs to a town that pays for them, in time, or lose the guild's trust.
+
+const mostTrust = 5;
+
+var
+  fursTo: Town;
+  fursNeeded: integer;
+  fursPay: integer;
+  guildTrust: integer;                    // jobs done well make the next one bigger
+
+troop GuildClerk like Farmer;
+begin
+  name := 'Clerk of the Guild';
+  pluralName := 'Clerks of the Guild';
+end;
+
+quest FursForTheGuild;
+begin
+  name := 'Furs for {fursTo.name}';
+  description := 'The merchants'' guild wants {fursNeeded} loads of furs in {fursTo.name}. It pays {fursPay} denars.';
+  giver := GuildClerk;
+  days := 20;
+  reward := fursPay;
+  experience := 100;
+
+  on start do
+    FursForTheGuild.note('You have delivered nothing yet.');
+
+  on finish do
+  begin
+    if guildTrust < mostTrust then
+      inc(guildTrust);
+    message('The guild pays you {fursPay} denars and writes your name in a better book.', gold);
+  end;
+
+  on fail do
+  begin
+    guildTrust := 0;
+    message('The guild has crossed your name out.', red);
+  end;
+
+  every 1 day when Furs.kindCount(Player) >= fursNeeded do
+    FursForTheGuild.note('You have all the furs. {fursTo.name} is waiting.');
+end;
+
+procedure PlanFurs;
+begin
+  fursTo := currentTown;
+  while fursTo = currentTown do
+    fursTo := math.randomInRange(Sargoth, CastlesBegin);
+  fursNeeded := 2 + guildTrust;
+  fursPay := fursNeeded * 150 + guildTrust * 50;
+end;
+
+extend menu Town;
+begin
+  option VisitGuild 'Visit the house of the merchants'' guild.' do
+    GuildClerk.startMapConversation;
+end;
+
+talk start with GuildClerk;
+begin
+  if FursForTheGuild.active and currentTown = fursTo then
+    say 'Ah, the furs! {fursNeeded} loads, if you please.'
+  else if FursForTheGuild.active then
+    say 'Still here? {fursTo.name} is waiting, and you have {FursForTheGuild.daysLeft} days.'
+  else if guildTrust > 0 then
+    say 'Good to see you again, {playername}.'
+  else
+    say 'The guild greets you. Do you come to trade or to look?';
+
+  business:
+  reply 'Here they are.' when FursForTheGuild.active and currentTown = fursTo and Furs.kindCount(Player) >= fursNeeded do
+  begin
+    Player.removeItems(Furs, fursNeeded);
+    FursForTheGuild.finish;
+    say 'Counted and found good. It is a pleasure.';
+  end;
+
+  reply 'Is there work for me?' when not FursForTheGuild.active do
+  begin
+    PlanFurs;
+    say 'There is. {fursNeeded} loads of furs, to be in {fursTo.name} within 20 days. {fursPay} denars.';
+
+    reply 'You can count on me.' do
+    begin
+      FursForTheGuild.start;
+      say 'It is written down. Safe roads.';
+    end;
+    reply 'What if I am late?' do
+    begin
+      say 'Then somebody else gets the work, for a long time.';
+      goto business;
+    end;
+    reply 'That is not for me.' do
+      say 'As you like.';
+  end;
+
+  reply 'I cannot do it after all.' when FursForTheGuild.active do
+  begin
+    FursForTheGuild.fail;
+    say 'I am sorry to hear that. So will others be.';
+  end;
+
+  reply 'Good day.';
+end;

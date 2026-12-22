@@ -1,0 +1,36 @@
+# She is met, hired, asked and helped; her hammer is bought once.
+set gold 500
+go sargoth
+pick "Speak to the young woman"
+pick "Who are you?"
+pick "Can you fight?"
+expect text "by the look of it"
+pick "Ride with me."
+expect gold = 300
+expect troops runa = 1
+expect no option "Speak to the young woman"
+talk runa from member_chat
+expect text "Yes?"
+pick "How do you like the road?"
+expect text "it is wet"
+pick "Is something wrong?"
+pick "Then we shall get it."
+expect quest runas_hammer = 1
+expect no option "Is something wrong?"
+pick "Nothing. Ride on."
+leave
+go tihr
+leave
+go tihr
+pick "Ask the dealer"
+expect no option "Let Runa speak"
+pick "Pay him."
+expect gold = 200
+expect $runaTrust = 5
+expect no option "Ask the dealer"
+talk runa from member_chat
+expect text "Yes, my friend?"
+pick "How do you like the road?"
+expect text "I would not go back"
+pick "We part here."
+expect troops runa = 0
