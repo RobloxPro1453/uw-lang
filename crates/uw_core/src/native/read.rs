@@ -1346,7 +1346,12 @@ impl<'n, 'a> Block<'n, 'a> {
         let plain = self.plainly(&value).filter(|kind| kind != "integer");
         let sure = plain.is_some();
         let guessed = || if let Expr::Name(name) = &value { self.kinds.get(name).filter(|_| self.is_set(name) && !self.numbers.contains(name)).cloned() } else { None };
-        let Some(kind) = plain.or_else(guessed).filter(|kind| kind != "string") else { return Ok(value) };
+        // the game's own variables say in their name what they hold: `{currentTown}`
+        let games = || match &value {
+            Expr::Name(name) if !self.is_set(name) && !self.numbers.contains(name) && self.native.atlas.global(name).is_some() => kind_of_name(name).map(str::to_owned),
+            _ => None,
+        };
+        let Some(kind) = plain.or_else(guessed).or_else(games).filter(|kind| kind != "string") else { return Ok(value) };
         if !matches!(self.member(Some(&kind), "name", Role::Get, 0), Ok(Member::Word(word)) if word.subject == kind) {
             return if sure && self.native.marks.is_some() { Err(format!("`{{{inside}}}` is a {}, and the game knows no name to show for one", said_kind(&kind))) } else { Ok(value) };
         }

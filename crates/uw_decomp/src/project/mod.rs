@@ -1255,6 +1255,11 @@ Oyunda olana kendi dosyandan eklersin (`extend menu`, `extend troop`, `extend pr
         message('Yolun açık.');
     end;
 
+Var olana benzeyen yeni bir şey iki satırdır; yazmadığın her şey ötekinden gelir:
+
+    troop RedGuard like SwadianFootman;
+    begin name := 'Red Guard'; level := 25; end;
+
 Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Self` yapılan karttır:
 
     card Guard(nick, wage := 10);

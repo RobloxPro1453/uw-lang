@@ -112,18 +112,22 @@ impl Opened {
                 }
                 // the card of the game and the pictures are no records
                 let taken = |plain: &str, path: &Path| Extras::default().take(plain, path);
-                let files: BTreeSet<&PathBuf> = extend::targets(&plain)
-                    .iter()
-                    .flat_map(|(kind, name)| self.places.get(name).into_iter().flatten().filter(move |place| place.kind == *kind))
-                    .map(|place| &place.file)
-                    .filter(|file| path_key(file) != path_key(path))
-                    .collect();
-                // what is added to a thing is read where that thing stands
-                let there = files.into_iter().filter_map(|file| Some((file, pascal::read_lines(&pascal::fields::learn(file, &std::fs::read_to_string(file).ok()?).ok()?.0, &things).ok()?)));
+                // what is added to a thing is read where that thing stands; what that one is like, too
                 let mut texts: Vec<(PathBuf, Result<String, String>)> = Vec::new();
-                for (file, (plain, lines)) in there {
-                    extended.reads(file, lines);
-                    texts.push((file.clone(), Ok(plain)));
+                let mut seen = BTreeSet::from([path_key(path)]);
+                let mut wanted = extend::targets(&plain);
+                while let Some((kind, name)) = wanted.pop() {
+                    for place in self.places.get(&name).into_iter().flatten().filter(|place| place.kind == kind) {
+                        let file = &place.file;
+                        if !seen.insert(path_key(file)) {
+                            continue;
+                        }
+                        let read = || pascal::read_lines(&pascal::fields::learn(file, &std::fs::read_to_string(file).ok()?).ok()?.0, &things).ok();
+                        let Some((plain, lines)) = read() else { continue };
+                        wanted.extend(extend::targets(&plain));
+                        extended.reads(file, lines);
+                        texts.push((file.clone(), Ok(plain)));
+                    }
                 }
                 texts.push((path.to_path_buf(), Ok(plain)));
                 extended = extend::put(&mut texts, std::mem::take(&mut extended));
