@@ -1,5 +1,8 @@
 # Yol haritası: UW v1'e kadar — yapım kitabı (Büyük Meclis 2, 2026-11-29)
 
+> **Bugünkü iş sırası burada değil, `docs/meclis/DEVIR.md` > "Geliştirme planı"ndadır (2026-12-22).** Bu belge, bugünkü
+> Pascal gibi dilden (`docs/guide.md`) önceki planın kaydıdır; sayıları yazıldıkları günündür.
+>
 > Bu belge Büyük Meclis 2'nin (`docs/meclis/v2/KARAR.md`) ürünüdür ve 1. aşamanın A–O yol haritasını temel alıp
 > sınayarak yeniden kurar (eski metin: `docs/arsiv/roadmap-2026-11-29-meclis1.md`). Dil tasarımı **donmuştur**:
 > `docs/meclis/v2/DIL_V1.md`. Buradaki her adım "yalnız kod işi"dir; kalan her soru "Deney X, sonuç şuysa şu seçenek"

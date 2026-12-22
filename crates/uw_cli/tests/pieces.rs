@@ -99,6 +99,13 @@ fn what_the_guide_shows_builds_and_plays() {
     assert!(ok, "{text}");
     let (ok, text) = uw(&["play", "modum", "--script", "guide.play"]);
     assert!(ok, "{text}");
+    // the mod README.md begins with
+    let readme = include_str!("../../../README.md").replace("\r\n", "\n");
+    let mill = readme.split("```pascal\n").nth(1).and_then(|rest| rest.split("\n```").next()).expect("an example");
+    std::fs::write(root.join("modum/mill.uw"), mill).expect("write");
+    std::fs::write(root.join("mill.play"), "set gold 1000\ngo Praven\npick \"Build a mill\"\nexpect gold = 700\nwait 3 days\nexpect gold = 760\n").expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "mill.play"]);
+    assert!(ok && text.contains("Praven has a mill."), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }
 

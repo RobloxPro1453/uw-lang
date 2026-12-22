@@ -53,7 +53,6 @@ eklemek ya da bir belgeyi taşımak `cargo test`'i kırar; kural `.evrim/otonom/
 | Sırada ne var? | `docs/ROADMAP.md` (yalnız açık maddeler) |
 | Bilinen hata, elle denenecekler? | `docs/CHECKUP.md` |
 | Kendi başına sürekli çalışma? | `docs/WORKER.md`; gözetimsiz döngü: `otonom` becerisi |
-| Eski ucuz model tarifleri? | `docs/tasks/` (tarihçe; artık kullanılmıyor) |
 | Gözetimsiz döngünün hafızası, kararnameler, sahibinin notları? | `.evrim/otonom/` (DERSLER, GUNLUK, HATALAR, KARARNAMELER, OZET, SORULAR, NOTLAR) |
 
 Belgeleri baştan sona okumayın: tablodaki "yalnız" notlarına uyun, gerisini `grep` ile arayın.

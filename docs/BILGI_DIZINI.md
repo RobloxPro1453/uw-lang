@@ -5,6 +5,7 @@ Kural: "bu zaten biliniyor mu?" sorusunun cevabı bu tabloda. Yeni bilgi türü 
 | Kaynak | Ne var | Ne zaman bak | Nasıl |
 |---|---|---|---|
 | `uw explain <ad>` | bir Native adının/işlemin düz anlamı + kimler kullanıyor (aciklama + atlas) | "bu menü/betik/işlem ne yapar?" | `uw explain mnu_camp`, `--json` |
+| `docs/guide.md`, `docs/kilavuz/REHBER.md` | bugünkü dil (Pascal gibi); örnekleri testte derlenir | dilde bir şey nasıl yazılır? | konuya göre: `uw words money` |
 | `uw words [dir]` | .uw'da yazılabilen tüm adlar/anahtarlar/alanlar | ad uydurmadan önce (Ad uydurma yasağı) | `uw words \| grep agent` |
 | `uw find "<metin>"` | oyun içi metinleri (.uw + csv çeviri) arar | oyunda gördüğüm yazı nereden? | `uw find "Hoş geldin" --part` |
 | `uw graph <ad>` | bir şeyin nereye götürdüğü (ağaç/mermaid/html) | akış/etki analizi, "bunu değiştirirsem?" | `uw graph mnu_camp --depth 3` |

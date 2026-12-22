@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Eight writers made mods from the guide alone; what stopped them works now**: `const` may have several names under it, a text shows more than eight values, `continue` in `every` ends this time, `Player.hasItem(Beef)` is a question, `MainParty.size` a number, `value` a name like any other, and a function that answers with a text needs no `()` inside a text.
+- `uw words money` shows examples about a topic first, and `uw words` and `uw explain` work beside a project folder too.
+- A new README; the mod it begins with is built and played by a test. The guide is in Turkish too (`docs/kilavuz/REHBER.md`).
 - **Screens of your own are said as what is on them**: `screen Book; begin label 'Gold: {Player.gold}'; slider share from 0 to 100; button 'Pay' do dec(Player.gold, 5); end;`, opened with `Book.start;`. Labels, buttons, links, pictures, portraits, sliders, numbers, bars, check boxes, choices, a text to edit, and a `list … in …` that scrolls. The compiler places them, finds which one was clicked and keeps what they show fresh. `hud Clock;` lies over the game. Not tried in the game yet.
 - **`uw play` opens the mod's own screens**: they are read as lines, their buttons are numbered, `put 2 50` moves a slider, and the robot of `uw test` clicks them too.
 - A fifth piece: `uw add investor`.

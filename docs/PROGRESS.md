@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-23 · Sekiz acemi yazar, yeni README, dört yarım cephe
+Sekiz DeepSeek yazarı yalnız kılavuzla mod yazdı (7 çalışıyor, 1 kısmen); takıldıkları dil yerleri kapandı (`const` bloğu, 8'den çok değer, `every` içinde `continue`, `Player.hasItem`). `uw words <konu>` örnek gösterir.
+README baştan yazıldı; başındaki değirmen modu `tests/pieces.rs`'te derlenip oynanır. Türkçe kılavuz `REHBER.md`. Yaşayan belgeler bugünkü dile göre düzeltildi.
+Dört Opus cephesi (görev/konuşma, tuzaklar, taklit, editör) kendi dalında yarım; durumları DEVIR'de. Oyunda hiçbir şey denenmedi.
+
 ## 2026-12-22 (gece) · Ekranlar, hata mesajları, 7 parça, dürüst `uw test`
 `screen`/`hud`, yordamı şeyin ardından söylemek, `return`, başlangıç değeri, koşulu değişkende tutmak, adsız seçenek, ne yazılacağını söyleyen hatalar (`pascal/hints.rs`); parçalar `investor`, `caravan`, `challenge`.
 Dış inceleme haklı çıktı: `uw test` bilmediği işlemleri söylemiyordu; artık "Not verified" ve kaç seçenek/konuşma/yordama ulaştığı yazıyor. Kalan maddelerin kararı DEVIR'de.
@@ -42,9 +47,3 @@ Ayrıca kanıtlandı ve düzeldi: birbirini çağıran iki kendi `fn`'i metnini 
 
 ## 2026-12-20 · Okunaklı Native 3: yazı artık Module System'e benzemiyor
 Konuşmalar tek ağaç (`talk/say/reply/goto/close`), `fn`, `mission`, numarasız `every`/`on` (`map_events.uw`), `spawn` satırları, öneksiz adlar (`talk_troop`, `occupation.x`), `native_text = 3`. 12.815 kayıt kanıtlı; 32/32 dosya kitin kendi derlemesiyle aynı. Bulgu: yeni ayrılmış kelimeler eski (sürüm 2) projeyi kırıyordu, eski proje kopyasıyla yakalandı, düzeldi ve testlendi. Oyunda denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8.
-
-## 2026-12-20 · Okunaklı Native 2: düz metin, silme, editör desteği (N5, N7)
-`"{center.name} …"`, `return x`, tek satır hesap, yazım hatası önerisi, kayıt silme (turnuva sınavı), konuşmalar 1.346 → 166 dosya, Zed/VS Code (renk, hata, tamamlama, tanıma gitme). Dokunulmamış Native 32/32 aynı. Bulgu: `Atlas::resolve_ref` her aramada tabloyu baştan geziyordu; dizinle `uw new` 45,6 → 13,6 sn (debug). Oyunda ve editör penceresinde denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8 (eski ön yüzü silme).
-
-## 2026-12-20 · `uw new <mod>` = Native'in tamamı, okunaklı ve derlenir (0.4.0)
-Yeni yazı dili (`uw_core::native`) ve kayıt biçimi (`records::form`): 12.815 kayıt yazılıp geri okunarak kanıtlanıyor (~7 sn), `uw build` aynı klasörü derliyor. Denendi: kayıt değiştirme, ekleme, konuşma silme, Türkçe harf, `const`, `global.`. `strings.txt` farkı iki uzun tire yüzündendi, düzeldi. Oyunda denenmedi (CHECKUP). Sıradaki: N5 (metin birleştirme), N7 (silme sınavı), Zed/VS Code renklendirmesi.

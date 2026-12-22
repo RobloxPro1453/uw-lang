@@ -2,6 +2,12 @@
 
 `docs/PROGRESS.md`'den taşındı; en üstte en yeni.
 
+## 2026-12-20 · Okunaklı Native 2: düz metin, silme, editör desteği (N5, N7)
+`"{center.name} …"`, `return x`, tek satır hesap, yazım hatası önerisi, kayıt silme (turnuva sınavı), konuşmalar 1.346 → 166 dosya, Zed/VS Code (renk, hata, tamamlama, tanıma gitme). Dokunulmamış Native 32/32 aynı. Bulgu: `Atlas::resolve_ref` her aramada tabloyu baştan geziyordu; dizinle `uw new` 45,6 → 13,6 sn (debug). Oyunda ve editör penceresinde denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8 (eski ön yüzü silme).
+
+## 2026-12-20 · `uw new <mod>` = Native'in tamamı, okunaklı ve derlenir (0.4.0)
+Yeni yazı dili (`uw_core::native`) ve kayıt biçimi (`records::form`): 12.815 kayıt yazılıp geri okunarak kanıtlanıyor (~7 sn), `uw build` aynı klasörü derliyor. Denendi: kayıt değiştirme, ekleme, konuşma silme, Türkçe harf, `const`, `global.`. `strings.txt` farkı iki uzun tire yüzündendi, düzeldi. Oyunda denenmedi (CHECKUP). Sıradaki: N5 (metin birleştirme), N7 (silme sınavı), Zed/VS Code renklendirmesi.
+
 ## 2026-12-19 · Öncelik: okunaklı Native
 Sahibi ilk önceliği "Native'i UW ile okunaklı yapmak, yerinde değiştirmek" olarak koydu. Döküm incelendi: proje dökümü `uw view`'ın yazıcısını değil eski yazıcıyı kullanıyor (48.342 ham işlem çağrısı, 3.774 adsız slot). ROADMAP sırası N1–N8 olarak yeniden yazıldı. Kod değişmedi.
 

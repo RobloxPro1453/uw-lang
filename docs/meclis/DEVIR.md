@@ -1,4 +1,4 @@
-# Devir (2026-12-22 gece; release alınmadı)
+# Devir (2026-12-23; release alınmadı)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
@@ -40,7 +40,7 @@ saplanma; her başlıktan sırayla bir adım. "Bitti" = parçası ya da testi va
 | 3 | Hata mesajı | modcunun sık yanlışlarını topla (eksik `end`, `=`/`:=`, yanlış ad, yanlış tür), her biri satır + ne yazmalı | yanlış örneklerin listesi test olur |
 | 4 | Hazır parça | `caravan`, `challenge` yazıldı; sırada han, lonca işi, yoldaş sohbeti (konuşma ağacı) | her biri `.play` ile geçer |
 | 5 | Editör | kalıplar yeni dille yazıldı (21, testte derlenir); sırada `uw add`/`uw explain` bilgisi, `Player.` sonrası modun kendi yordamları, kaydedilmemiş dosyadaki adlar | sunucu testi |
-| 6 | Öğretim | `docs/guide.md` yeni dille yazıldı (testte derlenir), eskisi `guide-classic.md`; sırada Türkçesi ve eski `ogretici/`, `kilavuz/`nun arşivi | örnekler testte derlenir |
+| 6 | Öğretim | `docs/guide.md` yeni dille yazıldı (testte derlenir), eskisi `guide-classic.md`; Türkçesi `docs/kilavuz/REHBER.md` (`py/kilavuz.py`); sırada liste satırları, diziler, `.play` dili bölümleri | örnekler testte derlenir |
 | 7 | Taklit | `uw play` kovalama ve savaşı da oynasın | kervan parçası baştan sona denenir |
 | 8 | Hız | büyük modda `uw build` ve editör süresi ölçülüp en yavaş adım düşürülür | önce/sonra sayısı |
 
