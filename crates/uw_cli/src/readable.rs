@@ -487,6 +487,8 @@ pub struct Project<'a> {
     reads: std::sync::OnceLock<Reads>,
     /// the code that is not Native's: its text -> the script it is of, and its operations
     changed: std::sync::Mutex<HashMap<String, (Option<String>, Vec<Op>)>>,
+    /// which cards were made like which
+    extended: uw_decomp::project::extend::Extended,
     /// text of a block -> the registers its texts may not have
     avoid: std::sync::Mutex<HashMap<String, HashSet<Reg>>>,
 }
@@ -507,7 +509,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default(), extended: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -526,6 +528,7 @@ impl<'a> Project<'a> {
         let mut constants = Vec::new();
         let sources = uw_decomp::project::source::Sources::open(dir, &files);
         errors.extend(crate::extras::problems(dir, &sources.extras));
+        project.extended = sources.extended.clone();
         for file in &files {
             let text = sources.text(file).map_err(|e| vec![e])?;
             for (n, line) in text.lines().enumerate() {
@@ -688,7 +691,10 @@ impl<'a> Project<'a> {
             _ => records::parsed_id(Some(self.atlas), schema, &word(head)),
         };
         let Some((table, _)) = self.atlas.tables.get_key_value(&schema.table) else { return &[] };
-        self.entries.get(&(table.as_str(), key)).map(Vec::as_slice).unwrap_or(&[])
+        let known = |key: String| self.entries.get(&(table.as_str(), key)).map(Vec::as_slice);
+        // `presentation MyBattle like Battle`: it leans on the same things around it
+        let first = || known(records::parsed_id(Some(self.atlas), schema, self.extended.first_like(&schema.kind, &word(head))?));
+        known(key).or_else(first).unwrap_or(&[])
     }
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
