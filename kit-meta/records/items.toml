@@ -47,11 +47,16 @@ prefix = "itp_attach_armature"
 [[fields]]
 name = "item_capabilities"
 ty = "flags:itcf_"
+sets = "itc_"  # header_items.py:371-397
 source = "module_items.py:17"
 
 [[fields.enums]]
 mask = "itcf_shoot_mask"
 prefix = "itcf_shoot_"
+
+[[fields.enums]]
+mask = "itcf_shoot_mask"
+prefix = "itcf_throw_"
 
 [[fields.enums]]
 mask = "itcf_carry_mask"
@@ -97,6 +102,7 @@ name = "weight"
 shift = 24
 width = 8
 source = "header_items.py:140"
+unit = { name = "kilos", per = 4 }  # weight(x) holds int(x / 0.25)
 
 [[fields.parts]]
 name = "difficulty"
@@ -109,6 +115,7 @@ name = "hit_points"
 shift = 40
 width = 16
 source = "header_items.py:143-144"
+repeats = "swing_damage"  # 16 bits from 40 on; a weapon's damage stands from 50 on
 
 [[fields.parts]]
 name = "swing_damage"
@@ -121,6 +128,7 @@ name = "swing_damage_type"
 shift = 58
 width = 2
 source = "header_items.py:148"
+names = ["cut", "pierce", "blunt"]  # header_items.py:128-130
 
 [[fields.parts]]
 name = "thrust_damage"
@@ -133,6 +141,7 @@ name = "thrust_damage_type"
 shift = 68
 width = 2
 source = "header_items.py:150"
+names = ["cut", "pierce", "blunt"]
 
 [[fields.parts]]
 name = "weapon_length"

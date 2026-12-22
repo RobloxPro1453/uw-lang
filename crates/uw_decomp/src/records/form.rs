@@ -659,6 +659,9 @@ impl Form<'_, '_> {
                         *value = Value::Ident(hex(text));
                     }
                 }
+                if self.atlas.speaks() {
+                    kept = said_parts(field, kept);
+                }
                 match kept.as_slice() {
                     [(name, Value::List(flags))] if field.parts.first().is_some_and(|part| part.name == *name) => Value::List(flags.clone()),
                     _ => Value::Struct(kept),

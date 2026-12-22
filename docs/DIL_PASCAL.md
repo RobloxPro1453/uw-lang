@@ -98,6 +98,10 @@ end;
   oyunun kodundaki bir değişkenle aynı olamaz (`total`, `gold`); olursa söylenir.
 - Derlenen modülün yanındaki `uw_fields.txt` bu yerleri söyler: `uw new --from a --with b` iki modun alanlarını onunla ayırır.
 
+**Eşya** (`kit-meta/records/items.toml`): `capabilities` içindeki toplu adlar kitin `itc_*` sabitleridir (`longsword`, `scimitar`, `staff`; `sets`), hasar türü
+`cut`/`pierce`/`blunt` (`names`), ağırlık `kilos` (`unit`; kit çeyrek kilo tutar). Kitin can alanı 16, hasar ondan 10 bit sonra başlar: silahta can
+yalnız hasarın kopyasıdır, gösterilmez (`repeats`).
+
 **Kart türü tablodur** (`uw_core/src/pascal/rows.rs`): `Trouble.count`, `Trouble[n]`, `Trouble[n].cost`, `Self.number`. Numara 1'den başlar, dosya
 sırasıyladır; kart eklenince kayabilir, kayıtlı oyunda numara saklama. Sorulan her alan için bir fonksiyon üretilir (`TroubleCost`), sorulmayan için hiçbir şey.
 

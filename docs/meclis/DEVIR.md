@@ -10,7 +10,7 @@ Bugün bitenler (hepsi `main`'de): `uw test`, `uw balance`, `uw compare`, kaynak
 
 Sırada:
 1. **Oyun denemeleri** (CHECKUP üstü): sahibinin işi, hiçbiri denenmedi.
-2. Konuşma eklenince adsız durumların adı kayıyor: `uw new --check` oyunun satırını "silindi" gösteriyor (`project/talk.rs`). Robot bunu `robot.rs` `alike` ile aşıyor; kökü düzeltilmedi.
+2. Eşya yazısı sadeleşti (`kit-meta/records/items.toml` `sets`/`names`/`unit`/`repeats`): sıradaki aynı iş asker (`attributes`, yüz kodu) ve parti şablonu kartları. Oyunun konuşma adları artık kaymıyor (`talk.rs` `order`).
 3. Robot (`lives`): `*.play` dosyalarından ve ulaştığı yerlerden devam eder; kervan modunda 106 görülmeyen yerden 42 kaldı. Kart türleri tablo oldu (`pascal/rows.rs`); editörde kaydedilmemiş yeni `Trouble[n].x` kullanımı, kaydedene kadar "böyle betik yok" diyebilir.
 4. Taklit: kovalama ve savaş yok, sahne oynanmıyor.
 5. Topluluk modlarının Module System kaynağıyla deneme: o modların Python betiklerini bu bilgisayarda çalıştırır, sahibinin açık izni gerekir (yalnız resmî kitle denendi).

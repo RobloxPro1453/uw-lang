@@ -4,6 +4,8 @@
 
 - **Your own kinds of card are a table**: `Trouble.count` is how many cards there are, `Trouble[n].cost` what the n-th says, `Trouble[n]` the card itself, `Self.number` a card's own number. To pick one: `Trouble[math.randomInRange(1, Trouble.count + 1)]`.
 - A function may say which thing it answers with (`function Richest(from: Town): Troop;`), so `Richest(Praven).name` works, and `{Richest(Praven)}` in a text is a name.
+- **Items read like items**: `capabilities := [carrySwordLeftHip, longsword]` where eleven flags stood, `kilos: 1.75` for `weight: 7`, `thrustDamageType: pierce` for `1`. The old ways of writing them still work.
+- A weapon no longer shows a `hitPoints` that only repeated its damage (`hitPoints: 33792; swingDamage: 33`); left behind, it spoiled the new number when the damage was changed.
 - An option added to `menu Town` comes before `Leave...`; it landed behind it, among the makers' cheats.
 - A mod's own lines in a talk of the game no longer make `uw new --check` say that lines of the game are gone.
 - **Your own fields and lists.** `record Town; warehouse: integer; keeper: Troop; stock: array[1..5] of integer; end;` gives every town these (also Troop, Party, Faction, Item, Quest, Scene and the narrower kinds), and `var prices: array[1..20] of integer;` outside a procedure is a list of the mod's own. Then `Praven.stock[2] += 1;`, `if place.keeper = none then`, `{place.keeper.name}` in a text. They are saved with the game and begin at 0, or empty. No slot numbers: UW picks free ones and keeps them in `fields.lock`, so saved games go on when you add or remove fields; two UW mods put together with `--from … --with …` get theirs moved apart.

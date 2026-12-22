@@ -1380,6 +1380,12 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
             remaining = remaining.sub(&masked)?;
         }
     }
+    // a scimitar's eleven ways to strike and parry have one name
+    let whole = remaining.clone();
+    while let Some((set, name)) = field.sets.as_deref().filter(|_| atlas.speaks()).and_then(|start| widest_set(atlas, start, &whole, &remaining)) {
+        remaining = remaining.sub(&remaining.and(&set))?;
+        names.push(Value::Ident(short_flag(atlas, field, prefixes, name)));
+    }
     let mut singles: Vec<(Big, String)> = Vec::new();
     for constant in &atlas.constants {
         if !prefixes.iter().any(|prefix| constant.name.starts_with(prefix)) {
@@ -1404,6 +1410,17 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     Some(Value::List(names))
 }
 
+/// The constant beginning with `start` that says the most of what is `left`, and nothing that is not in `whole`.
+fn widest_set<'a>(atlas: &'a Atlas, start: &str, whole: &Big, left: &Big) -> Option<(Big, &'a str)> {
+    let sets = atlas.constants.iter().filter(|constant| constant.name.starts_with(start)).filter_map(|constant| {
+        let value = json_big(&constant.value)?;
+        let says = value.and(left).0.iter().map(|limb| limb.count_ones()).sum::<u32>();
+        (value.and(whole) == value && says > 1).then_some((says, value, constant.name.as_str()))
+    });
+    let best = sets.min_by_key(|(says, _, name)| (std::cmp::Reverse(*says), name.len(), *name))?;
+    Some((best.1, best.2))
+}
+
 /// A flag constant by the name the record text carries: the kit constant itself
 /// (`ai_bhvr_hold`, as `decode_flags` prints it) or the core lowering's dotted path
 /// for the same constant (`ai.bhvr_hold`, subject and rest joined by `_`).
@@ -1414,7 +1431,7 @@ fn flag_constant(atlas: &Atlas, name: &str) -> Option<Big> {
 /// The beginnings a field's flags have: `tf_` of `flags:tf_`, `mtf_` of `flags:mtf_arena_fight,…`.
 fn flag_starts<'f>(field: &'f Field, prefixes: &'f [String]) -> impl Iterator<Item = &'f str> {
     let start = |prefix: &'f str| if prefix.ends_with('_') { Some(prefix) } else { prefix.find('_').map(|at| &prefix[..=at]) };
-    prefixes.iter().map(String::as_str).chain(field.enums.iter().map(|group| group.prefix.as_str())).filter_map(start)
+    prefixes.iter().map(String::as_str).chain(field.enums.iter().map(|group| group.prefix.as_str())).chain(field.sets.as_deref()).filter_map(start)
 }
 
 /// `tf_hero` in a field that only holds `tf_…` is `hero`, in a text with UW's own names.
@@ -1513,7 +1530,7 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
             total = total.add(&Big::parse(text)?);
             continue;
         }
-        let index = field.parts.iter().position(|part| &part.name == name)?;
+        let index = part_named(field, name)?;
         if seen[index] {
             return None;
         }
@@ -1522,7 +1539,8 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
             own = Some(late);
             continue;
         }
-        total = total.or(&encode_part(atlas, field, &field.parts[index], pair_value)?);
+        let held = held_part(&field.parts[index], name, pair_value)?;
+        total = total.or(&encode_part(atlas, field, &field.parts[index], &held)?);
     }
     // a part nobody names is 0
     if let Some(filler) = field.filler.as_deref().filter(|_| pairs.iter().all(|(name, _)| name != "rest")) {
@@ -1532,6 +1550,55 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
         Some((table, id)) => Some(form::own_ref(&table, &id, total.to_decimal().parse().ok()?)),
         None => Some(Value::Int(total.to_decimal())),
     }
+}
+
+/// The part a text means by `name`: its own name, or its unit's (`kilos`).
+fn part_named(field: &Field, name: &str) -> Option<usize> {
+    field.parts.iter().position(|part| part.name == name || part.unit.as_ref().is_some_and(|unit| unit.name == name))
+}
+
+/// The number a part holds for what is written: `pierce` is 1, `kilos 1.75` a weight of 7.
+fn held_part(part: &BitPart, name: &str, value: &Value) -> Option<Value> {
+    match (value, &part.unit) {
+        (Value::Ident(word), _) if !part.names.is_empty() => {
+            let at = part.names.iter().position(|name| name == word)?;
+            Some(Value::Int(at.to_string()))
+        }
+        (Value::Int(text) | Value::Float(text), Some(unit)) if unit.name == name => {
+            let held = text.parse::<f64>().ok()? * f64::from(unit.per);
+            (held >= 0.0 && held.fract() == 0.0 && held < 1e9).then(|| Value::Int((held as u64).to_string()))
+        }
+        _ => Some(value.clone()),
+    }
+}
+
+/// Packed parts as people say them: no number that only repeats another, names and known units for the rest.
+/// [`encode_bits`] reads them back.
+fn said_parts(field: &Field, pairs: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    let number = |value: &Value| match value {
+        Value::Int(text) => text.parse::<u64>().ok(),
+        _ => None,
+    };
+    let part = |name: &str| field.parts.iter().find(|part| part.name == name);
+    let repeats = |name: &str, value: &Value| {
+        let step = || Some((part(name)?, part(part(name)?.repeats.as_deref()?)?));
+        step().is_some_and(|(this, other)| {
+            pairs.iter().any(|(name, _)| *name == other.name) && number(value).is_some_and(|held| held % (1 << (other.shift - this.shift)) == 0)
+        })
+    };
+    let kept: Vec<_> = pairs.iter().filter(|(name, value)| !repeats(name, value)).cloned().collect();
+    let said = |(name, value): (String, Value)| {
+        let Some((part, held)) = part(&name).zip(number(&value)) else { return (name, value) };
+        if let Some(word) = part.names.get(held as usize) {
+            return (name, Value::Ident(word.clone()));
+        }
+        match &part.unit {
+            Some(unit) if held % u64::from(unit.per) == 0 => (unit.name.clone(), Value::Int((held / u64::from(unit.per)).to_string())),
+            Some(unit) => (unit.name.clone(), Value::Float((held as f64 / f64::from(unit.per)).to_string())),
+            None => (name, value),
+        }
+    };
+    kept.into_iter().map(said).collect()
 }
 
 /// The record the project adds that a packed part names, when the part stands in the lowest bits.
@@ -1589,20 +1656,26 @@ fn wrong_part(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<St
             Some(format!("has no `{name}`{near}"))
         }
         (Ty::Bits, Value::Struct(pairs)) => pairs.iter().filter(|(name, _)| name != "rest").find_map(|(name, given)| {
-            let names = || field.parts.iter().map(|part| part.name.as_str());
-            let Some(part) = field.parts.iter().find(|part| &part.name == name) else {
+            let names = || field.parts.iter().map(|part| part.unit.as_ref().map_or(part.name.as_str(), |unit| unit.name.as_str()));
+            let Some(part) = part_named(field, name).map(|at| &field.parts[at]) else {
                 let near = uw_atlas::near::near(name, names());
                 return Some(format!("has no `{name}`; it has {}", there(if near.is_empty() { names().collect() } else { near })));
             };
             if let Some(wrong) = part.ty.as_deref().and_then(|ty| parse_ty(ty, field).ok()).and_then(|ty| wrong_part(atlas, &ty, field, given)) {
                 return Some(wrong);
             }
-            if encode_part(atlas, field, part, given).is_some() || late_part(atlas, field, part, given).is_some() {
+            let held = held_part(part, name, given);
+            if held.is_some_and(|held| encode_part(atlas, field, part, &held).is_some()) || late_part(atlas, field, part, given).is_some() {
                 return None;
             }
             let most = Big::one().shl(part.width).sub(&Big::one())?.to_decimal();
-            Some(match given {
-                Value::Int(_) if part.ty.is_none() => format!("takes a `{name}` from 0 to {most}"),
+            Some(match (given, &part.unit) {
+                _ if !part.names.is_empty() => format!("takes a `{name}` of {}", there(part.names.iter().map(String::as_str).collect())),
+                (_, Some(unit)) if unit.name == *name => {
+                    let most = most.parse::<f64>().ok()? / f64::from(unit.per);
+                    format!("takes `{name}` from 0 to {most}, in steps of {}", 1.0 / f64::from(unit.per))
+                }
+                (Value::Int(_), _) if part.ty.is_none() => format!("takes a `{name}` from 0 to {most}"),
                 _ => format!("cannot have this `{name}`"),
             })
         }),
@@ -2427,6 +2500,64 @@ source = "module_factions.py:7"
         let schema = schema();
         let err = on_small_stack(move || parse(&schema, &text)).expect_err("deep value is refused");
         assert!(err.contains("over 256 levels"), "{err}");
+    }
+
+    /// An item's packed numbers as people say them, and back to the very same number.
+    #[test]
+    fn packed_parts_are_said_in_words_and_read_back() {
+        let schema = Schema::from_toml(include_str!("../../../kit-meta/records/items.toml")).expect("schema loads");
+        let field = schema.fields.iter().find(|field| field.name == "item_stats").expect("item_stats");
+        let atlas = Atlas::from_str(TINY).expect("tiny atlas loads");
+        let int = |n: u64| Value::Int(n.to_string());
+        let said = |pairs: &[(&str, u64)]| -> String {
+            let pairs: Vec<_> = pairs.iter().map(|(name, n)| ((*name).to_owned(), int(*n))).collect();
+            let said = said_parts(field, pairs.clone());
+            assert_eq!(encode_bits(&atlas, field, &Value::Struct(said.clone())), encode_bits(&atlas, field, &Value::Struct(pairs)));
+            said.iter()
+                .map(|(name, value)| match value {
+                    Value::Int(text) | Value::Float(text) | Value::Ident(text) => format!("{name} {text}"),
+                    other => panic!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let sword = [("weight", 7), ("hit_points", 33792), ("swing_damage", 33), ("thrust_damage", 22), ("thrust_damage_type", 1)];
+        assert_eq!(said(&sword), "kilos 1.75, swing_damage 33, thrust_damage 22, thrust_damage_type pierce");
+        assert_eq!(said(&[("weight", 8), ("hit_points", 700)]), "kilos 2, hit_points 700");
+        // not a copy of the damage alone: it stays
+        assert_eq!(said(&[("hit_points", 1124), ("swing_damage", 1)]), "hit_points 1124, swing_damage 1");
+        let wrong = |name: &str, value: Value| wrong_part(&atlas, &Ty::Bits, field, &Value::Struct(vec![(name.to_owned(), value)])).unwrap_or_default();
+        assert_eq!(wrong("kilos", Value::Float("1.8".into())), "takes `kilos` from 0 to 63.75, in steps of 0.25");
+        assert_eq!(wrong("swing_damage_type", Value::Ident("sharp".into())), "takes a `swing_damage_type` of `cut`, `pierce`, `blunt`");
+        assert_eq!(wrong("weight", int(7)), "");
+    }
+
+    /// One name for the many flags of a scimitar, and only in a text with UW's own names.
+    #[test]
+    fn flags_that_belong_together_have_one_name() {
+        let schema = Schema::from_toml(include_str!("../../../kit-meta/records/items.toml")).expect("schema loads");
+        let field = schema.fields.iter().find(|field| field.name == "item_capabilities").expect("item_capabilities");
+        let constant = |name: &str, value: u32| format!(r#"{{"name":"{name}","value":{value},"module":"header_items.py","line":1}}"#);
+        let constants = [
+            ("itcf_shoot_mask", 0xf000), ("itcf_carry_mask", 0xf0000), ("itcf_reload_mask", 0xf00000), ("itcf_carry_axe_back", 0x20000),
+            ("itcf_slash", 1), ("itcf_parry", 2), ("itcf_thrust", 4), ("itc_scimitar", 3), ("itc_longsword", 7),
+        ]
+        .map(|(name, value)| constant(name, value));
+        let mut json: Json = serde_json::from_str(TINY).expect("json");
+        json["constants"] = serde_json::from_str(&format!("[{}]", constants.join(","))).expect("json");
+        let mut atlas = Atlas::from_str(&json.to_string()).expect("atlas loads");
+        let shown = |atlas: &Atlas, value: u32| {
+            let value = Value::Int(value.to_string());
+            let shown = typed_value(atlas, field, &value).expect("known flags");
+            assert_eq!(encode_field(atlas, field, &shown), Some(value));
+            let Value::List(names) = shown else { panic!("{shown:?}") };
+            names.iter().map(|name| if let Value::Ident(name) = name { name.clone() } else { format!("{name:?}") }).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(shown(&atlas, 0x20007), "itcf_carry_axe_back itcf_slash itcf_parry itcf_thrust");
+        atlas.speak(&|_| false);
+        assert_eq!(shown(&atlas, 0x20007), "carry_axe_back longsword");
+        assert_eq!(shown(&atlas, 3), "scimitar");
+        assert_eq!(shown(&atlas, 5), "slash thrust");
     }
 
     #[test]
