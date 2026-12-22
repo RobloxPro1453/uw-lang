@@ -81,14 +81,34 @@ impl Sources {
         let raw: Vec<_> = raw.into_iter().enumerate().map(|(at, (file, text))| {
             let laid = text.and_then(|text| cards.lay(&text).map_err(|e| format!("{}: {e}", file.display())));
             (file, laid.map(|(text, all)| {
+                cards.count(file, &all);
                 made.extend(all.into_iter().map(|one| (at, one)));
                 text
             }))
         }).collect();
+        // what is asked of all cards of a kind, now that each is known
+        let mut asked = pascal::Asked::new();
+        let mut raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.ask(&text, &mut asked).map_err(|e| format!("{}: {e}", file.display()))))).collect();
+        for (at, one) in &mut made {
+            match cards.ask(&one.text, &mut asked) {
+                Ok(text) => one.text = text,
+                Err(e) => raw[*at].1 = Err(format!("{}: line {}: {}", one.from.display(), one.from_line + e.line - 1, e.message)),
+            }
+        }
         let mut things = Things::default();
         things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
+        for (file, answer) in cards.answers(&asked, &things) {
+            let Some(at) = raw.iter().position(|(there, _)| **there == file) else { continue };
+            match answer {
+                Ok(one) => {
+                    things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned());
+                    made.push((at, one));
+                }
+                Err(error) => raw[at].1 = Err(error),
+            }
+        }
         let texts = each(raw, &|(file, text)| {
             let text = text.and_then(|text| pascal::read_lines(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
             (file.clone(), text)

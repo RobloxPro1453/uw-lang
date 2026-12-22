@@ -838,6 +838,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Call(callee, args) => match (&**callee, args.len()) {
                 (Expr::Name(kind), 1) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
                 (Expr::Dot(_, word), _) => kind_of_name(word).map(str::to_owned),
+                (Expr::Name(script), _) => self.native.returns.get(&script.to_lowercase()).cloned(),
                 _ => None,
             },
             _ => None,
@@ -1331,8 +1332,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 Expr::Name(head) if head != "global" && head != "local" => Some(super::words::head_meant(head).to_owned()),
                 _ => None,
             },
-            Expr::Call(callee, args) if args.len() == 1 => match &**callee {
-                Expr::Name(kind) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
+            Expr::Call(callee, args) => match &**callee {
+                Expr::Name(kind) if args.len() == 1 && self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
+                Expr::Name(script) => self.native.returns.get(&script.to_lowercase()).cloned(),
                 _ => None,
             },
             _ => None,

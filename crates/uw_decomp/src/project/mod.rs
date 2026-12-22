@@ -1274,6 +1274,11 @@ Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Se
       nick := 'Red Jack';
     end;
 
+Kartların numarayla da sorulur: `Guard.count` kaç tane, `Guard[n].wage` n'inci ne diyor, `Guard[n]` kartın kendisi:
+
+    for n := 1 to Guard.count do
+      message('{Guard[n]}: {Guard[n].wage}');
+
 Oyundaki şeylere kendi bilgini eklersin (kayıtla saklanır, 0'dan başlar), modun kendi listelerini `var` ile açarsın:
 
     record Town;

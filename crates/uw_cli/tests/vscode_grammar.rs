@@ -61,6 +61,10 @@ fn regex_words(value: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// Words the older language gave up that the text of a `uw new` project uses again:
+/// `record Town; warehouse: integer; end;` (docs/DIL_PASCAL.md).
+const CAME_BACK: &[&str] = &["record"];
+
 /// The one test the spec asks for: the grammar parses and every keyword is in it. The expected
 /// set is derived from `kit-meta/core/words.toml` (`[[word]]` names), never a hand list, so a
 /// keyword added to the contract (W7-47: `break`/`continue`/`ms`/`extend`/`talk`/`reply`/
@@ -89,7 +93,7 @@ fn grammar_parses_and_colours_every_keyword() {
     let retired = listed("old_word");
     assert!(!retired.is_empty(), "kit-meta/core/words.toml holds no [[old_word]] names");
     let coloured: Vec<&str> =
-        retired.iter().map(String::as_str).filter(|k| keyword_words.iter().any(|w| w.as_str() == *k)).collect();
+        retired.iter().map(String::as_str).filter(|k| !CAME_BACK.contains(k)).filter(|k| keyword_words.iter().any(|w| w.as_str() == *k)).collect();
     assert!(
         coloured.is_empty(),
         "syntaxes/uw.tmLanguage.json colours retired sole-spellings as keywords {coloured:?} (kit-meta/core/words.toml [[old_word]])"

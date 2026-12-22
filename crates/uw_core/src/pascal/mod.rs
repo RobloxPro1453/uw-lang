@@ -9,12 +9,14 @@ pub mod fields;
 mod loops;
 mod plain;
 mod read;
+mod rows;
 mod token;
 mod write;
 
 use std::collections::HashMap;
 
 pub use cards::{Cards, Made};
+pub use rows::Asked;
 pub use read::{read, read_lines};
 pub use token::{camel, snake, Error, RESERVED};
 pub use write::write;

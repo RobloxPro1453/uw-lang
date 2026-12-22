@@ -98,6 +98,9 @@ end;
   oyunun kodundaki bir değişkenle aynı olamaz (`total`, `gold`); olursa söylenir.
 - Derlenen modülün yanındaki `uw_fields.txt` bu yerleri söyler: `uw new --from a --with b` iki modun alanlarını onunla ayırır.
 
+**Kart türü tablodur** (`uw_core/src/pascal/rows.rs`): `Trouble.count`, `Trouble[n]`, `Trouble[n].cost`, `Self.number`. Numara 1'den başlar, dosya
+sırasıyladır; kart eklenince kayabilir, kayıtlı oyunda numara saklama. Sorulan her alan için bir fonksiyon üretilir (`TroubleCost`), sorulmayan için hiçbir şey.
+
 ## 3. Sessiz bağlar
 
 `py/silent_links.py` kitte 5.684 yer saydı. İnsan tek tek ezberleyemez, yama da bitmez; ama hepsi beş kalıba girer.

@@ -60,6 +60,13 @@ impl Globals {
         self.held.iter().flatten().map(|(name, value)| (name.to_string(), *value)).collect()
     }
 
+    /// Each name and its value, in the order of the names.
+    pub fn iter(&self) -> impl Iterator<Item = (String, &i64)> {
+        let mut all: Vec<_> = self.held.iter().flatten().map(|(name, value)| (name.to_string(), value)).collect();
+        all.sort();
+        all.into_iter()
+    }
+
     /// The value at `place`, 0 when nothing was written there.
     #[inline]
     pub(crate) fn at(&self, place: usize) -> i64 {
