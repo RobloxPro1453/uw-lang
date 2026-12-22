@@ -39,14 +39,14 @@ pub struct Made {
     pub from_line: usize,
 }
 
-struct Piece {
-    token: Token,
-    at: Range<usize>,
-    line: usize,
+pub(super) struct Piece {
+    pub(super) token: Token,
+    pub(super) at: Range<usize>,
+    pub(super) line: usize,
 }
 
 /// The words and signs of a text; notes are left out.
-fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
+pub(super) fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
     let (mut at, mut line) = (from, first);
     let mut out = Vec::new();
     while let Some(c) = text[at..].chars().next() {
@@ -56,6 +56,10 @@ fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
             at += 1;
         } else if rest.starts_with("//") {
             at += rest.find('\n').unwrap_or(rest.len());
+        } else if rest.starts_with("(*") {
+            let len = rest.find("*)").map_or(rest.len(), |end| end + 2);
+            line += rest[..len].matches('\n').count();
+            at += len;
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).unwrap_or_else(|| rest.find('\n').unwrap_or(rest.len()));
             out.push(Piece { token: Token::Text(rest[1..len.max(2) - 1].to_owned()), at: at..at + len, line });
@@ -70,14 +74,14 @@ fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
     out
 }
 
-fn word(piece: &Piece) -> Option<&str> {
+pub(super) fn word(piece: &Piece) -> Option<&str> {
     match &piece.token {
         Token::Word(word) => Some(word),
         _ => None,
     }
 }
 
-fn is(piece: Option<&Piece>, sign: &str) -> bool {
+pub(super) fn is(piece: Option<&Piece>, sign: &str) -> bool {
     piece.is_some_and(|piece| matches!(&piece.token, Token::Sign(said) if *said == sign))
 }
 
@@ -86,7 +90,7 @@ fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
     let mut depth = 0;
     for (n, piece) in pieces.iter().enumerate().skip(from) {
         match word(piece).map(str::to_ascii_lowercase).as_deref() {
-            Some("begin") => depth += 1,
+            Some("begin" | "case") => depth += 1,
             Some("end") => {
                 depth -= 1;
                 if depth == 0 {
@@ -100,7 +104,7 @@ fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
 }
 
 /// Takes a part out of a text; what follows it stays on its line.
-fn blank(text: &mut String, part: Range<usize>) {
+pub(super) fn blank(text: &mut String, part: Range<usize>) {
     let lines: String = text[part.clone()].chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
     // as many bytes as there were, so the places of the others stay
     let lines = lines + &" ".repeat(part.len());

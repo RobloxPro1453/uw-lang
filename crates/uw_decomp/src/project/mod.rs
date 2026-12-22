@@ -1274,6 +1274,19 @@ Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Se
       nick := 'Red Jack';
     end;
 
+Oyundaki şeylere kendi bilgini eklersin (kayıtla saklanır, 0'dan başlar), modun kendi listelerini `var` ile açarsın:
+
+    record Town;
+      warehouse: integer;
+      keeper: Troop;
+      stock: array[1..5] of integer;
+    end;
+
+    var prices: array[1..20] of integer;
+
+Sonra her yerde `Praven.warehouse := 3;`, `Praven.stock[2] += 1;`, `if Praven.keeper = none then`. Numaraları
+`fields.lock` tutar; onu silme, kayıtlı oyunlar ona bağlıdır.
+
 Oyuna yeni bir şey tek kartla gelir; kartın gerisini (sahneler, dükkâncılar, yazılar, bayrak sırası) UW tamamlar:
 
     town MyTown;

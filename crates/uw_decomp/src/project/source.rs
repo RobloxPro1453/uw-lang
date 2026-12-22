@@ -31,6 +31,8 @@ pub struct Sources {
     pub extended: Extended,
     /// its own kinds of card
     pub cards: Cards,
+    /// what the modder gives the things of the game, and the mod's own lists
+    pub fields: Vec<pascal::fields::Told>,
     /// what stands in two files
     pub twice: Vec<String>,
 }
@@ -39,7 +41,7 @@ pub struct Sources {
 pub fn taken(word: &str) -> bool {
     super::kind_meant(word) != word
         || super::KINDS.iter().any(|(kit, _)| *kit == word)
-        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "game" | "begin" | "end")
+        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "record" | "var" | "game" | "begin" | "end")
         || super::cards::kind(word).is_some()
         || super::cards::RECORDS.contains(&word)
 }
@@ -65,8 +67,14 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), twice: Vec::new() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), fields: Vec::new(), twice: Vec::new() };
         }
+        let mut fields = Vec::new();
+        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| {
+            let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
+            fields.extend(told);
+            Ok(text)
+        }))).collect();
         let mut cards = Cards::default();
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
         let mut made: Vec<(usize, Made)> = Vec::new();
@@ -114,7 +122,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, twice }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, fields, twice }
     }
 
     /// The text of one of the files it was opened with.

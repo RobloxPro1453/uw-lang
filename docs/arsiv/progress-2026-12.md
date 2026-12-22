@@ -2,6 +2,15 @@
 
 `docs/PROGRESS.md`'den taşındı; en üstte en yeni.
 
+## 2026-12-19 · Öncelik: okunaklı Native
+Sahibi ilk önceliği "Native'i UW ile okunaklı yapmak, yerinde değiştirmek" olarak koydu. Döküm incelendi: proje dökümü `uw view`'ın yazıcısını değil eski yazıcıyı kullanıyor (48.342 ham işlem çağrısı, 3.774 adsız slot). ROADMAP sırası N1–N8 olarak yeniden yazıldı. Kod değişmedi.
+
+## 2026-12-19 · Studio rafa, derleyici odağı planı
+Studio önce 5 sayfaya indirildi (`a7c4c1df`), sonra sahibi rafa kaldırdı. `ROADMAP.md` başına 7 adımlık derleyici sırası yazıldı. Ölçüm: üç örnekte 2.852 gizli tür belirsizliği notu, `uw coverage` debug ikiliyle 10 dakikada bitmedi, `uw new --from native` çıktısı derlenmiyor. Kod değişmedi. Sıradaki: adım 1 (ölçü ve hız).
+
+## 2026-12-19 · Studio Araç Merkezi A1+A2 (sahibi: "başla bitir")
+`ARAC_MERKEZI_PLANI`: `studio/src-tauri/tools/catalog.json` (6 araç, yalnız üst veri) + `tool_hub.rs` (sistem `curl.exe`, yalnız HTTPS ve izinli GitHub adresleri, SHA-256, zip-slip engeli, İndirilenler'den elle kurulum, `validate_launchable_exe` ile açma) + "Araçlar" sayfası. Doğrulama: `tool_hub` testleri 3/3, `tsc` temiz, OpenBRF Redux gerçekten indi ve kuruldu (SHA-256 kataloğa sabitlendi). Açılmadı (sahibi bilgisayarda çalışıyordu). Sıradaki: A0 elle 1.174 denemesi (CHECKUP), A3 `.txt` geri getirme köprüsü.
+
 ## 2026-12-19 · Kayıt sayfaları "kart" kalıbı (sahibi: "her sayfada kitap kadar yazı")
 Beceriler `ux-psychology-tr`/`ui-design-review-tr`/`beautiful-ui-builder-tr` ile: Birlik sayfası sekmesiz karakter kartı (Kim/Güç/Silah ustalığı/Teçhizat, gerisi tek kapalı "Daha fazla ayar"), Eşya kartı (fiyat + türe göre ana değerler), SchemaForm ilk grup açık gerisi katlı, fraksiyon rengi renk seçici, `itp_merchandise` uyarısı kalktı. Doğrulama: `tsc` temiz, workshopModel 26/26, tarayıcıda (mock) Birlik/Eşya/Fraksiyon. Sıradaki: Oyun ayarları, Diyalog, Harita, Dosya kitaplığı aynı "önce iş, sonra ayrıntı" kalıbına.
 

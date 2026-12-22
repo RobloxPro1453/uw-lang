@@ -103,6 +103,8 @@ pub struct MixedReport {
     pub copies: BTreeMap<String, String>,
     /// Where every record is written.
     pub places: Vec<super::load::Place>,
+    /// where the modder's own fields are kept, for `fields.lock`
+    pub fields: Vec<crate::fields::Kept>,
 }
 
 impl MixedReport {

@@ -1,19 +1,24 @@
-# Devir (2026-12-22: Pascal yazısı ve krallık kartı; release alınmadı)
+# Devir (2026-12-22 akşam; release alınmadı)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Yarın buradan (2026-12-22 gecesi durduruldu)
+## Buradan devam (2026-12-22 akşamı)
 
-Sahibinin sözü: "daha büyük işler de yapak, sadece uw'ye çevirmek yetmez, o bize yeni bişey katmaz; yeni şeyler de katmalı". Yani öncelik, Module System'in **hiç veremediği** şeylerde; dönüştürme işi ikinci sırada.
+Sahibinin sözü: "sadece uw'ye çevirmek yetmez; yeni şeyler de katmalı". Öncelik, Module System'in **hiç veremediği** şeylerde.
 
-1. **`uw test` robotu** (modu oyunsuz kendi kendine oynayıp bozuk yeri söyler): kod yazılmadı, baştan başlanacak. Amaç: menü, konuşma, gün gezip yalnız modun eklediği hataları, dosya satırı ve oraya giden adımlarla söylemek.
-2. **Yalnız oyunla kurulum** (kitsiz `uw new`): dal `worktree-agent-af25838632d7800bd`, yarım, denetlenmedi. `main`'e almadan önce sayıları ve farkı kendin ölç.
-3. Yeni şey adayları, sahibiyle seçilecek: robotun üstüne denge ölçümü (ekonomi ve savaş yüz kez oynatılır), oyun açıkken değişikliği görme (motorun izin verip vermediği araştırılmadı), modcunun kendi kart türlerinin birbirini kullanması.
-4. Module System kaynağından açma (`uw new --from <kaynak klasör>`): düşünüldü, başlanmadı; `base.rs` `find` bugün reddediyor.
+Bugün bitenler (hepsi `main`'de): `uw test`, `uw balance`, `uw compare`, kaynaktan `uw new --from`, `record`/mod geneli `var`, yazıda her değer, çağrı denetimi, 10 kat hızlı taklit, haritada yürüyen ordular. Özet: PROGRESS üstü; dil: `docs/DIL_PASCAL.md`.
 
-`main`'deki son commit yerelde, **yayınlanmadı**. Tam test turu yarıda kesildi: `uw_cli --bin uw`, `native_project`, `new`, `docs_map`, `editor_assets` son değişiklikle koşulmadı; önce onlar. Editör renklendirmesi (VS Code/Zed) `while`, `case`, `repeat`, `card` sözcüklerini bilip bilmediği bakılmadı. `git worktree` `agent-a8438965921495d6f` eski ve alınmış, silinebilir.
+Sırada:
+1. **Oyun denemeleri** (CHECKUP üstü): sahibinin işi, hiçbiri denenmedi.
+2. Konuşma eklenince adsız durumların adı kayıyor: `uw new --check` oyunun satırını "silindi" gösteriyor (`project/talk.rs`). Robot bunu `robot.rs` `alike` ile aşıyor; kökü düzeltilmedi.
+3. Robot: `*.play` dosyalarının ulaştığı yerleri görmüş saymıyor ve onlardan başlamıyor; haritada başka partiyle karşılaşma yalnız `go <numara>`.
+4. Taklit: kovalama ve savaş yok, sahne oynanmıyor.
+5. Topluluk modlarının Module System kaynağıyla deneme: o modların Python betiklerini bu bilgisayarda çalıştırır, sahibinin açık izni gerekir (yalnız resmî kitle denendi).
+6. Fikirler: oyun açıkken değişikliği görme (araştırılmadı), kart türlerinin birbirini kullanması, kendi kartlarını saymak/dolaşmak (`for t in troubles do`), `extend menu` seçeneğine yer vermek, amiral gemisi için kervan modu.
 
-Bu gecenin son işi: yazı veren fonksiyon (`function Rank(x: Troop): text;`; plain metinde `rank_to_s0`, `native::text_answer`, `Things::text_script`), türlerin anlamı (`place: Town` -> plain `var place = party`), `pascal/loops.rs` (`while`, `repeat`, `case`, `break`, `exit`, `inc`), hata satırları (`pascal::read_lines`, `Extended::reads`). Döngüden çıkış Native'in kendi yolunu kullanır; oyunda denenmedi.
+Kod yerleri: `uw_sim/src/{known,ready,globals,slots,shared}.rs` (blok bir kez hazırlanır; işlemin adı enum), `uw_cli/src/play/{robot,balance}.rs`, `uw_cli/src/{compare,source,fields,uw_names}.rs`, `uw_core/src/native/read/own.rs`, `uw_core/src/pascal/fields.rs`.
+
+Dilin önceki eki: yazı veren fonksiyon (`function Rank(x: Troop): text;`; plain metinde `rank_to_s0`, `native::text_answer`, `Things::text_script`), türlerin anlamı (`place: Town` -> plain `var place = party`), `pascal/loops.rs` (`while`, `repeat`, `case`, `break`, `exit`, `inc`), hata satırları (`pascal::read_lines`, `Extended::reads`). Döngüden çıkış Native'in kendi yolunu kullanır; oyunda denenmedi.
 
 ## En son (2026-12-22): kitsiz derleme, mod açma ve birleştirme, `extend`, kendi kart türü
 

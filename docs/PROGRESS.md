@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-22 · Robot, denge, karşılaştırma, kendi alanların, 10 kat hızlı taklit
+`uw test` (`play/robot.rs`: her seçenek, sonra ulaştığı her yerden devam eden "ömürler"), `uw balance`, `uw compare` (`uw_decomp/src/compare.rs`), Module System kaynağından `uw new --from` (`source.rs`), `record Town; … end;` ve mod geneli listeler (`fields.rs`, numaralar `fields.lock`'ta), yazıda her değer (`{x + 1}`), çağrı denetimi. `uw play`'de ordular yürüyor.
+Doğrulama: 12.815 kayıt değişmedi, 32/32 dosya aynı; hızlı taklidin çıktısı eskisiyle satırı satırına aynı (112 → 14 sn); kervan modu (scratch'te, 63 *.play beklentisinin 62'si tuttu, kalan modun rastgele olayı) robotla kervanı yola çıkardı.
+Oyunda hiçbiri denenmedi (CHECKUP). Açık: robot kervan ustasıyla konuşmaya varamıyor; konuşma ekleyince `--check` oyunun satırını "silindi" sanıyor; topluluk modlarının Python kaynağı çalıştırılmadı (sahibinin izni gerek).
+
 ## 2026-12-22 · Kitsiz derleme, başka modu açma, birleştirme, `uw play`, `extend`, kendi kart türün
 `txt/write.rs` oyunun dosyalarını kit olmadan yazar; `uw new --from` derlenmiş modu açar (`open.rs`), `--with` ikinciyi içine katar (`merge.rs`, Native'e göre üç yönlü); `uw play` uçbirimde oynatır; `extend` (`project/extend.rs`) ve `card` (`uw_core/src/pascal/cards.rs`) modcunun kendi dosyasında kalır. Büyük mod 50 sn → 8 sn.
 Doğrulama: Native 32/32 aynı; Viking Conquest 20.290 ve Napoleonic Wars 6.855 kayıt değişmeden döndü; oyunun 827 menü ve betiğinin her birine satır eklenip derlendi (önce 6'sı derlenmiyordu: `Exact::kept`, `native_strays`). Arayüz yazısı yerinde: `ui.text('…{n}')`.
@@ -35,13 +40,3 @@ Konuşmalar tek ağaç (`talk/say/reply/goto/close`), `fn`, `mission`, numarası
 
 ## 2026-12-20 · `uw new <mod>` = Native'in tamamı, okunaklı ve derlenir (0.4.0)
 Yeni yazı dili (`uw_core::native`) ve kayıt biçimi (`records::form`): 12.815 kayıt yazılıp geri okunarak kanıtlanıyor (~7 sn), `uw build` aynı klasörü derliyor. Denendi: kayıt değiştirme, ekleme, konuşma silme, Türkçe harf, `const`, `global.`. `strings.txt` farkı iki uzun tire yüzündendi, düzeldi. Oyunda denenmedi (CHECKUP). Sıradaki: N5 (metin birleştirme), N7 (silme sınavı), Zed/VS Code renklendirmesi.
-
-## 2026-12-19 · Öncelik: okunaklı Native
-Sahibi ilk önceliği "Native'i UW ile okunaklı yapmak, yerinde değiştirmek" olarak koydu. Döküm incelendi: proje dökümü `uw view`'ın yazıcısını değil eski yazıcıyı kullanıyor (48.342 ham işlem çağrısı, 3.774 adsız slot). ROADMAP sırası N1–N8 olarak yeniden yazıldı. Kod değişmedi.
-
-## 2026-12-19 · Studio rafa, derleyici odağı planı
-Studio önce 5 sayfaya indirildi (`a7c4c1df`), sonra sahibi rafa kaldırdı. `ROADMAP.md` başına 7 adımlık derleyici sırası yazıldı. Ölçüm: üç örnekte 2.852 gizli tür belirsizliği notu, `uw coverage` debug ikiliyle 10 dakikada bitmedi, `uw new --from native` çıktısı derlenmiyor. Kod değişmedi. Sıradaki: adım 1 (ölçü ve hız).
-
-## 2026-12-19 · Studio Araç Merkezi A1+A2 (sahibi: "başla bitir")
-`ARAC_MERKEZI_PLANI`: `studio/src-tauri/tools/catalog.json` (6 araç, yalnız üst veri) + `tool_hub.rs` (sistem `curl.exe`, yalnız HTTPS ve izinli GitHub adresleri, SHA-256, zip-slip engeli, İndirilenler'den elle kurulum, `validate_launchable_exe` ile açma) + "Araçlar" sayfası. Doğrulama: `tool_hub` testleri 3/3, `tsc` temiz, OpenBRF Redux gerçekten indi ve kuruldu (SHA-256 kataloğa sabitlendi). Açılmadı (sahibi bilgisayarda çalışıyordu). Sıradaki: A0 elle 1.174 denemesi (CHECKUP), A3 `.txt` geri getirme köprüsü.
-

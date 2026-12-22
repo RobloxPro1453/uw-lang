@@ -5,6 +5,7 @@
 //! file becomes keeps every statement on the line the modder wrote it on, so an error names the right line.
 
 mod cards;
+pub mod fields;
 mod loops;
 mod plain;
 mod read;
@@ -107,7 +108,7 @@ impl Things {
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
                 let behind = line[kind.len()..].starts_with(' ');
                 let kind = snake(kind);
-                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card") && behind {
+                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
             }

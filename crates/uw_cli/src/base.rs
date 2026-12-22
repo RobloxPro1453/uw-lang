@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use uw_atlas::Atlas;
 
-const FOLDER: &str = ".base";
+pub const FOLDER: &str = ".base";
 /// Where the module stood, for its pictures, sounds and scenes.
 const FROM: &str = "from.txt";
 const INI: &str = "module.ini";
@@ -52,10 +52,18 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
     let read = |folder: &Path| open::module(native, folder).map_err(|e| format!("{}: {e}", folder.display()));
     let base = read(&game)?;
     let mut all = read(first)?;
+    let mut fields = crate::fields::shipped(first)?;
     let mut ini = std::fs::read(first.join("module.ini")).unwrap_or_default();
     for other in others {
         let name = called(other);
-        let (merged, report) = merge::modules(schemas, &base, &all, &read(other)?).map_err(|e| format!("{name}: {e}"))?;
+        let mut second = read(other)?;
+        let mut own = crate::fields::shipped(other)?;
+        for moved in uw_decomp::fields::apart(&all, &fields, &mut second, &mut own) {
+            println!("  both have a use of their own for it: {moved}");
+        }
+        own.retain(|one| !fields.contains(one));
+        fields.extend(own);
+        let (merged, report) = merge::modules(schemas, &base, &all, &second).map_err(|e| format!("{name}: {e}"))?;
         all = merged;
         println!("{name}: {} records changed, {} added, {} changed by both and put together", report.taken, report.added, report.joined.len());
         for moved in &report.moved {
@@ -85,6 +93,9 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
         }
     }
     put(to.join(INI), &ini)?;
+    if !fields.is_empty() {
+        put(to.join(uw_decomp::fields::SHIPPED), uw_decomp::fields::print(&fields).as_bytes())?;
+    }
     put(to.join(FROM), modules.iter().map(|module| home(module)).collect::<Vec<_>>().join("\n").as_bytes())?;
     put(to.join(NAME), modules.iter().map(|module| called(module)).collect::<Vec<_>>().join(" + ").as_bytes())
 }
@@ -173,7 +184,7 @@ pub fn keep(module: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     for entry in std::fs::read_dir(module).map_err(|e| format!("{}: {e}", module.display()))?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if is_table(&name) || name == WORDS || name == NAME {
+        if is_table(&name) || name == uw_decomp::fields::SHIPPED || name == WORDS || name == NAME {
             std::fs::copy(entry.path(), to.join(&name)).map_err(|e| format!("{name}: {e}"))?;
         }
     }

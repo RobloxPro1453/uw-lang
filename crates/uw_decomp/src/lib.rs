@@ -12,6 +12,7 @@ pub mod meaning;
 pub mod merge;
 pub mod open;
 pub mod extract;
+pub mod fields;
 pub mod project;
 pub mod records;
 pub mod roundtrip;

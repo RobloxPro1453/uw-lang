@@ -8,6 +8,9 @@ use super::flow::{strays, SPARE};
 use super::tidy::{alike, Exact, Reg, Registers, FIRST_NUMBER, FIRST_TEXT};
 use super::{register, Arg, Error, Native, Op, Register, REG0};
 
+mod own;
+pub use own::{Field, Is};
+
 type Res<T> = Result<T, String>;
 
 /// Compiles a block. `script` is the script it is the body of, if it is one.
@@ -625,16 +628,17 @@ impl<'n, 'a> Block<'n, 'a> {
                         let code = if n == 0 { self.native.codes.try_begin } else { self.native.codes.else_try };
                         self.push(code, Vec::new());
                         if let Some(cond) = cond {
-                            self.cond(cond).map_err(at)?;
+                            self.cond(&*self.own_cond(cond).map_err(at)?).map_err(at)?;
                         }
                         self.body(body, last)?;
                     }
                     self.push(self.native.codes.try_end, Vec::new());
                 }
                 Kind::For { var, over, backwards, only, body } => {
-                    self.loop_head(var, over, *backwards).map_err(at)?;
+                    let over = self.own_value(over).map_err(at)?.into_owned();
+                    self.loop_head(var, &over, *backwards).map_err(at)?;
                     if let Some(only) = only {
-                        self.cond(only).map_err(at)?;
+                        self.cond(&*self.own_cond(only).map_err(at)?).map_err(at)?;
                     }
                     self.repeated(body)?;
                     self.push(self.native.codes.try_end, Vec::new());
@@ -670,7 +674,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 Some(cond) => {
                     self.fills.clear();
                     self.at = stmt.line;
-                    self.cond(&negated(cond)).map_err(|message| Error { line: stmt.line, message })?;
+                    let at = |message| Error { line: stmt.line, message };
+                    let cond = self.own_cond(cond).map_err(at)?.into_owned();
+                    self.cond(&negated(&cond)).map_err(at)?;
                 }
                 None => self.body(std::slice::from_ref(stmt), false)?,
             }
@@ -680,7 +686,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Any statement but the ones that hold a block.
     pub fn line(&mut self, stmt: &Stmt) -> Res<()> {
-        match &stmt.kind {
+        match &*self.own_line(&stmt.kind)? {
             Kind::Params(names) => self.params(names),
             Kind::Var(told) => {
                 for (name, word) in told {
@@ -887,7 +893,7 @@ impl<'n, 'a> Block<'n, 'a> {
             }
         }
         Err(match found.err().filter(|message| !message.is_empty()) {
-            Some(message) => message,
+            Some(message) => message + &self.give_it(kind, word, role, given),
             None => format!("`.{word}` does not fit here"),
         })
     }
@@ -1198,7 +1204,11 @@ impl<'n, 'a> Block<'n, 'a> {
                 rest = after;
                 continue;
             }
-            let found = syntax::parse_value(inside, self.native.atlas.speaks()).filter(|expr| (!inside.contains('/') || inside.contains(" / ")) && self.is_ours(expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*%/[]".contains(c)));
+            let found = match syntax::parse_value(inside, self.native.atlas.speaks()) {
+                Some(expr) => Some(self.own_value(&expr)?.into_owned()),
+                None => None,
+            };
+            let found = found.filter(|expr| (!inside.contains('/') || inside.contains(" / ")) && self.is_ours(expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*%/[]".contains(c)));
             let Some(value) = found else {
                 if !self.is_games(inside) {
                     return Err(self.not_known(inside));

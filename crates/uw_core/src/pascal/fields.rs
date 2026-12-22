@@ -1,0 +1,204 @@
+//! What a modder adds to the things of the game, and the lists that are the mod's own:
+//!
+//! ```pascal
+//! record Town;
+//!   warehouse: integer;
+//!   stock: array[1..5] of integer;
+//! end;
+//!
+//! var
+//!   prices: array[1..20] of integer;
+//! ```
+//!
+//! This only reads what is told. The numbers they are saved under come later (`uw_decomp::fields`).
+
+use std::path::{Path, PathBuf};
+
+use super::cards::{blank, is, pieces, word, Piece};
+use super::token::{snake, Error, Token};
+
+/// One field, or one variable of the whole mod.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Told {
+    pub file: PathBuf,
+    pub line: usize,
+    /// whose it is (`town`); `None` for the mod's own
+    pub of: Option<String>,
+    pub name: String,
+    /// `integer`, `troop`, `town` …
+    pub is: String,
+    /// where a list begins and ends: numbers, or names of constants
+    pub bounds: Option<(String, String)>,
+}
+
+/// Takes every `record …; … end;` and the mod's own `var` out of a file; what follows stays on its line.
+pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
+    let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+    let mut out = text.to_owned();
+    let mut told = Vec::new();
+    if !text.lines().map(|line| line.trim_start().trim_start_matches('\u{feff}')).any(|line| begins(line, "record") || begins(line, "var")) {
+        return Ok((out, told));
+    }
+    let pieces = pieces(text, 0, 1);
+    let at = |n: usize| pieces.get(n).and_then(word).map(str::to_ascii_lowercase);
+    let mut n = 0;
+    // `procedure Pay;` was just read: a `var` here is the procedure's
+    let mut head = false;
+    while n < pieces.len() {
+        let from = n;
+        match at(n).as_deref() {
+            Some("record") => {
+                let line = pieces[n].line;
+                let Some(of) = pieces.get(n + 1).and_then(word).map(snake) else {
+                    return Err(Error { line, message: "say what gets the fields: `record Town; warehouse: integer; end;`".into() });
+                };
+                n += 2;
+                n += usize::from(is(pieces.get(n), ";"));
+                n += usize::from(at(n).as_deref() == Some("begin"));
+                while at(n).as_deref() != Some("end") {
+                    if n >= pieces.len() {
+                        return Err(Error { line, message: "this `record` has no `end;`".into() });
+                    }
+                    n = one(&pieces, n, file, Some(&of), &mut told)?;
+                }
+                n += 1;
+                n += usize::from(is(pieces.get(n), ";"));
+                blank(&mut out, pieces[from].at.start..pieces[n - 1].at.end);
+                head = false;
+            }
+            Some("var") if head => {
+                while n < pieces.len() && at(n).as_deref() != Some("begin") {
+                    n += 1;
+                }
+            }
+            Some("var") => {
+                n += 1;
+                if !tells(&pieces, n) {
+                    return Err(Error { line: pieces[from].line, message: "a variable of the mod is told like this: `var prices: array[1..20] of integer;`".into() });
+                }
+                while tells(&pieces, n) {
+                    n = one(&pieces, n, file, None, &mut told)?;
+                }
+                blank(&mut out, pieces[from].at.start..pieces[n - 1].at.end);
+            }
+            first => {
+                let opens = !matches!(first, Some("const" | "begin" | "on" | "every") | None);
+                n = item_end(&pieces, n);
+                head = opens && !pieces[from..n].iter().any(|piece| is(Some(piece), ":="));
+            }
+        }
+    }
+    Ok((out, told))
+}
+
+/// `a, b: …`
+fn tells(pieces: &[Piece], n: usize) -> bool {
+    pieces.get(n).and_then(word).is_some() && (is(pieces.get(n + 1), ":") || is(pieces.get(n + 1), ","))
+}
+
+/// Reads one line of names and what they are; the piece behind it.
+fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut Vec<Told>) -> Result<usize, Error> {
+    let line = pieces[n].line;
+    let wrong = || Error { line, message: "a field is told like this: `warehouse: integer;`, `keeper: Troop;` or `stock: array[1..5] of integer;`".into() };
+    if !tells(pieces, n) {
+        return Err(wrong());
+    }
+    let mut names = Vec::new();
+    loop {
+        let name = pieces.get(n).and_then(|piece| Some((snake(word(piece)?), piece.line))).ok_or_else(wrong)?;
+        names.push(name);
+        n += 2;
+        if !is(pieces.get(n - 1), ",") {
+            break;
+        }
+    }
+    if !is(pieces.get(n - 1), ":") {
+        return Err(wrong());
+    }
+    let mut kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
+    let mut bounds = None;
+    if kind.eq_ignore_ascii_case("array") {
+        let bound = |n: usize| match pieces.get(n).map(|piece| &piece.token) {
+            Some(Token::Number(number)) => Some(number.clone()),
+            Some(Token::Word(name)) => Some(snake(name)),
+            _ => None,
+        };
+        let list = is(pieces.get(n + 1), "[") && is(pieces.get(n + 3), "..") && is(pieces.get(n + 5), "]") && pieces.get(n + 6).and_then(word).is_some_and(|of| of.eq_ignore_ascii_case("of"));
+        let ends = bound(n + 2).zip(bound(n + 4)).filter(|_| list);
+        bounds = Some(ends.ok_or_else(|| Error { line, message: "a list says where it begins and ends: `array[1..5] of integer`".into() })?);
+        n += 7;
+        kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
+    }
+    n += 1;
+    match pieces.get(n) {
+        Some(piece) if is(Some(piece), ";") => n += 1,
+        Some(piece) if word(piece).is_some_and(|word| word.eq_ignore_ascii_case("end")) => {}
+        _ => return Err(Error { line, message: "`;` is missing at the end".into() }),
+    }
+    let is = snake(kind);
+    told.extend(names.into_iter().map(|(name, line)| Told { file: file.to_path_buf(), line, of: of.map(str::to_owned), name, is: is.clone(), bounds: bounds.clone() }));
+    Ok(n)
+}
+
+/// The piece behind what begins at `n`: a first line, or a block with all it holds.
+fn item_end(pieces: &[Piece], mut n: usize) -> usize {
+    let (mut blocks, mut brackets) = (0i32, 0i32);
+    while let Some(piece) = pieces.get(n) {
+        n += 1;
+        match &piece.token {
+            Token::Sign("(" | "[") => brackets += 1,
+            Token::Sign(")" | "]") => brackets -= 1,
+            Token::Sign(";") if blocks <= 0 && brackets <= 0 => return n,
+            Token::Word(word) => match word.to_ascii_lowercase().as_str() {
+                "begin" | "case" => blocks += 1,
+                "end" => {
+                    blocks -= 1;
+                    let goes_on = is(pieces.get(n), ";") || pieces.get(n).and_then(self::word).is_some_and(|word| word.eq_ignore_ascii_case("else"));
+                    if blocks <= 0 && !goes_on {
+                        return n;
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Result<(String, Vec<String>), String> {
+        let (rest, told) = learn(Path::new("own.uw"), text).map_err(|e| e.to_string())?;
+        assert_eq!(rest.lines().count(), text.lines().count());
+        let said = told.iter().map(|one| {
+            let list = one.bounds.as_ref().map_or(String::new(), |(low, high)| format!("[{low}..{high}]"));
+            format!("{} {}.{}{list}: {}", one.line, one.of.as_deref().unwrap_or(""), one.name, one.is)
+        });
+        Ok((rest.split_whitespace().collect::<Vec<_>>().join(" "), said.collect()))
+    }
+
+    #[test]
+    fn fields_and_the_mods_own_variables_are_taken_out() {
+        let text = "const most = 5;\nrecord Town;   // every town\n  warehouse, oldHouse: integer;\n  keeper: Troop;\n  stock: array[1..most] of integer\nend;\n\nvar\n  prices: array[-1..20] of integer;\n  (* var *) rival: Troop;\nprocedure Pay;\nvar\n  a: Town;\nbegin\n  a := 1;\nend;\nvar last: Town;\n";
+        let (rest, told) = read(text).unwrap();
+        assert_eq!(rest, "const most = 5; procedure Pay; var a: Town; begin a := 1; end;");
+        assert_eq!(told, ["3 town.warehouse: integer", "3 town.old_house: integer", "4 town.keeper: troop", "5 town.stock[1..most]: integer", "9 .prices[-1..20]: integer", "10 .rival: troop", "17 .last: town"]);
+    }
+
+    #[test]
+    fn a_var_behind_any_block_is_the_mods() {
+        let text = "every 3 hours do\n  if a = 1 then begin b(); end else c();\nvar x: integer;\nprocedure Q;\nbegin\n  case n of 1: a(); end;\nend;\nvar y: integer;\nrecord Troop; begin z: boolean; end;\n";
+        assert_eq!(read(text).unwrap().1, ["3 .x: integer", "8 .y: integer", "9 troop.z: boolean"]);
+    }
+
+    #[test]
+    fn what_is_wrong_is_said() {
+        assert!(read("record Town;\n  stock: array[5] of integer;\nend;\n").unwrap_err().starts_with("line 2: a list says where it begins and ends"));
+        assert!(read("record Town;\n  stock integer;\nend;\n").unwrap_err().starts_with("line 2: a field is told like this"));
+        assert!(read("\nrecord Town;\n  stock: integer;\n").unwrap_err().starts_with("line 2: this `record` has no `end;`"));
+        assert!(read("var\n  a: integer\n  b: integer;\n").unwrap_err().starts_with("line 2: `;` is missing"));
+    }
+}

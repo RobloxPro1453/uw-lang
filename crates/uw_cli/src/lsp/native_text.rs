@@ -93,7 +93,7 @@ impl Opened {
         let plain = self.things.clone().map(|mut things| {
             let mut cards = self.cards.clone();
             cards.forget(path);
-            let (rest, made) = cards.learn(path, text, &source::taken).and_then(|rest| cards.lay(&rest))?;
+            let (rest, made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(&rest))?;
             things.add_pascal(&rest, &|kind| kind_meant(kind).to_owned());
             made.iter().for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
             pascal::read_lines(&rest, &things).and_then(|(mut plain, lines)| {
@@ -111,7 +111,7 @@ impl Opened {
                     .filter(|file| path_key(file) != path_key(path))
                     .collect();
                 // what is added to a thing is read where that thing stands
-                let there = files.into_iter().filter_map(|file| Some((file, pascal::read_lines(&std::fs::read_to_string(file).ok()?, &things).ok()?)));
+                let there = files.into_iter().filter_map(|file| Some((file, pascal::read_lines(&pascal::fields::learn(file, &std::fs::read_to_string(file).ok()?).ok()?.0, &things).ok()?)));
                 let mut texts: Vec<(PathBuf, Result<String, String>)> = Vec::new();
                 for (file, (plain, lines)) in there {
                     extended.reads(file, lines);
@@ -244,6 +244,7 @@ impl Opened {
                 }
             }
             if !native.words().is_head(head) {
+                out.extend(native.own_fields(kind).map(|field| (field.name.clone(), FIELD, field.said())));
                 out.extend(native.words().slot_words(kind).map(|(word, space)| (word.to_owned(), FIELD, format!("kept on the {space}"))));
             }
         } else {
@@ -274,6 +275,7 @@ impl Opened {
                     out.push((name.clone(), VALUE, "talk".to_owned()));
                 }
             }
+            out.extend(native.own_lists().map(|field| (field.name.clone(), VARIABLE, field.said())));
             out.extend(native.words().all_heads().map(|head| (head.to_owned(), VARIABLE, String::new())));
             out.extend(self.atlas.globals.iter().map(|name| (self.atlas.said_global(name).to_owned(), VARIABLE, "kept in the save".to_owned())));
             out.extend(self.atlas.constants.iter().map(|constant| (self.atlas.said(&constant.name).to_owned(), 21, constant.value.to_string())));
@@ -356,7 +358,8 @@ impl Opened {
 use uw_core::native::words as native;
 
 /// Words of a Pascal project that begin or join statements.
-const PASCAL: [&str; 38] = [
+const PASCAL: [&str; 41] = [
+    "record", "array", "none",
     "begin", "end", "extend", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
     "goto", "close", "while", "repeat", "until", "case", "of", "break", "exit", "to", "downto", "var", "card",
 ];

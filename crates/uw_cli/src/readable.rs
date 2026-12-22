@@ -483,6 +483,7 @@ pub struct Project<'a> {
     loose: bool,
     /// scripts whose parameters the project gave other names: a call may say them
     new_params: Vec<String>,
+    fields: Vec<uw_decomp::fields::Kept>,
     reads: std::sync::OnceLock<Reads>,
     /// the code that is not Native's: its text -> the script it is of, and its operations
     changed: std::sync::Mutex<HashMap<String, (Option<String>, Vec<Op>)>>,
@@ -506,7 +507,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -579,7 +580,15 @@ impl<'a> Project<'a> {
         }
         let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
         project.native.be_strict(blocks.iter().map(Vec::as_slice));
+        if errors.is_empty() {
+            project.fields = crate::fields::give(dir, &mut project.native, &sources, &files)?;
+        }
         if errors.is_empty() { Ok(project) } else { Err(errors) }
+    }
+
+    /// Where the modder's own fields are kept, for `fields.lock`.
+    pub fn fields(&self) -> &[uw_decomp::fields::Kept] {
+        &self.fields
     }
 
     fn blocks_of(&self, table: &str, index: usize) -> &[Vec<usize>] {

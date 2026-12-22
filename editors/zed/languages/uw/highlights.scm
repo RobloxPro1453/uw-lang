@@ -67,15 +67,15 @@
   ))
 ((identifier) @keyword
   (#any-of? @keyword
-    "after" "as" "attempt" "backwards" "before" "begin" "break" "cancel"
-    "card" "case" "class" "close" "const" "continue" "delay" "div"
-    "do" "downto" "else" "emit" "end" "event" "every" "exit"
-    "extend" "fn" "for" "function" "global" "goto" "if" "import"
-    "in" "inline" "kit" "let" "like" "max" "menu" "migrate"
-    "mod" "ms" "new" "of" "on" "once" "option" "otherwise"
-    "override" "procedure" "rearm" "repeat" "reply" "require" "return" "say"
-    "screen" "start" "talk" "then" "to" "ui" "until" "var"
-    "wait" "when" "where" "while" "with"
+    "after" "array" "as" "attempt" "backwards" "before" "begin" "break"
+    "cancel" "card" "case" "class" "close" "const" "continue" "delay"
+    "div" "do" "downto" "else" "emit" "end" "event" "every"
+    "exit" "extend" "fn" "for" "function" "global" "goto" "if"
+    "import" "in" "inline" "kit" "let" "like" "max" "menu"
+    "migrate" "mod" "ms" "new" "of" "on" "once" "option"
+    "otherwise" "override" "procedure" "rearm" "record" "repeat" "reply" "require"
+    "return" "say" "screen" "start" "talk" "then" "to" "ui"
+    "until" "var" "wait" "when" "where" "while" "with"
   ))
 
 ; A name that starts big: a thing of the game (`Praven`), a constant (`MAX_SPEED`).

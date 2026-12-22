@@ -96,6 +96,8 @@ pub struct Native<'a> {
     script_kinds: HashMap<String, Vec<Option<String>>>,
     /// script -> with how many values the game itself calls it
     calls: HashMap<String, HashSet<usize>>,
+    /// what the modder gives the things of the game, and the mod's own lists
+    fields: Vec<read::Field>,
 }
 
 /// A script called `…_to_s50` answers with the text it leaves in `s50`: the name without that, and the register.
@@ -168,7 +170,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), calls: HashMap::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
@@ -315,6 +317,10 @@ impl<'a> Native<'a> {
         if let Some(bound) = self.bounds.get(name) {
             return Some(bound.clone());
         }
+        // no troop, no party: what the game itself answers with then
+        if name == "none" {
+            return Some(Arg::Int(-1));
+        }
         if let Some(value) = self.atlas.constant(name).and_then(|c| c.value.as_i64()) {
             return Some(Arg::Int(value));
         }
@@ -330,6 +336,7 @@ impl<'a> Native<'a> {
             || self.atlas.global(name).is_some()
             || self.atlas.speaks() && uw_atlas::speech::is_list(name)
             || self.ranges.contains(name)
+            || self.fields.iter().any(|field| field.of.is_none() && field.name == name)
             || !self.own_constants.contains_key(name) && self.constant(name).is_some()
     }
 }

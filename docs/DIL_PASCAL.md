@@ -54,6 +54,50 @@ Denetim: `if … then … else`, `case … of`, `for x in liste do`, `for i := 1
 ikisi de `do`'dan sonra, `begin`'den önce `var` alır. Yordam çağrısında değerlerin sayısı ve belli olan türü denetlenir.
 `var` ile yazılan bir değişken her yolda değer almıyorsa 0'dan (yazı boştan) başlar.
 
+### Kendi alanların ve listelerin
+
+```pascal
+const most = 5;
+
+record Town;                       // her şehirde bunlar da var
+  warehouse: integer;
+  keeper: Troop;
+  open: boolean;
+  stock: array[1..most] of integer;
+end;
+
+var                                // yordam dışında: modun kendi değişkenleri
+  prices: array[1..20] of integer;
+  route: array[0..9] of Town;
+  lastTown: Town;
+
+procedure Restock(place: Town);
+begin
+  place.warehouse := 3;
+  for i := 1 to most do place.stock[i] += i;
+  if place.keeper = none then place.keeper := KingHarlaus;
+  message('{place.name}: {place.stock[2]}, {place.keeper.name}, {prices[3]}');
+  route[0] := place;
+end;
+```
+
+- `record` alabilenler: `Troop`, `Party`, `Faction`, `Item`, `Quest`, `Scene`, `PartyTemplate`, `Agent` ve dar adları (`Town`, `Castle`,
+  `Village`, `Lord`, `Companion`, `Kingdom` …). Motor için şehir, kale ve köy aynı şeydir (parti): `record Town` alanı
+  bir köye de yazılabilir; iki `record`'da aynı ad aynı türdeyse tek alandır, türü ayrıysa hatadır. Oyunun kendi alanının adı
+  (`lord`) alınamaz. `Agent` alanı yalnız o savaş boyunca yaşar; gerisi kayıtla saklanır.
+- Tür: `integer`, `boolean` ya da oyundaki bir şey. Yazı ve kesirli sayı tutulmaz.
+- Hepsi 0, `false` ya da boş başlar. **Boş, `none`'dır**: `if place.keeper = none then`, `place.keeper := none;`. `if place.keeper then` dolu
+  mu diye sorar. Değer olarak `none` -1'dir; oyunun kendi alanlarında boş bazen -1, bazen 0'dır. (Motorda 0 oyuncunun
+  kendisi de demek olduğundan alan, şeyin numarasını bir fazlasıyla saklar; ham slota bakan bunu bilmeli.)
+- Sabit bir yer listenin dışındaysa derleme hatasıdır. Yer bir değişkendense **denetlenmez**: dışına yazmak başka bir alanı bozabilir,
+  dışından okumak anlamsız sayı verir.
+- Numaralar `fields.lock` dosyasındadır, `uw build` yazar; oyunun, açılan modun ve projedeki sayıların uzağından seçilir. Alan eklemek, silmek,
+  sırasını değiştirmek ötekileri oynatmaz; silinen alanın yeri ayrılı kalır. Adı ya da türü değişen alan yeni alandır (0'dan
+  başlar). Liste yerinde uzar; arkası doluysa `uw build` kaydın bozulacağını söyler ve `--save-break-ok` ister.
+- Modun kendi değişkenleri oyuncunun (0 numaralı asker) boş slotlarındadır: yeni kayıt eklenmediği için eski kayıtlar bozulmaz. Adları
+  oyunun kodundaki bir değişkenle aynı olamaz (`total`, `gold`); olursa söylenir.
+- Derlenen modülün yanındaki `uw_fields.txt` bu yerleri söyler: `uw new --from a --with b` iki modun alanlarını onunla ayırır.
+
 ## 3. Sessiz bağlar
 
 `py/silent_links.py` kitte 5.684 yer saydı. İnsan tek tek ezberleyemez, yama da bitmez; ama hepsi beş kalıba girer.

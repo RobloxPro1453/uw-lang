@@ -219,6 +219,9 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> E
     out
 }
 
+/// Added to the number of a line that is said as the modder wrote it.
+pub const AS_WRITTEN: usize = 1_000_000;
+
 impl Extended {
     /// Whether something written in `from` now stands in these lines (from 1) of `file`.
     pub fn stands_in(&self, file: &Path, lines: std::ops::Range<usize>, from: &Path) -> bool {
@@ -279,11 +282,13 @@ impl Extended {
     }
 
     /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
+    /// A line past [`AS_WRITTEN`] is one of the file as it is.
     pub fn said(&self, error: String) -> String {
         let Some((file, rest)) = error.split_once(": line ") else { return error };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         let path = Path::new(file.trim_start());
         match rest[..digits].parse() {
+            Ok(line) if line > AS_WRITTEN => format!("{file}: line {}{}", line - AS_WRITTEN, &rest[digits..]),
             Ok(line) if self.lines.contains_key(path) || self.moved.iter().any(|moved| moved.file == path) => {
                 let (file, line, of, card) = self.written(path, line);
                 let on = |lines: &Vec<usize>| lines.get(line.saturating_sub(1)).copied().unwrap_or(line);

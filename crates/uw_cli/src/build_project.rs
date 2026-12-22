@@ -1199,7 +1199,8 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
             loaded = load();
         }
         return loaded
-            .map(|loaded| {
+            .map(|mut loaded| {
+                loaded.report.fields = reader.fields().to_vec();
                 // said every time: a file deleted by mistake must not go unnoticed
                 for gone in &loaded.removed {
                     eprintln!("  {}", gone.note());
@@ -1254,7 +1255,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             Err(message) => return fail(args.json, &message),
         }
     }
-    let (mut records, owners, names, lords, MixedReport { copies, .. }) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
+    let (mut records, owners, names, lords, MixedReport { copies, fields, .. }) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
         Ok(records) => records,
         Err(LoadFailure::Words(message)) => return fail(args.json, &message),
         Err(LoadFailure::Records(errors)) => {
@@ -1449,6 +1450,9 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Err(message) => return fail(args.json, &message),
     }
     if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
+        return fail(args.json, &message);
+    }
+    if let Err(message) = crate::fields::save(dir, &built.out, &name, &fields, args.json) {
         return fail(args.json, &message);
     }
     // SAL-E04: the same record-effect report and gate as the other build paths (a refusal

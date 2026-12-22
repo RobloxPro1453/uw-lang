@@ -35,6 +35,7 @@ mod effects;
 mod embedded_meta;
 mod explain;
 mod extras;
+mod fields;
 mod flow_json;
 mod roundtrip;
 mod graph;

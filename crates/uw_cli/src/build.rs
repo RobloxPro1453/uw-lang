@@ -687,7 +687,7 @@ pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String>
 // the second run. `native.lock` is not compared (its fingerprint guard has `--relock`).
 
 /// The save locks the record-effect report compares (see the module note above).
-const SAL_E04_LOCKS: [&str; 5] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock", ORDER_LOCK];
+const SAL_E04_LOCKS: [&str; 6] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock", ORDER_LOCK, uw_decomp::fields::LOCK];
 
 /// Which number each faction, troop, item … had: a saved game knows them by it.
 pub const ORDER_LOCK: &str = "order.lock";
@@ -853,6 +853,11 @@ pub fn sal_e04_record_effect(
                         }
                     }
                     added = n.keys().filter(|k| !o.contains_key(*k)).count();
+                }
+                uw_decomp::fields::LOCK => {
+                    let (moved, new) = uw_decomp::fields::moved(old, new);
+                    effect.breaking.extend(moved);
+                    added = new;
                 }
                 ORDER_LOCK => {
                     let ((o, _), (n, _)) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
