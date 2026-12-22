@@ -539,7 +539,8 @@ impl<'a> Project<'a> {
                     let whole = || {
                         let lines: Vec<&str> = text.lines().skip(n).collect();
                         let end = lines.iter().position(|line| *line == "}").map_or(lines.len(), |end| end + 1);
-                        let sum = if project.loose { loose_sum(&lines[..end].join("\n")) } else { sum(&lines[..end].join("\n")) };
+                        let whole = format!("{} {}", schema.kind, &lines[..end].join("\n")[line.len() - rest.len()..]);
+                        let sum = if project.loose { loose_sum(&whole) } else { sum(&whole) };
                         project.sums.contains_key(&(schema.table.as_str(), sum))
                     };
                     if project.native.script_params(&id).is_some_and(|known| *known != params) && !whole() {
