@@ -1698,7 +1698,10 @@ impl Vm {
                 let period = self.read_val(locals, &op.args[0]);
                 let speed = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
                 let remain = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
-                self.advance_game_hours(period);
+                // `uw play` lets the hours pass itself, so the triggers of those hours run.
+                if self.host.is_none() {
+                    self.advance_game_hours(period);
+                }
                 self.v09.rest_calls.push((name.to_owned(), period, speed, remain));
                 Ok(Some(None))
             }
@@ -2012,6 +2015,7 @@ impl Vm {
                 let pos = self.party_position(source);
                 self.party_positions.insert(new_party, pos);
                 self.party_state_mut(new_party).template_id = template;
+                self.host_fill_party(new_party, template);
                 self.v09.spawned_parties.push((new_party, template));
                 let c = self.v09.created_parties.entry(template).or_insert(0);
                 *c = c.wrapping_add(1);

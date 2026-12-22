@@ -1,0 +1,171 @@
+//! The host side of a loaded game world (`uw play`): what a [`Vm`] needs to run a whole module instead
+//! of one written scenario.
+//!
+//! Without a [`Host`] nothing changes: every error stops the run, as the compiler tests want. With one, an
+//! operation the simulator cannot carry out is written down (once per operation, message and record) and the
+//! block goes on, the way the game goes on after a script error; [`Host::strict`] turns that off.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{Arg, Op, PartyStack, SimError, Vm};
+
+/// A party template as `spawn_around_party` / `party_add_template` use it.
+#[derive(Debug, Clone, Default)]
+pub struct PartyTemplate {
+    pub name: String,
+    pub flags: i64,
+    pub faction: i64,
+    /// `(troop, least, most, is a prisoner)`
+    pub stacks: Vec<(i64, i64, i64, bool)>,
+}
+
+/// One thing that went wrong while the module ran, with how often it did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// The record whose operations were running (`script_x`, `menu_y`, ...).
+    pub record: String,
+    pub message: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Host {
+    /// Stop at the first problem instead of going on.
+    pub strict: bool,
+    /// The string table (`str_*`) and the quick strings handed to scripts as values.
+    pub game_strings: BTreeMap<i64, String>,
+    /// Operations that are conditions; an unmodelled one counts as false.
+    pub conditions: BTreeSet<String>,
+    /// Script id -> bare script name, for calls through a variable.
+    pub script_names: BTreeMap<i64, String>,
+    pub templates: BTreeMap<i64, PartyTemplate>,
+    /// The records whose operations are running now, innermost last.
+    pub context: Vec<String>,
+    /// Operations the simulator does not know -> the records that used them.
+    pub unmodelled: BTreeMap<String, BTreeSet<String>>,
+    /// Operations that were only written down ([`RECORDED_ONLY`]) -> how often.
+    pub recorded: BTreeMap<String, usize>,
+    pub problems: Vec<Problem>,
+}
+
+/// Operations the simulator accepts but only writes down: their effect on the game is missing, so a player of
+/// `uw play` has to be told.
+pub const RECORDED_ONLY: &[&str] = &[
+    "troop_add_merchandise",
+    "troop_add_merchandise_with_faction",
+    "troop_equip_items",
+    "troop_loot_troop",
+    "party_join",
+    "party_join_as_prisoner",
+    "troop_join",
+    "troop_join_as_prisoner",
+    "party_upgrade_with_xp",
+    "distribute_party_among_party_group",
+    "inflict_casualties_to_party_group",
+];
+
+/// Where an operation takes a string id. A number there is a string of the table (or a string register), not a value.
+fn string_position(op: &str) -> Option<usize> {
+    Some(match op {
+        "str_store_string" | "troop_set_name" | "troop_set_plural_name" | "party_set_name" | "party_set_extra_text"
+        | "faction_set_name" | "class_set_name" | "create_text_overlay" | "create_button_overlay"
+        | "create_game_button_overlay" | "create_in_game_button_overlay" | "overlay_set_text" | "overlay_add_item"
+        | "overlay_set_tooltip" | "talk_info_set_line" | "setup_quest_giver" => 1,
+        "display_message" | "display_log_message" | "display_debug_message" | "dialog_box" | "question_box"
+        | "tutorial_box" | "tutorial_message" | "set_tooltip_text" | "context_menu_add_item" | "set_result_string"
+        | "send_message_to_url" => 0,
+        _ => return None,
+    })
+}
+
+/// Whether argument `index` of `op` is a string id.
+pub fn takes_string(op: &str, index: usize) -> bool {
+    string_position(op) == Some(index)
+}
+
+impl Host {
+    fn record(&self) -> String {
+        self.context.last().cloned().unwrap_or_else(|| "typed command".to_owned())
+    }
+
+    /// Writes down a problem, or counts it when the same record already had it.
+    pub fn problem(&mut self, message: impl Into<String>) {
+        let (record, message) = (self.record(), message.into());
+        match self.problems.iter_mut().find(|p| p.record == record && p.message == message) {
+            Some(known) => known.count += 1,
+            None => self.problems.push(Problem { record, message, count: 1 }),
+        }
+    }
+}
+
+impl Vm {
+    /// The operation with a string id held in a variable replaced by its text; `None` when nothing changes.
+    ///
+    /// Assumption: a bare number under 128 is a string register (`s5` is the number 5 in the kit), a value in a
+    /// variable is a string id. The engine tells them apart by the tag bits a value loses here.
+    pub(crate) fn host_text(&self, op: &Op, locals: &BTreeMap<String, i64>) -> Option<Op> {
+        let host = self.host.as_ref()?;
+        let index = string_position(&op.name)?;
+        let id = match op.args.get(index)? {
+            Arg::Int(n) => *n,
+            Arg::Local(name) => locals.get(name).copied().unwrap_or(0),
+            Arg::Global(name) => self.globals.get(name).copied().unwrap_or(0),
+            Arg::Reg(r) => self.regs.get(*r as usize).copied().unwrap_or(0),
+            _ => return None,
+        };
+        let literal = matches!(op.args[index], Arg::Int(_));
+        let arg = match host.game_strings.get(&id) {
+            _ if literal && (0..128).contains(&id) => Arg::Name(format!("s{id}")),
+            Some(text) => Arg::Text(text.clone()),
+            None => Arg::Text(format!("<no string {id}>")),
+        };
+        let mut changed = op.clone();
+        changed.args[index] = arg;
+        Some(changed)
+    }
+
+    /// What a failed operation counts as when the run goes on; the error again when it must stop.
+    pub(crate) fn host_recover(&mut self, op: &Op, error: SimError) -> Result<Option<bool>, SimError> {
+        let stops = matches!(
+            error,
+            SimError::StepLimitExceeded(_) | SimError::CallDepthExceeded(_) | SimError::UnbalancedBlock { .. }
+        );
+        let Some(host) = self.host.as_mut().filter(|host| !host.strict && !stops) else { return Err(error) };
+        let record = host.record();
+        match error {
+            SimError::UnsupportedOp(name) => {
+                host.unmodelled.entry(name).or_default().insert(record);
+            }
+            other => host.problem(other.to_string()),
+        }
+        Ok((host.conditions.contains(&op.name) || op.neg || op.this_or_next).then_some(false))
+    }
+
+    /// Adds a template's troops to `party`, each stack with a random size between its least and most.
+    pub(crate) fn host_add_template(&mut self, party: i64, template: i64) {
+        let Some(found) = self.host.as_ref().and_then(|host| host.templates.get(&template)).cloned() else { return };
+        for (troop, least, most, prisoner) in found.stacks {
+            let span = (most - least).max(0) as u64 + 1;
+            let count = least + (self.next_rand_u64() % span) as i64;
+            if count <= 0 {
+                continue;
+            }
+            let table = if prisoner { &mut self.party_prisoner_stacks } else { &mut self.party_member_stacks };
+            let stacks = table.entry(party).or_default();
+            match stacks.iter_mut().find(|stack| stack.troop == troop) {
+                Some(stack) => stack.count += count,
+                None => stacks.push(PartyStack { troop, count, wounded: 0 }),
+            }
+        }
+    }
+
+    /// Gives a just spawned party its template's name, faction, flags and troops.
+    pub(crate) fn host_fill_party(&mut self, party: i64, template: i64) {
+        let Some(found) = self.host.as_ref().and_then(|host| host.templates.get(&template)).cloned() else { return };
+        self.party_names.insert(party, found.name);
+        let state = self.party_state_mut(party);
+        state.faction = found.faction;
+        state.flags = found.flags;
+        self.host_add_template(party, template);
+    }
+}

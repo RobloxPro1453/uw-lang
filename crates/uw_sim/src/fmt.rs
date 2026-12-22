@@ -17,9 +17,23 @@ pub fn format_string(template: &str, regs: &[i64], strings: &[String]) -> String
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'{'
-            && let Some(rel_end) = raw[i + 1..].find('}')
+            && let Some(rel_end) = closing_brace(&raw[i + 1..])
         {
             let token = &raw[i + 1..i + 1 + rel_end];
+            // `{!}` only tells translators to leave the text alone; the game does not show it.
+            if token == "!" {
+                i += rel_end + 2;
+                continue;
+            }
+            // `{reg3?several:one}` / `{s1?with:without}`: the first text when the register holds something.
+            if let Some((name, texts)) = token.split_once('?')
+                && let Some(holds) = register_holds(name, regs, strings)
+            {
+                let (yes, no) = split_choice(texts);
+                out.push_str(&format_string(if holds { yes } else { no }, regs, strings));
+                i += rel_end + 2;
+                continue;
+            }
             if let Some(num) = token.strip_prefix("reg").and_then(|s| s.parse::<usize>().ok()) {
                 match regs.get(num) {
                     Some(val) => out.push_str(&val.to_string()),
@@ -42,4 +56,40 @@ pub fn format_string(template: &str, regs: &[i64], strings: &[String]) -> String
         i += ch.len_utf8();
     }
     out
+}
+
+/// The place of the brace that closes a placeholder, over the braces inside it.
+fn closing_brace(text: &str) -> Option<usize> {
+    let mut open = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        match byte {
+            b'{' => open += 1,
+            b'}' if open == 0 => return Some(at),
+            b'}' => open -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn register_holds(name: &str, regs: &[i64], strings: &[String]) -> Option<bool> {
+    if let Some(n) = name.strip_prefix("reg").and_then(|n| n.parse::<usize>().ok()) {
+        return regs.get(n).map(|value| *value != 0);
+    }
+    let n = name.strip_prefix('s')?.parse::<usize>().ok()?;
+    strings.get(n).map(|text| !text.is_empty())
+}
+
+/// `yes:no`, split at the colon that is not inside a placeholder.
+fn split_choice(text: &str) -> (&str, &str) {
+    let mut open = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        match byte {
+            b'{' => open += 1,
+            b'}' => open -= 1,
+            b':' if open == 0 => return (&text[..at], &text[at + 1..]),
+            _ => {}
+        }
+    }
+    (text, "")
 }

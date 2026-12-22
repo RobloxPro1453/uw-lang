@@ -23,6 +23,7 @@ pub mod fmt_str {
 mod str_fmt;
 pub mod bridge;
 pub mod dialog;
+pub mod host;
 mod load;
 mod ops;
 pub mod ui;
@@ -1987,6 +1988,8 @@ impl V09State {
 /// Warband Module System virtual machine.
 #[derive(Debug, Clone)]
 pub struct Vm {
+    /// Set when a whole module is loaded (`uw play`); see [`host::Host`].
+    pub host: Option<host::Host>,
     /// Registered scripts by bare name. The op list sits behind an `Arc` so a
     /// `call_script` clones a pointer, not the whole op list, on every call
     /// (the clone used to be the full `Vec<Op>`); the frame borrows through it
@@ -2405,6 +2408,7 @@ impl Vm {
         named_ids.insert("trp_player".to_owned(), 0);
         named_ids.insert("p_main_party".to_owned(), 0);
         Self {
+            host: None,
             scripts: BTreeMap::new(),
             globals: BTreeMap::new(),
             regs: [0; 128],
