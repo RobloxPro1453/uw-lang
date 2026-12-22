@@ -2562,10 +2562,10 @@ impl Vm {
                 let p2 = self.read_val(locals, &op.args[2]);
                 let a = self.party_position(p1);
                 let b = self.party_position(p2);
-                // Map distance unit is unstated; use the existing position cm
-                // convention (guess).
-                let cm = (pos_distance_um(&a, &b) / 10_000.0).round() as i64;
-                self.write_val(locals, &op.args[0], cm, name)?;
+                // Parties are told apart in the units their records are placed in: Native
+                // asks `lt, ":distance", 2` for "at the gate" (a whole number, cut off).
+                let far = (pos_distance_um(&a, &b) / 1_000_000.0) as i64;
+                self.write_val(locals, &op.args[0], far, name)?;
                 Ok(Some(None))
             }
             "store_faction_of_party" => {

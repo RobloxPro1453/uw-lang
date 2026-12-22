@@ -695,7 +695,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     if with.cut {
         println!("There was more to see: --steps {} lets the robot go on.", wants.steps * 4);
     }
-    println!("Not tried: 3D scenes (won, lost and left without being played), drawn screens, parties that move by themselves.");
+    println!("Not tried: 3D scenes (won, lost and left without being played), drawn screens, parties that chase and fight each other.");
     if found + failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 

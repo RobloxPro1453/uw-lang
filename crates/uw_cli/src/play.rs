@@ -5,7 +5,7 @@
 //! Nothing here knows a mechanic of any mod: only what the engine itself does with the tables.
 //!
 //! What the terminal cannot do is said, not hidden: 3D scenes are answered with `win` / `lose` / `leave`,
-//! parties do not move on their own, and `problems` lists every operation the simulator does not carry out.
+//! parties ride straight to where they were sent, but nobody chases or fights, and `problems` lists every operation the simulator does not carry out.
 //!
 //! Assumptions about the engine (the kit does not settle them):
 //! - a simple trigger first fires one interval after the start; a trigger with interval 0 (every frame in the
@@ -33,16 +33,18 @@ pub mod robot;
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
 
 const HELP: &str = "\
-menus    menu <name>, camp, <number> picks an option, look shows it again
-people   talk <troop or party> [from <state>], bye
-map      go <party>, wait <n> hours|days
+menus    menu <name>, camp, <number> or pick \"words of it\" picks an option, look shows it again
+people   talk <troop or party> [from <state>], bye (inside a talk)
+map      go <party>, see <party> (a new party has no name: its number, or a global that holds it), wait <n> hours|days
 scenes   win, lose, leave (when a scene or battle starts)
 look     see gold | $global | <troop> | <party> | <faction> | <quest>, find <word>
 change   set gold|$global <n>, run <script> [numbers or names], do <operation> [arguments]
 test     expect <thing> <op> <value>   (= != < > <= >=)
          expect text \"...\", expect no text \"...\", expect option \"...\", expect menu = <name>
-         things: gold, gold of X, $global, reg0, hours, day, relation A and B, quest X, troops X, item X,
-         size of <party>, skill <name> of X, slot <n> of X, problems
+         things: gold, gold of X, $global, reg0, hours, day, relation A and B, troops X, item X,
+         size of <party>, skill <name> of X, slot <n> of X, problems,
+         quest X (0 not taken, 1 active, 2 succeeded, 3 failed)
+         a line that begins with # is a note
 other    problems, save, load, quit";
 
 /// Warband's operation flags (header_operations.py: neg, this_or_next).
@@ -150,6 +152,8 @@ struct State {
     seen: Seen,
     /// Hours a `rest_for_hours` still has to pass.
     rest: i64,
+    /// The open menu as it was shown: showing it runs its conditions, which may change what it says.
+    face: Rc<str>,
 }
 
 struct Play {
@@ -654,7 +658,7 @@ impl Play {
     fn new(world: World, vm: Vm) -> Self {
         let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
         let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
-        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0 };
+        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0, face: Rc::from("") };
         let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, patience: i64::MAX };
         play.now.seen.members = play.members();
         play
@@ -754,6 +758,15 @@ impl Play {
             host.problem(message);
         }
         self.news();
+    }
+
+    /// A `{word}` nothing stands for is shown to the player as it is.
+    fn bare(&mut self, record: &str, text: &str) {
+        let left = text.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(word, _)| word);
+        let word = left.filter(|word| word.bytes().any(|b| b.is_ascii_alphabetic()) && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"_. +-*[]".contains(&b))).next().map(str::to_owned);
+        if let Some(word) = word {
+            self.wrong(record, format!("the player reads `{{{word}}}`: nothing stands for it"));
+        }
     }
 
     /// Says what changed for the player since the last time.
@@ -901,6 +914,8 @@ impl Play {
         let Screen::Menu { id, .. } = self.now.screen else { return };
         let menu = &world.menus[id];
         let title = self.shown(&menu.text);
+        self.bare(&menu.name, &title);
+        let begun = self.heard.len();
         self.say(format!("== {} ==", world.name(&menu.name)));
         self.say(title);
         let mut options = Vec::new();
@@ -908,12 +923,14 @@ impl Play {
             if self.run(&format!("{} option {}", menu.name, option.name), &option.condition) {
                 options.push(index);
                 let line = self.shown(&option.text);
+                self.bare(&format!("{} option {}", menu.name, option.name), &line);
                 self.say(format!(" {}. {line}", options.len()));
             }
         }
         if options.is_empty() {
             self.say(" (no options)");
         }
+        self.now.face = Rc::from(self.heard.get(begun..).unwrap_or_default().trim_end());
         self.now.screen = Screen::Menu { id, options };
     }
 
@@ -1108,8 +1125,61 @@ impl Play {
         self.say(line);
     }
 
+    /// Moves every party an hour's ride toward where it was sent, as the crow flies: the game's roads, rivers and
+    /// speeds are not here, only that who is sent somewhere gets there.
+    fn ride(&mut self) {
+        // `ai_bhvr_*` and `pf_is_static` (header_parties.py)
+        const TO_PARTY: [i64; 5] = [1, 3, 4, 10, 11];
+        const PATROL: i64 = 2;
+        const TO_POINT: [i64; 2] = [6, 9];
+        const STATIC: i64 = 0x400;
+        /// Map units; a middling party's speed.
+        const HOUR: f64 = 5.0;
+        let vm = &self.now.vm;
+        let hours = vm.current_hours;
+        let mut moves = Vec::new();
+        for (&party, ai) in &vm.party_ai {
+            let state = vm.party_states.get(&party);
+            if party == 0 || !vm.parties.contains(&party) || vm.party_attached_to.get(&party).is_some_and(|to| *to >= 0) || state.is_some_and(|state| state.flags & STATIC != 0) {
+                continue;
+            }
+            let (goal, town) = if TO_PARTY.contains(&ai.behavior) && vm.parties.contains(&ai.object) {
+                let there = vm.party_states.get(&ai.object).is_some_and(|state| state.flags & STATIC != 0);
+                (vm.party_position(ai.object), there.then_some(ai.object))
+            } else if ai.behavior == PATROL {
+                // round and round, a sixth of the circle at a time
+                let angle = ((party * 7 + hours / 4) % 6) as f64 * std::f64::consts::FRAC_PI_3;
+                let far = ai.patrol_radius_km.clamp(0, 100) as f64 * 1e6;
+                let at = ai.target_position;
+                (Pos { x_um: at.x_um + (angle.cos() * far) as i64, y_um: at.y_um + (angle.sin() * far) as i64, ..at }, None)
+            } else if TO_POINT.contains(&ai.behavior) {
+                (ai.target_position, None)
+            } else {
+                continue;
+            };
+            let at = vm.party_position(party);
+            let (x, y) = ((goal.x_um - at.x_um) as f64, (goal.y_um - at.y_um) as f64);
+            let left = x.hypot(y);
+            let part = if left <= HOUR * 1e6 { 1.0 } else { HOUR * 1e6 / left };
+            let next = Pos { x_um: at.x_um + (x * part) as i64, y_um: at.y_um + (y * part) as i64, ..at };
+            let town = if part >= 1.0 { town.unwrap_or(-1) } else { -1 };
+            if next != at || state.is_none_or(|state| state.cur_town != town) {
+                moves.push((party, next, town));
+            }
+        }
+        for (party, at, town) in moves {
+            let vm = self.vm();
+            vm.set_party_position(party, at);
+            vm.party_state_mut(party).cur_town = town;
+            for with in vm.party_attachments.get(&party).cloned().unwrap_or_default() {
+                vm.set_party_position(with, at);
+            }
+        }
+    }
+
     /// Fires every map trigger due in the hour that just passed.
     fn hour(&mut self) {
+        self.ride();
         let world = Rc::clone(&self.world);
         let now = self.now.vm.current_hours as f64;
         for (index, trigger) in world.triggers.iter().enumerate() {
@@ -1278,6 +1348,13 @@ impl Play {
         self.now.vm.globals.contains_key(&dollar).then_some(dollar)
     }
 
+    /// A party by its number, or by a global that holds it: one that came into being has no name of its own.
+    fn party(&self, said: &str) -> Option<i64> {
+        let said = said.trim();
+        let held = || said.strip_prefix('$').and_then(|_| self.global_name(said)).map(|name| self.now.vm.global(&name));
+        number(said).or_else(held).filter(|id| self.now.vm.parties.contains(id))
+    }
+
     fn see(&mut self, what: &str) -> Result<(), String> {
         if let Ok(value) = self.value(what)
             && (self.global_name(what).is_some() || what.contains(' ') || ["gold", "hours", "day", "problems"].contains(&what))
@@ -1286,9 +1363,10 @@ impl Play {
             return Ok(());
         }
         let world = Rc::clone(&self.world);
-        let (id, n) = world.find(what, &["troops", "parties", "factions", "quests", "items", "scenes"])?;
+        let known = |party: i64| (world.names.get("parties").and_then(|names| names.get(party as usize)).cloned().unwrap_or_else(|| "p_new".to_owned()), party);
+        let (id, n) = self.party(what).map_or_else(|| world.find(what, &["troops", "parties", "factions", "quests", "items", "scenes"]), |party| Ok(known(party)))?;
         let vm = &self.now.vm;
-        let shown = world.shown.get(&id).cloned().unwrap_or_default();
+        let shown = if id.starts_with("p_") { vm.party_names.get(&n) } else { world.shown.get(&id) }.cloned().unwrap_or_default();
         let mut lines = vec![format!("{} ({id}, number {n}): {}", world.name(&id), self.shown(&shown))];
         let stacks = |list: Option<&Vec<PartyStack>>| {
             let each = list.into_iter().flatten().map(|s| format!("{} {}", s.count, vm.troop_names.get(&s.troop).cloned().unwrap_or_default()));
@@ -1458,7 +1536,10 @@ impl Play {
                 self.pick(choice)?;
             }
             "look" => match self.now.screen.clone() {
-                Screen::Menu { .. } => self.show_menu(),
+                Screen::Menu { .. } => {
+                    let face = Rc::clone(&self.now.face);
+                    self.say(face);
+                }
                 Screen::Talk { options, .. } => {
                     for (n, (_, _, text)) in options.iter().enumerate() {
                         self.say(format!(" {}. {text}", n + 1));
@@ -1470,7 +1551,7 @@ impl Play {
             "talk" => {
                 let (who, state) = rest.rsplit_once(" from ").unwrap_or((rest, "start"));
                 let who = who.trim_start_matches("to ");
-                let (id, n) = self.world.find(who, &["troops", "parties"])?;
+                let (id, n) = self.party(who).map_or_else(|| self.world.find(who, &["troops", "parties"]), |party| Ok(("p_".to_owned(), party)))?;
                 let mut troop = n;
                 if id.starts_with("p_") {
                     let first = self.now.vm.party_member_stacks.get(&n).and_then(|s| s.first()).map(|s| s.troop);
@@ -1497,9 +1578,7 @@ impl Play {
             }
             "go" => {
                 let place = rest.trim_start_matches("to ");
-                // a party that came into being has no name of its own, only a number
-                let spawned = number(place).filter(|id| self.now.vm.parties.contains(id));
-                let id = spawned.map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
+                let id = self.party(place).map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
                 self.go(id);
             }
             "win" | "lose" => self.finish(&word)?,
@@ -1575,6 +1654,7 @@ impl Play {
                 self.now = self.saved.clone().ok_or("nothing is saved yet")?;
                 self.say("(loaded)");
             }
+            "bye" => return Err("nobody is talking to you".to_owned()),
             _ => return Err(format!("I don't know '{word}'; type help")),
         }
         Ok(true)
@@ -1716,7 +1796,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Some(text) => Box::new(text.lines().map(str::to_owned)),
         None => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
     };
-    let (mut failed, mut checked, mut number) = (0, 0, 0);
+    let (mut failed, mut undone, mut checked, mut number) = (0, 0, 0, 0);
     while play.stopped.is_none() {
         if typed {
             print!("> ");
@@ -1735,18 +1815,19 @@ pub fn cmd(args: &[String]) -> ExitCode {
             Err(message) => {
                 println!("{}{message}", if typed { String::new() } else { format!("line {number}: ") });
                 // in a written test a command that cannot be done is a failure too
-                failed += usize::from(!typed);
+                failed += usize::from(!typed && test);
+                undone += usize::from(!typed && !test);
             }
         }
     }
     play.problems();
-    if checked > 0 || failed > 0 {
-        println!("{checked} expectations, {failed} failed");
+    if checked > 0 || undone > 0 {
+        println!("{checked} expectations, {failed} failed{}", if undone > 0 { format!("; {undone} commands could not be done") } else { String::new() });
     }
     if let Some(message) = play.stopped {
         return crate::fail(&message);
     }
-    if failed > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if failed + undone > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 #[cfg(test)]
