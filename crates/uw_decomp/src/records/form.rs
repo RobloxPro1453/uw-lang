@@ -68,10 +68,10 @@ pub(super) fn default_of(field: &Field) -> Option<Value> {
         Some(toml::Value::Array(items)) if items.is_empty() => Some(Value::List(Vec::new())),
         Some(_) => None,
         None => match field.name.as_str() {
-            "triggers" | "options" | "operations" => Some(Value::List(Vec::new())),
+            "triggers" | "options" | "operations" | "ranks" | "stacks" => Some(Value::List(Vec::new())),
             name if name.starts_with("translation_") || name.starts_with("rotation_") => Some(Value::Int("0".into())),
             "scale_x" | "scale_y" | "scale_z" => Some(Value::Int("1".into())),
-            "reserved" => Some(Value::Int("0".into())),
+            "reserved" | "troop_image" | "tableau_flags" => Some(Value::Int("0".into())),
             "mesh_name" => Some(Value::Ident("none".into())),
             _ if field.ty == "bits" || field.ty.starts_with("flags:") => Some(Value::Int("0".into())),
             _ if field.ty.starts_with("ref:") => match &field.none {
