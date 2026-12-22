@@ -1094,7 +1094,7 @@ struct JumpTable {
     block_end: BTreeMap<usize, usize>,
 }
 
-fn build_jumps(ops: &[Op]) -> Result<JumpTable, SimError> {
+fn build_jumps(ops: &[Op], hosted: bool) -> Result<JumpTable, SimError> {
     let mut try_next_else = BTreeMap::new();
     let mut block_end = BTreeMap::new();
     // Stack entries: (is_try, list of branch header pcs)
@@ -1113,6 +1113,10 @@ fn build_jumps(ops: &[Op]) -> Result<JumpTable, SimError> {
                 let Some((is_try, headers)) = stack.last_mut() else {
                     return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                 };
+                if !*is_try && hosted {
+                    // Native itself has this; see the `else_try` arm of `exec_frame`.
+                    continue;
+                }
                 if !*is_try {
                     return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                 }
@@ -1199,7 +1203,7 @@ impl Vm {
         if depth > self.call_depth_limit {
             return Err(SimError::CallDepthExceeded(self.call_depth_limit));
         }
-        let jumps = build_jumps(ops)?;
+        let jumps = build_jumps(ops, self.host.is_some())?;
         let mut locals: BTreeMap<String, i64> = BTreeMap::new();
         let mut blocks: Vec<BlockFrame> = Vec::new();
         let mut pc = 0usize;
@@ -1243,6 +1247,17 @@ impl Vm {
                 // header_operations.py:19 (else_try)
                 // Reached normally at the end of a succeeding branch -> jump to try_end.
                 "else_try" | "else_try_begin" => {
+                    // An `else_try` straight inside a loop (a loaded module only; Native's game_start has one).
+                    // Assumption: it ends the turn, and its own branch never runs.
+                    if self.host.is_some()
+                        && let Some(BlockFrame::Loop { end, .. }) = blocks.last()
+                    {
+                        pc = *end;
+                        if let Some(host) = self.host.as_mut() {
+                            host.problem("an else_try straight inside a loop: its branch never runs");
+                        }
+                        continue;
+                    }
                     let Some(BlockFrame::Try { end, .. }) = blocks.pop() else {
                         return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                     };
@@ -1450,6 +1465,9 @@ impl Vm {
             let op = with_text.as_ref().unwrap_or(op);
             let cond_result = match self.exec_single(op, &mut locals, params, depth) {
                 Ok(result) => result,
+                Err(SimError::BadArity { got, .. }) if self.host.is_some() => {
+                    self.host_fit(op, got, &mut locals, params, depth)?
+                }
                 Err(error) => self.host_recover(op, error)?,
             };
             if let Some(host) = self.host.as_mut()
@@ -1515,6 +1533,36 @@ impl Vm {
             }
         }
         Ok(true)
+    }
+
+    /// Runs an operation written with too many or too few operands, which the kit builds and the game runs:
+    /// Native does both. Assumption: extra operands are not read, missing ones are 0.
+    fn host_fit(
+        &mut self,
+        op: &Op,
+        got: usize,
+        locals: &mut BTreeMap<String, i64>,
+        params: &[i64],
+        depth: usize,
+    ) -> Result<Option<bool>, SimError> {
+        let mut last = SimError::BadArity { op: op.name.clone(), expected: "other", got };
+        for count in (0..got).rev().chain(got + 1..=got + 3) {
+            let mut fitted = op.clone();
+            fitted.args.resize(count, Arg::Int(0));
+            match self.exec_single(&fitted, locals, params, depth) {
+                Err(error @ SimError::BadArity { .. }) => last = error,
+                Ok(result) => {
+                    if count > got
+                        && let Some(host) = self.host.as_mut()
+                    {
+                        host.problem(format!("'{}' has {got} operands, {count} needed; the missing ones count as 0", op.name));
+                    }
+                    return Ok(result);
+                }
+                Err(error) => return self.host_recover(op, error),
+            }
+        }
+        self.host_recover(op, last)
     }
 
     /// The next turn of a loop: the value its variable gets and the step that follows it, or `None` at its end.

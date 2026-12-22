@@ -52,7 +52,7 @@ const PARTY_TPL: u64 = 0x2_0000;
 /// Longest chain of menus or lines that open each other before play gives up.
 const CHAIN: usize = 60;
 /// Operations one block may run; the game has no limit, so this only catches endless loops.
-const STEPS: usize = 5_000_000;
+const STEPS: usize = 60_000_000;
 
 type Block = Rc<Vec<Op>>;
 
@@ -269,7 +269,7 @@ impl<'a> Loader<'a> {
         if op == "call_script" && index == 0 {
             return Arg::Name(s.to_owned());
         }
-        if let Some(id) = self.ids.get(s) {
+        if let Some(id) = self.ids.get(&identifier(s)) {
             return match self.strings.get(id) {
                 Some(text) if string && s.starts_with("str_") => Arg::Text(text.clone()),
                 _ => Arg::Int(*id),
@@ -355,7 +355,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
         let Some(prefix) = prefix_of(&atlas, table) else { continue };
         let mut full = Vec::with_capacity(list.len());
         for (index, record) in list.iter().enumerate() {
-            let id = format!("{prefix}{}", text(items(record).and_then(|fields| fields.first())));
+            let id = format!("{prefix}{}", identifier(&text(items(record).and_then(|fields| fields.first()))));
             // the engine's ID files keep the last record of a doubled name
             loader.ids.insert(id.clone(), index as i64);
             vm.bind_name(id.clone(), index as i64);
@@ -541,6 +541,12 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     let ids = loader.ids;
     vm.host = Some(host);
     (World { atlas, ids, names, shown, menus, lines, triggers, missions, skills }, vm)
+}
+
+/// The kit's `convert_to_identifier` (process_common.py): how a record's id is spelled in its ID file.
+fn identifier(text: &str) -> String {
+    let kept = text.chars().filter(|c| !matches!(c, ',' | '|'));
+    kept.map(|c| if matches!(c, ' ' | '\'' | '`' | '(' | ')' | '-' | '\t') { '_' } else { c.to_ascii_lowercase() }).collect()
 }
 
 /// `Hello World` -> `hello_world`, the way names are written in a project.
@@ -1540,10 +1546,50 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(parsed)
 }
 
+/// What the tables were made from: every project file's path, size and time, the atlas and this program.
+fn stamp(dir: &Path, atlas: Option<&Path>) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                if entry.file_name() != "target" {
+                    walk(&entry.path(), found)?;
+                }
+            } else {
+                found.push(entry.path());
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(dir, &mut files).ok()?;
+    files.sort();
+    files.push(atlas?.to_owned());
+    files.push(std::env::current_exe().ok()?);
+    let mut hash = std::hash::DefaultHasher::new();
+    for file in files {
+        let about = std::fs::metadata(&file).ok()?;
+        (file, about.len(), about.modified().ok()?).hash(&mut hash);
+    }
+    Some(format!("{:016x}", hash.finish()))
+}
+
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
 fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String, Vec<Json>>), String> {
     use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
+    let atlas_file = atlas.clone().or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from)).or_else(crate::find_atlas);
     let (atlas, schemas) = project_atlas(dir, atlas)?;
+    // Reading a whole module takes far longer than playing it, so the tables of an unchanged project are kept.
+    let kept = dir.join("target").join("uw-play").join("tables.json");
+    let stamp = stamp(dir, atlas_file.as_deref());
+    if let (Some(stamp), Ok(text)) = (&stamp, std::fs::read_to_string(&kept))
+        && let Some((first, rest)) = text.split_once('\n')
+        && first == stamp
+        && let Ok(records) = serde_json::from_str(rest)
+    {
+        return Ok((atlas, records));
+    }
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
     let (mut records, owners, _, lords, _) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
@@ -1551,6 +1597,10 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
+    // only a speed-up: a folder that cannot be written to is no reason to stop
+    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&records)) {
+        let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
+    }
     Ok((atlas, records))
 }
 
@@ -1614,4 +1664,142 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return crate::fail(&message);
     }
     if failed > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A small invented module: one menu, one person, one map trigger, one mission.
+    fn game(strict: bool) -> Play {
+        let op = |name: &str, code: u64, can_fail: bool| json!({"name": name, "code": code, "line": 1, "signature": "", "lhs": false, "can_fail": can_fail, "global_lhs": false});
+        let table = |tag: Option<&str>| json!({"module": "", "var": "", "id_file": null, "id_prefix": tag.map(|t| format!("{t}_")), "ref_tag": tag, "entries": []});
+        let atlas = json!({
+            "schema": 1, "kit_hash": null, "hooks": [], "ranges": [], "globals": [],
+            "constants": [{"name": "slot_test_debt", "value": 7, "module": "module_constants", "line": 1}],
+            "ops": [
+                op("call_script", 1, false), op("try_end", 3, false), op("try_begin", 4, false), op("else_try", 5, false),
+                op("ge", 30, true), op("eq", 31, true), op("display_message", 1106, false), op("troop_add_gold", 1528, false),
+                op("troop_remove_gold", 1529, false), op("store_troop_gold", 2149, false), op("jump_to_menu", 2060, false),
+                op("change_screen_return", 2040, false), op("change_screen_mission", 2048, false), op("set_jump_mission", 1911, false),
+                op("assign", 2133, false), op("store_add", 2120, false), op("start_quest", 1280, false),
+                op("all_enemies_defeated", 1003, true), op("str_store_troop_name", 2322, false), op("start_map_conversation", 1025, false),
+                op("strange_operation", 9999, false), op("strange_condition", 9998, true), op("store_div", 2123, false),
+                op("store_script_param", 23, false), op("rest_for_hours", 1030, false),
+            ],
+            "tables": {
+                "troops": table(Some("trp")), "menus": table(Some("mnu")), "scripts": table(Some("script")), "strings": table(Some("str")),
+                "quests": table(Some("qst")), "dialogs": table(None), "simple_triggers": table(None), "triggers": table(None),
+                "mission_templates": table(Some("mt")), "factions": table(Some("fac")), "parties": table(Some("p")),
+            },
+        });
+        let atlas = Atlas::from_str(&atlas.to_string()).unwrap();
+        let neg = NEG;
+        let records = json!({
+            "troops": [
+                ["player", "Player", "Players", 16, 0, 0, "fac_ours", [], 0, 0, 0],
+                ["lender", "Old Lender", "Lenders", 16, 0, 0, "fac_ours", [], 0, 0, 0],
+            ],
+            "factions": [["ours", "Ours", 0, 0.9, [["theirs", -0.25]], []], ["theirs", "Theirs", 0, 0.9, [], []]],
+            "parties": [
+                ["main_party", "Main Party", 0, 0, 0, "fac_ours", 0, 0, 0, [1, 2], [["trp_player", 1, 0]]],
+                ["hut", "The Hut", 0, 0, 0, "fac_ours", 0, 0, 0, [3, 4.5], [["trp_lender", 1, 0]]],
+            ],
+            "strings": [["welcome", "Welcome, {playername}!"]],
+            "quests": [["pay_back", "Pay {s1} back", 0, ""]],
+            "scripts": [
+                ["game_start", [[1528, "trp_player", 100], [1106, "str_welcome"], [9999], [2133, "$ready", 1]]],
+                ["game_event_party_encounter", [[23, "$met", 1], [2060, "mnu_hut"]]],
+                ["loop", [[1, "script_loop"]]],
+                ["half", [[2123, "$x", 5, 0], [2133, "$after", 1]]],
+            ],
+            "menus": [["hut", 0, "You have {reg5?{reg5} coins:nothing}.", "none", [[2149, 72057594037927941_u64, "trp_player"]], [
+                ["rob", [[9998]], "Hidden: unmodelled condition", []],
+                ["never", [[neg | 30, 1, 0]], "Hidden: false", []],
+                ["fight", [], "Fight!", [[1911, "mt_yard"], [2048]]],
+                ["nap", [], "Sleep", [[1030, 5, 5, 0], [2040]]],
+                ["talk", [], "Talk", [[1025, "trp_lender"]]],
+                ["leave", [], "Leave", [[2040]]],
+            ]]],
+            "dialogs": [
+                [4095, "start", [[31, "$owes", 1]], "Pay me!", "close_window", []],
+                [1, "start", [], "Coins, {sir/madam}?", "ask", []],
+                [69631, "ask", [], "Yes.", "close_window", [[1528, "trp_player", 50], [2322, 1, "trp_lender"], [1280, "qst_pay_back"], [2133, "$owes", 1]]],
+                [69631, "ask", [], "No.", "close_window", []],
+            ],
+            "simple_triggers": [[24.0, [[2120, "$days", "$days", 1]]]],
+            "triggers": [[1.0, 2.0, ONCE, [], [[1106, "@Once"], [2120, "$once", "$once", 1]]]],
+            "mission_templates": [["yard", 0, 0, "", [], [
+                [0, 0, ONCE, [[1003]], [[2133, "$won", 1], [2040]]],
+            ]]],
+        });
+        let records = serde_json::from_value(records).unwrap();
+        let (world, vm) = load(atlas, &records, 1, strict);
+        let mut play = Play::new(world, vm);
+        play.quiet = true;
+        play.listen();
+        play.call("game_start", &[]);
+        play
+    }
+
+    fn all(play: &mut Play, commands: &[&str]) {
+        for command in commands {
+            if let Err(message) = play.command(command) {
+                panic!("{command}: {message}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_game_runs_game_start_and_goes_on_past_an_unknown_operation() {
+        let mut play = game(false);
+        assert!(play.heard.contains("Welcome, Player!"), "{}", play.heard);
+        all(&mut play, &["expect gold = 100", "expect $ready = 1", "expect relation theirs and ours = -25"]);
+        let host = play.now.vm.host.clone().unwrap();
+        assert!(host.unmodelled["strange_operation"].contains("script_game_start"));
+        let strict = game(true);
+        assert!(strict.stopped.is_some_and(|m| m.contains("strange_operation")));
+    }
+
+    #[test]
+    fn a_menu_shows_the_options_that_hold_and_follows_the_picked_one() {
+        let mut play = game(false);
+        all(&mut play, &[
+            "go The Hut", "expect menu = hut", "expect $met = 1", "expect text \"You have 100 coins.\"",
+            "expect option Fight", "expect no option Hidden", "1", "win", "expect $won = 1", "expect menu = none",
+        ]);
+        all(&mut play, &["menu hut", "pick sleep", "expect hours = 5", "expect $once = 1"]);
+        assert!(play.command("7").is_err());
+    }
+
+    #[test]
+    fn a_conversation_runs_the_chosen_answer() {
+        let mut play = game(false);
+        all(&mut play, &["talk Old Lender", "expect text \"Coins, sir?\"", "1", "expect gold = 150", "expect quest pay_back = 1"]);
+        assert!(play.heard.contains("Pay Old Lender back"), "{}", play.heard);
+        all(&mut play, &["talk hut", "expect text \"Pay me!\""]);
+        // from a menu's own block the same person is found, and the menu comes back afterwards
+        all(&mut play, &["menu hut", "pick talk", "expect menu = hut"]);
+    }
+
+    #[test]
+    fn days_fire_triggers_at_their_interval_and_a_save_brings_everything_back() {
+        let mut play = game(false);
+        all(&mut play, &["save", "wait 3 days", "expect $days = 3", "expect $once = 1", "expect day = 4"]);
+        all(&mut play, &["load", "expect $days = 0", "expect hours = 0", "wait 2 hours", "expect $once = 0", "wait 1 hour", "expect $once = 1"]);
+    }
+
+    #[test]
+    fn a_broken_script_is_named_and_a_failed_expectation_is_an_error() {
+        let mut play = game(false);
+        all(&mut play, &["run half", "expect $after = 1", "run loop", "do troop_add_gold player 5", "expect gold = 105"]);
+        let problems = play.now.vm.host.clone().unwrap().problems;
+        assert!(problems.iter().any(|p| p.record == "script_half" && p.message.contains("division by zero")), "{problems:?}");
+        assert!(problems.iter().any(|p| p.record == "script_loop"), "{problems:?}");
+        let message = play.command("expect gold = 1").unwrap_err();
+        assert!(message.contains("gold is 105"), "{message}");
+        assert!(play.command("expect text nonsense").is_err());
+        assert!(play.command("see nobody").is_err());
+    }
 }
