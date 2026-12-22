@@ -14,6 +14,7 @@ uw test                                  # plays the tests the pieces bring
 |---|---|---|
 | [bank](bank/bank.uw) | savings in every town, with interest | a field of your own on every town (`record`), a menu, `every 7 days` |
 | [trainer](trainer/trainer.uw) | lessons in riding and power strike | a function that works out a price, `inc(Player.riding)` |
+| [courier](courier/courier.uw) | letters to carry between towns, against the clock | a quest of your own, variables of the whole mod (`var`), `relation(...)` |
 | [ferry](ferry/ferry.uw) | ships between towns by the sea | a list (`const ports = [...]`), `in`, a procedure with a town as its value |
 
 A piece is copied, so it is yours: read it, change it, move the folder where you like. Adding it again from the same

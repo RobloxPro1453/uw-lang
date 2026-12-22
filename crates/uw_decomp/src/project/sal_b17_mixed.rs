@@ -105,6 +105,8 @@ pub struct MixedReport {
     pub places: Vec<super::load::Place>,
     /// where the modder's own fields are kept, for `fields.lock`
     pub fields: Vec<crate::fields::Kept>,
+    /// the mod's own variables (`var`): the name, the slot of the player that keeps it, and whether it holds one of the game's things (kept as its number + 1)
+    pub vars: Vec<(String, i64, bool)>,
 }
 
 impl MixedReport {

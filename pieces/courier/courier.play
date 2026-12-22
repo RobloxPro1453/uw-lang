@@ -1,0 +1,13 @@
+# The letter is paid where it belongs, and nowhere else.
+set gold 0
+go praven
+pick "Ask whether anyone"
+pick "Take the letter"
+expect quest carry_letter = 1
+expect no option "Ask whether anyone"
+expect no option "Hand over"
+go $letter_to
+pick "Hand over the letter"
+expect gold > 50
+expect no option "Hand over"
+expect option "Ask whether anyone"

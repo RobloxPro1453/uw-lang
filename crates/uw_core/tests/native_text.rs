@@ -551,3 +551,27 @@ fn a_value_keeps_off_what_the_same_screen_shows() {
     let ops = native::read::read_exact(&native, "a = 1\nmessage(\"{a}\")\n", None, &apart).unwrap();
     assert!(shown(&atlas, &ops).join("\n").contains("reg54"));
 }
+
+#[test]
+fn what_stands_between_two_factions_is_set_as_it_is_asked() {
+    let ops = strict("faction.kingdom_1.relation(faction.kingdom_2) = 40\n").unwrap();
+    assert_eq!(ops, ["set_relation fac_kingdom_1 fac_kingdom_2 40"]);
+    let ops = strict("faction.kingdom_1.relation(faction.kingdom_2) += 5\n").unwrap().join("\n");
+    assert!(ops.contains("store_relation ") && ops.contains("val_add ") && ops.contains("set_relation fac_kingdom_1 fac_kingdom_2 :"), "{ops}");
+    let ops = strict("a = party.main_party.riding\nmessage(\"{a}\")\n").unwrap();
+    assert_eq!(ops[0], "party_get_skill_level :a p_main_party skl_riding");
+    let error = strict("troop.player.level = 5\n").unwrap_err();
+    assert!(error.contains("can be read, but the game has no way to set it"), "{error}");
+}
+
+#[test]
+fn a_procedure_that_takes_nothing_is_run_by_its_name() {
+    let atlas = atlas();
+    let mut native = Native::new(&atlas).unwrap();
+    native.set_script("choose_town", Vec::new());
+    native.set_script("pay_guard", vec!["much".to_owned()]);
+    let ops = native::read::read(&native, "choose_town\n", None).unwrap();
+    assert_eq!(shown(&atlas, &ops), ["call_script script_choose_town"]);
+    native::read::read(&native, "pay_guard\n", None).unwrap_err();
+    native::read::read(&native, "a = 1\na\n", None).unwrap_err();
+}

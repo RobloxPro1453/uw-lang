@@ -113,6 +113,8 @@ struct World {
     triggers: Vec<Trigger>,
     missions: Vec<Mission>,
     skills: Vec<String>,
+    /// The mod's own variables: the name, the player's slot that keeps it, and whether it holds a thing (its number + 1).
+    vars: Vec<(String, i64, bool)>,
 }
 
 #[derive(Clone)]
@@ -577,7 +579,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
     host.context.clear();
     let ids = loader.ids;
     vm.host = Some(host);
-    (World { atlas, ids, names, shown, menus, lines, triggers, missions, skills }, vm)
+    (World { atlas, ids, names, shown, menus, lines, triggers, missions, skills, vars: Vec::new() }, vm)
 }
 
 /// The kit's `convert_to_identifier` (process_common.py): how a record's id is spelled in its ID file.
@@ -1272,6 +1274,9 @@ impl Play {
         if let Some(n) = number(word) {
             return Ok(n);
         }
+        if let Some(value) = self.var(word) {
+            return Ok(value);
+        }
         if word.starts_with('$') {
             return Ok(self.now.vm.global(word));
         }
@@ -1288,6 +1293,9 @@ impl Play {
         let vm = &self.now.vm;
         let thing = thing.trim();
         let gold = |troop: i64| vm.troop_gold.get(&troop).copied().unwrap_or(0);
+        if let Some(value) = self.var(thing) {
+            return Ok(value);
+        }
         let (word, rest) = thing.split_once(' ').unwrap_or((thing, ""));
         let rest = rest.trim().trim_start_matches("of ");
         match (word, rest) {
@@ -1343,12 +1351,27 @@ impl Play {
             _ => {}
         }
         if thing.contains(' ') {
-            return Err(format!("I don't know '{thing}'; see `help` for what expect can ask"));
+            return self.operand(thing).map_err(|_| format!("I don't know '{thing}'; see `help` for what expect can ask"));
         }
         if let Some(global) = self.global_name(thing) {
             return Ok(vm.global(&global));
         }
         self.operand(thing).map_err(|_| format!("I don't know '{thing}'; a global is written $name"))
+    }
+
+    /// One of the mod's own variables, as the mod writes it (`letterTo`) or as a global (`$letter_to`).
+    fn own_var(&self, word: &str) -> Option<&(String, i64, bool)> {
+        // these always mean the game's; `$gold` is the mod's
+        if ["gold", "hours", "day", "problems"].contains(&word.trim()) {
+            return None;
+        }
+        let name = uw_core::pascal::snake(word.trim().trim_start_matches('$'));
+        self.world.vars.iter().find(|(own, ..)| *own == name)
+    }
+
+    fn var(&self, word: &str) -> Option<i64> {
+        let (_, slot, thing) = self.own_var(word)?;
+        Some(self.now.vm.slot(SlotSpace::Troop, 0, *slot) - i64::from(*thing))
     }
 
     /// The global a word means: `$name`, the project's own name for one, or `name` when the module has `$name`.
@@ -1367,12 +1390,12 @@ impl Play {
     fn party(&self, said: &str) -> Option<i64> {
         let said = said.trim();
         let held = || said.strip_prefix('$').and_then(|_| self.global_name(said)).map(|name| self.now.vm.global(&name));
-        number(said).or_else(held).filter(|id| self.now.vm.parties.contains(id))
+        number(said).or_else(|| self.var(said)).or_else(held).filter(|id| self.now.vm.parties.contains(id))
     }
 
     fn see(&mut self, what: &str) -> Result<(), String> {
         if let Ok(value) = self.value(what)
-            && (self.global_name(what).is_some() || what.contains(' ') || ["gold", "hours", "day", "problems"].contains(&what))
+            && (self.own_var(what).is_some() || self.global_name(what).is_some() || what.contains(' ') || ["gold", "hours", "day", "problems"].contains(&what))
         {
             self.say(format!("{what} = {value}"));
             return Ok(());
@@ -1666,10 +1689,14 @@ impl Play {
             }
             "set" => {
                 let rest = rest.replace('=', " ");
-                let (thing, value) = rest.trim().rsplit_once(char::is_whitespace).ok_or("say: set gold 500, or set $name 1")?;
-                let (thing, value) = (thing.trim(), self.operand(value)?);
+                // a name in the game may be of two words: `set letterTo New Rivacheg`
+                let first = rest.trim().split_once(char::is_whitespace).filter(|(word, _)| self.own_var(word).is_some());
+                let (thing, value) = first.or_else(|| rest.trim().rsplit_once(char::is_whitespace)).ok_or("say: set gold 500, or set $name 1")?;
+                let (thing, value) = (thing.trim(), self.operand(value.trim())?);
                 if thing == "gold" {
                     self.vm().troop_gold.insert(0, value);
+                } else if let Some((_, slot, thing)) = self.own_var(thing).cloned() {
+                    self.vm().set_slot(SlotSpace::Troop, 0, slot, value + i64::from(thing));
                 } else {
                     let name = self.global_name(thing).ok_or_else(|| format!("no global called '{thing}'; write it as ${thing}"))?;
                     self.vm().set_global(&name, value);
@@ -1760,6 +1787,8 @@ struct Tables {
     records: BTreeMap<String, Vec<Json>>,
     /// Where each record is written.
     places: Vec<Place>,
+    /// The mod's own variables, see `World::vars`.
+    vars: Vec<(String, i64, bool)>,
 }
 
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
@@ -1784,7 +1813,7 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
-    let tables = Tables { records, places: report.places };
+    let tables = Tables { records, places: report.places, vars: report.vars };
     // only a speed-up: a folder that cannot be written to is no reason to stop
     if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&tables)) {
         let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
@@ -1822,7 +1851,7 @@ fn cmd_here(args: &[String]) -> ExitCode {
         Err(error) => return crate::fail(&format!("cannot read the script: {error}")),
     };
     let started = std::time::Instant::now();
-    let (atlas, Tables { records, .. }) = match project(&args.dir, args.atlas) {
+    let (atlas, Tables { records, vars, .. }) = match project(&args.dir, args.atlas) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
@@ -1833,7 +1862,8 @@ fn cmd_here(args: &[String]) -> ExitCode {
         let game = begin(world, vm, true).now.vm.host;
         theirs.old = game.into_iter().flat_map(|host| host.problems.clone()).map(|p| (p.record, p.message)).collect();
     }
-    let (world, vm) = load(atlas, &records, args.seed, args.strict);
+    let (mut world, vm) = load(atlas, &records, args.seed, args.strict);
+    world.vars = vars;
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
     let mut play = begin_for(Some(theirs), world, vm, false);
@@ -1951,7 +1981,8 @@ pub(super) mod tests {
 
     fn game(strict: bool) -> Play {
         let (atlas, records) = module();
-        let (world, vm) = load(atlas, &records, 1, strict);
+        let (mut world, vm) = load(atlas, &records, 1, strict);
+        world.vars = vec![("letter_to".to_owned(), 1301, true), ("pay".to_owned(), 1302, false)];
         let mut play = Play::new(world, vm);
         play.quiet = true;
         play.listen();
@@ -1976,6 +2007,17 @@ pub(super) mod tests {
         assert!(host.unmodelled["strange_operation"].contains("script_game_start"));
         let strict = game(true);
         assert!(strict.stopped.is_some_and(|m| m.contains("strange_operation")));
+    }
+
+    #[test]
+    fn the_mods_own_variables_are_asked_and_set_by_name() {
+        let mut play = game(false);
+        all(&mut play, &["set letterTo The Hut", "expect letterTo = The Hut", "expect $letter_to = The Hut", "set pay 40", "expect pay > 39"]);
+        // a thing is kept as its number + 1, so that nothing is 0
+        let hut = play.world.find("The Hut", &["parties"]).unwrap().1;
+        assert_eq!(play.now.vm.slot(SlotSpace::Troop, 0, 1301), hut + 1);
+        assert_eq!(play.now.vm.slot(SlotSpace::Troop, 0, 1302), 40);
+        all(&mut play, &["go letterTo", "expect menu = hut"]);
     }
 
     #[test]
