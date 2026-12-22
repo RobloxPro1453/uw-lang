@@ -46,7 +46,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
-            token = Some(Token::Text(between_braces(&escaped(&inside), |value| match &answer {
+            token = Some(Token::Text(between_braces(&unquoted(&escaped(&inside)), |value| match &answer {
                 Some(register) if value == "result" => Some(register.clone()),
                 _ => value_meant(value, things),
             })));
@@ -396,7 +396,9 @@ impl Reader<'_> {
                 let depth = |upto: usize| line.tokens[..upto].iter().fold(0i32, |n, token| n + i32::from(*token == Token::Sign("(")) - i32::from(*token == Token::Sign(")")));
                 let equals = line.tokens.iter().position(|token| *token == Token::Sign("="));
                 let plain = !asks && !matches!(first.as_str(), "require" | "when" | "return" | "say" | "reply" | "goto" | "close");
-                if plain && equals.is_some_and(|n| depth(n) == 0) {
+                // `won := wins = 3` asks, and keeps the answer
+                let kept = line.tokens.iter().position(|token| *token == Token::Sign(":="));
+                if plain && equals.is_some_and(|n| depth(n) == 0 && kept.is_none_or(|kept| kept > n)) {
                     return Self::error(at, "`:=` gives a value; `=` only asks whether two are the same");
                 }
                 self.code(&line.tokens, at)?
@@ -711,11 +713,30 @@ pub(super) fn value_tokens(inside: &str) -> Option<Vec<Token>> {
     fits.then_some(out)
 }
 
+/// `{won ? "Hurray!" : "Alas."}` is `{won?Hurray!:Alas.}`, as the game reads it: the quotes would be shown.
+fn unquoted(text: &str) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        let Some(len) = rest.find('}') else { break };
+        let part = |text: &str| text.trim().strip_prefix("\\\"").and_then(|text| text.strip_suffix("\\\"")).filter(|text| !text.contains("\\\"") && !text.contains(':')).map(str::to_owned);
+        let halves = rest[..len].split_once('?').and_then(|(value, halves)| Some((value.trim(), halves.split_once("\\\" : \\\"").or_else(|| halves.split_once("\\\":\\\""))?)));
+        if let Some((value, (yes, no))) = halves
+            && let (Some(yes), Some(no)) = (part(&format!("{yes}\\\"")), part(&format!("\\\"{no}")))
+        {
+            out.push_str(&format!("{value}?{yes}:{no}"));
+            rest = &rest[len..];
+        }
+    }
+    out + rest
+}
+
 /// A value between braces as the plain text has it, when that is something else.
 pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     let capital = inside.contains(|c: char| c.is_ascii_uppercase()) || inside.contains(" div ") || inside.contains(" mod ");
     // `{He}` is a word of the game's own
-    if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() {
+    if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() && !things.functions.contains(&snake(inside)) {
         return None;
     }
     let tokens = value_tokens(inside)?;

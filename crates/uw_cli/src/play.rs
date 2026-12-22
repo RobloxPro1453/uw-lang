@@ -184,6 +184,8 @@ struct Theirs {
     records: BTreeSet<String>,
     /// record and message, as the game shows them without the mod
     old: BTreeSet<(String, String)>,
+    /// the ways an operation without an effect here is run without the mod
+    missed: BTreeSet<Vec<String>>,
 }
 
 /// What ran while somebody played, over every copy of the game.
@@ -638,9 +640,12 @@ impl World {
         }
         for table in tables {
             let Some(prefix) = prefix_of(&self.atlas, table) else { continue };
-            let full = format!("{prefix}{word}");
-            if in_tables(&full) {
-                return Ok((full.clone(), self.ids[&full]));
+            // `TryAll`, as the modder's own text has it, is `try_all`
+            for word in [word.clone(), uw_core::pascal::snake(typed)] {
+                let full = format!("{prefix}{word}");
+                if in_tables(&full) {
+                    return Ok((full.clone(), self.ids[&full]));
+                }
             }
         }
         let every = || tables.iter().filter_map(|t| self.names.get(*t)).flatten();
@@ -1116,13 +1121,14 @@ impl Play {
         let world = Rc::clone(&self.world);
         self.listen();
         let waits_for = match outcome {
-            "win" => "all_enemies_defeated",
-            "lose" => "main_hero_fallen",
-            _ => "",
+            // when one team is left the fight is over, whoever won it
+            "win" => ["all_enemies_defeated", "num_active_teams_le"],
+            "lose" => ["main_hero_fallen", "num_active_teams_le"],
+            _ => ["", ""],
         };
         self.vm().v09.main_hero_fallen_flag = outcome == "lose";
         for trigger in mission.and_then(|id| world.missions.get(id)).into_iter().flat_map(|m| &m.triggers) {
-            if trigger.condition.iter().any(|op| op.name == waits_for && !op.neg) && self.run(&trigger.name, &trigger.condition) {
+            if trigger.condition.iter().any(|op| waits_for.contains(&op.name.as_str()) && !op.neg) && self.run(&trigger.name, &trigger.condition) {
                 self.run(&trigger.name, &trigger.consequence);
             }
         }
@@ -1549,13 +1555,15 @@ impl Play {
     fn problems(&mut self, all: bool) {
         let Some(mut host) = self.now.vm.host.clone() else { return };
         if !all && self.theirs.is_some() {
-            let before = host.problems.len() + host.unmodelled.len();
+            let before = host.problems.len();
             host.problems.retain(|p| self.is_theirs(&p.record, &p.message));
-            host.unmodelled.retain(|_, records| records.iter().any(|record| self.is_theirs(record, "")));
-            host.recorded.clear();
-            let left = before - host.problems.len() - host.unmodelled.len();
-            if host.problems.is_empty() && host.unmodelled.is_empty() {
-                self.say("No problems in what you wrote.");
+            for missed in [&mut host.unmodelled, &mut host.recorded] {
+                missed.values_mut().for_each(|ways| ways.retain(|way| self.theirs.as_ref().is_none_or(|theirs| !theirs.missed.contains(way) && way.iter().any(|record| theirs.records.contains(record)))));
+                missed.retain(|_, ways| !ways.is_empty());
+            }
+            let left = before - host.problems.len();
+            if host.problems.is_empty() {
+                self.say(if host.unmodelled.is_empty() && host.recorded.is_empty() { "No problems in what you wrote." } else { "No problems in what you wrote, as far as play can tell." });
             }
             if left > 0 {
                 self.say(format!("({left} in the game's own records, which you did not change: `problems all`)"));
@@ -1570,17 +1578,15 @@ impl Play {
                 self.say(format!("  {}: {}{times}", p.record, p.message));
             }
         }
-        if !host.unmodelled.is_empty() {
-            self.say("Operations play does not know (skipped; a condition counts as false):");
-            for (op, records) in &host.unmodelled {
-                let first = records.iter().next().cloned().unwrap_or_default();
-                let more = if records.len() > 1 { format!(" and {} more", records.len() - 1) } else { String::new() };
-                self.say(format!("  {op}: in {first}{more}"));
+        for (missed, said) in [(&host.unmodelled, "Not known to play (skipped; a condition counts as false), so only the game can show it:"), (&host.recorded, "Run, but without its effect here, so only the game can show it:")] {
+            if !missed.is_empty() {
+                self.say(said);
             }
-        }
-        if !host.recorded.is_empty() {
-            let list: Vec<String> = host.recorded.iter().map(|(op, n)| format!("{op} ({n}x)")).collect();
-            self.say(format!("Operations that ran but changed nothing here: {}", list.join(", ")));
+            for (op, ways) in missed {
+                let records: BTreeSet<&str> = ways.iter().filter_map(|way| way.last()).map(String::as_str).collect();
+                let more = if records.len() > 1 { format!(" and {} more", records.len() - 1) } else { String::new() };
+                self.say(format!("  {op}: in {}{more}", records.first().unwrap_or(&"typed command")));
+            }
         }
     }
 
@@ -1894,12 +1900,15 @@ fn cmd_here(args: &[String]) -> ExitCode {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
-    let mut theirs = Theirs { records: robot::Mine::of(&atlas, &records).records, old: BTreeSet::new() };
+    let mut theirs = Theirs { records: robot::Mine::of(&atlas, &records).records, old: BTreeSet::new(), missed: BTreeSet::new() };
     if theirs.records.contains("script_game_start") {
         // what the game's own part of it does wrong, it does without the mod too
         let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
         let game = begin(world, vm, true).now.vm.host;
-        theirs.old = game.into_iter().flat_map(|host| host.problems.clone()).map(|p| (p.record, p.message)).collect();
+        if let Some(game) = game {
+            theirs.missed = game.unmodelled.values().chain(game.recorded.values()).flatten().cloned().collect();
+            theirs.old = game.problems.into_iter().map(|p| (p.record, p.message)).collect();
+        }
     }
     let (mut world, vm) = load(atlas, &records, args.seed, args.strict);
     world.vars = vars;
@@ -1967,7 +1976,7 @@ pub(super) mod tests {
                 op("assign", 2133, false), op("store_add", 2120, false), op("start_quest", 1280, false),
                 op("all_enemies_defeated", 1003, true), op("str_store_troop_name", 2322, false), op("start_map_conversation", 1025, false),
                 op("strange_operation", 9999, false), op("strange_condition", 9998, true), op("store_div", 2123, false),
-                op("store_script_param", 23, false), op("rest_for_hours", 1030, false),
+                op("store_script_param", 23, false), op("rest_for_hours", 1030, false), op("troop_equip_items", 1726, false),
             ],
             "tables": {
                 "troops": table(Some("trp")), "menus": table(Some("mnu")), "scripts": table(Some("script")), "strings": table(Some("str")),
@@ -2043,7 +2052,7 @@ pub(super) mod tests {
         assert!(play.heard.contains("Welcome, Player!"), "{}", play.heard);
         all(&mut play, &["expect gold = 100", "expect $ready = 1", "expect relation theirs and ours = -25"]);
         let host = play.now.vm.host.clone().unwrap();
-        assert!(host.unmodelled["strange_operation"].contains("script_game_start"));
+        assert!(host.unmodelled["strange_operation"].iter().any(|way| way.last().is_some_and(|record| record == "script_game_start")));
         let strict = game(true);
         assert!(strict.stopped.is_some_and(|m| m.contains("strange_operation")));
     }
@@ -2098,7 +2107,7 @@ pub(super) mod tests {
         records.insert("presentations".to_owned(), vec![book]);
         records.get_mut("menus").unwrap()[0][5].as_array_mut().unwrap().push(json!(["book", [], "Book", [[900, "prsnt_bank_book"]]]));
         let (world, vm) = load(atlas, &records, 1, false);
-        let theirs = Theirs { records: BTreeSet::from(["prsnt_bank_book".to_owned()]), old: BTreeSet::new() };
+        let theirs = Theirs { records: BTreeSet::from(["prsnt_bank_book".to_owned()]), old: BTreeSet::new(), missed: BTreeSet::new() };
         let mut play = begin_for(Some(theirs), world, vm, true);
         all(&mut play, &["menu hut", "pick book", "expect text \"== BankBook ==\"", "pick pay", "expect gold = 105", "expect text \"Coins: 105\"", "put 3 40", "expect $chosen = 40"]);
         assert!(play.command("put 3 60").unwrap_err().contains("from 0 to 50"));

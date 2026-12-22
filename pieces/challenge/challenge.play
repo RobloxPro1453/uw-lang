@@ -1,0 +1,18 @@
+# A fight won pays and the next one pays more; a fight lost pays nothing.
+set gold 100
+go praven
+pick "Ask in the arena"
+expect text "You against 2 men. 100 denars"
+pick "Step into the ring"
+win
+expect text "The crowd shouts your name."
+pick "Take your 100 denars."
+expect gold = 200
+pick "Ask in the arena"
+expect text "150 denars if you are the last"
+pick "Step into the ring"
+lose
+expect text "You wake on a bench"
+expect no option "Take your"
+pick "Limp back"
+expect gold = 200

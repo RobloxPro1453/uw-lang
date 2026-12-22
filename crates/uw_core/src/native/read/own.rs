@@ -180,6 +180,10 @@ impl<'n> Block<'n, '_> {
         self.native.fields.is_empty() && self.native.marks.is_none()
     }
 
+    fn answers_alone(&self, name: &str) -> bool {
+        self.native.marks.is_some() && !self.is_set(name) && self.native.script_params(name).is_some_and(<[String]>::is_empty) && self.name(name).is_err()
+    }
+
     /// `someone.heal(5)` is `Heal(someone, 5)`: a procedure or function whose first value is such a thing is said after
     /// it, and `letter.start(giver)` is `StartQuest(letter, giver)`. What the game's own words mean stays theirs.
     fn as_script(&self, object: &Expr, word: &str, args: &[(Option<String>, Expr)]) -> Option<Expr> {
@@ -362,6 +366,8 @@ impl<'n> Block<'n, '_> {
             Expr::Bin(sign, a, b) => Expr::Bin(sign, boxed(a)?, boxed(b)?),
             Expr::Range(a, b) => Expr::Range(boxed(a)?, boxed(b)?),
             Expr::List(items) => Expr::List(items.iter().map(|item| self.value(item)).collect::<Res<_>>()?),
+            // a function that takes nothing is asked by its name
+            Expr::Name(name) if self.answers_alone(name) => Expr::Call(Box::new(expr.clone()), Vec::new()),
             Expr::Int(_) | Expr::Text(_) | Expr::Name(_) => expr.clone(),
         })
     }

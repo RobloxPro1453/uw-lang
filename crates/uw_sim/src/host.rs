@@ -44,14 +44,17 @@ pub struct Host {
     pub templates: std::sync::Arc<BTreeMap<i64, PartyTemplate>>,
     /// The records whose operations are running now, innermost last.
     pub context: Vec<String>,
-    /// Operations the simulator does not know -> the records that used them.
-    pub unmodelled: BTreeMap<String, BTreeSet<String>>,
-    /// Operations that were only written down ([`RECORDED_ONLY`]) -> how often.
-    pub recorded: BTreeMap<String, usize>,
+    /// Operations the simulator does not know -> the records that used them, each with what called it.
+    pub unmodelled: Missed,
+    /// Operations that were only written down ([`RECORDED_ONLY`]) -> the same.
+    pub recorded: Missed,
     pub problems: Vec<Problem>,
     /// Set by a test of the module.
     pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
 }
+
+/// An operation whose effect is missing here -> the ways it was run: the record that began, then every script called.
+pub type Missed = BTreeMap<String, BTreeSet<Vec<String>>>;
 
 /// Operations the simulator accepts but only writes down: their effect on the game is missing, so a player of
 /// `uw play` has to be told.
@@ -91,6 +94,17 @@ pub fn takes_string(op: &str, index: usize) -> bool {
 impl Host {
     fn record(&self) -> String {
         self.context.last().cloned().unwrap_or_else(|| "typed command".to_owned())
+    }
+
+    /// Writes down that `op` had no effect here.
+    pub(crate) fn missed(&mut self, op: &str, known: bool) {
+        let ways = if known { &mut self.recorded } else { &mut self.unmodelled };
+        if !ways.contains_key(op) {
+            ways.insert(op.to_owned(), BTreeSet::new());
+        }
+        if let Some(ways) = ways.get_mut(op).filter(|ways| !ways.contains(&self.context)) {
+            ways.insert(self.context.clone());
+        }
     }
 
     /// Writes down a problem, or counts it when the same record already had it.
@@ -151,11 +165,8 @@ impl Vm {
             SimError::StepLimitExceeded(_) | SimError::CallDepthExceeded(_) | SimError::UnbalancedBlock { .. }
         );
         let Some(host) = self.host.as_mut().filter(|host| !host.strict && !stops) else { return Err(error) };
-        let record = host.record();
         match error {
-            SimError::UnsupportedOp(name) => {
-                host.unmodelled.entry(name).or_default().insert(record);
-            }
+            SimError::UnsupportedOp(name) => host.missed(&name, false),
             other => host.problem(other.to_string()),
         }
         Ok((host.conditions.contains(&op.name) || op.neg || op.this_or_next).then_some(false))

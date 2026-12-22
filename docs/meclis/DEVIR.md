@@ -23,11 +23,24 @@ saplanma; her başlıktan sırayla bir adım. "Bitti" = parçası ya da testi va
 | 1 | Ekran | `screen`/`hud` (yazıldı: `pascal/screens.rs`, `play/drawn.rs`); sonra: taşan/üst üste binen parçayı derlerken söyle (`uw_sim/src/ui.rs` `layout_overlays` hazır), iki sütun, sekme | `investor` parçası, uyarı testi, oyunda deneme |
 | 2 | Görev | `CarryLetter.start(…)`, `.finish`, `.fail`; görev kartında `on start/finish/fail` | `courier` böyle yazılır |
 | 3 | Hata mesajı | modcunun sık yanlışlarını topla (eksik `end`, `=`/`:=`, yanlış ad, yanlış tür), her biri satır + ne yazmalı | yanlış örneklerin listesi test olur |
-| 4 | Hazır parça | han, lonca işi, kervan (parti), arena (sahne), yoldaş sohbeti (konuşma ağacı) | her biri `.play` ile geçer |
+| 4 | Hazır parça | `caravan`, `challenge` yazıldı; sırada han, lonca işi, yoldaş sohbeti (konuşma ağacı) | her biri `.play` ile geçer |
 | 5 | Editör | ekran kelimeleri (yazıldı), hazır kalıplar, `uw add`/`uw explain` bilgisi, kaydedilmemiş dosyadaki adlar | sunucu testi |
 | 6 | Öğretim | yeni dilin tek kılavuzu, her örneği derlenen; eski `guide.md`, `ogretici/`, `kilavuz/` arşive | örnekler testte derlenir |
 | 7 | Taklit | `uw play` kovalama ve savaşı da oynasın | kervan parçası baştan sona denenir |
 | 8 | Hız | büyük modda `uw build` ve editör süresi ölçülüp en yavaş adım düşürülür | önce/sonra sayısı |
+
+**Dış inceleme (sahibinin ChatGPT'ye yaptırdığı, 2026-12-22; koda bakılarak tartıldı):**
+
+| Madde | Karar |
+|---|---|
+| `uw test` bilmediği işlemi söylemiyor | doğru, daha da fazlası: tanınmayanlar da kayboluyordu. **Yapıldı** ("Not verified", `robot.rs` `not_verified`) |
+| Kapsam ölçüsü | doğru. **Yapıldı** (kaç seçenek/konuşma/yordam); koşulun iki yanı ve birden çok tohum açık |
+| Yeni kayıt türleri oyunda denenmedi | doğru, en büyük borç. Tek bir deneme modu hazırlanır, sahibi tek oturumda oynar |
+| Simülatörde işlemin sadakat sınıfı | doğru; `uw sim --list` alanı + tek kaynak. Açık |
+| Motor tuzakları derlerken söylensin | doğru; `kit-meta/anlam/tuzaklar` -> uyarı, önce yalnız çökme kanıtı olanlar. Açık |
+| Kayıt kırılınca hangi kayıt, ne bozulur | doğru; `build.rs` `KAYIT KIRAR` raporu ayrıntılansın. Açık |
+| `--with` gerçek mod çiftleriyle denensin | kısmen; başkalarının modunu çevirmek iş değil. Çatışmada sessiz kalmasın, yeter |
+| Kalan 245 ham satırı sınıfla | hayır: Native yazısı bitmiş temel |
 
 Oyun denemeleri (`docs/CHECKUP.md`) sahibinin işi; hiçbiri geçti sayılmaz.
 

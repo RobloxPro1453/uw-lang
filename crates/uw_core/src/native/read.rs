@@ -1104,6 +1104,7 @@ impl<'n, 'a> Block<'n, 'a> {
             .chain(self.native.atlas.constants.iter().map(|c| self.native.atlas.said(&c.name)));
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
+            None if self.native.marks.is_some() => format!("nothing is called `{name}` here: no line above sets it (a variable of the whole mod is told outside, `var {}: integer;`)", crate::pascal::camel(name, false)),
             None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
         })
     }
@@ -1995,6 +1996,14 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             Expr::Dot(object, word) if !is_script_head(object) => {
                 if let Expr::Name(head) = &**object {
+                    // `message('It is gone.', red)`
+                    if let ("display", [text, (None, Expr::Name(color))]) = (head.as_str(), args.as_slice())
+                        && self.name(color).is_err()
+                        && let Some((_, color)) = crate::pascal::screens::COLORS.iter().find(|(name, _)| name == color)
+                    {
+                        let args = vec![text.clone(), (None, Expr::Int(i64::from(*color)))];
+                        return self.run(&Expr::Call(callee.clone(), args));
+                    }
                     if let Some(found) = self.native.words.plain_word(head, word, Role::Run, args.len()) {
                         let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
                         return self.emit(found, None, None, None, given);

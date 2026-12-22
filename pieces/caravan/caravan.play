@@ -1,0 +1,15 @@
+# A caravan is bought, earns on its way and gives its purse to its owner.
+set gold 2000
+go praven
+pick "Fit out a caravan"
+expect gold = 500
+expect no option "Fit out a caravan"
+leave
+wait 6 days
+expect $caravanPurse > 100
+go $myCaravan
+talk $myCaravan
+expect text "Good to see you"
+pick "I will take the money."
+expect gold > 600
+expect $caravanPurse = 0

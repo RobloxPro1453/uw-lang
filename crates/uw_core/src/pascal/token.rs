@@ -85,6 +85,11 @@ pub(super) fn next(rest: &str, before: Option<char>) -> Option<(Token, usize)> {
         }
         return Some((Token::Number(rest[..len].to_owned()), len));
     }
+    // `$FF6666`, as Pascal writes such a number
+    let hex = rest[1..].find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len() - c.len_utf8());
+    if c == '$' && (1..=8).contains(&hex) && rest[1..=hex].bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Some((Token::Number(format!("0x{}", &rest[1..=hex])), hex + 1));
+    }
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let exact = c == '&' && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
     if c.is_alphabetic() || c == '_' || exact {

@@ -12,6 +12,13 @@
 - `var daysToGo: integer := 10;`: a variable of the mod may begin with a value.
 - `option 'Pay him.' do`: an option needs no name of its own. `every day do` is `every 1 day do`.
 - `uw test` tells the game's own faults from yours more surely: what it finds in a menu you only added to is tried in the game without your mod too.
+- **`uw test` no longer passes over what it cannot know.** Operations the simulator does not have, or runs without their effect (`troop_equip_items`, `party_join` …), were counted inside and never told. They are now listed under "Not verified", with where they are used, and a `.play` test that used one says so. It also says how much of what you wrote it reached.
+- The robot goes to parties your mod makes, and understands your own variables in `.play` files; `win` ends a fight that waits for one team to be left.
+- `won := not lost and gold > 5;`: a condition may be kept in a variable or returned.
+- `message('It is gone.', red);`, and `$FF8800` as a colour.
+- A function that takes nothing is asked by its name: `inc(Player.gold, Prize);`.
+- `{won ? "Hurray!" : "Alas."}` in a text shows no quotes.
+- Two more pieces: `uw add caravan`, `uw add challenge`. Every piece is now built and played by a test.
 - Fixed: two answers of your own functions in one text (`{Rank(a)} … {b.rank}`) could show the same one.
 - `Player.hitPoints` says that a troop has none and what has; it asked whose it is.
 - `Book.start;`: what a thing does may be written without `()` when it takes nothing.

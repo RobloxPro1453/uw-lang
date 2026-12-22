@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-22 (gece) · Ekranlar, hata mesajları, 7 parça, dürüst `uw test`
+`screen`/`hud`, yordamı şeyin ardından söylemek, `return`, başlangıç değeri, koşulu değişkende tutmak, adsız seçenek, ne yazılacağını söyleyen hatalar (`pascal/hints.rs`); parçalar `investor`, `caravan`, `challenge`.
+Dış inceleme haklı çıktı: `uw test` bilmediği işlemleri söylemiyordu; artık "Not verified" ve kaç seçenek/konuşma/yordama ulaştığı yazıyor. Kalan maddelerin kararı DEVIR'de.
+Doğrulama: `tests/pieces.rs` yedi parçayı birlikte derleyip oynatıyor; Native 12.815 kayıt aynı. Oyunda hiçbiri denenmedi. Sıradaki: editör kalıpları, yeni dilin kılavuzu, taşan ekran uyarısı.
+
 ## 2026-12-22 · Robot, denge, karşılaştırma, kendi alanların, 10 kat hızlı taklit
 `uw test` (`play/robot.rs`: her seçenek, sonra ulaştığı her yerden devam eden "ömürler"), `uw balance`, `uw compare` (`uw_decomp/src/compare.rs`), Module System kaynağından `uw new --from` (`source.rs`), `record Town; … end;` ve mod geneli listeler (`fields.rs`, numaralar `fields.lock`'ta), yazıda her değer (`{x + 1}`), çağrı denetimi. `uw play`'de ordular yürüyor.
 Doğrulama: 12.815 kayıt değişmedi, 32/32 dosya aynı; hızlı taklidin çıktısı eskisiyle satırı satırına aynı (112 → 14 sn); kervan modu (scratch'te, 63 *.play beklentisinin 62'si tuttu, kalan modun rastgele olayı) robotla kervanı yola çıkardı.
