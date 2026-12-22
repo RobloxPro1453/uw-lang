@@ -90,7 +90,7 @@ fn read(dir: &Path) -> Result<Extras, String> {
         [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds"].iter().any(|end| text.contains(&format!("{end}'")) || text.contains(&format!("{end}\"")))
             || text.lines().any(|line| line.trim_end().trim_end_matches([';', ' ']) == "game")
     });
-    Ok(Sources::open(dir, &files).extras)
+    Ok(Sources::open(dir, &files).extras.clone())
 }
 
 /// Writes the project's pictures and settings into the built module `out`. `native`: the game's own module.

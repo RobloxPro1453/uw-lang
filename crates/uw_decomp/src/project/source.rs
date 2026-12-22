@@ -19,6 +19,7 @@ pub fn is_pascal(dir: &Path) -> bool {
 }
 
 /// The plain text of a project's files.
+#[derive(Clone)]
 pub struct Sources {
     texts: HashMap<PathBuf, Result<String, String>>,
     /// what a name alone means
@@ -27,9 +28,26 @@ pub struct Sources {
     pub extras: Extras,
 }
 
+/// What was read last, and the text it was read from: a build asks twice for the same files.
+static LAST: std::sync::Mutex<Option<(u64, std::sync::Arc<Sources>)>> = std::sync::Mutex::new(None);
+
 impl Sources {
-    pub fn open(dir: &Path, files: &[PathBuf]) -> Sources {
-        let raw: Vec<(&PathBuf, Result<String, String>)> = files.iter().map(|file| (file, raw(file))).collect();
+    pub fn open(dir: &Path, files: &[PathBuf]) -> std::sync::Arc<Sources> {
+        use std::hash::{Hash, Hasher};
+        let read = each(files.iter().collect(), &|file: &PathBuf| (file, raw(file)));
+        let mut hasher = std::hash::DefaultHasher::new();
+        (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok()).hash(&mut hasher);
+        let key = hasher.finish();
+        let mut last = LAST.lock().unwrap_or_else(|last| last.into_inner());
+        if let Some((_, sources)) = last.as_ref().filter(|(known, _)| *known == key) {
+            return sources.clone();
+        }
+        let sources = std::sync::Arc::new(Sources::read(dir, read));
+        *last = Some((key, sources.clone()));
+        sources
+    }
+
+    fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
             return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default() };
         }

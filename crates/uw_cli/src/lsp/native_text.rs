@@ -65,7 +65,7 @@ impl Opened {
         let mut files = Vec::new();
         // a folder that cannot be listed is the project's own error
         let _ = crate::readable::uw_files(folder, &mut files);
-        self.things = source::is_pascal(folder).then(|| source::Sources::open(folder, &files).things);
+        self.things = source::is_pascal(folder).then(|| source::Sources::open(folder, &files).things.clone());
         for file in files {
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
             for head in headers(&text, self.schemas, self.things.is_some()) {

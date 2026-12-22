@@ -535,7 +535,14 @@ impl<'a> Project<'a> {
                 if schema.table == "scripts" {
                     let params = rest[id.len()..].trim_start().strip_prefix('(').and_then(|rest| rest.split_once(')'));
                     let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
-                    if project.native.script_params(&id).is_some_and(|known| *known != params) {
+                    // a script that fetches them late, or in another order, says them here and is still Native's own
+                    let whole = || {
+                        let lines: Vec<&str> = text.lines().skip(n).collect();
+                        let end = lines.iter().position(|line| *line == "}").map_or(lines.len(), |end| end + 1);
+                        let sum = if project.loose { loose_sum(&lines[..end].join("\n")) } else { sum(&lines[..end].join("\n")) };
+                        project.sums.contains_key(&(schema.table.as_str(), sum))
+                    };
+                    if project.native.script_params(&id).is_some_and(|known| *known != params) && !whole() {
                         project.new_params.push(format!("{id}("));
                     }
                     project.native.set_script(&id, params);
