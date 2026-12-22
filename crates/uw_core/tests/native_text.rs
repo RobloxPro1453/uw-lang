@@ -482,6 +482,9 @@ fn what_stands_between_braces_has_a_value() {
 fn a_thing_in_a_text_is_its_name() {
     let ops = strict("message(\"{troop.player} {party.town_6}\")\n").unwrap().join("\n");
     assert!(ops.contains("str_store_troop_name 40 trp_player") && ops.contains("str_store_party_name 41 p_town_6"), "{ops}");
+    // and so is what a variable of the game's holds, by its name
+    let ops = strict("message(\"{global.g_talk_troop}\")\nmessage(\"{g_talk_troop}\")\n").unwrap().join("\n");
+    assert!(ops.contains("str_store_troop_name 40 $g_talk_troop"), "{ops}");
 }
 
 #[test]

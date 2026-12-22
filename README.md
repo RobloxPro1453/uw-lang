@@ -30,7 +30,48 @@ The objective of v1 is full functional parity with the official Module System 1.
 
 ---
 
+## The Game as Text: `uw new`
+
+`uw new my_mod` writes all of Native as readable Pascal-like cards, and `uw build` turns them back into a module that is
+byte for byte the game's until you change something. A mod is a file of your own beside them:
+
+```pascal
+record Town;                              // every town has this now, kept in the save
+  mill: integer;
+end;
+
+extend menu Town;                         // the game's own town menu
+begin
+  option BuildMill 'Build a mill (300 denars).' when currentTown.mill = 0 and Player.gold >= 300 do
+  begin
+    Player.removeGold(300);
+    currentTown.mill := 1;
+    message('{currentTown} has a mill.');
+  end;
+end;
+
+every 24 hours do
+begin
+  for town in towns do
+    if town.mill = 1 then
+      Player.addGold(20);
+end;
+
+troop MillGuard like SwadianFootman;      // that card once more, with these lines new
+begin
+  name := 'Mill Guard';
+  pluralName := 'Mill Guards';
+  level := 25;
+end;
+```
+
+`uw play my_mod` tries it in the terminal without the game, `uw test my_mod` lets a robot look for what it broke.
+
+---
+
 ## Language Specification Examples
+
+The core language of `uw create`, for mods written from an empty folder:
 
 ### Declarations, Record Extensions & Scheduled Execution
 

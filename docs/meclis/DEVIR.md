@@ -12,6 +12,7 @@ Sırada:
 1. **Oyun denemeleri** (CHECKUP üstü): sahibinin işi, hiçbiri denenmedi.
 2. Eşya yazısı sadeleşti (`kit-meta/records/items.toml` `sets`/`names`/`unit`/`repeats`): sıradaki aynı iş asker (`attributes`, yüz kodu) ve parti şablonu kartları. Oyunun konuşma adları artık kaymıyor (`talk.rs` `order`).
 3. Robot (`lives`): `*.play` dosyalarından ve ulaştığı yerlerden devam eder; kervan modunda 106 görülmeyen yerden 42 kaldı. Kart türleri tablo oldu (`pascal/rows.rs`); editörde kaydedilmemiş yeni `Trouble[n].x` kullanımı, kaydedene kadar "böyle betik yok" diyebilir.
+   `like` geldi (`troop RedGuard like SwadianFootman;`, `extend.rs` `next_like`/`copied`).
 4. Taklit: kovalama ve savaş yok, sahne oynanmıyor.
 5. Topluluk modlarının Module System kaynağıyla deneme: o modların Python betiklerini bu bilgisayarda çalıştırır, sahibinin açık izni gerekir (yalnız resmî kitle denendi).
 6. Fikirler: oyun açıkken değişikliği görme (araştırılmadı), kart türlerinin birbirini kullanması, amiral gemisi için kervan modu.

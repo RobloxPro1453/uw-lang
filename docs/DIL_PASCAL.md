@@ -98,6 +98,10 @@ end;
   oyunun kodundaki bir değişkenle aynı olamaz (`total`, `gold`); olursa söylenir.
 - Derlenen modülün yanındaki `uw_fields.txt` bu yerleri söyler: `uw new --from a --with b` iki modun alanlarını onunla ayırır.
 
+**Benzeri** (`extend.rs` `next_like`, `copied`): `troop RedGuard like SwadianFootman;` o kartın aynısıdır, altında yazılanlar `extend` gibi üstüne gelir. Zincir olur
+(`RedCaptain like RedGuard`). Oyunun kartına `extend` ile eklenen de kopyalanır; kendi benzer kartına eklenen (`extend troop RedGuard`), ona benzeyene geçmez.
+Şehir, kale, krallık gibi kendi kendini tamamlayan kartlarda yazılmaz.
+
 **Eşya** (`kit-meta/records/items.toml`): `capabilities` içindeki toplu adlar kitin `itc_*` sabitleridir (`longsword`, `scimitar`, `staff`; `sets`), hasar türü
 `cut`/`pierce`/`blunt` (`names`), ağırlık `kilos` (`unit`; kit çeyrek kilo tutar). Kitin can alanı 16, hasar ondan 10 bit sonra başlar: silahta can
 yalnız hasarın kopyasıdır, gösterilmez (`repeats`).

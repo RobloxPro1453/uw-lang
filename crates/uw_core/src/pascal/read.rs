@@ -240,11 +240,15 @@ impl Reader<'_> {
             return Ok(Node::Line(line));
         }
         let code = matches!(kind.as_str(), "procedure" | "function" | "talk");
-        let rest = line.tokens.split_off(line.tokens.len().min(2));
+        let mut rest = line.tokens.split_off(line.tokens.len().min(2));
         for token in &mut line.tokens {
             lower(token);
         }
-        if matches!(kind.as_str(), "procedure" | "function") {
+        if !code && matches!(rest.as_slice(), [Token::Word(word), Token::Word(_)] if word.eq_ignore_ascii_case("like")) {
+            // `troop RedGuard like SwadianFootman;`: a card of the same kind, by its name alone
+            rest.iter_mut().for_each(lower);
+            line.tokens.append(&mut rest);
+        } else if matches!(kind.as_str(), "procedure" | "function") {
             line.tokens[0] = Token::Word("fn".into());
             // `(): Troop`: a number and a text say so themselves
             let answer = match rest.as_slice() {

@@ -82,9 +82,31 @@ fn inner(card: &[&str], line: &str) -> Option<(usize, String)> {
     Some((n, format!("{before}{said}{value}{}", &rest[rest.find([',', '}'])?..])))
 }
 
-/// The things a plain text adds to: kind and name.
+/// The things a plain text adds to, or makes another one of: kind and name.
 pub fn targets(plain: &str) -> Vec<(String, String)> {
-    plain.lines().filter_map(|line| head(line.strip_prefix("extend ")?)).map(|(kind, name)| (kind.to_owned(), name)).collect()
+    let target = |line: &str| match line.strip_prefix("extend ") {
+        Some(rest) => head(rest).map(|(kind, name)| (kind.to_owned(), name)),
+        None => like(line).map(|like| (super::kind_meant(like.word).to_owned(), like.other)),
+    };
+    plain.lines().filter_map(target).collect()
+}
+
+/// `troop red_guard like swadian_footman {`
+struct Like<'l> {
+    /// the kind as it is written
+    word: &'l str,
+    /// all before ` like `
+    start: &'l str,
+    name: String,
+    other: String,
+}
+
+fn like(line: &str) -> Option<Like<'_>> {
+    let (_, name) = head(line)?;
+    let (start, other) = line.strip_suffix('{')?.trim_end().split_once(" like ")?;
+    let one = |text: &str| text.split_whitespace().count() == 1;
+    let (word, own) = start.split_once(' ')?;
+    (one(own) && one(other)).then(|| Like { word, start, name, other: other.trim_matches('"').to_owned() })
 }
 
 /// `(kind, name)` of a card's or a function's first line.
@@ -126,15 +148,20 @@ pub fn twice(texts: &[(PathBuf, Result<String, String>)]) -> Vec<String> {
     wrong
 }
 
+type Texts = [(PathBuf, Result<String, String>)];
+
+/// What is said of a thing in another place than its own card.
+struct Wish {
+    file: PathBuf,
+    /// where `body` begins, from 1
+    line: usize,
+    kind: String,
+    name: String,
+    body: Vec<String>,
+}
+
 /// Takes every `extend` out of the texts and puts what it says where it belongs.
-pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> Extended {
-    struct Wish {
-        file: PathBuf,
-        line: usize,
-        kind: String,
-        name: String,
-        body: Vec<String>,
-    }
+pub fn put(texts: &mut Texts, made: Extended) -> Extended {
     let mut wishes = Vec::new();
     for (file, text) in texts.iter_mut() {
         let Ok(plain) = text else { continue };
@@ -159,18 +186,114 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> E
         }
         *plain = lines.join("\n");
     }
+    // `troop RedGuard like SwadianFootman;` is that card once more, and what is said there added to it
+    let mut own = Vec::new();
+    for (file, text) in texts.iter_mut() {
+        let Some(plain) = text.as_mut().ok().filter(|plain| plain.contains(" like ")) else { continue };
+        let mut lines: Vec<&str> = plain.split('\n').collect();
+        for n in 0..lines.len() {
+            let (Some(like), Some(end)) = (like(lines[n]), card_end(&lines, n)) else { continue };
+            let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
+            own.push(Wish { file: file.clone(), line: n + 2, kind: super::kind_meant(like.word).to_owned(), name: like.name, body });
+            lines[n + 1..=end].fill("");
+        }
+        *plain = lines.join("\n");
+    }
     let mut out = made.clone();
-    for wish in wishes {
+    let of_own = |wish: &Wish| own.iter().any(|own| own.kind == wish.kind && own.name == wish.name);
+    let (later, first): (Vec<Wish>, Vec<Wish>) = wishes.into_iter().partition(of_own);
+    first.into_iter().for_each(|wish| grant(wish, texts, &mut out, &made));
+    while let Some(copy) = next_like(texts) {
+        match copy.of.and_then(|of| copied(texts, copy.at, copy.line, of, &mut out)) {
+            Some((kind, name)) => {
+                let said = own.iter().position(|wish| wish.file == texts[copy.at].0 && wish.kind == kind && wish.name == name);
+                said.into_iter().for_each(|at| grant(own.swap_remove(at), texts, &mut out, &made));
+            }
+            None => {
+                let (file, text) = &mut texts[copy.at];
+                let line = text.as_ref().ok().and_then(|text| text.lines().nth(copy.line)).unwrap_or_default();
+                let what = like(line).map_or(String::new(), |like| match super::cards::kind(like.word) {
+                    Some(_) => format!("a new {} needs no `like`: what it does not say, UW fills in", like.word),
+                    None => format!("there is no {} called `{}` to be like", like.word, like.other),
+                });
+                *text = Err(out.said(format!("{}: line {}: {what}", file.display(), copy.line + 1)));
+            }
+        }
+    }
+    later.into_iter().for_each(|wish| grant(wish, texts, &mut out, &made));
+    out
+}
+
+/// A card that is to be like another: where it stands, and where that one does.
+struct Copy {
+    at: usize,
+    line: usize,
+    of: Option<(usize, usize)>,
+}
+
+/// The next one whose other stands there whole; one that waits for itself has none.
+fn next_like(texts: &Texts) -> Option<Copy> {
+    let mut waits = None;
+    for (at, plain) in texts.iter().enumerate().filter_map(|(at, (_, text))| Some((at, text.as_ref().ok()?))) {
+        if !plain.contains(" like ") {
+            continue;
+        }
+        for (line, like) in plain.lines().enumerate().filter_map(|(n, line)| Some((n, like(line)?))) {
+            let kind = super::kind_meant(like.word);
+            let of = texts.iter().enumerate().find_map(|(there, (_, text))| {
+                let text = text.as_ref().ok().filter(|text| text.contains(&like.other))?;
+                text.lines().position(|line| head(line).is_some_and(|(is, name)| is == kind && name == like.other)).map(|line| (there, line))
+            });
+            let whole = |(there, line): (usize, usize)| texts[there].1.as_ref().is_ok_and(|text| text.lines().nth(line).is_some_and(|line| self::like(line).is_none()));
+            if of.is_none_or(whole) {
+                return Some(Copy { at, line, of: of.filter(|_| super::cards::kind(like.word).is_none()) });
+            }
+            waits.get_or_insert(Copy { at, line, of: None });
+        }
+    }
+    waits
+}
+
+/// Puts the card at `of` once more at the end of the text `at`, called what `line` calls it: its kind and name.
+fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usize), out: &mut Extended) -> Option<(String, String)> {
+    let all: Vec<&str> = texts[there].1.as_ref().ok()?.split('\n').collect();
+    let end = card_end(&all, from)?;
+    let body: Vec<String> = all[from + 1..=end].iter().map(|line| (*line).to_owned()).collect();
+    let mut lines: Vec<String> = texts[at].1.as_ref().ok()?.split('\n').map(str::to_owned).collect();
+    let this = like(&lines[line])?;
+    let (first, kind, name) = (format!("{} {{", this.start), super::kind_meant(this.word).to_owned(), this.name.clone());
+    let place = lines.len();
+    let origin = |out: &Extended, file: usize, line: usize| {
+        let (file, line, of, card) = out.written(&texts[file].0, line);
+        (file, line, of.to_owned(), card)
+    };
+    let mut origins = vec![origin(out, at, line + 1)];
+    origins.extend((0..body.len()).map(|n| origin(out, there, from + 2 + n)));
+    lines[line].clear();
+    lines.push(first);
+    lines.extend(body);
+    lines.push(String::new());
+    let file = texts[at].0.clone();
+    for (n, (from, line, of, card)) in origins.into_iter().enumerate() {
+        out.moves(&file, place + n, 1, 0, (from, line, &of, card));
+    }
+    texts[at].1 = Ok(lines.join("\n"));
+    Some((kind, name))
+}
+
+/// Puts what is said of a thing where that thing stands.
+fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
+    {
         let place = texts.iter().position(|(_, text)| {
             text.as_ref().is_ok_and(|text| text.contains(&wish.name) && text.lines().any(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)))
         });
         let Some(place) = place else {
             let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
             own.1 = Err(made.said(format!("{}: line {}: there is no {} called `{}` to extend", wish.file.display(), wish.line - 1, wish.kind, wish.name)));
-            continue;
+            return;
         };
         let file = texts[place].0.clone();
-        let Ok(text) = &mut texts[place].1 else { continue };
+        let Ok(text) = &mut texts[place].1 else { return };
         let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
         let body: Vec<&str> = wish.body.iter().map(String::as_str).collect();
         let code = wish.kind == "script";
@@ -219,7 +342,6 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> E
         }
         *text = lines.join("\n");
     }
-    out
 }
 
 /// Added to the number of a line that is said as the modder wrote it.
@@ -250,7 +372,12 @@ impl Extended {
     fn moves(&mut self, file: &Path, at: usize, lines: usize, instead: usize, (from, from_line, of, card): Written) {
         let (mut inside, mut rest) = (false, Vec::new());
         for moved in self.moved.iter_mut().filter(|moved| moved.file == file) {
-            if moved.at > at {
+            if (at + 1..at + 1 + instead).contains(&moved.at) {
+                // it began in what is replaced
+                inside = true;
+                let cut = (at + 1 + instead - moved.at).min(moved.lines);
+                (moved.at, moved.lines, moved.from_line) = (at + 1 + lines, moved.lines - cut, moved.from_line + cut);
+            } else if moved.at > at {
                 moved.at = moved.at + lines - instead;
             } else if at + 1 < moved.at + moved.lines {
                 // these came from elsewhere themselves: one part stays before, one comes behind
@@ -318,6 +445,35 @@ mod tests {
     }
 
     const CAMP: &str = "menu camp {\n    text \"Hi\"\n    on open {\n        a = 1\n    }\n    option go \"Go\" {\n        b = 1\n    }\n\n    option leave \"Leave\" {\n    }\n}\n";
+
+    #[test]
+    fn a_card_like_another_says_only_what_is_new() {
+        let game = "troop footman {\n    name \"Footman\"\n    attributes {strength 7, level 14}\n    items [spear]\n}\n";
+        let own = "troop captain like guard {\n    level 30\n}\n\ntroop guard like footman {\n    name \"Guard\"\n    level 20\n}\n";
+        let (same, own, extended) = run(game, own);
+        assert_eq!(same, game);
+        let cards: Vec<&str> = own.split("\n\n").map(str::trim).filter(|card| !card.is_empty()).collect();
+        assert_eq!(
+            cards,
+            [
+                "troop guard {\n    name \"Guard\"\n    attributes {strength 7, level 20}\n    items [spear]\n}",
+                "troop captain {\n    name \"Guard\"\n    attributes {strength 7, level 30}\n    items [spear]\n}",
+            ]
+        );
+        let at = |line: &str| own.lines().position(|there| there.contains(line)).unwrap() + 1;
+        assert_eq!(extended.said(format!("own.uw: line {}: x", at("name \"Guard\""))), "own.uw: line 6: x");
+        assert_eq!(extended.said(format!("own.uw: line {}: x", at("troop guard {"))), "own.uw: line 5: x");
+        assert_eq!(extended.said(format!("own.uw: line {}: x", at("items"))), "camp.uw: line 4: x");
+    }
+
+    #[test]
+    fn what_nothing_can_be_like_is_said() {
+        let refused = |own: &str| run("troop footman {\n    name \"Footman\"\n}\n", own).1;
+        assert_eq!(refused("\ntroop guard like fotman {\n}\n"), "own.uw: line 2: there is no troop called `fotman` to be like");
+        assert!(refused("troop guard like guard {\n}\n").contains("no troop called `guard`"));
+        assert!(refused("troop a like b {\n}\n\ntroop b like a {\n}\n").contains("to be like"));
+        assert!(refused("town mine like praven {\n}\n").contains("needs no `like`"));
+    }
 
     #[test]
     fn an_option_comes_before_the_way_out_with_the_makers_own_behind_it() {
