@@ -552,7 +552,7 @@ fn parse_record<'t, 'c>(
                         return Err(format!("line {field_line}: `{name}` {wrong}"));
                     }
                     None if holds_struct(&value) => {
-                        return Err(format!("line {field_line}: a part of `{name}` has a name or a value it cannot have"));
+                        return Err(format!("line {field_line}: a part of `{name}` has a name or a value it cannot have, or is said twice"));
                     }
                     None => {}
                 }

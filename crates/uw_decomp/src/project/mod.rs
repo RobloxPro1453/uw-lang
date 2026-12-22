@@ -10,6 +10,7 @@ pub mod moments;
 pub mod place;
 pub mod pymodule;
 pub mod removed;
+pub mod extend;
 pub mod extras;
 pub mod source;
 pub mod sal_b17_mixed;
@@ -77,8 +78,8 @@ pub fn export(
     if out.exists() {
         let empty = std::fs::read_dir(out)
             .map_err(|e| format!("{}: {e}", out.display()))?
-            .next()
-            .is_none();
+            // what the project stands on is put there first
+            .all(|entry| entry.is_ok_and(|entry| matches!(entry.file_name().to_str(), Some(".base" | "variables.lock" | "quick_strings.lock"))));
         if !empty {
             return Err(format!("{} is not empty; refusing to overwrite it (choose a new folder)", out.display()));
         }
@@ -1235,8 +1236,48 @@ Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:
       who.removeGold(wage * days);
     end;
 
+Oyunda olana kendi dosyandan eklersin (`extend menu`, `extend troop`, `extend procedure` …):
+
+    extend menu Camp;
+    begin
+      option TellFortune 'Falına bak.' do
+        message('Yolun açık.');
+    end;
+
+Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Self` yapılan karttır:
+
+    card Guard(nick, wage := 10);
+    begin
+      troop Self;
+      begin
+        name := '{Self.nick}';
+        level := 12;
+      end;
+      every 24 hours do
+        Player.removeGold(Self.wage);
+    end;
+
+    guard RedJack;
+    begin
+      nick := 'Red Jack';
+    end;
+
+Oyuna yeni bir şey tek kartla gelir; kartın gerisini (sahneler, dükkâncılar, yazılar, bayrak sırası) UW tamamlar:
+
+    town MyTown;
+    begin
+      name := 'My Town';
+      owner := Swadia;
+      initialCoordinates := (-60, 20);
+    end;
+
+Böyle kartlar: `kingdom`, `king`, `lord`, `lady`, `companion`, `town`, `castle`, `village`. Neler yazılabildiği oyunun
+kendi kartlarında durur (`factions/swadia.uw`, `troops/companions/borcha.uw`). Kendi resmin: klasöre koy, adını yaz:
+`arms := 'my_arms.png';`. Ana menünün arkası ve oyunun ayarları `game.uw` içindedir.
+
 `'Tırnak içi'` ekrandaki yazıdır; tırnaksız `Hunter` oyundaki şeyin kendisidir. `:=` değer verir, `=` karşılaştırır.
-Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`.
+Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`
+(yazıda `'{global.heroGold}'`); `message('…')` ekranın soluna yazar. `uw play .` modu oyunu açmadan uçbirimde dener.
 Hatalar yazarken görünsün diye: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 

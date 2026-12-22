@@ -82,6 +82,8 @@ fn uw(cwd: &Path, atlas: &Path, args: &[&str]) -> (bool, String) {
         .args(args)
         .current_dir(cwd)
         .env("UW_ATLAS", atlas)
+        // what the kit is handed is what this test looks at
+        .env("UW_WITH_KIT", "1")
         .env("UW_PYTHON", cwd.join("python.exe"))
         .output()
         .expect("uw runs");

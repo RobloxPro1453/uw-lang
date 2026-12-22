@@ -130,7 +130,7 @@ fn run(dir: &Path, args: &Args) -> Result<(), String> {
     if !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
-    let (mut atlas, schemas) = crate::new::atlas_and_schemas(args.atlas.clone())?;
+    let (mut atlas, schemas) = crate::new::atlas_and_schemas(dir, args.atlas.clone())?;
     crate::new::install_names(&mut atlas, dir)?;
     let (table, entry) = atlas.resolve_ref(&args.record).ok_or_else(|| {
         format!(

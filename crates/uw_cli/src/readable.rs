@@ -225,6 +225,7 @@ impl Printer<'_, '_> {
         let names = |op: usize, arg: usize| self.entry.names.get(&format!("{base}{op}.{arg}")).map(String::as_str);
         self.shared = native::shape::kept_names(self.native, &ops, &names, &reads.registers, &outside, &locals);
         self.exact.names.extend(self.shared.iter().map(|(reg, name)| (name.clone(), *reg)));
+        self.exact.kept.extend(self.shared.values().cloned());
     }
 
     /// What is read after the block at `path`, outside of it. `said` comes with the block itself.
@@ -317,9 +318,14 @@ impl form::Blocks for Printer<'_, '_> {
     }
 }
 
+const NOT_EXACT: &str = "// This text does not say all of it. Left as it is, it stays the mod's own; changed, it is only what stands here.";
+
 /// Every Native record as text, by table and index. Each is read back and compared before it is handed out;
 /// the error names the ones that did not come back the same.
-pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usize), String>, String> {
+///
+/// With `spare`, for another mod than Native, those are handed out too, under a line that says so: a record nobody
+/// changes is the mod's own whatever its text says. Their names are returned beside the texts.
+pub fn export(atlas: &Atlas, schemas: &[Schema], spare: bool) -> Result<(HashMap<(String, usize), String>, Vec<String>), String> {
     let project = Project::new(atlas, schemas)?;
     let records: Vec<(&Schema, &Entry)> = project
         .schemas
@@ -330,7 +336,7 @@ pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usiz
     let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 8));
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (next, project, records) = (&next, &project, &records);
-    let parts: Vec<(HashMap<(String, usize), String>, Vec<String>)> = std::thread::scope(|scope| {
+    let parts: Vec<(HashMap<(String, usize), String>, Vec<((&Schema, &Entry), String)>)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(move || {
@@ -343,7 +349,7 @@ pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usiz
                                 Ok(text) => {
                                     texts.insert((schema.table.clone(), entry.index), text);
                                 }
-                                Err(message) => lost.push(format!("{} {}: {message}", schema.kind, records::record_id(schema, entry))),
+                                Err(message) => lost.push(((*schema, *entry), message)),
                             }
                         }
                     }
@@ -369,14 +375,22 @@ pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usiz
         for (schema, entry) in group {
             match project.print(schema, entry, false) {
                 Ok(text) => drop(texts.insert((schema.table.clone(), entry.index), text)),
-                Err(message) => lost.push(format!("{} {}: {message}", schema.kind, records::record_id(schema, entry))),
+                Err(message) => lost.push(((schema, entry), message)),
             }
         }
     }
-    if lost.is_empty() {
-        return Ok(texts);
+    if spare {
+        for ((schema, entry), _) in &lost {
+            let (text, _) = project.print_with(schema, entry, false);
+            texts.insert((schema.table.clone(), entry.index), format!("{NOT_EXACT}\n{text}"));
+        }
     }
-    let shown: Vec<&str> = lost.iter().take(8).map(String::as_str).collect();
+    let lost: Vec<String> =
+        lost.into_iter().map(|((schema, entry), message)| format!("{} {}: {message}", schema.kind, records::record_id(schema, entry))).collect();
+    if lost.is_empty() || spare {
+        return Ok((texts, lost));
+    }
+    let shown: Vec<&str> = lost.iter().take(60).map(String::as_str).collect();
     Err(format!("{} records could not be written exactly; nothing was written:\n  {}", lost.len(), shown.join("\n  ")))
 }
 
@@ -522,7 +536,15 @@ impl<'a> Project<'a> {
                 if schema.table == "scripts" {
                     let params = rest[id.len()..].trim_start().strip_prefix('(').and_then(|rest| rest.split_once(')'));
                     let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
-                    if project.native.script_params(&id).is_some_and(|known| *known != params) {
+                    // a script that fetches them late, or in another order, says them here and is still Native's own
+                    let whole = || {
+                        let lines: Vec<&str> = text.lines().skip(n).collect();
+                        let end = lines.iter().position(|line| *line == "}").map_or(lines.len(), |end| end + 1);
+                        let whole = format!("{} {}", schema.kind, &lines[..end].join("\n")[line.len() - rest.len()..]);
+                        let sum = if project.loose { loose_sum(&whole) } else { sum(&whole) };
+                        project.sums.contains_key(&(schema.table.as_str(), sum))
+                    };
+                    if project.native.script_params(&id).is_some_and(|known| *known != params) && !whole() {
                         project.new_params.push(format!("{id}("));
                     }
                     project.native.set_script(&id, params);

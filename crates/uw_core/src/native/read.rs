@@ -64,6 +64,8 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
     }
     let by_lines = Exact::default().avoiding(exact.avoid.clone());
     let mut moved: HashSet<String> = HashSet::new();
+    // what the game itself reads before it is set, in whatever register
+    let mut as_ever: HashSet<String> = HashSet::new();
     let mut tried: HashMap<String, Vec<Reg>> = HashMap::new();
     loop {
         let shared = compiled(native, text, stmts, script, &by_lines, &names)?;
@@ -86,9 +88,10 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
                 apart.insert((*name).clone(), own(n, reg));
                 back.insert(own(n, reg), reg);
             }
+            let kept: HashSet<Reg> = some.iter().enumerate().filter(|(_, name)| exact.kept.contains(**name)).map(|(n, name)| own(n, names[*name])).collect();
             let ops = compiled(native, text, stmts, script, &by_lines, &apart)?;
-            let found = strays(native, &shared, &ops, &back, registers, &exact.outside);
-            stray = some.iter().enumerate().find(|(n, name)| found.contains(&own(*n, names[**name]))).map(|(_, name)| (*name).clone());
+            let found = strays(native, &shared, &ops, &back, &kept, registers, &exact.outside);
+            stray = some.iter().enumerate().find(|(n, name)| !exact.kept.contains(**name) && !as_ever.contains(**name) && found.contains(&own(*n, names[**name]))).map(|(_, name)| (*name).clone());
             if stray.is_some() {
                 break;
             }
@@ -107,6 +110,13 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
                 others.sort();
                 let free = FREE_TEXTS.map(Reg::Text).into_iter().chain(OWN_POSITIONS.map(Reg::Position)).filter(|other| std::mem::discriminant(other) == kind && !exact.avoid.contains(other));
                 let next = free.chain(others).find(|other| !before.contains(other));
+                if next.is_none() && native_strays(native, script, exact, registers, &name) {
+                    let first = before[0];
+                    names.insert(name.clone(), first);
+                    moved.remove(&name);
+                    as_ever.insert(name);
+                    continue;
+                }
                 let what = if matches!(reg, Reg::Text(_)) { "texts" } else { "positions" };
                 Some(next.ok_or_else(|| Error { line: 1, message: format!("too many {what} are kept at once: there is no place left for `{name}`") })?)
             }
@@ -120,6 +130,26 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
         return Ok(None);
     }
     compiled(native, text, stmts, script, &exact.without(&moved), &names).map(Some)
+}
+
+/// Does the game's own text of the record already read `name` where it may not have its value? Then a changed one
+/// may as well.
+fn native_strays(native: &Native, script: Option<&str>, exact: &Exact, registers: &Registers, name: &str) -> bool {
+    let by_lines = Exact::default().avoiding(exact.avoid.clone());
+    let spare = match exact.names[name] {
+        Reg::Text(_) => Reg::Text(SPARE.start),
+        Reg::Number(_) => Reg::Number(SPARE.start),
+        Reg::Position(_) => Reg::Position(SPARE.start),
+    };
+    exact.texts_with(name).any(|text| {
+        let mut apart = exact.names.clone();
+        apart.insert(name.to_owned(), spare);
+        let Ok(stmts) = syntax::parse(text, native.atlas.speaks()) else { return false };
+        let read = |names: &HashMap<String, Reg>| compiled(native, text, &stmts, script, &by_lines, names);
+        let (Ok(shared), Ok(ops)) = (read(&exact.names), read(&apart)) else { return false };
+        let back = HashMap::from([(spare, exact.names[name])]);
+        strays(native, &shared, &ops, &back, &HashSet::new(), registers, &exact.outside).contains(&spare)
+    })
 }
 
 /// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`

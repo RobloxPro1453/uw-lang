@@ -152,6 +152,39 @@ pub fn build(
     Ok(Built { report, out })
 }
 
+/// Set, a project in Pascal is built by the kit's own Python too, to compare the two.
+const WITH_KIT: &str = "UW_WITH_KIT";
+
+/// Writes the game's files from the records, without the kit and without Python, to the place [`build`] uses.
+fn write_module(root: &Path, dir: &Path, name: &str, atlas: &uw_atlas::Atlas, records: &BTreeMap<String, Vec<Json>>) -> Result<Built, String> {
+    use uw_decomp::txt::write;
+    let start = std::time::Instant::now();
+    let kept = crate::build::kept_order(dir);
+    let bytes = |text: Option<String>| text.map(|text| uw_kitrun::to_latin1(&text));
+    let kept = write::Kept::read(bytes(kept.variables).as_deref(), bytes(kept.quick_strings).as_deref());
+    let written = write::module(atlas, records, &kept)?;
+    let staging = root.join("target").join("uw-build").join(name).join("staging");
+    crate::build::reset_dir(&staging, uw_kitrun::STAGING_MARKER)?;
+    let out = staging.join("out");
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for (file, bytes) in &written.files {
+        std::fs::write(out.join(file), bytes).map_err(|e| format!("{}: {e}", out.join(file).display()))?;
+    }
+    for problem in &written.problems {
+        eprintln!("warning: {problem}");
+    }
+    let report = uw_kitrun::Report {
+        kit_hash: atlas.kit_hash.clone().unwrap_or_default(),
+        no_ids: true,
+        overlay: None,
+        steps: Vec::new(),
+        failed_steps: Vec::new(),
+        outputs: uw_kitrun::outputs(&out).map_err(|e| e.to_string())?,
+        total_seconds: start.elapsed().as_secs_f64(),
+    };
+    Ok(Built { report, out })
+}
+
 /// Copies the project's `assets/` tree into `<out>/assets`, preserving relative paths, and returns
 /// how many files were copied (`None` when the project has no `assets/` folder: the build is then
 /// exactly as before). Entries are visited in sorted order at every level, so the copy is
@@ -1055,7 +1088,7 @@ fn translation_text(line: &[u8]) -> Option<&str> {
 
 /// The project's atlas (with its game names) and record schemas, without the kit.
 pub fn project_atlas(dir: &Path, atlas: Option<PathBuf>) -> Result<(uw_atlas::Atlas, Vec<Schema>), String> {
-    let (mut atlas, schemas) = crate::new::atlas_and_schemas(atlas)?;
+    let (mut atlas, schemas) = crate::new::atlas_and_schemas(dir, atlas)?;
     crate::new::install_names(&mut atlas, dir)?;
     Ok((atlas, schemas))
 }
@@ -1149,6 +1182,21 @@ pub fn load_records_with_owners_names_and_lords(
     ),
     LoadFailure,
 > {
+    read_records(dir, atlas, schemas).map_err(|failure| match failure {
+        LoadFailure::Records(errors) if uw_decomp::project::source::is_pascal(dir) => {
+            let mut files = Vec::new();
+            let _ = crate::readable::uw_files(dir, &mut files);
+            let sources = uw_decomp::project::source::Sources::open(dir, &files);
+            LoadFailure::Records(errors.into_iter().map(|error| sources.extended.said(error)).collect())
+        }
+        other => other,
+    })
+}
+
+type ReadRecords =
+    (BTreeMap<String, Vec<Json>>, BTreeMap<String, String>, Vec<uw_decomp::project::LanguageName>, Vec<uw_decomp::project::LordLine>, BTreeMap<String, String>);
+
+fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Result<ReadRecords, LoadFailure> {
     if uw_decomp::project::is_second_text(dir) {
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
         let load = || uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text));
@@ -1196,7 +1244,9 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     // record values and operation codes, so using it would write the wrong tables without a word. Check it
     // here, before the records load, so a wrong atlas is named as such rather than as a flood of record
     // problems; when this machine has no kit yet (`ensure_kit` downloads one on first use), check below.
-    let existing_kit = crate::setup::find_existing_kit(dir, None);
+    // A project in Pascal is written without a kit, so there is nothing to disagree with.
+    let own = uw_decomp::project::source::is_pascal(dir) && std::env::var_os(WITH_KIT).is_none();
+    let existing_kit = (!own).then(|| crate::setup::find_existing_kit(dir, None)).flatten();
     if let (Some(given), Some(kit)) = (args.atlas.as_deref(), existing_kit.as_deref()) {
         match check_atlas_kit(&atlas, given, kit) {
             Ok(None) => {}
@@ -1240,7 +1290,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
                 eprintln!("  {line}");
             }
             return fail(args.json, &format!(
-                "{} sahip sorunu in {}; hiçbir şey derlenmedi",
+                "{} problems with owners in {}; nothing was built",
                 errors.len(),
                 dir.display()
             ));
@@ -1253,7 +1303,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
                 eprintln!("  {line}");
             }
             return fail(args.json, &format!(
-                "{} lord sorunu in {}; hiçbir şey derlenmedi",
+                "{} problems with lords in {}; nothing was built",
                 errors.len(),
                 dir.display()
             ));
@@ -1281,6 +1331,15 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return fail(args.json, &format!("mod name '{name}' may only use letters, digits and _"));
     }
+    let built = if own {
+        if args.json {
+            crate::build::json_event(serde_json::json!({"event": "checked", "modules": records.len()}));
+        }
+        match write_module(&root, dir, &name, &atlas, &records) {
+            Ok(built) => built,
+            Err(message) => return fail(args.json, &message),
+        }
+    } else {
     let modules = match modules_with_items(&atlas, &schemas, dir, &name, &records) {
         Ok(modules) => modules,
         Err(message) => return fail(args.json, &message),
@@ -1310,9 +1369,10 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let Some(python) = crate::setup::find_python27(None) else {
         return fail(args.json, "Python 2.7 not found");
     };
-    let built = match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
+    match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
         Ok(built) => built,
         Err(message) => return fail(args.json, &message),
+    }
     };
     for line in failure_lines(&built.report) {
         eprintln!("{line}");
@@ -1325,7 +1385,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             serde_json::json!({"event": "built", "files": built.report.outputs.len(), "seconds": built.report.total_seconds}),
         );
     } else {
-        println!("built     {} files in {:.0} s", built.report.outputs.len(), built.report.total_seconds);
+        println!("built     {} files in {:.1} s", built.report.outputs.len(), built.report.total_seconds);
     }
     let mut ok = built.report.failed_steps.is_empty();
     if args.compare_native {
@@ -1383,7 +1443,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(None) => {}
         Err(message) => return fail(args.json, &message),
     }
-    let native_module = crate::build::find_modules().map(|modules| modules.join("Native")).filter(|path| path.is_dir());
+    let native_module = crate::base::module(dir);
     match crate::extras::ship(dir, &built.out, native_module.as_deref()).and_then(|mut lines| {
         lines.extend(crate::extras::scenes(&copies, dir, &built.out, native_module.as_deref())?);
         Ok(lines)
@@ -1409,9 +1469,8 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         // whole module folder, project files winning over Native's. With no Warband
         // install found there is nothing to complete from: the four folders are still
         // created and the build succeeds as before.
-        let native = crate::build::find_modules()
-            .map(|modules| modules.join("Native"))
-            .filter(|path| path.is_dir());
+        // The whole of Native, or of a big mod, is a gigabyte: a Pascal project's output is what it makes itself.
+        let native = if own { None } else { crate::base::module(dir) };
         match sal_d06_complete_output_folders(dir, native.as_deref(), &built.out) {
             Ok(report) => sal_d06_announce(&report, args.json),
             Err(message) => return fail(args.json, &message),
@@ -1428,8 +1487,15 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let Some(modules_dir) = crate::build::find_modules() else {
         return fail(args.json, "Warband's Modules folder not found; pass --no-install");
     };
-    match crate::build::install(&built.out, &modules_dir, &name) {
+    match crate::build::install_on(crate::base::module(dir).as_deref(), &built.out, &modules_dir, &name) {
         Ok(dest) => {
+            for other in crate::base::others(dir) {
+                match crate::base::bring(&other, &modules_dir.join("Native"), &dest) {
+                    Ok(files) if !args.json => println!("{:<9} {files} file(s) from {}", "folders", other.display()),
+                    Ok(_) => {}
+                    Err(message) => return fail(args.json, &message),
+                }
+            }
             // SAL-D06: `install` has just copied Native whole, so the installed folder
             // already holds its four folders; completion here only overlays the project's
             // own files (hash-skipped when the installed copy already matches) and creates

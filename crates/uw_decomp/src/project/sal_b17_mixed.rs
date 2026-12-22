@@ -540,7 +540,7 @@ source = "module_factions.py:8"
 
         let errors = load(&out, &atlas, &schema).expect_err("duplicate is an error");
         assert_eq!(errors.len(), 1, "{errors:?}");
-        assert!(errors[0].contains("iki kayıt aynı id"), "{}", errors[0]);
+        assert!(errors[0].contains("two records are called this"), "{}", errors[0]);
         std::fs::remove_dir_all(&root).ok();
     }
 

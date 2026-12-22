@@ -9,7 +9,7 @@ use uw_decomp::records::{self, Schema};
 use uw_atlas::{Atlas, Entry};
 
 /// The atlas and the record schemas the export/check needs.
-pub(crate) fn atlas_and_schemas(atlas_path: Option<PathBuf>) -> Result<(Atlas, Vec<Schema>), String> {
+pub(crate) fn atlas_and_schemas(dir: &Path, atlas_path: Option<PathBuf>) -> Result<(Atlas, Vec<Schema>), String> {
     let path = atlas_path
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(crate::find_atlas)
@@ -17,6 +17,7 @@ pub(crate) fn atlas_and_schemas(atlas_path: Option<PathBuf>) -> Result<(Atlas, V
             format!("no atlas found ({} in this or a parent folder)", crate::ATLAS_REL)
         })?;
     let atlas = Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let atlas = crate::base::atlas(atlas, dir)?;
     let schemas = match crate::roundtrip::find_schemas() {
         Some(dir) => crate::roundtrip::load_schemas(&dir)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
@@ -45,7 +46,7 @@ pub(crate) fn install_names(atlas: &mut Atlas, dir: &Path) -> Result<usize, Stri
 /// Copies Native's `languages/` (all languages, unchanged) into `<dir>/languages/` (T-089).
 /// A missing game install is one printed line, not an error.
 fn write_game_card(dir: &Path) -> Result<(), String> {
-    let ini = crate::build::find_modules().map(|modules| modules.join("Native").join("module.ini"));
+    let ini = crate::base::ini(dir);
     // without the game the card is written all the same: it says how to give one's own pictures
     let ini = ini.and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
     let path = dir.join("game.uw");
@@ -53,15 +54,15 @@ fn write_game_card(dir: &Path) -> Result<(), String> {
 }
 
 fn copy_native_languages(dir: &Path) -> Result<Option<String>, String> {
-    let Some(modules) = crate::build::find_modules() else {
+    let Some(module) = crate::base::module(dir) else {
         return Ok(Some("languages skipped: Warband's Modules folder not found".to_owned()));
     };
-    copy_languages(&modules, dir)
+    copy_languages(&module, dir)
 }
 
 /// The path-parameterised half of [`copy_native_languages`], so a test can pass a fake install.
-fn copy_languages(modules: &Path, dir: &Path) -> Result<Option<String>, String> {
-    let from = modules.join("Native").join("languages");
+fn copy_languages(module: &Path, dir: &Path) -> Result<Option<String>, String> {
+    let from = module.join("languages");
     if !from.is_dir() {
         return Ok(Some(format!("languages skipped: {} not found", from.display())));
     }
@@ -71,7 +72,7 @@ fn copy_languages(modules: &Path, dir: &Path) -> Result<Option<String>, String> 
 
 /// `uw new <dir> --from native [--atlas <path>]`: writes the folder.
 fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
-    let (mut atlas, schemas) = match atlas_and_schemas(atlas_path) {
+    let (mut atlas, schemas) = match atlas_and_schemas(dir, atlas_path) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
@@ -84,10 +85,13 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     // A field that should be a block but cannot be read exports as raw text, so say how many there
     // are instead of letting it pass for a readable body.
     let unreadable = uw_decomp::extract::unreadable(&atlas);
-    let mut texts = match crate::readable::export(&atlas, &schemas) {
-        Ok(texts) => texts,
+    let (mut texts, lost) = match crate::readable::export(&atlas, &schemas, crate::base::is_own(dir)) {
+        Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
+    for record in &lost {
+        println!("not all of it could be written as text: {}", record.lines().next().unwrap_or_default().chars().take(140).collect::<String>());
+    }
     let sums = crate::readable::sums(&atlas, &texts);
     // what the game gives a record when it starts, and what stands beside it in another list, reads on its card
     let native = crate::readable::native(&atlas);
@@ -121,6 +125,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
             if let Err(message) = project::source::to_pascal(dir) {
                 return crate::fail(&message);
             }
+            if let Err(message) = crate::base::name_it(dir) {
+                return crate::fail(&message);
+            }
             if let Err(message) = write_game_card(dir) {
                 return crate::fail(&message);
             }
@@ -151,7 +158,7 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
 
 /// `uw new --check <dir>`: reads the folder back and says how many records are exact.
 fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
-    let (mut atlas, schemas) = match atlas_and_schemas(atlas_path) {
+    let (mut atlas, schemas) = match atlas_and_schemas(dir, atlas_path) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
@@ -238,7 +245,7 @@ fn list_changes(dir: &Path, atlas: &Atlas, schemas: &[Schema]) -> ExitCode {
     for line in &lines {
         println!("{line}");
     }
-    println!("{}: {total} records, {same} as in Native, {} different", dir.display(), lines.len());
+    println!("{}: {total} records, {same} unchanged, {} different", dir.display(), lines.len());
     ExitCode::SUCCESS
 }
 
@@ -366,12 +373,17 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut atlas_path: Option<PathBuf> = None;
     let mut empty = false;
     let mut dir: Option<PathBuf> = None;
+    let mut with: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            "--with" => match it.next() {
+                Some(other) => with.push(other.clone()),
+                None => return crate::fail("--with needs another mod: its name in the game, or its folder"),
+            },
             "--from" => match it.next() {
                 Some(kind) => from = Some(kind.clone()),
-                None => return crate::fail("--from needs a source (native)"),
+                None => return crate::fail("--from needs a mod: its name in the game, or its folder"),
             },
             "--preset" => match it.next() {
                 Some(kind) => preset = Some(kind.clone()),
@@ -401,7 +413,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let Some(dir) = dir else {
         return crate::fail(
-            "which folder should I write?\n  uw new <mod name>  (all of Native as UW text, to change)\n  uw create <name>  (an empty mod that adds to Native)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
+            "which folder should I write?\n  uw new <mod name>  (all of Native as UW text, to change)\n  uw create <name>  (an empty mod that adds to Native)\n  uw new <dir> --preset native|empty\n  uw new <mod name> --from \"<another mod>\"  (that mod as UW text, to change)\n  uw new <mod name> --from \"<a mod>\" --with \"<another>\"  (the two in one)\n  uw new <dir> --empty",
         );
     };
     if let Some(preset_kind) = preset {
@@ -432,8 +444,27 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return empty_project(&dir);
     }
     match from.as_deref() {
+        None if !with.is_empty() => crate::fail("--with goes with `--from \"<mod>\"`: the mod the other one is put into"),
         Some("native") | None => export_project(&dir, atlas_path),
-        Some(other) => crate::fail(&format!("`--from {other}` is not supported; only `--from native`")),
+        Some(other) => {
+            let modules = match std::iter::once(other).chain(with.iter().map(String::as_str)).map(crate::base::find).collect::<Result<Vec<_>, _>>() {
+                Ok(modules) => modules,
+                Err(message) => return crate::fail(&message),
+            };
+            if dir.is_dir() && std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_some()) {
+                return crate::fail(&format!("{} is not empty; a mod opens into a new folder", dir.display()));
+            }
+            let kept = if modules.len() > 1 {
+                // the folder is empty: this is Native's own atlas
+                atlas_and_schemas(&dir, atlas_path.clone()).and_then(|(native, schemas)| crate::base::join(&modules, &dir, &native, &schemas))
+            } else {
+                crate::base::keep(&modules[0], &dir)
+            };
+            if let Err(message) = kept {
+                return crate::fail(&message);
+            }
+            export_project(&dir, atlas_path)
+        }
     }
 }
 
@@ -458,7 +489,7 @@ mod tests {
         let project = root.join("proje");
         std::fs::create_dir_all(&project).unwrap();
 
-        assert_eq!(copy_languages(&modules, &project), Ok(None));
+        assert_eq!(copy_languages(&modules.join("Native"), &project), Ok(None));
         let copied = project.join("languages").join("tr").join("parties.csv");
         assert_eq!(std::fs::read_to_string(&copied).unwrap(), "p_town_6|Praven Şehri\n");
         let _ = std::fs::remove_dir_all(&root);
@@ -470,7 +501,7 @@ mod tests {
         let project = root.join("proje");
         std::fs::create_dir_all(&project).unwrap();
 
-        let line = copy_languages(&root.join("Modules"), &project).unwrap().unwrap();
+        let line = copy_languages(&root.join("Modules").join("Native"), &project).unwrap().unwrap();
         assert!(line.starts_with("languages skipped:"), "{line}");
         assert!(!project.join("languages").exists());
         let _ = std::fs::remove_dir_all(&root);

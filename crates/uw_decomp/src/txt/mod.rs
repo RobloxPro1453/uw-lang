@@ -17,6 +17,7 @@ pub mod records_b;
 pub mod records_c;
 pub mod scripts;
 pub mod triggers;
+pub mod write;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -160,11 +161,7 @@ pub fn read_txt(path: &Path) -> std::io::Result<String> {
             format!("file is {len} bytes, over the {MAX_TXT_BYTES}-byte limit"),
         ));
     }
-    let bytes = std::fs::read(path)?;
-    Ok(match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(e) => e.into_bytes().iter().map(|b| *b as char).collect(),
-    })
+    Ok(write::unwritten(&std::fs::read(path)?))
 }
 
 /// Records a non-`NotFound` read failure in `read_errors` (absent files stay silent: they are

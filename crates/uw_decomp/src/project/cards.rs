@@ -13,6 +13,12 @@ use uw_atlas::Atlas;
 use super::place::{name_of, Place};
 use crate::records::Schema;
 
+/// What the game's own records are called.
+pub const RECORDS: [&str; 27] = [
+    "animation", "dialog", "faction", "info_page", "item", "map_icon", "menu", "mesh", "mission_template", "track", "particle_system", "party", "party_template",
+    "postfx_param", "presentation", "quest", "scene_prop", "scene", "script", "simple_trigger", "skill", "skin", "sound", "string", "tableau_material", "trigger", "troop",
+];
+
 #[derive(Debug, Deserialize)]
 struct Book {
     card: Vec<Kind>,
@@ -136,11 +142,41 @@ impl Card {
     }
 }
 
+/// `level 12` said by itself is `attributes {level 12}`: a value that is part of a field goes to the others there.
+fn gather(record: &mut String, schema: &Schema) {
+    let mut lines: Vec<String> = record.split('\n').map(str::to_owned).collect();
+    let mut changed = false;
+    for n in 1..lines.len() {
+        let Some((word, value)) = lines[n].strip_prefix("    ").and_then(|line| line.split_once(' ')) else { continue };
+        if word.is_empty() || !word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') || is_field(schema, word) {
+            continue;
+        }
+        let mut holders = schema.fields.iter().filter(|field| field.parts.iter().any(|part| part.name == word));
+        let (Some(field), None) = (holders.next(), holders.next()) else { continue };
+        let (word, value) = (word.to_owned(), without_comment(value).trim().to_owned());
+        let there = format!("    {} ", field.name);
+        match lines.iter().position(|line| line.starts_with(&there)) {
+            None => lines[n] = format!("{there}{{{word} {value}}}"),
+            Some(at) => {
+                let Some((before, end)) = lines[at].rsplit_once('}').filter(|_| lines[at][there.len()..].starts_with('{')) else { continue };
+                // what is said twice is an error of its own
+                lines[at] = format!("{before}, {word} {value}}}{end}");
+                lines[n].clear();
+            }
+        }
+        changed = true;
+    }
+    if changed {
+        *record = lines.join("\n");
+    }
+}
+
 /// Takes the lines that are no field of the record out of its text.
 pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static Kind>) -> Vec<Given> {
     if !KEEPERS.contains(&schema.table.as_str()) {
         return Vec::new();
     }
+    gather(record, schema);
     let mut taken: Vec<Given> = Vec::new();
     let mut kept = String::with_capacity(record.len());
     let (mut depth, mut in_string) = (0i32, false);
@@ -383,6 +419,7 @@ impl Cards<'_> {
     /// The values the game is given when a new game starts. `kinds` puts `troop.` before a troop's name.
     pub fn start(&mut self, tables: &mut Tables, kinds: &dyn Fn(&str) -> String, parse: &mut Parse<'_>) {
         let cards = std::mem::take(&mut self.cards);
+        let native = given_by_native(self.atlas);
         for card in &cards {
             let gives = card.kind.map(|kind| kind.gives.as_slice()).unwrap_or(&[]);
             let partners: Vec<&str> = self.beside(tables, card).filter(|beside| !beside.slot).map(|beside| beside.property.as_str()).collect();
@@ -399,10 +436,10 @@ impl Cards<'_> {
                     }
                 };
                 let before = self.before(tables, card);
-                if before.is_none() && !self.own.contains(&(card.table.clone(), card.id.clone())) && self.is_native(&statements, text.as_deref()) {
+                if before.is_none() && !self.own.contains(&(card.table.clone(), card.id.clone())) && is_native(&native, &statements, text.as_deref()) {
                     continue;
                 }
-                if let (Some(text), Some(at)) = (&text, self.said_by_native(&statements, tables)) {
+                if let (Some(text), Some(at)) = (&text, self.said_by_native(&native, &statements, tables)) {
                     if let Err(message) = self.change(tables, "strings", at, text) {
                         self.errors.push(format!("{}: {message}", (card.said)(given.line)));
                     }
@@ -424,16 +461,10 @@ impl Cards<'_> {
         self.cards = cards;
     }
 
-    /// Native gives this very value: a change made where Native gives it counts too.
-    fn is_native(&self, statements: &[Json], text: Option<&str>) -> bool {
-        text.is_none() && statements.len() == 1 && given_by_native(self.atlas).iter().any(|(_, own)| *own == statements[0])
-    }
-
     /// Where the text stands that Native gives the same record for the same thing.
-    fn said_by_native(&self, statements: &[Json], tables: &Tables) -> Option<usize> {
+    fn said_by_native(&self, native: &[((String, usize), Json)], statements: &[Json], tables: &Tables) -> Option<usize> {
         let new = crate::items(statements.first()?)?;
-        let given = given_by_native(self.atlas);
-        let own = given.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
+        let own = native.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
         let (table, entry) = self.atlas.entry_by_id(own[3].as_str()?)?;
         let name = entry.name.as_deref().filter(|_| table == "strings")?;
         tables.get("strings")?.iter().position(|value| name_of(value) == Some(name))
@@ -460,6 +491,11 @@ impl Cards<'_> {
         let id = values[..at].iter().rev().filter_map(name_of).find(|id| !own(id))?;
         Some(format!("{}_{id}", card.tag))
     }
+}
+
+/// Native gives this very value: a change made where Native gives it counts too.
+fn is_native(native: &[((String, usize), Json)], statements: &[Json], text: Option<&str>) -> bool {
+    text.is_none() && statements.len() == 1 && native.iter().any(|(_, own)| *own == statements[0])
 }
 
 /// The text between the quotes.

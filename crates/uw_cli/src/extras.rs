@@ -90,7 +90,7 @@ fn read(dir: &Path) -> Result<Extras, String> {
         [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds"].iter().any(|end| text.contains(&format!("{end}'")) || text.contains(&format!("{end}\"")))
             || text.lines().any(|line| line.trim_end().trim_end_matches([';', ' ']) == "game")
     });
-    Ok(Sources::open(dir, &files).extras)
+    Ok(Sources::open(dir, &files).extras.clone())
 }
 
 /// Writes the project's pictures and settings into the built module `out`. `native`: the game's own module.
@@ -127,7 +127,7 @@ pub fn ship(dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>
         let path = out.join("Resource").join(format!("{RESOURCE}.brf"));
         write(&path, &resource(&meshes))?;
     }
-    let Some(ini) = native.map(|native| native.join("module.ini")).filter(|path| path.is_file()) else {
+    let Some(ini) = crate::base::own_ini(dir).or_else(|| native.map(|native| native.join("module.ini"))).filter(|path| path.is_file()) else {
         if !(meshes.is_empty() && given.is_empty()) {
             lines.push("warning: Warband was not found, so `module.ini` was not written: pictures and settings need it".into());
         }
@@ -135,7 +135,7 @@ pub fn ship(dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>
     };
     let before = std::fs::read(&ini).map_err(|e| format!("{}: {e}", ini.display()))?;
     let (after, changed) = module_ini(&before, &given, !meshes.is_empty());
-    if after != before {
+    if after != before || crate::base::own_ini(dir).is_some() {
         write(&out.join("module.ini"), &after)?;
     }
     if !changed.is_empty() {

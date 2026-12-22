@@ -1094,7 +1094,7 @@ struct JumpTable {
     block_end: BTreeMap<usize, usize>,
 }
 
-fn build_jumps(ops: &[Op]) -> Result<JumpTable, SimError> {
+fn build_jumps(ops: &[Op], hosted: bool) -> Result<JumpTable, SimError> {
     let mut try_next_else = BTreeMap::new();
     let mut block_end = BTreeMap::new();
     // Stack entries: (is_try, list of branch header pcs)
@@ -1113,6 +1113,10 @@ fn build_jumps(ops: &[Op]) -> Result<JumpTable, SimError> {
                 let Some((is_try, headers)) = stack.last_mut() else {
                     return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                 };
+                if !*is_try && hosted {
+                    // Native itself has this; see the `else_try` arm of `exec_frame`.
+                    continue;
+                }
                 if !*is_try {
                     return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                 }
@@ -1199,7 +1203,7 @@ impl Vm {
         if depth > self.call_depth_limit {
             return Err(SimError::CallDepthExceeded(self.call_depth_limit));
         }
-        let jumps = build_jumps(ops)?;
+        let jumps = build_jumps(ops, self.host.is_some())?;
         let mut locals: BTreeMap<String, i64> = BTreeMap::new();
         let mut blocks: Vec<BlockFrame> = Vec::new();
         let mut pc = 0usize;
@@ -1243,6 +1247,17 @@ impl Vm {
                 // header_operations.py:19 (else_try)
                 // Reached normally at the end of a succeeding branch -> jump to try_end.
                 "else_try" | "else_try_begin" => {
+                    // An `else_try` straight inside a loop (a loaded module only; Native's game_start has one).
+                    // Assumption: it ends the turn, and its own branch never runs.
+                    if self.host.is_some()
+                        && let Some(BlockFrame::Loop { end, .. }) = blocks.last()
+                    {
+                        pc = *end;
+                        if let Some(host) = self.host.as_mut() {
+                            host.problem("an else_try straight inside a loop: its branch never runs");
+                        }
+                        continue;
+                    }
                     let Some(BlockFrame::Try { end, .. }) = blocks.pop() else {
                         return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc });
                     };
@@ -1446,7 +1461,20 @@ impl Vm {
             }
 
             // Regular op or can-fail condition op.
-            let cond_result = self.exec_single(op, &mut locals, params, depth)?;
+            let with_text = self.host_text(op, &locals);
+            let op = with_text.as_ref().unwrap_or(op);
+            let cond_result = match self.exec_single(op, &mut locals, params, depth) {
+                Ok(result) => result,
+                Err(SimError::BadArity { got, .. }) if self.host.is_some() => {
+                    self.host_fit(op, got, &mut locals, params, depth)?
+                }
+                Err(error) => self.host_recover(op, error)?,
+            };
+            if let Some(host) = self.host.as_mut()
+                && crate::host::RECORDED_ONLY.contains(&op.name.as_str())
+            {
+                *host.recorded.entry(op.name.clone()).or_insert(0) += 1;
+            }
             if let Some(raw_ok) = cond_result {
                 let passed = if op.neg { !raw_ok } else { raw_ok };
                 if op.this_or_next {
@@ -1505,6 +1533,36 @@ impl Vm {
             }
         }
         Ok(true)
+    }
+
+    /// Runs an operation written with too many or too few operands, which the kit builds and the game runs:
+    /// Native does both. Assumption: extra operands are not read, missing ones are 0.
+    fn host_fit(
+        &mut self,
+        op: &Op,
+        got: usize,
+        locals: &mut BTreeMap<String, i64>,
+        params: &[i64],
+        depth: usize,
+    ) -> Result<Option<bool>, SimError> {
+        let mut last = SimError::BadArity { op: op.name.clone(), expected: "other", got };
+        for count in (0..got).rev().chain(got + 1..=got + 3) {
+            let mut fitted = op.clone();
+            fitted.args.resize(count, Arg::Int(0));
+            match self.exec_single(&fitted, locals, params, depth) {
+                Err(error @ SimError::BadArity { .. }) => last = error,
+                Ok(result) => {
+                    if count > got
+                        && let Some(host) = self.host.as_mut()
+                    {
+                        host.problem(format!("'{}' has {got} operands, {count} needed; the missing ones count as 0", op.name));
+                    }
+                    return Ok(result);
+                }
+                Err(error) => return self.host_recover(op, error),
+            }
+        }
+        self.host_recover(op, last)
     }
 
     /// The next turn of a loop: the value its variable gets and the step that follows it, or `None` at its end.
@@ -1876,11 +1934,15 @@ impl Vm {
                     }
                     other => {
                         let id = self.read_val(locals, other);
-                        let by_id = self
-                            .named_ids
-                            .iter()
-                            .find(|(_, value)| **value == id)
-                            .map(|(script_name, _)| script_name.clone());
+                        // A loaded module numbers every table from 0, so only its script ids can answer.
+                        let by_id = match &self.host {
+                            Some(host) => host.script_names.get(&id).cloned(),
+                            None => self
+                                .named_ids
+                                .iter()
+                                .find(|(_, value)| **value == id)
+                                .map(|(script_name, _)| script_name.clone()),
+                        };
                         let found = by_id.and_then(|script_name| {
                             let bare = script_name.strip_prefix("script_").unwrap_or(&script_name);
                             self.scripts.get(bare).cloned()
@@ -1907,7 +1969,20 @@ impl Vm {
                         _ => self.read_val(locals, a),
                     })
                     .collect();
+                if self.host.is_some() {
+                    let called = match &op.args[0] {
+                        Arg::Name(s) | Arg::Text(s) => s.clone(),
+                        other => format!("script {}", self.read_val(locals, other)),
+                    };
+                    if let Some(host) = self.host.as_mut() {
+                        host.context.push(called);
+                    }
+                }
                 let ok = self.exec_frame(&callee, &call_args, depth + 1)?;
+                // left in place on an error, so the host still sees which record it came from
+                if let Some(host) = self.host.as_mut() {
+                    host.context.pop();
+                }
                 Ok(Some(ok))
             }
             // header_operations.py:34 (store_script_param, <dest>, <1-based index>)
@@ -3735,6 +3810,7 @@ impl Vm {
                 let template = self.read_val(locals, &op.args[1]);
                 let reverse = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
                 self.party_template_adds.push((pty, template, reverse));
+                self.host_add_template(pty, template);
                 Ok(None)
             }
             // header_operations.py:729-730 (party_set_icon / party_set_banner_icon,

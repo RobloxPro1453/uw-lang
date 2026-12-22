@@ -238,6 +238,22 @@ begin
   initialCoordinates := (-60, 20);
 end;
 
+lord MyLord;
+begin
+  name := 'My Lord';
+  pluralName := 'My Lord';
+  faction := MyLand;
+  spouse := MyLady;
+end;
+
+lady MyLady;
+begin
+  name := 'My Lady';
+  pluralName := 'My Lady';
+  faction := MyLand;
+  spouse := MyLord;
+end;
+
 companion MyFriend;
 begin
   name := 'Friend';

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **`uw play` tries a mod in the terminal, without opening the game**: menus (`camp`, `menu town`), conversations (`talk king harlaus`), `wait 3 days`, `go praven`, `run`, `see`, `set`, `save`/`load`. `--script <file>` runs a list of commands with `expect gold = 100` or `expect text "…"` and fails when one does not hold. 3D scenes are answered with `win`, `lose` or `leave`; `problems` lists what went wrong and what play cannot do.
 - **A `uw new <mod name>` project no longer looks like the Module System.** Talk is one tree (`talk start with troop.x when … { say "…" reply "…" { … goto y } }`) instead of separate `dialog a -> b` lines with state names; scripts are `fn give_center_to_lord(center, lord_troop, …) { … }`, missions are `mission lead_charge { spawn 4 [attackers, team_1] ai [start_alarmed] count 12 … }`, and what happens on the map stands in `map_events.uw` as `every 3 hours { … }` and `on party_encounter { … }` without the kit's numbers.
 - The kit's prefixes are gone from names: `talk_troop` for `$g_talk_troop`, `occupation.kingdom_hero` for `slto_kingdom_hero`, `party_type.town` for `spt_town`, `flags [hero, is_merchant]` for `tf_hero|tf_is_merchant`. The kit's own names are still understood.
 - Code asks with `if`, `where` and `continue` where it used `require`; yes/no values are `true`/`false`; registers of a block have names (`{hero_name}` for `{s5}`); events name their parameters (`on agent_spawn(agent)`).
@@ -30,7 +31,16 @@
 - A new kingdom no longer has to say its `coherence` and `relations`.
 - `town`, `castle` and `village` cards: a new one brings its scenes (with the layout of one of the game's), its merchants, elder and arena, and `owner` gives it away at the start (not tried in the game yet).
 - `companion` cards: `companion Borcha;` holds all a companion says, whom he likes and quarrels with, his home and price; a new companion is one card (not tried in the game yet).
+- A new `lord` or `lady` stands on their own: Native would have made a new lord the son of whoever stands twelve places before him. Family, age and character can be said on the card (`spouse := LadyElif;`).
 - More names: `Borcha` for `Npc1`, `SwadianCulture` for `Culture_1`.
+- **`uw new <mod> --from "<another mod>"` opens any compiled mod as UW text**, its sources are not needed (Viking Conquest: 20,290 records, Napoleonic Wars: 6,855). `uw build` in that folder writes the mod again.
+- **`--with "<another>"` puts two mods into one project**: what each changed in Native is joined record by record, and inside a script operation by operation. Every place both changed is listed (not tried in the game yet).
+- **`extend menu Camp; begin … end;`** adds to a thing of the game from a file of your own: an option to a menu, a value to a troop (`level := 9;`), lines to the end of a procedure.
+- **Your own kinds of card**: `card Guard(nick, wage := 10); begin … end;` says once what a guard is made of (a troop, his talk, what happens each day, an option in a menu); `guard RedJack; begin nick := 'Red Jack'; end;` makes one. `Self` is the card that is made.
+- Every menu and procedure of the game can be changed: `menu Town` and 5 others said there was no place left for a text or a position.
+- Interface code shows its text where it is used: `ui.text('Men left: {n}')` instead of `s1 := '…'` and `ui.text(s1)`; a text kept in a name goes by that name everywhere.
+- `level := 12;` and `strength := 20;` can stand on a troop's card by themselves.
+- `uw build` writes the game's files itself: a Pascal project needs neither Python nor the Module System. A big mod builds in 8 seconds.
 - Zed and VS Code colour the Pascal text: `begin … end`, single-quoted texts, cards and their fields, names of the game.
 
 ## [0.4.0] - 2026-12-20

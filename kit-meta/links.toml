@@ -30,15 +30,20 @@ word = "king"
 is = "troop"
 group = "kings"
 
+# Native makes the family of a lord from his place in the list; one more would be the son of whoever stands 12 before him
 [[card]]
 word = "lord"
 is = "troop"
 group = "lords"
+also = { age = "slot_troop_age" }
+usual = { flags = "[hero]", father = "-1", mother = "-1", spouse = "-1", age = "30", reputation_type = "lrep_martial" }
 
 [[card]]
 word = "lady"
 is = "troop"
 group = "kingdom_ladies"
+also = { age = "slot_troop_age" }
+usual = { flags = "[female, hero, unmoveable_in_party_window]", father = "-1", mother = "-1", spouse = "-1", guardian = "-1", age = "20", reputation_type = "lrep_conventional" }
 
 [[card]]
 word = "pretender"

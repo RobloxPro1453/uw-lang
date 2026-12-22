@@ -31,6 +31,8 @@ pub struct Exact {
     blocks: HashMap<String, (String, Option<Vec<Op>>)>,
     /// what the text calls Native's registers: `{hero_name}` is `{s4}`
     pub names: HashMap<String, Reg>,
+    /// those of `names` that one block of the record leaves for the others: they keep their register
+    pub kept: HashSet<String>,
     /// text registers the block's own texts may not have: a script it calls has them ([`clashes`])
     pub avoid: HashSet<Reg>,
     /// what something reads after the blocks, by its number
@@ -69,6 +71,10 @@ impl Exact {
     pub fn text_of(&self, ops: &[Op]) -> Option<&str> {
         self.blocks.values().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()
     }
+    /// The blocks that say `name`, as the game has them.
+    pub(super) fn texts_with(&self, name: &str) -> impl Iterator<Item = &str> {
+        self.blocks.values().map(|(text, _)| text.as_str()).filter(move |text| super::write::says(text, name))
+    }
     /// The same without whole blocks: what a text with any change in it compiles to.
     pub fn lines_only(&self) -> Exact {
         Exact { blocks: HashMap::new(), ..self.clone() }
@@ -88,6 +94,7 @@ impl Exact {
         self.texts.extend(other.texts);
         self.registers = self.registers.take().or(other.registers);
         self.names.extend(other.names);
+        self.kept.extend(other.kept);
         for (line, ops) in other.lines {
             match ops {
                 Some(ops) => self.add_line(&line, &ops),
@@ -139,6 +146,16 @@ fn plain(native: &Native, ops: &[Op]) -> Vec<Op> {
         {
             text.replace_range(1..4, "");
         }
+    }
+    // a text kept only for the operation that shows it
+    if let [.., keeps, shows] = ops.as_slice()
+        && let Some((Arg::Int(number), words)) = super::write::kept_text(native, keeps)
+        && let Some(k) = super::write::text_taker(native, shows, *number)
+    {
+        let mut shows = shows.clone();
+        shows.args[k] = words.clone();
+        ops.truncate(ops.len() - 2);
+        ops.push(shows);
     }
     if let Some(placed) = plain_place(native, &ops) {
         return placed;
@@ -641,7 +658,6 @@ impl Registers {
             if passing {
                 continue;
             }
-            let text_op = info.name.contains("str");
             let position = |arg: &Arg| matches!(arg, Arg::Int(k) if (0..REGISTERS).contains(k));
             for (n, arg) in op.args.iter().enumerate().filter(|(n, _)| native.takes_position(op.code, *n)) {
                 let Arg::Int(k) = arg else {
@@ -662,7 +678,7 @@ impl Registers {
                     reads.insert(Reg::Position(*k));
                 }
             }
-            let sets_first = info.name.starts_with("str_store_") || info.lhs && !info.name.starts_with("val_");
+            let sets_first = native.gives_text(op.code) || info.lhs && !info.name.starts_with("val_");
             for (n, arg) in op.args.iter().enumerate() {
                 let mut read = |reg: Reg| {
                     if !set.contains(&reg) {
@@ -679,7 +695,7 @@ impl Registers {
                     Arg::Int(_) if n == 0 && sets_first => {}
                     arg => match register_of(arg) {
                         Some(reg @ Reg::Number(_)) => read(reg),
-                        Some(reg) if text_op => read(reg),
+                        Some(reg) if native.takes_text(op.code, n) => read(reg),
                         _ => {}
                     },
                 }
@@ -702,13 +718,28 @@ impl Registers {
 impl Native<'_> {
     /// Does operand `n` (from 0) of the operation take a position register, by the name the kit gives it?
     pub(super) fn takes_position(&self, code: u64, n: usize) -> bool {
-        let Some(info) = self.op_of(code) else { return false };
-        let param = match self.words.params.get(&info.name) {
-            Some(params) => params.get(n).map(String::as_str),
-            None => info.signature.split('<').skip(1).nth(n).and_then(|part| part.split('>').next()),
-        };
+        let param = self.param_of(code, n);
         // `position_x` and the age slider are numbers
         param.is_some_and(|param| param.contains("pos") && !["_x", "_y", "_min", "_max", "slider_pos"].iter().any(|tail| param.ends_with(tail)))
+    }
+
+    /// Does operand `n` (from 0) take a text, or the number of a text register?
+    pub(super) fn takes_text(&self, code: u64, n: usize) -> bool {
+        let named = self.op_of(code).is_some_and(|info| info.name.contains("str_") || info.name.contains("string"));
+        named || self.param_of(code, n).is_some_and(|param| param.starts_with("string") || param.ends_with("string_id") || param.ends_with("string_no") || param.ends_with("g_register"))
+    }
+
+    /// Does the operation fill the text register it is given first?
+    pub(super) fn gives_text(&self, code: u64) -> bool {
+        self.op_of(code).is_some_and(|info| info.name.starts_with("str_store_") || info.name == "game_key_get_mapped_key_name")
+    }
+
+    fn param_of(&self, code: u64, n: usize) -> Option<&str> {
+        let info = self.op_of(code)?;
+        match self.words.params.get(&info.name) {
+            Some(params) => params.get(n).map(String::as_str),
+            None => info.signature.split('<').skip(1).nth(n).and_then(|part| part.split('>').next()),
+        }
     }
 
     /// Do `ops` use a position register whose number is worked out?

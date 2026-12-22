@@ -317,7 +317,7 @@ pub fn kept_names(native: &Native, ops: &[Op], names: super::write::Names, regis
 
 fn plain_name(reg: Reg) -> &'static str {
     match reg {
-        Reg::Text(_) => "text",
+        Reg::Text(_) => "words",
         Reg::Number(_) => "number",
         Reg::Position(_) => "position",
     }

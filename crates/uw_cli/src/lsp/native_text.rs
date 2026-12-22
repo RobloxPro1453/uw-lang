@@ -4,13 +4,13 @@
 //! The project is read once and again on every save, so a record one file defines is known in the others
 //! after it was saved.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use uw_atlas::Atlas;
-use uw_core::pascal::{self, camel, snake, Things};
-use uw_decomp::project::{extras::Extras, kind_meant, kind_said, moments, source, talk};
+use uw_core::pascal::{self, camel, snake, Cards, Things};
+use uw_decomp::project::{extend, extras::Extras, kind_meant, kind_said, moments, source, talk};
 use uw_decomp::records::Schema;
 
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
@@ -41,6 +41,10 @@ struct Opened {
     places: HashMap<String, Vec<Place>>,
     /// what a name alone means, in a project written in Pascal
     things: Option<Things>,
+    /// the project's own kinds of card
+    cards: Cards,
+    /// what stands in two files, each with the file and line
+    twice: Vec<String>,
 }
 
 #[derive(Default)]
@@ -50,22 +54,28 @@ pub struct TextProjects {
 
 impl Opened {
     fn new(folder: &Path) -> Result<Opened, String> {
-        let (mut atlas, schemas) = crate::new::atlas_and_schemas(None)?;
+        let (mut atlas, schemas) = crate::new::atlas_and_schemas(folder, None)?;
         crate::new::install_names(&mut atlas, folder)?;
         // the server lives as long as the editor's window and opens a project once
         let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas)), Vec::leak(schemas));
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new(), things: None };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new(), things: None, cards: Cards::default(), twice: Vec::new() };
         out.read(folder);
         Ok(out)
     }
 
     fn read(&mut self, folder: &Path) {
-        self.project = Project::open(folder, self.atlas, self.schemas);
         self.places.clear();
         let mut files = Vec::new();
         // a folder that cannot be listed is the project's own error
         let _ = crate::readable::uw_files(folder, &mut files);
-        self.things = source::is_pascal(folder).then(|| source::Sources::open(folder, &files).things);
+        let sources = source::is_pascal(folder).then(|| source::Sources::open(folder, &files));
+        self.project = Project::open(folder, self.atlas, self.schemas).map_err(|errors| match &sources {
+            Some(sources) => errors.into_iter().map(|error| sources.extended.said(error)).collect(),
+            None => errors,
+        });
+        self.cards = sources.as_ref().map(|sources| sources.cards.clone()).unwrap_or_default();
+        self.twice = sources.as_ref().map(|sources| sources.twice.clone()).unwrap_or_default();
+        self.things = sources.map(|sources| sources.things.clone());
         for file in files {
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
             for head in headers(&text, self.schemas, self.things.is_some()) {
@@ -76,11 +86,41 @@ impl Opened {
 
     fn errors(&self, path: &Path, text: &str) -> Vec<Diag> {
         // the plain text keeps every statement on its line
+        let mut others = Vec::new();
+        let mut extended = extend::Extended::default();
+        // the lines a card of the project's own kind stands for, and the line it is written in
+        let mut laid: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
         let plain = self.things.clone().map(|mut things| {
-            things.add_pascal(text, &|kind| kind_meant(kind).to_owned());
-            pascal::read(text, &things).and_then(|plain| {
+            let mut cards = self.cards.clone();
+            cards.forget(path);
+            let (rest, made) = cards.learn(path, text, &source::taken).and_then(|rest| cards.lay(&rest))?;
+            things.add_pascal(&rest, &|kind| kind_meant(kind).to_owned());
+            made.iter().for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
+            pascal::read(&rest, &things).and_then(|mut plain| {
+                for one in &made {
+                    let lines = extended.lay(path, &mut plain, one, &things).map_err(|message| pascal::Error { line: one.used, message })?;
+                    laid.push((lines, one.used));
+                }
                 // the card of the game and the pictures are no records
-                Extras::default().take(&plain, path)
+                let taken = |plain: &str, path: &Path| Extras::default().take(plain, path);
+                let files: BTreeSet<&PathBuf> = extend::targets(&plain)
+                    .iter()
+                    .flat_map(|(kind, name)| self.places.get(name).into_iter().flatten().filter(move |place| place.kind == *kind))
+                    .map(|place| &place.file)
+                    .filter(|file| path_key(file) != path_key(path))
+                    .collect();
+                // what is added to a thing is read where that thing stands
+                let there = files.into_iter().filter_map(|file| Some((file.clone(), Ok(pascal::read(&std::fs::read_to_string(file).ok()?, &things).ok()?))));
+                let mut texts: Vec<(PathBuf, Result<String, String>)> = there.chain([(path.to_path_buf(), Ok(plain))]).collect();
+                extended = extend::put(&mut texts, std::mem::take(&mut extended));
+                let own = texts.pop().expect("this file is the last").1;
+                others = texts.into_iter().filter_map(|(file, text)| Some((taken(&text.ok()?, &file).ok()?, file))).collect();
+                own.map_err(|error| {
+                    let said = error.strip_prefix(&format!("{}: line ", path.display())).and_then(|rest| rest.split_once(": ")).map(|(line, message)| (line.parse().unwrap_or(1), message.to_owned()));
+                    let (line, message) = said.unwrap_or((1, error));
+                    pascal::Error { line, message }
+                })
+                .and_then(|plain| taken(&plain, path))
             })
         });
         let plain = match plain {
@@ -96,7 +136,8 @@ impl Opened {
                 return errors.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, error)).collect();
             }
         };
-        let mut out = Vec::new();
+        let here = format!("{}: ", path.display());
+        let mut out: Vec<Diag> = self.twice.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, error)).collect();
         let talks = talk::Talks::open(&self.folder);
         let mut pieces = talk::pieces(&plain, &talks);
         let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));
@@ -117,12 +158,27 @@ impl Opened {
             match self.schemas.iter().find(|schema| schema.kind == kind) {
                 Some(schema) => {
                     if let Err(error) = project.check(schema, &uw_decomp::project::bare(&piece, schema)) {
-                        out.push(diag(text, 1, &piece.at_line(&error)));
+                        let line = piece.start;
+                        match laid.iter().find(|(lines, _)| lines.contains(&line)) {
+                            Some((_, used)) => out.push(diag(text, *used, &format!("line 1: {}", extended.said(format!("{here}{}", piece.at_line(&error)))))),
+                            None => out.push(diag(text, 1, &piece.at_line(&error))),
+                        }
                     }
                 }
                 None => {
                     let known: Vec<&str> = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger")).map(kind_said).chain(["talk", "every", "on"]).collect();
                     out.push(diag(text, start, &format!("line 1: `{kind}` is no kind of record; a file holds: {}", known.join(", "))));
+                }
+            }
+        }
+        for (plain, file) in &others {
+            for piece in talk::pieces(plain, &talks).into_iter().flatten() {
+                let lines = piece.start..piece.start + piece.text.lines().count();
+                let kind = piece.text.split_whitespace().next().unwrap_or("");
+                let Some(schema) = self.schemas.iter().find(|schema| schema.kind == kind).filter(|_| extended.stands_in(file, lines, path)) else { continue };
+                if let Err(error) = project.check(schema, &uw_decomp::project::bare(&piece, schema)) {
+                    let error = extended.said(format!("{}: {}", file.display(), piece.at_line(&error)));
+                    out.extend(error.strip_prefix(&here).map(|error| diag(text, 1, error)));
                 }
             }
         }
@@ -289,8 +345,8 @@ impl Opened {
 use uw_core::native::words as native;
 
 /// Words of a Pascal project that begin or join statements.
-const PASCAL: [&str; 26] = [
-    "begin", "end", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
+const PASCAL: [&str; 27] = [
+    "begin", "end", "extend", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
     "goto", "close",
 ];
 

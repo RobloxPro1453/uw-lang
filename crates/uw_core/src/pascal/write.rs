@@ -215,7 +215,7 @@ impl Writer<'_> {
             if inside == "reg0" {
                 return code.then(|| "result".to_owned());
             }
-            let said = self.code(&super::read::value_tokens(inside).filter(|_| !inside.contains(|c: char| c.is_ascii_uppercase()))?).concat();
+            let said = self.code(&super::read::value_tokens(inside).filter(|_| !inside.starts_with(|c: char| c.is_ascii_uppercase()))?).concat();
             (super::read::value_meant(&said, self.things).as_deref().unwrap_or(&said) == inside).then_some(said)
         })
     }
