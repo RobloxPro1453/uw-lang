@@ -322,7 +322,7 @@ impl Parser {
         if self.word("for") {
             let var = self.name()?;
             if !self.word("in") {
-                return Err(self.error("`in` is missing: `for town in towns {`"));
+                return Err(self.error("`in` is missing: `for town in towns`"));
             }
             let over = self.range()?;
             let backwards = self.word("backwards");

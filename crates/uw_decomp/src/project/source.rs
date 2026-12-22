@@ -115,6 +115,7 @@ impl Sources {
         });
         let mut extras = Extras::default();
         let mut extended = Extended::default();
+        extended.things = things.clone();
         let mut texts: Vec<(PathBuf, Result<String, String>)> = texts
             .into_iter()
             .map(|(file, read)| {

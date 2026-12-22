@@ -1799,6 +1799,18 @@ impl<'n, 'a> Block<'n, 'a> {
         let (target, kind) = self.object_before(object, word)?;
         let target = self.guard(target, value);
         let member = self.member(kind.as_deref(), word, Role::Set, 0)?;
+        if self.native.marks.is_some() && matches!(value, Expr::Text(_)) {
+            // the kit calls what takes a text `string_id`, `name` …
+            let texts = |names: &[String]| names.iter().any(|name| ["str", "text", "name", "msg", "message", "url"].iter().any(|part| name.contains(part)));
+            let takes = match &member {
+                Member::Word(found) => found.op.contains("str") || found.op.contains("name") || found.op.contains("text") || self.native.words.params.get(&found.op).is_none_or(|names| texts(names)),
+                Member::Slot { .. } => true,
+                Member::Able(_) => false,
+            };
+            if !takes {
+                return Err(format!("`.{}` is a number, and this is a text", crate::pascal::camel(word, false)));
+            }
+        }
         let value = self.atom(value)?;
         match member {
             Member::Word(found) => self.emit(found, None, Some(target), Some(value), Vec::new()),
@@ -1925,6 +1937,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 .keys()
                 .map(String::as_str)
                 .chain(self.native.atlas.ops.iter().map(|op| op.name.as_str()));
+            if matches!(name.as_str(), "print" | "println" | "writeln" | "write" | "show" | "echo" | "log" | "display" | "messege" | "mesage" | "massage") {
+                return Err("a text is shown with `message('…');`".to_owned());
+            }
             return Err(match uw_nearest(name, known) {
                 Some(near) => format!("there is no script called `{name}`; did you mean `{near}`?"),
                 None => format!("there is no script called `{name}`"),

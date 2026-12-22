@@ -31,6 +31,8 @@ pub struct Extended {
     cards: Vec<(usize, Vec<usize>)>,
     /// kind and name of a card that is like another -> that one's name
     likes: std::collections::HashMap<(String, String), String>,
+    /// what the project's names mean, to say them as the modder does
+    pub(super) things: pascal::Things,
 }
 
 /// A line as the modder has it: file, line, for which card, and that card's text.
@@ -433,6 +435,21 @@ impl Extended {
     /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
     /// A line past [`AS_WRITTEN`] is one of the file as it is.
     pub fn said(&self, error: String) -> String {
+        let error = self.placed(error);
+        // `camp.uw: line 40: …`, with the names as that line has them
+        let Some((place, message)) = error.split_once(": line ").and_then(|(file, rest)| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let message = rest[digits..].strip_prefix(": ")?;
+            Some(((file, rest[..digits].parse::<usize>().ok()?), message))
+        }) else {
+            return error;
+        };
+        let text = std::fs::read_to_string(place.0.trim_start()).unwrap_or_default();
+        let line = text.lines().nth(place.1.saturating_sub(1)).unwrap_or_default();
+        format!("{}: line {}: {}", place.0, place.1, pascal::hints::told(message, line, &text, &self.things))
+    }
+
+    fn placed(&self, error: String) -> String {
         let Some((file, rest)) = error.split_once(": line ") else { return error };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         let path = Path::new(file.trim_start());

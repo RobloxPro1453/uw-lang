@@ -194,7 +194,7 @@ fn not_a_record(record: &str, known: &HashMap<&str, &Schema>) -> String {
     let kinds = ["every", "on", "const"].into_iter().chain(cards::words().map(|word| word as &str)).chain(known.keys().map(|kind| kind_said(kind)));
     match uw_atlas::near::near(word, kinds).first() {
         Some(near) => format!("a file has no `{word}`; did you mean `{near}`?"),
-        None => format!("a file has no `{word}`; it has `fn`, `every`, `on`, `const`, `menu`, `talk`, `mission`, `troop`, `item`, `party`, …"),
+        None => format!("a file has no `{word}`; it has `procedure`, `function`, `every`, `on`, `const`, `menu`, `talk`, `mission`, `troop`, `item`, `party`, …"),
     }
 }
 

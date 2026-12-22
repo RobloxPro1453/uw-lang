@@ -63,6 +63,13 @@ kartındaki adıyla okunur ve değişir: `Player.gold := 500;`, `inc(Player.stre
   kelime kazanır (`quest.succeed` ham işlemdir, günlük notunu yazan `SucceedQuest` değil). `end` ayrılmış kelimedir: `CarryLetter.endQuest`. Kod: `native/read/own.rs` `as_script`.
 - `return x` fonksiyonu nerede durursa dursun bitirir; değersiz `return;` = `exit;`. Kod: `pascal/loops.rs` `returns`.
 
+### Hata mesajları (`pascal/hints.rs`)
+
+- `foreign`: başka dillerin yazımı (`&&`, `x++`, `elsif`, `def`) okunur okunmaz, ne yazılacağıyla söylenir. `runs_on`: `;` eksiği doğru satırda.
+- `told`: her mesaj `Extended::said` üzerinden geçer; içindeki iç adlar (`swadian_fotman`) modcunun satırındaki yazımıyla ve en yakın adla söylenir. Yeni mesaj yazarken iç adı
+  ters tırnağa almak yeter.
+- Başlangıç değeri (`var x: integer := 5;`) aynı satırda `extend procedure GameStart` olur (`pascal/fields.rs`): eski kayıtlı oyunda işlemez, değişken orada 0'dır.
+
 ### Ekranlar (`pascal/screens.rs`; oyunda denenmedi)
 
 ```pascal

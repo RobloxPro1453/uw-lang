@@ -7,6 +7,11 @@
 - A fifth piece: `uw add investor`.
 - **Your procedures and functions may be said after the thing they are about**: with `procedure Heal(who: Troop; much: integer);` it is `Player.heal(50);`, with `function Price(place: Town): integer;` it is `currentTown.price`, in a text too. The game's own work the same way: `CarryLetter.start(currentTown.elder);` runs `StartQuest`.
 - **`return` ends the function**, wherever it stands: `if who.level > 5 then return 'old hand'; return 'new';`. A `return` before the last line was refused or, inside an `if`, went on; in a function that answers with a text it gave nothing at all, silently.
+- **Errors say what to write instead**: `&&` is written `and`, `x++` is `inc(x)`, `elsif` is `else if`, `5 * 1.5` is `5 * 3 div 2`, a missing `;` is told at the line that lacks it, and names are said as you wrote them, with the nearest one there is (`SwadianFotman`; did you mean `SwadianFootman`?). A mistake in one file no longer hides those in the others.
+- `Player.gold := 'five'` is an error; it built, and gave a meaningless number.
+- `var daysToGo: integer := 10;`: a variable of the mod may begin with a value.
+- `option 'Pay him.' do`: an option needs no name of its own. `every day do` is `every 1 day do`.
+- `uw test` tells the game's own faults from yours more surely: what it finds in a menu you only added to is tried in the game without your mod too.
 - Fixed: two answers of your own functions in one text (`{Rank(a)} … {b.rank}`) could show the same one.
 - `Player.hitPoints` says that a troop has none and what has; it asked whose it is.
 - `Book.start;`: what a thing does may be written without `()` when it takes nothing.

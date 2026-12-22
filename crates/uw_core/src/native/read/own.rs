@@ -93,7 +93,7 @@ impl Native<'_> {
                 return Err(format!("`{shown}` already means something in the game; pick another name"));
             }
             None if self.game_calls(&told.name) => {
-                return Err(format!("the game's own code uses `{shown}` for something of its own; pick another name"));
+                return Err(format!("the game's own code uses `{shown}` for something of its own; pick another name: `{}`", camel(&format!("my_{}", told.name), false)));
             }
             None => {}
         }

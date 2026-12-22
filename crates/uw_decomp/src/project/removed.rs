@@ -198,7 +198,7 @@ pub(super) fn uses(atlas: &Atlas, schemas: &[Schema], removed: &[Removed], recor
                     lines.push(0);
                 }
                 for line in lines {
-                    errors.push(format!("{}: line {}: uses {} {}, which this project removed", record.file.display(), record.line(line), super::kind_said(&gone.kind), gone.name));
+                    errors.push(format!("{}: line {}: uses {} `{}`, which this project removed", record.file.display(), record.line(line), super::kind_said(&gone.kind), gone.name));
                 }
             }
             if schema.table == "dialogs"

@@ -690,8 +690,8 @@ fn plainly(message: &str) -> String {
     format!("`{said}`{rest}")
 }
 
-/// Walks through the whole module: once with a full purse, once with an empty one.
-fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
+/// A robot at the first moment of a new game, and what notes which operations ran.
+fn start(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine) -> (Robot, Arc<Watch>) {
     let (world, mut vm) = load(atlas, records, args.seed, false);
     let counts = records.iter().map(|(table, list)| (table.clone(), list.len())).collect();
     let watch = Arc::new(Watch::new(world.atlas.ops.iter().map(|op| (op.name.as_str(), op.signature.as_str())), &counts));
@@ -710,6 +710,39 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     robot.play.call("game_start", &[]);
     robot.play.follow(None, false, 0);
     robot.look();
+    (robot, watch)
+}
+
+/// What the robot found in a record of the game that the mod only adds to may be the game's own, met on a way it did
+/// not take without the mod. The same steps are gone in the game as it was: these are found there too.
+fn the_games_own(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, finds: &[(String, Find)]) -> Vec<String> {
+    let (mut robot, _) = start(atlas.clone(), records, args, &Mine::default());
+    let (new_game, known) = (robot.play.now.clone(), robot.walk.finds.clone());
+    let mut out = Vec::new();
+    for (name, find) in finds {
+        robot.play.now = new_game.clone();
+        robot.walk.finds.clone_from(&known);
+        for step in &find.steps {
+            // a choice is found by its words: the mod's own may stand before it
+            let command = match step.split_once("   # ") {
+                None => step.clone(),
+                Some((_, said)) => match robot.choices().into_iter().find(|(_, command)| command.split_once("   # ").is_some_and(|(_, other)| other == said)) {
+                    Some((_, command)) => command,
+                    None => break,
+                },
+            };
+            robot.act(&command);
+        }
+        if robot.walk.finds.contains_key(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
+/// Walks through the whole module: once with a full purse, once with an empty one.
+fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
+    let (mut robot, watch) = start(atlas, records, args, mine);
     let new_game = robot.play.now.clone();
     // a day later the lords have set out and the towns have their goods
     robot.home();
@@ -852,7 +885,21 @@ pub fn cmd(args: &[String]) -> ExitCode {
         let with = uw_sim::with_big_stack(|| walk(atlas.clone(), &tables.records, &wants, &mine, Some(&names)));
         (with, without.join())
     });
-    let Ok(without) = without else { return crate::fail("the walk through the game without the mod broke off") };
+    let Ok(mut without) = without else { return crate::fail("the walk through the game without the mod broke off") };
+    let doubted: Vec<(String, Find)> = with
+        .finds
+        .iter()
+        .filter(|(name, find)| find.end == End::Found && !without.finds.contains_key(*name) && !find.steps.is_empty() && mine.on(&names, &find.path).is_some())
+        .take(40)
+        .map(|(name, find)| (name.clone(), find.clone()))
+        .collect();
+    if !doubted.is_empty() {
+        for name in uw_sim::with_big_stack(|| the_games_own(&atlas, &game, &wants, &doubted)) {
+            if let Some(find) = with.finds.get(&name) {
+                without.finds.insert(name, find.clone());
+            }
+        }
+    }
     let found = report(&names, &mine, &with, &without, &wants);
     println!("\n{} choices in {} menus, {} lines of talk, {} days, {:.0} s.", with.picked.len(), with.picked.iter().filter_map(|option| option.split(' ').next()).collect::<BTreeSet<_>>().len(), with.said.len(), with.days, begun.elapsed().as_secs_f64());
     if with.cut {

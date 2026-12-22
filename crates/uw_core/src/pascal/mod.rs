@@ -10,6 +10,7 @@ mod loops;
 mod plain;
 mod read;
 mod rows;
+pub mod hints;
 pub mod screens;
 mod token;
 mod write;
@@ -147,6 +148,11 @@ impl Things {
         lines.extend(self.texts.values().map(|script| format!("answers {script}\n")));
         lines.sort();
         lines.concat()
+    }
+
+    /// The names of the game's things and the mod's.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
     }
 
     /// What kind of thing the name alone means.

@@ -356,7 +356,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "^\\s*(?:label|button|link|image|portrait|slider|number|bar|checkbox|choice|edit|list)\\b(?=\\s+[\\w'\"])"
+          "match": "^\\s*(?:label|button|link|image|portrait|slider|number|bar|checkbox|choice|edit|list)\\b(?=\\s+[\\w'\\\"])"
         },
         {
           "name": "keyword.control.uw",
