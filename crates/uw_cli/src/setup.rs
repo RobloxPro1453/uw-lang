@@ -19,7 +19,7 @@ pub const KIT_URL: &str = "https://download.taleworlds.com/mb_warband_module_sys
 pub const KIT_ZIP_SHA256: &str = "b8d5095031ed2b9df0a4020097bea06b6137022a52cd24a9d5c6b575444b16e1";
 
 /// Embedded `py/atlas_dump.py` (Python 2.7 only, run with `-B -E -s` inside a temp staging copy).
-const ATLAS_DUMP_PY: &str = include_str!("../../../py/atlas_dump.py");
+pub(crate) const ATLAS_DUMP_PY: &str = include_str!("../../../py/atlas_dump.py");
 
 const KIT_DIR_NAME: &str = "Module_system 1.171";
 

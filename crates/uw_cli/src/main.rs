@@ -20,6 +20,7 @@ mod corpus;
 mod patchload;
 mod report;
 mod play;
+mod source;
 mod sim;
 mod tried;
 mod tries;

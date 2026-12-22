@@ -253,7 +253,7 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<()> {
         let name = entry.file_name().to_string_lossy().into_owned();
         let kind = entry.file_type().map_err(io_err(&entry.path()))?;
         if kind.is_dir() {
-            if name != "__pycache__" {
+            if name != "__pycache__" && name != ".git" {
                 dirs.push(name);
             }
         } else if !name.ends_with(".pyc") {
