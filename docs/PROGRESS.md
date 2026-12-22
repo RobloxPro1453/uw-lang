@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-22 · Kitsiz derleme, başka modu açma, birleştirme, `uw play`, `extend`, kendi kart türün
+`txt/write.rs` oyunun dosyalarını kit olmadan yazar; `uw new --from` derlenmiş modu açar (`open.rs`), `--with` ikinciyi içine katar (`merge.rs`, Native'e göre üç yönlü); `uw play` uçbirimde oynatır; `extend` (`project/extend.rs`) ve `card` (`uw_core/src/pascal/cards.rs`) modcunun kendi dosyasında kalır. Büyük mod 50 sn → 8 sn.
+Doğrulama: Native 32/32 aynı; Viking Conquest 20.290 ve Napoleonic Wars 6.855 kayıt değişmeden döndü; oyunun 827 menü ve betiğinin her birine satır eklenip derlendi (önce 6'sı derlenmiyordu: `Exact::kept`, `native_strays`). Arayüz yazısı yerinde: `ui.text('…{n}')`.
+Oyunda denenmedi (CHECKUP). Sıradaki: yalnız oyunla kurulum (ajan dalında), betiklerin `s0`/`reg1` ile konuşması, kalan kart türleri.
+
 ## 2026-12-22 · Resim, ayar, şehir ve yoldaş kartları (P5, P6'nın yarısı)
 Her değere kendi adı, yazılar kullanıldığı yerde; `'resim.png'` ve `game` kartı; `town`/`castle`/`village`/`companion` tek kartla (`links.toml` `usual`, `counted`; `names.txt`). Zed ve VS Code Pascal'ı renklendiriyor.
 Doğrulama: 12.815/12.815 kayıt; oyunun okuduğu 31 dosya aynı, `variable_uses.txt` yalnız sırada farklı; dilbilgisi 2.435 dosyanın 2.432'sini hatasız okuyor. Oyunda denenmedi. Sıradaki: kalan kart türleri (asker, eşya, görev, savaş), bilinmeyen bağ uyarısı.

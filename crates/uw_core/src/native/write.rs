@@ -152,6 +152,23 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
     None
 }
 
+/// Operations of the screen that Native gives a text's words as well as a register with them in it.
+const SHOWN: [&str; 3] = ["create_text_overlay", "create_button_overlay", "overlay_set_text"];
+
+/// The register and the words of `s1 = "…"`.
+pub(super) fn kept_text<'o>(native: &Native, op: &'o Op) -> Option<(&'o Arg, &'o Arg)> {
+    let ([place, words], true) = (op.args.as_slice(), native.op_of(op.code)?.name == "str_store_string") else { return None };
+    matches!(words, Arg::Str(text) if text.starts_with('@')).then_some((place, words))
+}
+
+/// The one operand (from 0) through which an operation of the screen takes text register `number`.
+pub(super) fn text_taker(native: &Native, op: &Op, number: i64) -> Option<usize> {
+    if !SHOWN.contains(&native.op_of(op.code)?.name.as_str()) || op.args.first() == Some(&Arg::Int(number)) {
+        return None;
+    }
+    (op.args.get(1) == Some(&Arg::Int(number)) && op.args[2..].iter().all(|arg| *arg != Arg::Int(number))).then_some(1)
+}
+
 /// Does `text` have `name` in it, as a word?
 pub(super) fn says(text: &str, name: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -515,6 +532,16 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         if op.args.len() == 2 && copies { vec![self.arg(i, 2)] } else { self.carried(i) }
     }
 
+    /// Where the text `ops[at]` keeps is only for the operation after it (`s1 = "You win."`, `ui.text(s1)`): the
+    /// operand there.
+    fn text_for_next(&self, at: usize, end: usize) -> Option<usize> {
+        let (Arg::Int(number), _) = kept_text(self.native, &self.ops[at])? else { return None };
+        let k = text_taker(self.native, self.ops.get(at + 1).filter(|_| at + 1 < end)?, *number)?;
+        let reg = Reg::Text(*number);
+        let later = self.together.registers?.reads_first(self.native, &self.ops[at + 2..]);
+        (!later.contains(&reg) && !self.together.outside.contains(&reg)).then_some(k)
+    }
+
     /// `s4 = center.name` and the line that says `{s4}`, as one line that says `{center.name}`.
     fn filled_in(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
         let mut set: Vec<Reg> = Vec::new();
@@ -523,7 +550,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let op = self.ops.get(user).filter(|_| user < end)?;
             let says: Vec<Reg> =
                 op.args.iter().filter_map(|arg| if let Arg::Str(text) = arg { text.strip_prefix('@') } else { None }).flat_map(mentioned).collect();
-            if !set.is_empty() && set.iter().all(|reg| says.contains(reg)) {
+            if set.iter().all(|reg| says.contains(reg)) && (!set.is_empty() || self.text_for_next(user, end).is_some()) {
                 break;
             }
             // one more value for the text, worked out by itself
@@ -562,6 +589,26 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 fits
             })?;
             values.push((*reg, fit));
+        }
+        if let Some(k) = self.text_for_next(user, end) {
+            self.bare = set.clone();
+            let words = self.arg(user, 2).text;
+            self.bare.clear();
+            let words = replace(&words, |reg| values.iter().find(|(known, _)| *known == reg).map(|(_, value)| value.clone()));
+            let place = self.arg(user + 1, k + 1).text;
+            for text in self.spellings(user + 1) {
+                if text.matches(&place).count() != 1 || !says(&text, &place) {
+                    continue;
+                }
+                let text = text.replacen(&place, &words, 1);
+                let known = self.exact.line(&text).is_none_or(|known| same(known, &self.ops[at..user + 2]));
+                if known && self.accepts_alike(&text, at..user + 2) {
+                    return Some((text, user + 2));
+                }
+            }
+        }
+        if set.is_empty() {
+            return None;
         }
         self.bare = set.clone();
         let spelled = self.spellings(user);

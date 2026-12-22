@@ -90,7 +90,7 @@ fn card_end(lines: &[&str], from: usize) -> Option<usize> {
 }
 
 /// A thing that stands in two files: the shorter one is what a modder wrote to add something.
-pub fn twice(texts: &mut [(PathBuf, Result<String, String>)]) {
+pub fn twice(texts: &[(PathBuf, Result<String, String>)]) -> Vec<String> {
     let mut seen: std::collections::HashMap<(String, String), (usize, usize, usize)> = Default::default();
     let mut wrong = Vec::new();
     for (at, (file, text)) in texts.iter().enumerate() {
@@ -107,16 +107,14 @@ pub fn twice(texts: &mut [(PathBuf, Result<String, String>)]) {
             match seen.get(&(kind.to_owned(), name.clone())).copied() {
                 Some(there) if there.0 != at => {
                     let (own, game) = if size <= there.2 { (here, there) } else { (there, here) };
-                    wrong.push((own.0, format!("line {}: there is already a {kind} called `{name}`, in {}; to add to it write `extend` in front of the first line", own.1, texts[game.0].0.display())));
+                    wrong.push(format!("{}: line {}: there is already a {kind} called `{name}`, in {}; to add to it write `extend` in front of the first line", texts[own.0].0.display(), own.1, texts[game.0].0.display()));
                 }
                 Some(_) => {}
                 None => drop(seen.insert((kind.to_owned(), name), here)),
             }
         }
     }
-    for (at, message) in wrong {
-        texts[at].1 = Err(format!("{}: {message}", texts[at].0.display()));
-    }
+    wrong
 }
 
 /// Takes every `extend` out of the texts and puts what it says where it belongs.
@@ -325,13 +323,10 @@ mod tests {
     #[test]
     fn a_thing_written_twice_is_said_where_the_modder_wrote_it() {
         let own = "menu camp {\n    text \"x\"\n}\n";
-        let mut texts = vec![(PathBuf::from("a.uw"), Ok(own.to_owned())), (PathBuf::from("camp.uw"), Ok(CAMP.to_owned()))];
-        twice(&mut texts);
-        assert_eq!(texts[0].1, Err("a.uw: line 1: there is already a menu called `camp`, in camp.uw; to add to it write `extend` in front of the first line".to_owned()));
-        assert!(texts[1].1.is_ok());
-        let mut texts = vec![(PathBuf::from("camp#1.uw"), Ok(CAMP.to_owned())), (PathBuf::from("camp#2.uw"), Ok(CAMP.to_owned()))];
-        twice(&mut texts);
-        assert!(texts.iter().all(|(_, text)| text.is_ok()));
+        let texts = [(PathBuf::from("a.uw"), Ok(own.to_owned())), (PathBuf::from("camp.uw"), Ok(CAMP.to_owned()))];
+        assert_eq!(twice(&texts), ["a.uw: line 1: there is already a menu called `camp`, in camp.uw; to add to it write `extend` in front of the first line"]);
+        let texts = [(PathBuf::from("camp#1.uw"), Ok(CAMP.to_owned())), (PathBuf::from("camp#2.uw"), Ok(CAMP.to_owned()))];
+        assert!(twice(&texts).is_empty());
     }
 
     #[test]

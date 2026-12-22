@@ -142,11 +142,41 @@ impl Card {
     }
 }
 
+/// `level 12` said by itself is `attributes {level 12}`: a value that is part of a field goes to the others there.
+fn gather(record: &mut String, schema: &Schema) {
+    let mut lines: Vec<String> = record.split('\n').map(str::to_owned).collect();
+    let mut changed = false;
+    for n in 1..lines.len() {
+        let Some((word, value)) = lines[n].strip_prefix("    ").and_then(|line| line.split_once(' ')) else { continue };
+        if word.is_empty() || !word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') || is_field(schema, word) {
+            continue;
+        }
+        let mut holders = schema.fields.iter().filter(|field| field.parts.iter().any(|part| part.name == word));
+        let (Some(field), None) = (holders.next(), holders.next()) else { continue };
+        let (word, value) = (word.to_owned(), without_comment(value).trim().to_owned());
+        let there = format!("    {} ", field.name);
+        match lines.iter().position(|line| line.starts_with(&there)) {
+            None => lines[n] = format!("{there}{{{word} {value}}}"),
+            Some(at) => {
+                let Some((before, end)) = lines[at].rsplit_once('}').filter(|_| lines[at][there.len()..].starts_with('{')) else { continue };
+                // what is said twice is an error of its own
+                lines[at] = format!("{before}, {word} {value}}}{end}");
+                lines[n].clear();
+            }
+        }
+        changed = true;
+    }
+    if changed {
+        *record = lines.join("\n");
+    }
+}
+
 /// Takes the lines that are no field of the record out of its text.
 pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static Kind>) -> Vec<Given> {
     if !KEEPERS.contains(&schema.table.as_str()) {
         return Vec::new();
     }
+    gather(record, schema);
     let mut taken: Vec<Given> = Vec::new();
     let mut kept = String::with_capacity(record.len());
     let (mut depth, mut in_string) = (0i32, false);

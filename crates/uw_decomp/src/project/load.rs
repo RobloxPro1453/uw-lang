@@ -407,6 +407,7 @@ pub fn load_with_owners_names_and_lords(
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
     let sources = super::source::Sources::open(dir, &files);
+    errors.extend(sources.twice.iter().cloned());
     for file in &files {
         let text = match sources.text(file) {
             Ok(text) => text,

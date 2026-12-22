@@ -178,10 +178,9 @@ impl Walk<'_, '_, '_> {
 fn touch(native: &Native, op: &Op, registers: Option<&Registers>) -> Touch {
     let mut out = Touch::default();
     let Some(info) = native.op_of(op.code) else { return out };
-    let of_texts = info.name.contains("str_") || info.name.contains("string");
-    let sets = info.name.starts_with("str_store_") || info.lhs;
+    let sets = native.gives_text(op.code) || info.lhs;
     let changes = info.name.starts_with("val_");
-    let register = |arg: &Arg| register_of(arg).filter(|reg| matches!(reg, Reg::Number(_)) || of_texts);
+    let register = |n: usize, arg: &Arg| register_of(arg).filter(|reg| matches!(reg, Reg::Number(_)) || native.takes_text(op.code, n));
     let called = op.code == native.codes.call_script;
     for (n, arg) in op.args.iter().enumerate() {
         match arg {
@@ -195,13 +194,13 @@ fn touch(native: &Native, op: &Op, registers: Option<&Registers>) -> Touch {
             }
             Arg::Str(thing) => out.foreign.extend(native.texts_of(thing).iter().flat_map(|text| mentioned(text))),
             arg if n == 0 && sets => {
-                out.gives = register(arg);
+                out.gives = register(n, arg);
                 out.changes = changes;
             }
             arg => {
-                if let Some(reg) = register(arg) {
+                if let Some(reg) = register(n, arg) {
                     // an operation or script may take the number itself
-                    let by_number = called || matches!(reg, Reg::Text(_)) && !info.name.starts_with("str_") && info.name != "display_message";
+                    let by_number = called;
                     if by_number { out.foreign.push(reg) } else { out.reads.push(reg) }
                 }
             }

@@ -24,6 +24,8 @@ pub struct Report {
     pub joined: Vec<String>,
     /// places both changed another way: the first one's stands
     pub clashes: Vec<String>,
+    /// slots both had their own use for: the second one's got another number
+    pub moved: Vec<String>,
 }
 
 type Records = BTreeMap<String, Vec<(String, Json)>>;
@@ -31,7 +33,8 @@ type Records = BTreeMap<String, Vec<(String, Json)>>;
 /// The tables of `first` with what `second` changed in `native` put in.
 pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas) -> Result<(Atlas, Report), String> {
     let mut report = Report::default();
-    let [n, a, b] = [native, first, second].map(|atlas| named(atlas, schemas));
+    let [n, a, mut b] = [native, first, second].map(|atlas| named(atlas, schemas));
+    apart(&slot_words(first), &n, &a, &mut b, &mut report);
     let mut merged: Records = BTreeMap::new();
     let whole_b = &b;
     for (table, ours) in a {
@@ -57,6 +60,86 @@ pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas
     let known: HashSet<&String> = first.globals.iter().collect();
     out.globals.extend(second.globals.iter().filter(|name| !known.contains(name)).cloned());
     Ok((out.reindexed(), report))
+}
+
+/// The operations on slots, by number: whose (`troop`), and which part of the operation is the slot.
+fn slot_words(atlas: &Atlas) -> HashMap<u64, (String, usize)> {
+    let word = |op: &uw_atlas::Op| {
+        let (whose, at) = [("_set_slot", 2), ("_get_slot", 3), ("_slot_eq", 2), ("_slot_ge", 2)].iter().find_map(|(end, at)| Some((op.name.strip_suffix(end)?, *at)))?;
+        Some((op.code, (whose.to_owned(), at)))
+    };
+    atlas.ops.iter().filter_map(word).collect()
+}
+
+type Slot = (String, u64);
+
+/// Calls `each` with every slot a value's code names, and whether it does so by a number.
+fn slots(words: &HashMap<u64, (String, usize)>, value: &mut Json, each: &mut dyn FnMut(&str, &mut Json)) {
+    match value {
+        Json::Array(items) => {
+            // `neg` and `this_or_next` stand in the highest bits
+            let word = items.first().and_then(Json::as_u64).and_then(|code| words.get(&(code & 0x3fff_ffff)));
+            if let Some((whose, at)) = word.filter(|(_, at)| items.len() > *at && items.len() <= at + 2) {
+                each(whose, &mut items[*at]);
+            }
+            items.iter_mut().for_each(|item| slots(words, item, each));
+        }
+        Json::Object(map) => map.values_mut().for_each(|item| slots(words, item, each)),
+        _ => {}
+    }
+}
+
+/// Two mods may each have taken slot 200 of a troop, for things of their own: the second one's gets a free number.
+/// Not when a record both brought alike uses it (then it is one thing), nor when that mod works the number of a slot
+/// out as it runs; that is said.
+fn apart(words: &HashMap<u64, (String, usize)>, n: &Records, a: &Records, b: &mut Records, report: &mut Report) {
+    let used = |records: &Records, only: &dyn Fn(&str, &str, &Json) -> bool| {
+        let (mut found, mut worked_out): (HashSet<Slot>, HashSet<String>) = Default::default();
+        for (table, rows) in records {
+            for (key, value) in rows.iter().filter(|(key, value)| only(table, key, value)) {
+                let _ = key;
+                slots(words, &mut value.clone(), &mut |whose, slot| match slot.as_u64() {
+                    Some(number) => drop(found.insert((whose.to_owned(), number))),
+                    None => drop(worked_out.insert(whose.to_owned())),
+                });
+            }
+        }
+        (found, worked_out)
+    };
+    fn index(records: &Records) -> HashMap<(&str, &str), &Json> {
+        records.iter().flat_map(|(table, rows)| rows.iter().map(move |(key, value)| ((table.as_str(), key.as_str()), value))).collect()
+    }
+    let (in_n, in_b) = (index(n), index(b));
+    let own = |table: &str, key: &str, value: &Json| in_n.get(&(table, key)) != Some(&value);
+    let known = used(n, &|_, _, _| true).0;
+    let (ours, _) = used(a, &own);
+    let (theirs, worked_out) = used(b, &own);
+    let (alike, _) = used(a, &|table, key, value| own(table, key, value) && in_b.get(&(table, key)) == Some(&value));
+    let mut both: Vec<&Slot> = ours.intersection(&theirs).filter(|slot| !known.contains(slot) && !alike.contains(slot)).collect();
+    both.sort();
+    let mut taken: HashSet<Slot> = known.iter().chain(&ours).chain(&theirs).cloned().collect();
+    let mut new: HashMap<Slot, u64> = HashMap::new();
+    for (whose, number) in both {
+        if worked_out.contains(whose) {
+            report.clashes.push(format!("{whose} slot {number}: both mods keep something of their own there"));
+            continue;
+        }
+        let highest = taken.iter().filter(|(other, _)| other == whose).map(|(_, number)| *number).filter(|number| *number < 100_000).max().unwrap_or(0);
+        taken.insert((whose.clone(), highest + 1));
+        new.insert((whose.clone(), *number), highest + 1);
+        report.moved.push(format!("{whose} slot {number} is {} now", highest + 1));
+    }
+    if new.is_empty() {
+        return;
+    }
+    for (_, value) in b.values_mut().flatten() {
+        slots(words, value, &mut |whose, slot| {
+            let to = slot.as_u64().and_then(|number| new.get(&(whose.to_owned(), number)));
+            if let Some(to) = to {
+                *slot = Json::from(*to);
+            }
+        });
+    }
 }
 
 /// What a taken record speaks of and the first mod threw away (a scythe, in a world without them) comes too, and
@@ -576,6 +659,26 @@ mod tests {
         let b = code(json!([4, [1, 5], [2, 2], 3]));
         let out = join(&n, &a, &b, "script x", &mut Report::default());
         assert!(is_whole(&out), "{out:?}");
+    }
+
+    #[test]
+    fn a_slot_both_took_for_themselves_is_two_slots() {
+        let words = HashMap::from([(500, ("troop".to_owned(), 2)), (520, ("troop".to_owned(), 3))]);
+        let of = |rows: &[(&str, Json)]| -> Records { BTreeMap::from([("scripts".to_owned(), rows.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect())]) };
+        let native = ("n", json!([[500, ":l0", 7, 1]]));
+        let alike = ("osp", json!([[500, ":l0", 9, 1]]));
+        let n = of(&[native.clone()]);
+        let a = of(&[native.clone(), alike.clone(), ("x", json!([[500, ":l0", 8, 1]]))]);
+        let mut b = of(&[native.clone(), alike.clone(), ("y", json!([[500, ":l0", 8, 2], [2147484168u64, ":l1", ":l0", 8], [500, ":l0", 7, 8], [500, ":l0", 9, 8]]))]);
+        let mut report = Report::default();
+        apart(&words, &n, &a, &mut b, &mut report);
+        assert_eq!(b["scripts"][2].1, json!([[500, ":l0", 10, 2], [2147484168u64, ":l1", ":l0", 10], [500, ":l0", 7, 8], [500, ":l0", 9, 8]]));
+        assert_eq!(report.moved, ["troop slot 8 is 10 now"]);
+        // a number that is worked out as the mod runs may be any
+        let mut b = of(&[native, ("y", json!([[500, ":l0", 8, 2], [500, ":l0", ":l1", 2]]))]);
+        let mut report = Report::default();
+        apart(&words, &n, &a, &mut b, &mut report);
+        assert_eq!((report.moved.len(), report.clashes.len()), (0, 1));
     }
 
     /// Native with a mod put in is that mod. `UW_OPEN` names the mod's folder; without it, or the game, nothing is tried.

@@ -1244,6 +1244,24 @@ Oyunda olana kendi dosyandan eklersin (`extend menu`, `extend troop`, `extend pr
         message('Yolun açık.');
     end;
 
+Birbirine benzeyen şeyler yapacaksan kendi kart türünü bir kez tarif et; `Self` yapılan karttır:
+
+    card Guard(nick, wage := 10);
+    begin
+      troop Self;
+      begin
+        name := '{Self.nick}';
+        level := 12;
+      end;
+      every 24 hours do
+        Player.removeGold(Self.wage);
+    end;
+
+    guard RedJack;
+    begin
+      nick := 'Red Jack';
+    end;
+
 Oyuna yeni bir şey tek kartla gelir; kartın gerisini (sahneler, dükkâncılar, yazılar, bayrak sırası) UW tamamlar:
 
     town MyTown;

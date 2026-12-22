@@ -43,6 +43,8 @@ struct Opened {
     things: Option<Things>,
     /// the project's own kinds of card
     cards: Cards,
+    /// what stands in two files, each with the file and line
+    twice: Vec<String>,
 }
 
 #[derive(Default)]
@@ -56,7 +58,7 @@ impl Opened {
         crate::new::install_names(&mut atlas, folder)?;
         // the server lives as long as the editor's window and opens a project once
         let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas)), Vec::leak(schemas));
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new(), things: None, cards: Cards::default() };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new(), things: None, cards: Cards::default(), twice: Vec::new() };
         out.read(folder);
         Ok(out)
     }
@@ -72,6 +74,7 @@ impl Opened {
             None => errors,
         });
         self.cards = sources.as_ref().map(|sources| sources.cards.clone()).unwrap_or_default();
+        self.twice = sources.as_ref().map(|sources| sources.twice.clone()).unwrap_or_default();
         self.things = sources.map(|sources| sources.things.clone());
         for file in files {
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
@@ -134,7 +137,7 @@ impl Opened {
             }
         };
         let here = format!("{}: ", path.display());
-        let mut out = Vec::new();
+        let mut out: Vec<Diag> = self.twice.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, error)).collect();
         let talks = talk::Talks::open(&self.folder);
         let mut pieces = talk::pieces(&plain, &talks);
         let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));

@@ -2,6 +2,14 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
+## En son (2026-12-22): kitsiz derleme, mod açma ve birleştirme, `extend`, kendi kart türü
+
+- Pascal projesi kiti kullanmaz: `uw_decomp/src/txt/write.rs`. Karşılaştırmak için `UW_WITH_KIT=1`.
+- `uw new x --from A --with B`: `uw_cli/src/base.rs` (`.base/` tablolar, `from.txt` mod klasörleri, birleşik `module.ini`; ikinci modun dosyaları kurulumda gelir), `uw_decomp/src/merge.rs` (Native'e göre üç yönlü; çakışan yerde ilk mod kalır ve söylenir). İki mod aynı yeni slot numarasını kullanırsa uyarı yok.
+- `extend <kart> Ad;` düz metinde, okumadan önce yerine konur; hatalar modcunun satırına çevrilir (`Extended::said`). `card Tür(a, b := 1);` Pascal metninde açılır (`pascal/cards.rs`), satırları `Extended::lay` ile tarife bağlıdır. Editör sunucusu ikisini de bilir.
+- Değişen kaydın yazmaç denetimi `native/read.rs` `settled`: menünün seçeneklerine bıraktığı adlar (`Exact::kept`) yerinde kalır. Deneme yolu: her menü/betiğe `extend` ile satır ekleyip `uw new --check .` (827/827).
+- `uw play`: `uw_cli/src/play.rs`, `uw_sim/src/host.rs`; oyundakiyle aynı olduğu kanıtlı değil.
+
 ## Son biten iş (2026-12-22): Pascal ve kartlar
 
 - Tasarım ve plan: `docs/DIL_PASCAL.md` (sahibi onayladı, tam yetki verdi). P1–P4 kodu bitti, P5 (yüz kodu dışında) ve P6'nın şehir/kale/köy/yoldaş kartları da; hiçbiri oyunda denenmedi. **Sıradaki:** kalan kart türleri (asker, eşya, görev, savaş), yüz kodu, bilinmeyen bağ uyarısı. `--empty` bırakıldı.

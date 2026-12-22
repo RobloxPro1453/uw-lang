@@ -53,6 +53,9 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
         let (merged, report) = merge::modules(schemas, &base, &all, &read(other)?).map_err(|e| format!("{name}: {e}"))?;
         all = merged;
         println!("{name}: {} records changed, {} added, {} changed by both and put together", report.taken, report.added, report.joined.len());
+        for moved in &report.moved {
+            println!("  both have a use of their own for it: {moved}");
+        }
         for clash in &report.clashes {
             println!("  both change it, {name} left out: {clash}");
         }

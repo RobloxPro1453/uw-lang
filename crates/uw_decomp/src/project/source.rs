@@ -31,6 +31,8 @@ pub struct Sources {
     pub extended: Extended,
     /// its own kinds of card
     pub cards: Cards,
+    /// what stands in two files
+    pub twice: Vec<String>,
 }
 
 /// A word that begins something already, so no card can be called that.
@@ -63,7 +65,7 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), twice: Vec::new() };
         }
         let mut cards = Cards::default();
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
@@ -91,7 +93,7 @@ impl Sources {
             let laid = text.as_mut().ok().and_then(|text| extended.lay(file, text, one, &things).err());
             laid.into_iter().for_each(|error| *text = Err(error));
         }
-        extend::twice(&mut texts);
+        let twice = extend::twice(&texts).into_iter().map(|error| extended.said(error)).collect();
         let extended = extend::put(&mut texts, extended);
         for (file, text) in &mut texts {
             if let Ok(plain) = text {
@@ -103,7 +105,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, twice }
     }
 
     /// The text of one of the files it was opened with.
