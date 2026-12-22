@@ -326,12 +326,18 @@ const NOT_EXACT: &str = "// This text does not say all of it. Left as it is, it 
 /// With `spare`, for another mod than Native, those are handed out too, under a line that says so: a record nobody
 /// changes is the mod's own whatever its text says. Their names are returned beside the texts.
 pub fn export(atlas: &Atlas, schemas: &[Schema], spare: bool) -> Result<(HashMap<(String, usize), String>, Vec<String>), String> {
+    export_some(atlas, schemas, spare, &|_, _| true)
+}
+
+/// [`export`] of the records `wanted` says yes to, by table and index.
+pub fn export_some(atlas: &Atlas, schemas: &[Schema], spare: bool, wanted: &dyn Fn(&str, usize) -> bool) -> Result<(HashMap<(String, usize), String>, Vec<String>), String> {
     let project = Project::new(atlas, schemas)?;
     let records: Vec<(&Schema, &Entry)> = project
         .schemas
         .iter()
         .filter_map(|schema| Some((schema, atlas.tables.get(&schema.table)?)))
         .flat_map(|(schema, table)| table.entries.iter().map(move |entry| (schema, entry)))
+        .filter(|(schema, entry)| wanted(&schema.table, entry.index))
         .collect();
     let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 8));
     let next = std::sync::atomic::AtomicUsize::new(0);

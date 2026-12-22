@@ -4,6 +4,7 @@
 //! (`decompile`), parsed and checked back (`uw_syntax::parse_block`, `uw_check::check_block`) and
 //! turned into [`RawOp`]s again ([`to_raw`]). The block round-trips when both lists are equal.
 
+pub mod compare;
 pub mod decompile;
 pub mod names;
 pub mod locals;

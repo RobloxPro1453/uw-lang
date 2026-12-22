@@ -374,7 +374,9 @@ pub fn parse_skills(text: &str) -> Result<Vec<(String, Value)>, String> {
         let name = cur.next(&rec)?;
         let flags = cur.tok_int(&rec)?;
         let max_level = cur.tok_int(&rec)?;
-        let desc = cur.next(&rec)?;
+        // a mod may leave the description empty
+        let empty = cur.toks.get(cur.pos).is_none_or(|next| next.starts_with("skl_"));
+        let desc = if empty { "" } else { cur.next(&rec)? };
         out.push((
             idtok.to_owned(),
             arr(vec![
@@ -918,6 +920,13 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_skill_may_have_no_description() {
+        let got = parse_skills("2\nskl_trade trade 0 10 \nskl_leadership leadership 0 10 ").unwrap();
+        assert_eq!(got[0].1, json!(["trade", "trade", 0, 10, ""]));
+        assert_eq!(got[1].1, json!(["leadership", "leadership", 0, 10, ""]));
     }
 
     #[test]

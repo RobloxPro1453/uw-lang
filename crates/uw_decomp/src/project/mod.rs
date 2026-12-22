@@ -654,6 +654,16 @@ fn lord_pair(party: &str, troop: &str, lords: &mut HashMap<String, String>) {
     }
 }
 
+/// Who the game gives each town, castle and village to when it starts: party to `owner` and `lord`, by their
+/// kit references.
+pub fn given_at_start(atlas: &Atlas) -> BTreeMap<String, Vec<(&'static str, String)>> {
+    let mut out: BTreeMap<String, Vec<(&'static str, String)>> = BTreeMap::new();
+    for (word, given) in [("owner", owners(atlas)), ("lord", lords(atlas))] {
+        given.into_iter().for_each(|(party, to)| out.entry(party).or_default().push((word, to)));
+    }
+    out
+}
+
 /// `owner <faction>  // who gets it at game start (game_start script); change it here`: the
 /// project's game name for the faction (`swadia`) when it has one, the kit id (`fac_kingdom_1`)
 /// otherwise.

@@ -16,6 +16,7 @@ mod deps;
 mod check;
 mod lsp;
 mod legacy_conv;
+mod compare;
 mod corpus;
 mod patchload;
 mod report;
@@ -70,6 +71,7 @@ Temel Komutlar:
   uw build [klasör]         Modu derler ve Warband/Modules içine kurar (--verbose ile ayrıntılı)
   uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
   uw new <mod-adı>          Oyunun tamamını değiştirilebilir .uw metni olarak açar (yalnız oyun yeter)
+  uw compare <mod> [mod]    Bir modun oyunda neyi değiştirdiğini (ya da iki modun farkını) gösterir
   uw setup                  İsteğe bağlı: Module System 1.171'i indirir (yerel değişken adları kitteki gibi olur)
 
 İnceleme & Araçlar:
@@ -220,6 +222,13 @@ const USAGE: &str = "usage:
       shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, a starter features/ folder)
   uw new --check <dir>
       read such a folder back and name the records that are not Native's any more; installs nothing
+  uw compare \"<mod>\" [\"<another mod>\"] [<name>] [--full] [--only troops,items] [--out <file.md>]
+      what a mod changes in the game: how many troops, items, menus … are changed, new or gone, and what changed in each;
+      with two mods (or two versions of one), what the second has another way than the first;
+      inside a `uw new` project without a mod: what you changed so far.
+      <mod> is a name in the game's Modules folder, a folder, or a `uw new` project;
+      <name> (`knight`) or --only (kinds or names) shows just those; --full shows the changed lines;
+      --out writes all of it to a file
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]
       write the project folder's whole tables, build them with the kit and install the mod;
       --compare-native: say how many output files are byte-identical to Native;
@@ -326,6 +335,7 @@ fn main() -> ExitCode {
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
         Some("decompile") => decompile::cmd(&args[1..]),
         Some("new") => new::cmd(&args[1..]),
+        Some("compare") => compare::cmd(&args[1..]),
         Some("build-project") => build_project::cmd(&args[1..]),
         Some("rename") if args.get(1).map(String::as_str) == Some("module") => rename_module(&args[2..]),
         Some("rename") => rename::cmd(&args[1..]),

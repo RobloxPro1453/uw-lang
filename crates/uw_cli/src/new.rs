@@ -100,16 +100,8 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     texts.values().for_each(|text| things.add_plain(text, &str::to_owned));
     let mut render = |schema: &Schema, entry: &Entry| {
         let mut text = texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
-        let Some((word, lines)) = cards.get(&(schema.table.clone(), entry.index)) else { return text };
-        if let Some(word) = word {
-            text = text.replacen(&*schema.kind, word, 1);
-        }
-        if let Some(end) = text.rfind("\n}").filter(|_| !lines.is_empty()) {
-            text.insert_str(end + 1, &lines.iter().map(|(word, value)| {
-                // a name says its kind only when another thing has the same one
-                let alone = value.split_once('.').map(|(_, name)| name).filter(|name| things.with_kinds(name) == *value);
-                format!("    {word} {}\n", alone.unwrap_or(value))
-            }).collect::<String>());
+        if let Some(card) = cards.get(&(schema.table.clone(), entry.index)) {
+            put_on_card(&mut text, &schema.kind, card, &things);
         }
         text
     };
@@ -153,6 +145,23 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),
+    }
+}
+
+/// What a card says beyond its record's fields: the card's own word (`kingdom`), and its lines.
+pub(crate) type Card = (Option<&'static str>, Vec<(String, String)>);
+
+/// Writes `card` into the text of its record.
+pub(crate) fn put_on_card(text: &mut String, kind: &str, (word, lines): &Card, things: &uw_core::pascal::Things) {
+    if let Some(word) = word {
+        *text = text.replacen(kind, word, 1);
+    }
+    if let Some(end) = text.rfind("\n}").filter(|_| !lines.is_empty()) {
+        text.insert_str(end + 1, &lines.iter().map(|(word, value)| {
+            // a name says its kind only when another thing has the same one
+            let alone = value.split_once('.').map(|(_, name)| name).filter(|name| things.with_kinds(name) == *value);
+            format!("    {word} {}\n", alone.unwrap_or(value))
+        }).collect::<String>());
     }
 }
 
