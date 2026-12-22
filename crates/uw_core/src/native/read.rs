@@ -991,6 +991,11 @@ impl<'n, 'a> Block<'n, 'a> {
     /// `Player.strength`, `Player.riding`, `Player.gold := 500`: what a troop's card says of it by the same name.
     /// The kit asks for these with one operation, and can only raise them with another.
     fn able(&self, kind: Option<&str>, word: &str, role: Role) -> Option<Able> {
+        if kind == Some("party") && role == Role::Get {
+            // the best of those in it, as the game counts it
+            let which = self.reference("skill", word)?.ok()?;
+            return Some(Able { get: "party_get_skill_level", raise: "", what: Some(which) });
+        }
         if kind != Some("troop") || !matches!(role, Role::Get | Role::Set) {
             return None;
         }
@@ -1706,6 +1711,11 @@ impl<'n, 'a> Block<'n, 'a> {
                 return self.set_member(object, word, value);
             }
         }
+        if let Expr::Call(callee, args) = place
+            && let Expr::Dot(object, word) = &**callee
+        {
+            return self.set_between(object, word, args, value);
+        }
         if let Expr::Name(name) = place {
             self.new_text(name, value)?;
         }
@@ -1792,6 +1802,24 @@ impl<'n, 'a> Block<'n, 'a> {
         }
     }
 
+    /// `Swadia.relation(Vaegirs) := 40`: what is asked with a value is given with it, where the kit has the operation for it.
+    fn set_between(&mut self, object: &Expr, word: &str, args: &[(Option<String>, Expr)], value: &Expr) -> Res<()> {
+        let (target, kind) = self.object_before(object, word)?;
+        let asked = matches!(self.member(kind.as_deref(), word, Role::Get, args.len()), Ok(Member::Word(_)));
+        let code = self.code(&format!("set_{word}")).map_err(|_| format!("`.{word}(…)` is only asked for; the game has no way to set it"))?;
+        if !asked {
+            return Err("nothing can be stored here".to_owned());
+        }
+        let mut all = vec![self.guard(target, value)];
+        for (_, arg) in args {
+            let arg = self.atom(arg)?;
+            all.push(self.guard(arg, value));
+        }
+        all.push(self.atom(value)?);
+        self.push(code, all);
+        Ok(())
+    }
+
     fn change(&mut self, sign: &str, place: &Expr, value: &Expr) -> Res<()> {
         let op = match sign {
             "+" => "val_add",
@@ -1812,6 +1840,13 @@ impl<'n, 'a> Block<'n, 'a> {
                 let set = self.code(&format!("{space}_set_slot"))?;
                 self.push(set, vec![object, slot, now]);
                 Ok(())
+            }
+            Expr::Call(..) => {
+                let now = self.compute(place, None)?;
+                let value = self.atom(value)?;
+                self.push(code, vec![now.clone(), value]);
+                let Arg::Str(now) = now else { return Err("this cannot be changed in place".to_owned()) };
+                self.set(place, &Expr::Name(now[1..].to_owned()))
             }
             Expr::Dot(object, word) if !self.atom_is_plain(object, word) => {
                 let now = self.compute(place, None)?;
@@ -1894,6 +1929,13 @@ impl<'n, 'a> Block<'n, 'a> {
     }
 
     fn run(&mut self, expr: &Expr) -> Res<()> {
+        // `ChooseTown;`: a procedure that takes nothing is run by its name
+        if let Expr::Name(name) = expr
+            && !self.is_set(name)
+            && self.native.script_params(name).is_some_and(<[String]>::is_empty)
+        {
+            return self.call(expr, &[]);
+        }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());
         };

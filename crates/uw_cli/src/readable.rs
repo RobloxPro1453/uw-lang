@@ -594,6 +594,12 @@ impl<'a> Project<'a> {
         &self.fields
     }
 
+    /// The mod's own variables, for `uw play`.
+    pub fn vars(&self) -> Vec<(String, i64, bool)> {
+        let one = self.native.own_lists().filter(|field| field.bounds.is_none());
+        one.map(|field| (field.name.clone(), field.slot, matches!(field.is, native::read::Is::Thing(_)))).collect()
+    }
+
     fn blocks_of(&self, table: &str, index: usize) -> &[Vec<usize>] {
         self.paths.get(&(table.to_owned(), index)).map(Vec::as_slice).unwrap_or(&[])
     }

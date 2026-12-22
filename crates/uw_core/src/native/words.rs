@@ -330,7 +330,12 @@ impl Words {
         }
         let whose = kind.map_or("nothing here is called".to_owned(), |kind| format!("`{kind}` has no"));
         if near.first() == Some(&word) {
-            return format!("`.{word}` of a `{}` cannot stand here: it is only asked for, or only given a value", kind.unwrap_or("thing"));
+            let whose = kind.unwrap_or("thing");
+            let asked = self.all().any(|found| found.word == word && found.role == Role::Get && kind.is_none_or(|kind| kind == found.subject));
+            return match asked {
+                true => format!("`.{word}` of a `{whose}` can be read, but the game has no way to set it"),
+                false => format!("`.{word}` of a `{whose}` can be given a value, but the game has no way to read it"),
+            };
         }
         let said: Vec<String> = near.iter().map(|name| format!("`.{name}{}`", if words.get(name) == Some(&true) { "(…)" } else { "" })).collect();
         match said.is_empty() {

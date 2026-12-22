@@ -1201,6 +1201,7 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
         return loaded
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
+                loaded.report.vars = reader.vars();
                 // said every time: a file deleted by mistake must not go unnoticed
                 for gone in &loaded.removed {
                     eprintln!("  {}", gone.note());

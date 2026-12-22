@@ -21,8 +21,9 @@ const MOST_FILES: usize = 400;
 
 /// The pieces that come with UW: name, what it is, its files.
 type Piece = (&'static str, &'static [(&'static str, &'static str)]);
-const OURS: [Piece; 3] = [
+const OURS: [Piece; 4] = [
     ("bank", &[("bank.uw", include_str!("../../../pieces/bank/bank.uw")), ("bank.play", include_str!("../../../pieces/bank/bank.play"))]),
+    ("courier", &[("courier.uw", include_str!("../../../pieces/courier/courier.uw")), ("courier.play", include_str!("../../../pieces/courier/courier.play"))]),
     ("ferry", &[("ferry.uw", include_str!("../../../pieces/ferry/ferry.uw")), ("ferry.play", include_str!("../../../pieces/ferry/ferry.play"))]),
     ("trainer", &[("trainer.uw", include_str!("../../../pieces/trainer/trainer.uw")), ("trainer.play", include_str!("../../../pieces/trainer/trainer.play"))]),
 ];

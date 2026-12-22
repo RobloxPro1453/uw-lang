@@ -10,7 +10,7 @@ Doğrulama: 12.815 kayıt değişmedi, 32/32 dosya aynı; hızlı taklidin çık
 Oyunda hiçbiri denenmedi (CHECKUP). Açık: robot kervan ustasıyla konuşmaya varamıyor; konuşma ekleyince `--check` oyunun satırını "silindi" sanıyor; topluluk modlarının Python kaynağı çalıştırılmadı (sahibinin izni gerek).
 Aynı gün, devamı: kart türleri tablo (`Trouble[n].cost`), `troop RedGuard like SwadianFootman;`, eşyada `longsword`/`kilos`/`pierce`, silahta hasarın kopyası olan `hitPoints` gitti, `uw play` yalnız modcunun hatalarını söyler. Çıktı 32/32 aynı; oyunda denenmedi.
 Akşam: `uw explain <ad>` modun içinde yerini ve kullananları gösterir; `Player.gold := 500`, `inc(Player.strength)`, `Player.riding := 5`; `for x in [A, B] do`; editörde `Player.` artık kahramanın sözcükleri. Hepsi `uw play` ile denendi, oyunda denenmedi (CHECKUP).
-Gece: sahibi yönü kesinleştirdi (çeviri değil, derleyici ve ekosistem). `uw add` ve üç hazır parça, adlı listeler, `every 7 days`, menü etiketlerinde çakışan değer hatası düzeldi.
+Gece: sahibi yönü kesinleştirdi (çeviri değil, derleyici ve ekosistem). `uw add` ve dört hazır parça, `Swadia.relation(X) := n`, `uw play`'de modun kendi değişkenleri, adlı listeler, `every 7 days`, menü etiketlerinde çakışan değer hatası düzeldi.
 
 ## 2026-12-22 · Kitsiz derleme, başka modu açma, birleştirme, `uw play`, `extend`, kendi kart türün
 `txt/write.rs` oyunun dosyalarını kit olmadan yazar; `uw new --from` derlenmiş modu açar (`open.rs`), `--with` ikinciyi içine katar (`merge.rs`, Native'e göre üç yönlü); `uw play` uçbirimde oynatır; `extend` (`project/extend.rs`) ve `card` (`uw_core/src/pascal/cards.rs`) modcunun kendi dosyasında kalır. Büyük mod 50 sn → 8 sn.

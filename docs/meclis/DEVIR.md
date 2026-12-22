@@ -11,16 +11,16 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 **En verimli yöntem (bu gece kanıtlandı):** UW ile küçük, gerçek bir parça yaz (`pieces/`), dilin takıldığı yeri derleyicide kapat, parçayı
 `.play` testiyle bırak. Üç küçük parça dört dil eksiği ve iki gerçek hata buldurdu.
 
-Bu gece bitenler: `uw add` (`uw_cli/src/add.rs`: hazır parça, klasör, git), parçalar `bank`/`trainer`/`ferry`, adlı liste (`const ports = [...]`,
+Bu gece bitenler: `uw add` (`uw_cli/src/add.rs`: hazır parça, klasör, git), parçalar `bank`/`trainer`/`courier`/`ferry`, adlı liste (`const ports = [...]`,
 `native/read.rs` `parse`), `every 7 days`/`2 minutes` (`records/form.rs` `trigger`), menü etiketlerinin değerleri çakışmıyor
-(`readable.rs` `on_screen`), `uw explain` modun içinde (`whereis.rs`), `Player.gold := 500` (`able`), `for x in [A, B]`.
+(`readable.rs` `on_screen`), `uw play` modun `var`'larını tanıyor (`play.rs` `own_var`), `uw explain` modun içinde (`whereis.rs`), `Player.gold := 500` (`able`), `for x in [A, B]`.
 
 Sırada, bu sırayla:
 1. **Parça kütüphanesini büyüt**, her biri dili zorlasın: han (kirala, dinlen), loncada iş (görev kartı), kervan sahibi olma (parti şablonu),
    dövüş arenası (sahne), kendi ekranı olan bir defter (sunum), yoldaşla sohbet (konuşma ağacı). Takılınan yer = derleyici işi.
 2. **Ekranlar kolay olsun:** kendi ekranını (düğme, liste, resim, sayı) kart gibi yazmak; bugün ham sunum olaylarıyla yazılıyor. En büyük eksik bu.
 3. **Öğretim:** `docs/guide.md`, `docs/ogretici/`, `docs/kilavuz/` hâlâ **eski** dili anlatıyor. Yeni dil için denenmiş örneklerle tek kılavuz; eskiler arşive.
-4. **Asker değerlerinin eşleri:** `MainParty.riding` (`party_get_skill_level`), `Swadia.relationWith(X) := n`, `Player.level` için anlaşılır hata.
+4. **Yazılamayan doğal satırlar:** her parçada bir tane daha çıkıyor; bitenler: `Swadia.relation(X) := n`, `MainParty.riding`, `ChooseTown;` (parantezsiz). Sırada: `CarryLetter.start(…)`/`finish()` (bugün `StartQuest`/`EndQuest`).
 5. **Taklit:** kovalama ve savaş yok, sahne oynanmıyor; `uw play` bunları yapınca parçalar tam denenebilir.
 6. **Editör:** `uw add` ve `uw explain` bilgisi editörde; kaydedilmemiş dosyadaki yeni adlar.
 7. **Oyun denemeleri** (`docs/CHECKUP.md`): sahibinin işi; hiçbiri geçti sayılmaz.

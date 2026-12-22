@@ -9,8 +9,11 @@
 - `Player.gold := 500;`, `inc(Player.strength);`, `Player.riding := 5;`, `if someone.oneHanded > 100 then`: gold, attributes, skills and weapon proficiencies of a troop are read and given by the names its card has.
 - In the editor `Player.` offers the hero's words; it offered those of a player in a game of many.
 - `for place in [Praven, Suno, Tihr] do`: a loop over the things you name.
-- `uw add bank`: puts a ready piece into your mod, from UW itself, a folder, or a git repository. It never writes over your changes. The first pieces: `bank`, `trainer`, `ferry` ([pieces](pieces/README.md)).
+- `uw add bank`: puts a ready piece into your mod, from UW itself, a folder, or a git repository. It never writes over your changes. The first pieces: `bank`, `trainer`, `courier`, `ferry` ([pieces](pieces/README.md)).
 - `const ports = [Praven, Sargoth];` gives a list a name, for `town in ports` and `for port in ports do`.
+- `Swadia.relation(Vaegirs) := 40;` and `inc(Swadia.relation(PlayerFaction), 5);`; `MainParty.riding` is the best of the party. What the game cannot set says so (`Player.level := 5;`).
+- `uw play` and `uw test` know the variables of your mod: `expect letterTo = Suno`, `set letterPay 40`, `go letterTo`. They used to read as 0.
+- `ChooseTown;` runs a procedure that takes nothing; the `()` may stay away.
 - `every 7 days do` on the map and `every 2 minutes do` in a scene. `every 3 seconds` on the map meant three hours; now it is an error that says so.
 - Two options of a menu that each show a value of their own (`{Price(a)}`, `{Price(b)}`) no longer show the same one.
 - `uw explain SwadianFootman` inside a mod shows the thing as the mod writes it, where, and every line that uses it; your own things, functions and variables too. For an operation of the kit it says how UW writes it (`party.addMembers(troopId, number)`) and shows the mod's lines that do so.

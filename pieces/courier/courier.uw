@@ -1,0 +1,64 @@
+// Letters to carry from town to town: a quest of your own, with a price, a time limit and a good name to win or lose.
+
+const courierTowns = [Praven, Suno, Uxkhal, Dhirim, Tihr, Sargoth];
+
+var
+  letterTo: Town;
+  letterPay: integer;
+
+quest CarryLetter;
+begin
+  name := 'Carry a letter';
+  description := 'A merchant gave you a sealed letter. It has to be there within ten days.';
+  group := AllQuests;                     // so the game counts its days
+end;
+
+extend menu Town;
+begin
+  option AskForLetters 'Ask whether anyone has a letter to send.' when not CarryLetter.active do
+  begin
+    ChooseTown;
+    LetterOffer.jump();
+  end;
+
+  option HandOverLetter 'Hand over the letter.' when CarryLetter.active and currentTown = letterTo do
+  begin
+    inc(Player.gold, letterPay);
+    inc(currentTown.lord.faction.relation(PlayerFaction), 1);
+    EndQuest(CarryLetter);
+    message('The merchant counts out {letterPay} denars.');
+    Town.jump();
+  end;
+end;
+
+procedure ChooseTown;
+begin
+  letterTo := Praven;
+  best := 0;
+  for place in courierTowns do
+  begin
+    luck := math.randomInRange(1, 100);
+    if place <> currentTown and luck > best then
+    begin
+      best := luck;
+      letterTo := place;
+    end;
+  end;
+  letterPay := 50 + currentTown.distanceTo(letterTo) * 3;
+end;
+
+menu LetterOffer;
+begin
+  text := 'A merchant holds out a sealed letter. "To {letterTo.name}, within ten days. {letterPay} denars when it is there."';
+
+  option TakeLetter 'Take the letter.' do
+  begin
+    CarryLetter.expirationDays := 10;
+    StartQuest(CarryLetter, currentTown.elder);
+    message('The letter goes to {letterTo.name}.');
+    Town.jump();
+  end;
+
+  option LeaveLetter 'Not this time.' do
+    Town.jump();
+end;

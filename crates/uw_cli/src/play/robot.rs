@@ -1032,7 +1032,7 @@ mod tests {
         menus.push(json!(["pit", 0, "A pit.", "none", [], [["shout", [], "Shout", [[2060, "mnu_pit"]]]]]));
         menus.push(json!(["wall", 0, "A wall.", "none", [], []]));
 
-        let tables = Tables { records, places: vec![Place { table: "menus".to_owned(), id: "hut option split".to_owned(), said: "own.uw: line 7".to_owned() }] };
+        let tables = Tables { records, places: vec![Place { table: "menus".to_owned(), id: "hut option split".to_owned(), said: "own.uw: line 7".to_owned() }], vars: Vec::new() };
         // what the project stands on is the atlas
         let mut native = atlas;
         for (name, table) in &mut native.tables {
