@@ -19,6 +19,9 @@
 - A function that takes nothing is asked by its name: `inc(Player.gold, Prize);`.
 - `{won ? "Hurray!" : "Alas."}` in a text shows no quotes.
 - Two more pieces: `uw add caravan`, `uw add challenge`. Every piece is now built and played by a test.
+- A part of a screen that would stand off it, or exactly on another text, is an error that says so.
+- A new guide of the language, `docs/guide.md`, by examples that are built with every change. The older syntax is in `docs/guide-classic.md`.
+- The snippets of the editor write the language of today; they wrote the older one.
 - Fixed: two answers of your own functions in one text (`{Rank(a)} … {b.rank}`) could show the same one.
 - `Player.hitPoints` says that a troop has none and what has; it asked whose it is.
 - `Book.start;`: what a thing does may be written without `()` when it takes nothing.

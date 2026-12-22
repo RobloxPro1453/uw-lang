@@ -1,7 +1,7 @@
 //! Every piece that comes with UW (`uw add <name>`), all of them in one mod: they build together, and what each one's
 //! `.play` file expects holds. Runs where the game's atlas is.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The smaller things of the language no piece uses.
@@ -41,23 +41,93 @@ expect text \"Rich: 0\"
 expect $tries = 43
 ";
 
+/// What an editor writes for a snippet when nothing is changed in it.
+fn written(body: &str) -> String {
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some(at) = rest.find("${") {
+        out.push_str(&rest[..at]);
+        let inside = &rest[at + 2..];
+        let mut open = 1;
+        let end = inside.find(|c| {
+            open += i32::from(c == '{') - i32::from(c == '}');
+            open == 0
+        });
+        let end = end.expect("a place to fill in is closed");
+        out.push_str(inside[..end].split_once(':').expect("a place to fill in has a text").1);
+        rest = &inside[end + 1..];
+    }
+    (out + rest).replace("$0", "message('.');")
+}
+
+/// The snippets of the editor, each in a file of its own.
+fn snippets(folder: &Path) {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../editors/vscode/snippets/uw.json")).expect("snippets");
+    let all: serde_json::Value = serde_json::from_str(&text).expect("json");
+    std::fs::create_dir_all(folder).expect("folder");
+    for (n, (_, snippet)) in all.as_object().expect("snippets").iter().enumerate() {
+        let lines: Vec<&str> = snippet["body"].as_array().expect("body").iter().filter_map(|line| line.as_str()).collect();
+        let body = written(&lines.join("\n"));
+        let body = match snippet["prefix"].as_str().expect("prefix") {
+            "option" => format!("extend menu Camp;\nbegin\n{body}\nend;\n"),
+            "if" | "if else" | "for in" | "for to" | "while" | "case" | "message" => format!("procedure Snippet{n};\nbegin\n{body}\nend;\n"),
+            _ => body,
+        };
+        std::fs::write(folder.join(format!("snippet{n}.uw")), body).expect("write");
+    }
+}
+
+/// The examples of the guide as one mod; they lean on one another (`OldMill`), as its reader's do.
+fn guide(folder: &Path) {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide.md")).expect("guide").replace("\r\n", "\n");
+    let examples: Vec<&str> = text.split("```uw\n").skip(1).map(|rest| rest.split("```").next().unwrap_or_default()).collect();
+    assert!(examples.len() >= 10, "{}", examples.len());
+    std::fs::create_dir_all(folder).expect("folder");
+    for (n, example) in examples.iter().enumerate() {
+        std::fs::write(folder.join(format!("guide{n}.uw")), example).expect("write");
+    }
+    let play = text.split("```text\n").last().and_then(|rest| rest.split("```").next()).expect("a test").to_owned();
+    std::fs::write(folder.join("../../guide.play"), play).expect("write");
+}
+
+/// Two mods, for the guide's names are its own.
 #[test]
-fn the_pieces_that_come_with_uw_hold_together() {
+fn what_the_guide_shows_builds_and_plays() {
+    let Some((root, uw)) = begin("guide") else { return };
+    guide(&root.join("modum/guide"));
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(ok, "{text}");
+    let (ok, text) = uw(&["play", "modum", "--script", "guide.play"]);
+    assert!(ok, "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+type Uw = Box<dyn Fn(&[&str]) -> (bool, String) + Sync>;
+
+/// An empty mod, and how to run `uw` beside it. Nothing where the game's atlas is not.
+fn begin(name: &str) -> Option<(PathBuf, Uw)> {
     let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/uw-staging/atlas.json");
     if !atlas.is_file() {
         eprintln!("skipped: no atlas at {}", atlas.display());
-        return;
+        return None;
     }
     let atlas = std::fs::canonicalize(atlas).expect("atlas").display().to_string().trim_start_matches(r"\\?\").to_owned();
-    let root = std::env::temp_dir().join(format!("uw-pieces-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("uw-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("folder");
-    let uw = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_uw")).args(args).env("UW_ATLAS", &atlas).current_dir(&root).output().expect("uw runs");
+    let at = root.clone();
+    let uw: Uw = Box::new(move |args| {
+        let out = Command::new(env!("CARGO_BIN_EXE_uw")).args(args).env("UW_ATLAS", &atlas).current_dir(&at).output().expect("uw runs");
         (out.status.success(), format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
-    };
+    });
     let (ok, text) = uw(&["new", "modum"]);
     assert!(ok, "{text}");
+    Some((root, uw))
+}
+
+#[test]
+fn the_pieces_that_come_with_uw_hold_together() {
+    let Some((root, uw)) = begin("pieces") else { return };
 
     let mut names: Vec<String> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pieces"))
         .expect("pieces")
@@ -74,6 +144,7 @@ fn the_pieces_that_come_with_uw_hold_together() {
     }
     std::fs::write(root.join("modum/more.uw"), MORE).expect("write");
     std::fs::write(root.join("more.play"), PLAY).expect("write");
+    snippets(&root.join("modum/snippets"));
     let (ok, text) = uw(&["check", "modum"]);
     assert!(ok, "{text}");
 

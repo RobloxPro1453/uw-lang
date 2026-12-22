@@ -146,7 +146,7 @@ fn grammar_covers_newer_forms_and_manifest_ships_icon() {
     let icon = manifest["icon"].as_str().expect("icon");
     assert!(PathBuf::from(DIR).join(icon).is_file(), "{icon} is missing");
     let snippets = std::fs::read_to_string(PathBuf::from(DIR).join("snippets/uw.json")).expect("snippets");
-    for p in ["override script", "override menu", "on game", "class", "every"] {
+    for p in ["menu", "extend menu", "procedure", "screen", "every"] {
         assert!(snippets.contains(&format!("\"prefix\": \"{p}")), "snippet {p} missing");
     }
 }

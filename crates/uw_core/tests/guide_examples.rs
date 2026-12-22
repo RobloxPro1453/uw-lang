@@ -1,5 +1,5 @@
 //! G2.3: Every `uw` example under the Persistent lists (`3.1b`) and Classes (`3.1c`) headings in
-//! `docs/guide.md` and `docs/kilavuz/UW_KILAVUZU.md` must parse and lower cleanly against the kit atlas.
+//! `docs/guide-classic.md` and `docs/kilavuz/UW_KILAVUZU.md` must parse and lower cleanly against the kit atlas.
 
 use uw_atlas::Atlas;
 use uw_core::lower::{lower, CoreData};
@@ -43,8 +43,8 @@ fn class_and_persistent_list_guide_examples_compile() {
     let data = CoreData::builtin().expect("builtin CoreData");
 
     let cases = [
-        ("docs/guide.md", "### 3.1b "),
-        ("docs/guide.md", "### 3.1c "),
+        ("docs/guide-classic.md", "### 3.1b "),
+        ("docs/guide-classic.md", "### 3.1c "),
         ("docs/kilavuz/UW_KILAVUZU.md", "### 3.1b."),
         ("docs/kilavuz/UW_KILAVUZU.md", "### 3.1c."),
     ];

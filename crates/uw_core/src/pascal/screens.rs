@@ -397,7 +397,43 @@ impl Reader<'_> {
         if out.parts.is_empty() {
             return Err(Error { line: out.line, message: format!("there is nothing on `{}` yet: `label 'Hello, {{Player.name}}';`", out.name) });
         }
+        out.fits()?;
         Ok(out)
+    }
+}
+
+impl Screen {
+    /// Refuses what nobody could see: a part off the screen, and a text exactly on another one. Only places that are
+    /// plain numbers are known here; they go as in [`Screen::load`].
+    fn fits(&self) -> Result<(), Error> {
+        let number = |text: &str| text.trim().parse::<i64>().ok();
+        let (mut x, mut y) = (Some(if self.over { 20 } else { MIDDLE }), Some(TOP));
+        let mut under: Option<i64> = None;
+        let mut taken: Vec<(i64, i64, usize)> = Vec::new();
+        for part in &self.parts {
+            let own = part.at.is_some();
+            if let Some((across, up)) = &part.at {
+                x = across.as_deref().map_or(x, number);
+                y = up.as_deref().map_or(y, number);
+            } else if let Some(under) = under {
+                y = y.map(|y| y - under.max(part.tall()));
+            }
+            under = Some(part.tall());
+            let (kind, line) = (&part.kind, part.line);
+            if let Some(y) = y.filter(|y| !(0..=750).contains(y)) {
+                return Err(Error { line, message: if own { format!("this `{kind}` stands at a height of {y}, off the screen, which goes from 0 (bottom) to 750 (top)") } else { format!("there is no room left for this `{kind}`: it would stand below the screen; begin a second column before it with `at (750, {TOP})`, or put the rows in a `list`") } });
+            }
+            if let Some(x) = x.filter(|x| !(0..=1000).contains(x)) {
+                return Err(Error { line, message: format!("this `{kind}` stands at {x}, off the screen, which goes from 0 (left) to 1000 (right)") });
+            }
+            if let (Some(x), Some(y), "label" | "button" | "link", None) = (x, y, kind.as_str(), &part.when) {
+                if let Some((.., other)) = taken.iter().find(|(a, b, _)| (*a, *b) == (x, y)) {
+                    return Err(Error { line, message: format!("this `{kind}` stands exactly on the one in line {other}, at ({x}, {y})") });
+                }
+                taken.push((x, y, line));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -896,6 +932,10 @@ mod tests {
         assert!(error("screen Book;\nbegin\n  labl 'Take';\nend;\n").starts_with("line 3: `labl` cannot stand on a screen"));
         assert!(error("screen Book;\nbegin\nend;\n").starts_with("line 1: there is nothing on `Book` yet"));
         assert!(error("screen Book;\nbegin\n  label 'A' at 5;\nend;\n").contains("a place has two numbers"));
+        assert!(error("screen Book;\nbegin\n  label 'A' at (100, 900);\nend;\n").contains("off the screen, which goes from 0 (bottom)"));
+        assert!(error("screen Book;\nbegin\n  label 'A' at (1200, 100);\nend;\n").contains("stands at 1200"));
+        assert!(error(&format!("screen Book;\nbegin\n{}end;\n", "  label 'A';\n".repeat(30))).contains("there is no room left"));
+        assert!(error("screen Book;\nbegin\n  label 'A' at (100, 300);\n  label 'B' at (100, 300);\nend;\n").starts_with("line 4: this `label` stands exactly on the one in line 3"));
         assert!(error("screen Book;\nbegin\n  edit much;\nend;\n").contains("`edit Player.name;`"));
     }
 }
