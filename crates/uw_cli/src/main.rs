@@ -55,6 +55,7 @@ mod setup;
 mod tr;
 mod tui;
 mod uw_names;
+mod whereis;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -1080,9 +1081,27 @@ fn cmd_explain(args: &[String]) -> ExitCode {
             Err(message) => fail(&message),
         };
     }
-    match explain::explain(&model, &thing, common.all) {
+    // an operation by its kit name: how a mod writes it
+    let said = uw_names::said(&model.atlas, &thing);
+    let written = said.as_deref().map_or(thing.as_str(), |said| said.split('(').next().unwrap_or(said));
+    let mine = whereis::said(&dir, written, common.all);
+    let used = mine.as_ref().map(|mine| mine.used.as_str()).unwrap_or_default();
+    if let Some(mine) = mine.as_ref().filter(|mine| !mine.written.is_empty()) {
+        print!("{}\n{used}", mine.written);
+        return ExitCode::SUCCESS;
+    }
+    let told = explain::explain(&model, &thing, common.all);
+    // a word of the mod itself; what the kit has under names like it says nothing of it
+    if !used.is_empty() && told.as_ref().map_or(true, |text| text.starts_with(&format!("'{thing}' is not"))) {
+        print!("{thing}\n{used}");
+        return ExitCode::SUCCESS;
+    }
+    match told {
         Ok(text) => {
-            print!("{text}");
+            if let Some(said) = &said {
+                println!("{said}");
+            }
+            print!("{text}{}{used}", if used.is_empty() { "" } else { "\n" });
             ExitCode::SUCCESS
         }
         Err(message) => fail(&message),
