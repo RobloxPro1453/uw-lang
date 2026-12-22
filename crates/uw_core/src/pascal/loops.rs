@@ -276,7 +276,9 @@ impl Lower {
         let at = line.at;
         let wrong = |message: &str| Err(Error { line: at, message: message.into() });
         match (first(&line), line.tokens.len()) {
-            ("break" | "continue", 1) if self.loops.is_empty() => return wrong(&format!("`{}` stands in a loop: `for`, `while` or `repeat`", first(&line))),
+            // nothing is gone over: this time is over
+            ("return" | "continue", 1) if self.loops.is_empty() || first(&line) == "return" => return self.line(Line { tokens: vec![word("exit")], ..line }, out),
+            ("break", 1) if self.loops.is_empty() => return wrong(&format!("`{}` stands in a loop: `for`, `while` or `repeat`", first(&line))),
             ("continue", 1) if !self.loops.last().is_some_and(|one| one.plain) => {
                 out.extend(self.loops.last().map(|one| set(at, &one.turn, "0")));
             }

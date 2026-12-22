@@ -31,8 +31,37 @@ pub struct Told {
     pub bounds: Option<(String, String)>,
 }
 
+/// Pascal's `const` with several under it is a `const` for each, every one on its own line.
+fn const_block(text: &str) -> Option<String> {
+    let alone = |line: &str| line.split("//").next().unwrap_or("").trim_end().eq_ignore_ascii_case("const");
+    if !text.lines().any(alone) {
+        return None;
+    }
+    let mut inside = false;
+    let mut out = String::with_capacity(text.len() + 64);
+    for line in text.split_inclusive('\n') {
+        if alone(line) {
+            inside = true;
+            out.push_str(&line["const".len()..]);
+            continue;
+        }
+        let told = line.trim_start();
+        let name = told.len() - told.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len();
+        if inside && name > 0 && told[name..].trim_start().starts_with('=') {
+            out.push_str("const ");
+            out.push_str(told);
+            continue;
+        }
+        inside &= told.is_empty() || told.starts_with("//");
+        out.push_str(line);
+    }
+    Some(out)
+}
+
 /// Takes every `record …; … end;` and the mod's own `var` out of a file; what follows stays on its line.
 pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
+    let whole = const_block(text);
+    let text = whole.as_deref().unwrap_or(text);
     let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
     let mut out = text.to_owned();
     let mut told = Vec::new();

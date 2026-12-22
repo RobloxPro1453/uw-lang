@@ -68,3 +68,12 @@ fn every_document_is_on_the_map_and_every_map_entry_exists() {
         "documents not on docs/HARITA.md (add a row, or move them to docs/arsiv/): {orphans:?}"
     );
 }
+
+/// The Turkish guide shows the examples of the English one, which are the ones built (`python py/kilavuz.py`).
+#[test]
+fn the_turkish_guide_has_the_same_examples() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).expect(file).replace("\r\n", "\n");
+    let examples = |text: &str| text.split("\n```").skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(examples(&read("docs/kilavuz/REHBER.md")), examples(&read("docs/guide.md")), "run: python py/kilavuz.py");
+}

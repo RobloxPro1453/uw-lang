@@ -40,6 +40,11 @@ pub fn explain(model: &Model, query: &str, all: bool) -> Result<String, String> 
             }
             // Not in the atlas: what the kit's meaning/trap notes say about the exact name, if anything.
             let kit = anlam.section(&[query], all);
+            // `KingHarlaus`, `Troop.KingHarlaus`: the list knows it as `king_harlaus`
+            let last = uw_core::pascal::snake(query.rsplit('.').next().unwrap_or(query));
+            if last != query && model.resolve(&last).is_some() {
+                return explain(model, &last, all);
+            }
             match matches(model, query) {
                 Ok(list) => Ok(format!("{list}{}", kit_part(&kit))),
                 Err(_) if !kit.is_empty() => Ok(format!("{}\n{kit}", query.trim())),
@@ -291,6 +296,10 @@ fn matches(model: &Model, query: &str) -> Result<String, String> {
         let candidates: Vec<String> = model.atlas.all_ids().map(str::to_owned).collect();
         if let Some(candidate) = uw_diag::suggest(query, candidates.iter().map(String::as_str)) {
             let _ = write!(message, "; did you mean '{candidate}'?");
+        }
+        let shown = crate::examples::shown(query, 2);
+        if !shown.is_empty() {
+            let _ = write!(message, "\nNear it in UW:\n\n{}", shown.trim_end());
         }
         return Err(message);
     }

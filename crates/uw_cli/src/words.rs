@@ -13,9 +13,12 @@ use uw_atlas::Atlas;
 
 use crate::model::{entry_hint, kind_of};
 
+/// Names shown for one topic.
+const MOST_WORDS: usize = 25;
+
 const USAGE: &str = "usage:
-  uw words [<part of a name>] [folder] [--json] [--atlas <atlas.json>]
-      with a part of a name: what contains it, the words of UW first and what each is;
+  uw words [<topic or part of a name>] [folder] [--json] [--atlas <atlas.json>]
+      \"money\", \"every day\", \"win a battle\": lines that do it, then the words that have to do with it;
       without: list every name a .uw file may use, one per line;
       --json: {\"label\":\"praven\",\"kind\":\"name|word|field|keyword\",\"detail\":\"…\", \"table\":\"parties\"|null}
       table: the raw atlas table of a game name (parties, ...); null for word/field/keyword
@@ -544,7 +547,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut json = false;
     let mut atlas = None;
     let mut dir = None;
-    let mut query: Option<&str> = None;
+    let mut query: Option<String> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -554,13 +557,13 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 None => return crate::fail("--atlas needs a path"),
             },
             _ if dir.is_none() && std::path::Path::new(arg).is_dir() => dir = Some(PathBuf::from(arg)),
-            _ if query.is_none() && !arg.starts_with('-') => query = Some(arg),
+            _ if !arg.starts_with('-') => query = Some(query.map_or(arg.clone(), |said| format!("{said} {arg}"))),
             _ => return crate::fail(&format!("unexpected argument '{arg}'\n{USAGE}")),
         }
     }
     let dir = dir.unwrap_or_else(|| PathBuf::from("."));
     let dir = match crate::enter_home(&dir) {
-        Ok(dir) => dir,
+        Ok(dir) => crate::near_project(dir),
         Err(message) => return crate::fail(&message),
     };
     let dir = dir.canonicalize().unwrap_or(dir);
@@ -569,19 +572,38 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(message) => return crate::fail(&message),
     };
     let mut out = String::new();
-    if let Some(query) = query {
-        let part = query.to_lowercase().replace('_', "");
-        words.retain(|word| word.label.to_lowercase().replace('_', "").contains(&part));
+    if let Some(query) = &query {
+        let bare = |text: &str| text.to_lowercase().replace(['_', ' '], "");
+        let named = words.iter().any(|word| bare(&word.label).contains(&bare(query)));
+        // a topic no name has: the names of what it is called here
+        let parts: Vec<String> = if named || json { vec![bare(query)] } else { crate::examples::near(query) };
+        words.retain(|word| if named || json { bare(&word.label).contains(&parts[0]) } else { uw_core::pascal::snake(&word.label).split('_').any(|part| parts.iter().any(|near| near == part)) });
         if !json {
             let found = match open_atlas(&dir, atlas) {
-                Ok(atlas) => crate::uw_names::matching(&atlas, query),
+                Ok(atlas) => {
+                    let exact = crate::uw_names::matching(&atlas, query);
+                    let near = || parts.iter().flat_map(|part| crate::uw_names::matching(&atlas, part).into_iter().take(6)).collect();
+                    if exact.is_empty() { near() } else { exact }
+                }
                 Err(message) => return crate::fail(&message),
             };
-            if found.is_empty() && words.is_empty() {
-                return crate::fail(&format!("no name contains `{query}`"));
+            let shown = crate::examples::shown(query, 3);
+            if found.is_empty() && words.is_empty() && shown.is_empty() {
+                return crate::fail(&format!("nothing here has to do with `{query}`; try another word for it"));
             }
-            for (name, what) in found {
+            out.push_str(&shown);
+            let mut seen = BTreeSet::new();
+            for (name, what) in found.into_iter().filter(|(name, what)| seen.insert(format!("{name}{what}"))).take(MOST_WORDS) {
                 out.push_str(&format!("{name:<44} {what}\n"));
+            }
+            words.retain(|word| word.kind != "keyword");
+            let more = words.len().saturating_sub(MOST_WORDS);
+            words.truncate(MOST_WORDS);
+            for word in words.drain(..) {
+                out.push_str(&format!("{:<44} {}\n", uw_core::pascal::camel(&word.label, true), word.detail.trim_start_matches("oyun adı: ")));
+            }
+            if more > 0 {
+                out.push_str(&format!("… {more} more names; say more of the name to see fewer\n"));
             }
         }
     }

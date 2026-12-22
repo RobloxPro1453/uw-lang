@@ -1,0 +1,37 @@
+# What people ask for, and what it is called in UW. A line is one topic: any of its words finds the others; the first
+# is the word that stands in UW's own lines.
+# Read by `uw words <topic>` (crates/uw_cli/src/examples.rs).
+gold money denar denars coin coins cash wealth rich pay cost price buy sell wage wages salary debt loan bank
+every day days week weeks month daily weekly timer time hour hours clock later delay
+option choice choose menu select pick answer button
+talk conversation dialog dialogue speak say reply chat
+victory win won battles defeat lose lost
+party troops army soldiers men warband company caravan bandits
+spawn create appear place
+quest mission task job journal notes
+var variable save remember store global
+screen window panel gui ui hud presentation
+random chance luck dice probability
+heal health hp hitpoints hurt wound wounded injury
+fight battle combat arena duel challenge
+key press keyboard hotkey
+hud stamina sprint energy meter bar
+kill killed kills death dead
+relation relations friend friendship enemy diplomacy war peace faction kingdom
+item items weapon armor armour sword inventory equipment loot
+troop soldier unit recruit hire
+text string message write print show display
+jump goto go open enter travel
+record list array collection many table
+for loop repeat while each all
+if when condition check compare
+procedure function script method call define
+every event trigger happens
+test try debug play
+renown fame reputation honor honour
+town city castle village center settlement
+lord lords king kings lady vassal noble
+sound music play
+image picture mesh icon portrait face
+skill skills attribute strength agility level experience xp
+record type types field property slot

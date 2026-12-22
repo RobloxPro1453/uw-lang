@@ -258,7 +258,7 @@ Complete change log: [CHANGELOG.md](CHANGELOG.md).
 |---|---|
 | [Writing a mod in UW (EN)](docs/guide.md) | The language, by examples that are built and tested |
 | [Classic syntax (EN)](docs/guide-classic.md) | The older `{ }` syntax |
-| [Kullanıcı Kılavuzu (TR)](docs/kilavuz/UW_KILAVUZU.md) | Comprehensive Turkish reference manual |
+| [UW ile mod yazmak (TR)](docs/kilavuz/REHBER.md) | The same guide in Turkish |
 | [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | Crate architecture, build stages, and multi-tier testing guide |
 | [Examples](examples/) | Reference projects (`alex`, `company`, `merchant`, `parite_1`–`parite_3`) |
 | [VS Code Extension](editors/vscode) | Grammar, completion, diagnostics, and hover integration (`.vsix` in Releases) |

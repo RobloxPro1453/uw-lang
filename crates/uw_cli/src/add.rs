@@ -45,6 +45,14 @@ fn about(files: &Files) -> String {
     texts.filter_map(|(_, bytes)| std::str::from_utf8(bytes).ok()?.lines().next()?.strip_prefix("//").map(|line| line.trim().to_owned())).next().unwrap_or_default()
 }
 
+/// The pieces for `uw words`: name, what it is, and its text.
+pub fn texts() -> impl Iterator<Item = (&'static str, String, &'static str)> {
+    OURS.iter().flat_map(|(name, files)| {
+        let about = ours(name).map(|files| about(&files)).unwrap_or_default();
+        files.iter().filter(|(file, _)| file.ends_with(".uw")).map(move |(_, text)| (*name, about.clone(), *text))
+    })
+}
+
 fn ours(name: &str) -> Option<Files> {
     let (_, files) = OURS.iter().find(|(own, _)| *own == name)?;
     Some(files.iter().map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec())).collect())
