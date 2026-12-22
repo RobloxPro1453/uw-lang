@@ -390,8 +390,8 @@ impl Robot {
 
 /// The records the modder wrote or changed, by their full names (`trp_x`, `mnu_x`, `script_x`).
 #[derive(Debug, Default)]
-struct Mine {
-    records: BTreeSet<String>,
+pub(super) struct Mine {
+    pub(super) records: BTreeSet<String>,
     /// Lines of talk, by what they say.
     lines: BTreeSet<String>,
     /// `mnu_camp option rest`, the new ones only.
@@ -399,7 +399,7 @@ struct Mine {
 }
 
 impl Mine {
-    fn of(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Mine {
+    pub(super) fn of(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Mine {
         let mut mine = Mine::default();
         for (table, list) in records {
             let native: &[uw_atlas::Entry] = atlas.tables.get(table).map(|table| table.entries.as_slice()).unwrap_or_default();
@@ -416,10 +416,12 @@ impl Mine {
             }
             let Some(prefix) = prefix_of(atlas, table) else { continue };
             let known: HashMap<&str, &Json> = native.iter().filter_map(|entry| Some((items(&entry.value)?.first()?.as_str()?, &entry.value))).collect();
+            // two records of the game may share a name
+            let doubled: BTreeSet<String> = native.iter().filter(|entry| entry.dup.is_some()).map(|entry| entry.value.to_string()).collect();
             for record in list {
                 let Some(name) = items(record).and_then(|fields| fields.first()).and_then(Json::as_str) else { continue };
                 let was = known.get(name);
-                if was.is_some_and(|was| *was == record) {
+                if was.is_some_and(|was| *was == record) || doubled.contains(&record.to_string()) {
                     continue;
                 }
                 let full = format!("{prefix}{}", identifier(name));
@@ -652,6 +654,11 @@ fn parse(args: &[String]) -> Result<Wants, String> {
     Ok(wants)
 }
 
+/// The records of what the project stands on.
+pub(super) fn game(atlas: &Atlas) -> BTreeMap<String, Vec<Json>> {
+    atlas.tables.iter().map(|(name, table)| (name.clone(), table.entries.iter().map(|entry| entry.value.clone()).collect())).collect()
+}
+
 /// `uw test [folder]`.
 pub fn cmd(args: &[String]) -> ExitCode {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
@@ -674,7 +681,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     println!("A robot plays your mod, and the game without it, to tell the two apart...");
     let begun = Instant::now();
-    let game: BTreeMap<String, Vec<Json>> = atlas.tables.iter().map(|(name, table)| (name.clone(), table.entries.iter().map(|entry| entry.value.clone()).collect())).collect();
+    let game = game(&atlas);
     let nothing = Mine::default();
     let names = Names::new(&atlas, &tables);
     let (with, without) = std::thread::scope(|scope| {
@@ -696,7 +703,9 @@ pub fn cmd(args: &[String]) -> ExitCode {
 fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants, nothing: &Mine) -> Walk {
     let kept = wants.dir.join("target").join("uw-play").join("game.json");
     let program = std::env::current_exe().and_then(std::fs::metadata).and_then(|about| about.modified()).ok();
-    let stamp = format!("{:?} {} {} {} {program:?}", atlas.kit_hash, wants.days, wants.steps, wants.seed);
+    let mut mark = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&serde_json::to_string(records).unwrap_or_default(), &mut mark);
+    let stamp = format!("{:x} {} {} {} {program:?}", std::hash::Hasher::finish(&mark), wants.days, wants.steps, wants.seed);
     if let Ok(text) = std::fs::read_to_string(&kept)
         && let Some((first, rest)) = text.split_once('\n')
         && first == stamp

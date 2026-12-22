@@ -140,6 +140,9 @@ const USAGE: &str = "usage:
       a robot plays the mod: it makes every choice it finds in menus and conversations and lets days pass,
       then names what broke, the file and line, and the shortest way to see it yourself; what the game does
       without the mod is left out (--all shows it); *.play files of the project run first as your own tests
+  uw balance [folder] [--days <n>] [--all]
+      sets the mod's troops beside the game's of the same wage and its items beside the game's of the same
+      worth, names what stands out, and what some quiet days do to the player's purse with and without the mod
   uw sim <scenario.json> | uw sim --list
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error;
@@ -310,6 +313,7 @@ fn main() -> ExitCode {
         Some("sim") => sim::cmd(&args[1..]),
         Some("play") => play::cmd(&args[1..]),
         Some("test") => play::robot::cmd(&args[1..]),
+        Some("balance") => play::balance::cmd(&args[1..]),
         Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),

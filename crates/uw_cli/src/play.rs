@@ -27,6 +27,7 @@ use uw_decomp::items;
 use uw_sim::host::{takes_string, Host, PartyTemplate};
 use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
 
+pub mod balance;
 pub mod robot;
 
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
@@ -184,10 +185,14 @@ fn int(value: Option<&Json>) -> i64 {
     big(value) as i64
 }
 
+/// The low 128 bits of a whole number: a troop's level stands below bits the kit sets above them.
 fn big(value: Option<&Json>) -> u128 {
     match value {
         Some(Json::Number(n)) => match n.to_string().parse::<i128>() {
             Ok(n) => n as u128,
+            Err(_) if n.to_string().bytes().all(|b| b.is_ascii_digit()) => {
+                n.to_string().bytes().fold(0, |sum: u128, digit| sum.wrapping_mul(10).wrapping_add((digit - b'0').into()))
+            }
             Err(_) => n.as_f64().unwrap_or(0.0) as i128 as u128,
         },
         _ => 0,
@@ -1871,6 +1876,14 @@ pub(super) mod tests {
         let mut play = game(false);
         all(&mut play, &["save", "wait 3 days", "expect $days = 3", "expect $once = 1", "expect day = 4"]);
         all(&mut play, &["load", "expect $days = 0", "expect hours = 0", "wait 2 hours", "expect $once = 0", "wait 1 hour", "expect $once = 1"]);
+    }
+
+    #[test]
+    fn a_level_is_read_below_the_bits_above_it() {
+        // `str_7|agi_5|int_4|cha_4|level(28)` of the kit
+        let packed: Json = serde_json::from_str("365375409417796321281155824044914406892251645191").unwrap();
+        assert_eq!((big(Some(&packed)) >> 32) & 0xff, 28);
+        assert_eq!(big(Some(&json!(-1))), u128::MAX);
     }
 
     #[test]
