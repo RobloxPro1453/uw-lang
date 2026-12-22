@@ -1,0 +1,1617 @@
+//! `uw play [folder]`: a project's own logic, played in the terminal without opening Warband.
+//!
+//! The final tables of the project (the same ones `uw build` writes) are loaded into [`uw_sim::Vm`],
+//! `script_game_start` runs, and the player walks through menus, conversations and days with typed commands.
+//! Nothing here knows a mechanic of any mod: only what the engine itself does with the tables.
+//!
+//! What the terminal cannot do is said, not hidden: 3D scenes are answered with `win` / `lose` / `leave`,
+//! parties do not move on their own, and `problems` lists every operation the simulator does not carry out.
+//!
+//! Assumptions about the engine (the kit does not settle them):
+//! - a simple trigger first fires one interval after the start; a trigger with interval 0 (every frame in the
+//!   game) fires once per hour here;
+//! - after a menu option that opens nothing, the same menu is shown again without running its opening block;
+//! - `start_map_conversation` begins in `event_triggered` from a trigger (module_dialogs.py) and in `start` from a menu.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::rc::Rc;
+
+use serde_json::Value as Json;
+use uw_atlas::Atlas;
+use uw_decomp::items;
+use uw_sim::host::{takes_string, Host, PartyTemplate};
+use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
+
+const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
+
+const HELP: &str = "\
+menus    menu <name>, camp, <number> picks an option, look shows it again
+people   talk <troop or party> [from <state>], bye
+map      go <party>, wait <n> hours|days
+scenes   win, lose, leave (when a scene or battle starts)
+look     see gold | $global | <troop> | <party> | <faction> | <quest>, find <word>
+change   set gold|$global <n>, run <script> [numbers or names], do <operation> [arguments]
+test     expect <thing> <op> <value>   (= != < > <= >=)
+         expect text \"...\", expect no text \"...\", expect option \"...\", expect menu = <name>
+         things: gold, gold of X, $global, reg0, hours, day, relation A and B, quest X, troops X, item X,
+         size of <party>, skill <name> of X, slot <n> of X, problems
+other    problems, save, load, quit";
+
+/// Warband's operation flags (header_operations.py: neg, this_or_next).
+const NEG: u64 = 0x8000_0000;
+const THIS_OR_NEXT: u64 = 0x4000_0000;
+/// `ti_once` (header_triggers.py).
+const ONCE: f64 = 100_000_000.0;
+/// Dialog partner flags (header_dialogs.py).
+const ANYONE: u64 = 0xfff;
+const PLYR: u64 = 0x1_0000;
+const PARTY_TPL: u64 = 0x2_0000;
+/// Longest chain of menus or lines that open each other before play gives up.
+const CHAIN: usize = 60;
+/// Operations one block may run; the game has no limit, so this only catches endless loops.
+const STEPS: usize = 5_000_000;
+
+type Block = Rc<Vec<Op>>;
+
+struct MenuOption {
+    name: String,
+    condition: Block,
+    text: String,
+    consequence: Block,
+}
+
+struct Menu {
+    name: String,
+    text: String,
+    opening: Block,
+    options: Vec<MenuOption>,
+}
+
+struct Line {
+    partner: u64,
+    state: String,
+    condition: Block,
+    text: String,
+    to: String,
+    consequence: Block,
+}
+
+struct Trigger {
+    name: String,
+    check: f64,
+    delay: f64,
+    rearm: f64,
+    condition: Block,
+    consequence: Block,
+}
+
+struct Mission {
+    triggers: Vec<Trigger>,
+}
+
+/// Everything about the module that does not change while it is played.
+struct World {
+    atlas: Atlas,
+    /// `trp_player` -> 0, over every table.
+    ids: BTreeMap<String, i64>,
+    /// Table -> ids in order, with their prefix.
+    names: BTreeMap<String, Vec<String>>,
+    /// Shown name of a record, by its full id.
+    shown: BTreeMap<String, String>,
+    menus: Vec<Menu>,
+    lines: Vec<Line>,
+    triggers: Vec<Trigger>,
+    missions: Vec<Mission>,
+    skills: Vec<String>,
+}
+
+#[derive(Clone)]
+struct Clock {
+    /// When a trigger is checked next; infinite once it is spent.
+    next: f64,
+    /// When its delayed consequences run.
+    due: Option<f64>,
+}
+
+#[derive(Clone)]
+enum Screen {
+    Map,
+    Menu { id: usize, options: Vec<usize> },
+    Talk { options: Vec<(usize, i64, String)>, menu: Option<usize> },
+    Scene { mission: Option<usize>, menu: Option<usize> },
+}
+
+/// What the last printed state was, so only changes are said.
+#[derive(Clone, Default)]
+struct Seen {
+    gold: i64,
+    members: BTreeMap<i64, i64>,
+    active: BTreeSet<i64>,
+    succeeded: BTreeSet<i64>,
+    failed: BTreeSet<i64>,
+    boxes: usize,
+    questions: usize,
+    problems: usize,
+}
+
+#[derive(Clone)]
+struct State {
+    vm: Vm,
+    clocks: Vec<Clock>,
+    screen: Screen,
+    seen: Seen,
+    /// Hours a `rest_for_hours` still has to pass.
+    rest: i64,
+}
+
+struct Play {
+    world: Rc<World>,
+    now: State,
+    saved: Option<State>,
+    /// What was shown since the last command that did something; `expect text` reads it.
+    heard: String,
+    quiet: bool,
+    /// Set by `--strict` at the first problem.
+    stopped: Option<String>,
+}
+
+fn text(value: Option<&Json>) -> String {
+    value.and_then(Json::as_str).unwrap_or_default().to_owned()
+}
+
+/// A whole number of any size the kit writes, cut to the simulator's 64 bits.
+fn int(value: Option<&Json>) -> i64 {
+    big(value) as i64
+}
+
+fn big(value: Option<&Json>) -> u128 {
+    match value {
+        Some(Json::Number(n)) => match n.to_string().parse::<i128>() {
+            Ok(n) => n as u128,
+            Err(_) => n.as_f64().unwrap_or(0.0) as i128 as u128,
+        },
+        _ => 0,
+    }
+}
+
+/// The 4-bit fields of a decimal number longer than 128 bits (a troop's packed skills).
+fn nibbles(value: Option<&Json>) -> Vec<i64> {
+    let Some(Json::Number(n)) = value else { return Vec::new() };
+    let mut digits: Vec<u32> = n.to_string().bytes().filter_map(|b| (b as char).to_digit(10)).collect();
+    let mut out = Vec::new();
+    while digits.iter().any(|d| *d != 0) && out.len() < 80 {
+        let mut rest = 0;
+        for digit in &mut digits {
+            let whole = rest * 10 + *digit;
+            *digit = whole / 16;
+            rest = whole % 16;
+        }
+        out.push(rest as i64);
+    }
+    out
+}
+
+fn float(value: Option<&Json>) -> f64 {
+    value.and_then(Json::as_f64).unwrap_or(0.0)
+}
+
+/// Turns the tables' records into the simulator's form.
+struct Loader<'a> {
+    ids: BTreeMap<String, i64>,
+    ops: BTreeMap<u64, String>,
+    constants: BTreeMap<&'a str, i64>,
+    strings: BTreeMap<i64, String>,
+    quick: BTreeMap<String, i64>,
+    unknown: BTreeSet<String>,
+}
+
+impl<'a> Loader<'a> {
+    fn new(atlas: &'a Atlas) -> Self {
+        let known: BTreeSet<&str> = uw_sim::supported_ops().iter().copied().collect();
+        let mut ops: BTreeMap<u64, String> = BTreeMap::new();
+        for op in &atlas.ops {
+            // several names can share a code: keep the one the simulator knows
+            if !ops.contains_key(&op.code) || known.contains(op.name.as_str()) {
+                ops.insert(op.code, op.name.clone());
+            }
+        }
+        let constants = atlas.constants.iter().filter_map(|c| Some((c.name.as_str(), c.value.as_i64()?))).collect();
+        Loader {
+            ids: BTreeMap::new(),
+            ops,
+            constants,
+            strings: BTreeMap::new(),
+            quick: BTreeMap::new(),
+            unknown: BTreeSet::new(),
+        }
+    }
+
+    fn arg(&mut self, op: &str, index: usize, value: &Json) -> Arg {
+        let string = takes_string(op, index);
+        match value {
+            Json::Number(_) => {
+                let n = int(Some(value));
+                // `reg0` is the number `opmask_register | 0` in the kit (header_common.py)
+                if n > 0 && n >> 56 == 1 { Arg::Reg((n & 0x7f) as u8) } else { Arg::Int(n) }
+            }
+            Json::String(s) => self.name_arg(op, index, s, string),
+            other => {
+                // a one-element tuple or an expression the kit wrote as a list
+                let inner = items(other).and_then(|list| list.first()).cloned();
+                inner.map_or(Arg::Int(0), |inner| self.arg(op, index, &inner))
+            }
+        }
+    }
+
+    fn name_arg(&mut self, op: &str, index: usize, s: &str, string: bool) -> Arg {
+        let numbered = |prefix: &str| s.strip_prefix(prefix).and_then(|n| n.parse::<u8>().ok()).filter(|n| *n < 128);
+        if s.starts_with('$') {
+            return Arg::Global(s.to_owned());
+        }
+        if s.starts_with(':') {
+            return Arg::Local(s.to_owned());
+        }
+        if let Some(n) = numbered("reg") {
+            return Arg::Reg(n);
+        }
+        if s.starts_with('@') {
+            if string {
+                return Arg::Text(s.to_owned());
+            }
+            let next = 1_000_000 + self.quick.len() as i64;
+            let id = *self.quick.entry(s.to_owned()).or_insert(next);
+            self.strings.insert(id, s.to_owned());
+            return Arg::Int(id);
+        }
+        if op == "call_script" && index == 0 {
+            return Arg::Name(s.to_owned());
+        }
+        if let Some(id) = self.ids.get(s) {
+            return match self.strings.get(id) {
+                Some(text) if string && s.starts_with("str_") => Arg::Text(text.clone()),
+                _ => Arg::Int(*id),
+            };
+        }
+        if let Some(n) = numbered("s") {
+            return if string { Arg::Name(s.to_owned()) } else { Arg::Int(n.into()) };
+        }
+        if let Some(n) = numbered("pos") {
+            return Arg::Int(n.into());
+        }
+        if let Some(value) = self.constants.get(s) {
+            return Arg::Int(*value);
+        }
+        self.unknown.insert(s.to_owned());
+        Arg::Name(s.to_owned())
+    }
+
+    fn op(&mut self, statement: &Json) -> Option<Op> {
+        let (code, args) = match statement {
+            Json::Number(n) => (n.as_u64()?, &[][..]),
+            other => {
+                let parts = items(other)?;
+                (parts.first()?.as_u64()?, &parts[1..])
+            }
+        };
+        let bare = code & !(NEG | THIS_OR_NEXT);
+        let name = self.ops.get(&bare).cloned().unwrap_or_else(|| format!("operation {bare}"));
+        let args = args.iter().enumerate().map(|(i, value)| self.arg(&name, i, value)).collect();
+        Some(Op { name, args, neg: code & NEG != 0, this_or_next: code & THIS_OR_NEXT != 0 })
+    }
+
+    fn block(&mut self, value: Option<&Json>) -> Block {
+        let statements = value.and_then(items).cloned().unwrap_or_default();
+        Rc::new(statements.iter().filter_map(|statement| self.op(statement)).collect())
+    }
+
+    /// A reference inside a record: a number, or a name with or without its table's prefix.
+    fn reference(&self, value: Option<&Json>, prefix: &str) -> i64 {
+        match value {
+            Some(Json::String(s)) => {
+                self.ids.get(s).or_else(|| self.ids.get(&format!("{prefix}{s}"))).copied().unwrap_or(0)
+            }
+            other => int(other),
+        }
+    }
+
+    fn trigger(&mut self, name: String, fields: &[Json]) -> Trigger {
+        Trigger {
+            name,
+            check: float(fields.first()),
+            delay: float(fields.get(1)),
+            rearm: float(fields.get(2)),
+            condition: self.block(fields.get(3)),
+            consequence: self.block(fields.get(4)),
+        }
+    }
+}
+
+/// The prefix a table's records are referred to with (`mnu_`, `mt_`), which is not always its id's (`menu_`).
+fn prefix_of(atlas: &Atlas, table: &str) -> Option<String> {
+    let table = atlas.tables.get(table)?;
+    table.ref_tag.as_ref().map(|tag| format!("{tag}_")).or_else(|| table.id_prefix.clone())
+}
+
+fn position(x: f64, y: f64) -> Pos {
+    Pos { x_um: (x * 1e6) as i64, y_um: (y * 1e6) as i64, ..Pos::default() }
+}
+
+/// Loads the final tables into a fresh simulator.
+fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: bool) -> (World, Vm) {
+    let empty = Vec::new();
+    let mut vm = Vm::new();
+    vm.apply_seed(uw_sim::Seed::new().rng_seed(seed));
+    vm.step_limit = STEPS;
+    let mut host = Host { strict, ..Host::default() };
+    host.conditions = atlas.ops.iter().filter(|op| op.can_fail).map(|op| op.name.clone()).collect();
+
+    let mut names: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut shown = BTreeMap::new();
+    let mut loader = Loader::new(&atlas);
+    for (table, list) in records {
+        let Some(prefix) = prefix_of(&atlas, table) else { continue };
+        let mut full = Vec::with_capacity(list.len());
+        for (index, record) in list.iter().enumerate() {
+            let id = format!("{prefix}{}", text(items(record).and_then(|fields| fields.first())));
+            // the engine's ID files keep the last record of a doubled name
+            loader.ids.insert(id.clone(), index as i64);
+            vm.bind_name(id.clone(), index as i64);
+            let display = text(items(record).and_then(|fields| fields.get(1)));
+            if !display.is_empty() {
+                shown.insert(id.clone(), display.trim_start_matches("{!}").to_owned());
+            }
+            full.push(id);
+        }
+        names.insert(table.clone(), full);
+    }
+    let rows = |table: &str| {
+        let list = records.get(table).unwrap_or(&empty);
+        list.iter().enumerate().filter_map(|(i, record)| Some((i as i64, items(record)?.as_slice())))
+    };
+    for (id, fields) in rows("strings") {
+        loader.strings.insert(id, text(fields.get(1)));
+    }
+
+    for (id, f) in rows("factions") {
+        vm.faction_names.insert(id, text(f.get(1)));
+        // module_factions.py: coherence is the relation of the faction with its own members
+        vm.set_relation(id, id, (float(f.get(3)) * 100.0).round() as i64);
+        for pair in f.get(4).and_then(items).unwrap_or(&empty) {
+            let Some(pair) = items(pair) else { continue };
+            let other = loader.reference(pair.first(), "fac_");
+            let value = (float(pair.get(1)) * 100.0).round() as i64;
+            vm.set_relation(id, other, value);
+            vm.set_relation(other, id, value);
+        }
+        if let Some(color) = f.get(6) {
+            vm.faction_colors.insert(id, int(Some(color)));
+        }
+    }
+    for (id, f) in rows("items") {
+        vm.item_names.insert(id, text(f.get(1)));
+        vm.item_name_plurals.insert(id, text(f.get(1)));
+        let flags = int(f.get(3));
+        vm.item_flags.insert(id, flags);
+        vm.item_types.insert(id, flags & 0xff);
+        vm.item_capabilities.insert(id, int(f.get(4)));
+        vm.item_values.insert(id, int(f.get(5)));
+        vm.item_stats.insert(id, uw_sim::ItemStats::from_packed(big(f.get(6))));
+        vm.item_modifier_bits.insert(id, int(f.get(7)));
+    }
+    for (id, f) in rows("troops") {
+        vm.troop_names.insert(id, text(f.get(1)));
+        vm.troop_name_plurals.insert(id, text(f.get(2)));
+        let flags = int(f.get(3));
+        if flags & 0x10 != 0 {
+            vm.hero_troops.insert(id);
+        }
+        vm.set_troop_faction(id, loader.reference(f.get(6), "fac_"));
+        let packed = big(f.get(8));
+        vm.troop_levels.insert(id, ((packed >> 32) & 0xff) as i64);
+        let proficiencies = big(f.get(9));
+        let skills = nibbles(f.get(10));
+        let state = vm.troop_state_mut(id);
+        state.flags = flags;
+        state.gender = flags & 0xf;
+        for n in 0..4 {
+            state.attributes.insert(n, ((packed >> (8 * n)) & if n == 0 { 0x7f } else { 0xff }) as i64);
+        }
+        for n in 0..7 {
+            state.proficiencies.insert(n, ((proficiencies >> (10 * n)) & 0x3ff) as i64);
+        }
+        for (n, level) in skills.into_iter().enumerate() {
+            state.skills.insert(n as i64, level);
+        }
+        // the first ten places are what the troop wears; the record only fills the bag
+        for (n, item) in f.get(7).and_then(items).unwrap_or(&empty).iter().enumerate() {
+            let item = items(item).and_then(|pair| pair.first()).unwrap_or(item);
+            let item = loader.reference(Some(item), "itm_");
+            let slot = uw_sim::TroopInventorySlot { item, ..Default::default() };
+            state.inventory.insert(uw_sim::TROOP_EQUIPMENT_SLOTS + n as i64, slot);
+        }
+    }
+    for (id, f) in rows("quests") {
+        vm.quest_names.insert(id, text(f.get(1)));
+    }
+    for (id, f) in rows("party_templates") {
+        let stacks = f.get(6).and_then(items).unwrap_or(&empty).iter().filter_map(items).map(|s| {
+            let least = int(s.get(1));
+            // pmf_is_prisoner = 1 (header_parties.py)
+            (loader.reference(s.first(), "trp_"), least, s.get(2).map_or(least, |most| int(Some(most))), int(s.get(3)) & 1 != 0)
+        });
+        let template = PartyTemplate {
+            name: text(f.get(1)),
+            flags: int(f.get(2)),
+            faction: loader.reference(f.get(4), "fac_"),
+            stacks: stacks.collect(),
+        };
+        host.templates.insert(id, template);
+    }
+    for (id, f) in rows("parties") {
+        vm.parties.push(id);
+        vm.party_names.insert(id, text(f.get(1)));
+        let flags = int(f.get(2));
+        // pf_disabled (header_parties.py)
+        if flags & 0x100 != 0 {
+            vm.v09.party_disabled.insert(id);
+        }
+        let state = vm.party_state_mut(id);
+        state.flags = flags;
+        state.icon = flags & 0xff;
+        state.template_id = loader.reference(f.get(4), "pt_");
+        state.faction = loader.reference(f.get(5), "fac_");
+        if let Some(at) = f.get(9).and_then(items) {
+            vm.set_party_position(id, position(float(at.first()), float(at.get(1))));
+        }
+        for stack in f.get(10).and_then(items).unwrap_or(&empty) {
+            let Some(stack) = items(stack) else { continue };
+            let one = PartyStack { troop: loader.reference(stack.first(), "trp_"), count: int(stack.get(1)), wounded: 0 };
+            let table = if int(stack.get(2)) & 1 != 0 { &mut vm.party_prisoner_stacks } else { &mut vm.party_member_stacks };
+            table.entry(id).or_default().push(one);
+        }
+    }
+    vm.v09.next_spawn_party_id = vm.parties.len() as i64;
+
+    for (id, f) in rows("scripts") {
+        let name = text(f.first());
+        // `(name, block)`, or `(name, can fail, block)` as header_scripts allows
+        let block = loader.block(f[1..].iter().find(|field| items(field).is_some()));
+        host.script_names.insert(id, name.clone());
+        vm.add_script(name, block.as_ref().clone());
+    }
+    let mut menus = Vec::new();
+    for (_, f) in rows("menus") {
+        let mut options = Vec::new();
+        for option in f.get(5).and_then(items).unwrap_or(&empty) {
+            let Some(o) = items(option) else { continue };
+            options.push(MenuOption {
+                name: text(o.first()),
+                condition: loader.block(o.get(1)),
+                text: text(o.get(2)),
+                consequence: loader.block(o.get(3)),
+            });
+        }
+        menus.push(Menu { name: format!("mnu_{}", text(f.first())), text: text(f.get(2)), opening: loader.block(f.get(4)), options });
+    }
+    let mut lines = Vec::new();
+    for (_, f) in rows("dialogs") {
+        let partner = match f.first() {
+            Some(Json::String(s)) => s
+                .split('|')
+                .map(|part| loader.ids.get(part).or_else(|| loader.constants.get(part)).copied().unwrap_or(0) as u64)
+                .fold(0, |all, part| all | part),
+            other => int(other) as u64,
+        };
+        lines.push(Line {
+            partner,
+            state: text(f.get(1)),
+            condition: loader.block(f.get(2)),
+            text: text(f.get(3)),
+            to: text(f.get(4)),
+            consequence: loader.block(f.get(5)),
+        });
+    }
+    let mut triggers = Vec::new();
+    for (i, f) in rows("simple_triggers") {
+        let consequence = loader.block(f.get(1));
+        let check = float(f.first());
+        triggers.push(Trigger { name: format!("simple trigger {i} (every {check} h)"), check, delay: 0.0, rearm: 0.0, condition: Block::default(), consequence });
+    }
+    for (i, f) in rows("triggers") {
+        triggers.push(loader.trigger(format!("trigger {i}"), f));
+    }
+    let mut missions = Vec::new();
+    for (_, f) in rows("mission_templates") {
+        let name = format!("mt_{}", text(f.first()));
+        let list = f.get(5).and_then(items).unwrap_or(&empty).iter().filter_map(items).enumerate();
+        let triggers = list.map(|(i, t)| loader.trigger(format!("{name} trigger {i}"), t)).collect();
+        missions.push(Mission { triggers });
+    }
+    let skills = rows("skills").map(|(_, f)| text(f.first())).collect();
+
+    host.game_strings = loader.strings;
+    for name in loader.unknown {
+        host.context = vec!["tables".to_owned()];
+        host.problem(format!("unknown name '{name}'"));
+    }
+    host.context.clear();
+    let ids = loader.ids;
+    vm.host = Some(host);
+    (World { atlas, ids, names, shown, menus, lines, triggers, missions, skills }, vm)
+}
+
+/// `Hello World` -> `hello_world`, the way names are written in a project.
+fn plain(text: &str) -> String {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    words.join("_")
+}
+
+impl World {
+    /// The record a typed name means, looked for in `tables` in order: a kit id with or without its prefix, the
+    /// project's own name for it, or the name shown in the game.
+    fn find(&self, typed: &str, tables: &[&str]) -> Result<(String, i64), String> {
+        let typed = typed.trim().trim_matches('"');
+        let word = plain(typed);
+        let in_tables = |id: &str| tables.iter().any(|t| self.names.get(*t).is_some_and(|list| list.iter().any(|n| n == id)));
+        for name in [typed, word.as_str()] {
+            if let Some(reference) = self.atlas.reference_for(name)
+                && in_tables(reference)
+            {
+                return Ok((reference.to_owned(), self.ids[reference]));
+            }
+            if in_tables(name) {
+                return Ok((name.to_owned(), self.ids[name]));
+            }
+        }
+        for table in tables {
+            let Some(prefix) = prefix_of(&self.atlas, table) else { continue };
+            let full = format!("{prefix}{word}");
+            if in_tables(&full) {
+                return Ok((full.clone(), self.ids[&full]));
+            }
+        }
+        let every = || tables.iter().filter_map(|t| self.names.get(*t)).flatten();
+        if let Some(id) = every().find(|id| self.shown.get(*id).is_some_and(|s| plain(s) == word)) {
+            return Ok((id.clone(), self.ids[id]));
+        }
+        let near: Vec<&str> = every().filter(|id| self.matches(id, &word)).take(6).map(|id| self.name(id)).collect();
+        Err(match near.is_empty() || word.is_empty() {
+            true => format!("no {} called '{typed}'", tables.join(" or ")),
+            false => format!("no '{typed}'; did you mean: {}", near.join(", ")),
+        })
+    }
+
+    fn matches(&self, id: &str, word: &str) -> bool {
+        id.contains(word)
+            || self.atlas.game_name(id).is_some_and(|n| n.contains(word))
+            || self.shown.get(id).is_some_and(|s| plain(s).contains(word))
+    }
+
+    /// What a record is called in the project.
+    fn name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.atlas.game_name(id).unwrap_or(id)
+    }
+
+    fn name_at(&self, table: &str, id: i64) -> String {
+        let full = usize::try_from(id).ok().and_then(|id| self.names.get(table)?.get(id));
+        full.map_or_else(|| format!("{table} {id}"), |full| self.name(full).to_owned())
+    }
+}
+
+fn number(word: &str) -> Option<i64> {
+    word.replace('_', "").parse().ok()
+}
+
+impl Play {
+    fn new(world: World, vm: Vm) -> Self {
+        let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
+        let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
+        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0 };
+        let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None };
+        play.now.seen.members = play.members();
+        play
+    }
+
+    fn say(&mut self, line: impl AsRef<str>) {
+        let line = line.as_ref();
+        self.heard.push_str(line);
+        self.heard.push('\n');
+        if !self.quiet {
+            println!("{line}");
+        }
+    }
+
+    fn vm(&mut self) -> &mut Vm {
+        &mut self.now.vm
+    }
+
+    /// Text as the game shows it: registers, the player's name, `{sir/madam}` and line breaks (`^`).
+    fn shown(&self, raw: &str) -> String {
+        let vm = &self.now.vm;
+        let mut left = uw_sim::fmt_str::format_string(raw, &vm.regs, &vm.strings);
+        let player = vm.troop_names.get(&0).cloned().unwrap_or_default();
+        left = left.replace("{playername}", &player);
+        let female = vm.troop_state(0).gender == 1;
+        let mut out = String::new();
+        while let Some(open) = left.find('{') {
+            let Some(close) = left[open..].find('}').map(|at| at + open) else { break };
+            out.push_str(&left[..open]);
+            match left[open + 1..close].split_once('/') {
+                Some((man, woman)) => out.push_str(if female { woman } else { man }),
+                None => out.push_str(&left[open..=close]),
+            }
+            left = left[close + 1..].to_owned();
+        }
+        out.push_str(&left);
+        out.replace('^', "\n")
+    }
+
+    fn members(&self) -> BTreeMap<i64, i64> {
+        let mut found = BTreeMap::new();
+        for stack in self.now.vm.party_member_stacks.get(&0).into_iter().flatten() {
+            *found.entry(stack.troop).or_insert(0) += stack.count;
+        }
+        found
+    }
+
+    /// Runs one block as `record`; a block that broke off counts as not holding.
+    fn run(&mut self, record: &str, ops: &[Op]) -> bool {
+        if ops.is_empty() {
+            return true;
+        }
+        let vm = self.vm();
+        vm.steps = 0;
+        if let Some(host) = vm.host.as_mut() {
+            host.context = vec![record.to_owned()];
+        }
+        let held = match vm.run_ops(ops) {
+            Ok(held) => held,
+            Err(error) => {
+                let message = match error {
+                    uw_sim::SimError::StepLimitExceeded(n) => format!("endless loop? stopped after {n} operations"),
+                    other => other.to_string(),
+                };
+                if let Some(host) = vm.host.as_mut() {
+                    host.problem(message.clone());
+                    if host.strict {
+                        let place = host.context.join(" > ");
+                        self.stopped = Some(format!("{place}: {message}"));
+                    }
+                }
+                false
+            }
+        };
+        self.news();
+        held
+    }
+
+    /// Says what changed for the player since the last time.
+    fn news(&mut self) {
+        let vm = self.vm();
+        let mut said: Vec<String> = Vec::new();
+        let messages: Vec<_> = vm.messages.drain(..).chain(vm.log_messages.drain(..)).collect();
+        let tutorial = vm.tutorial_message.take().map(|m| m.text);
+        for text in messages.into_iter().map(|(text, _)| text).chain(tutorial) {
+            let text = self.shown(&text);
+            if !text.trim().is_empty() {
+                said.push(format!("  * {text}"));
+            }
+        }
+        let vm = &self.now.vm;
+        for shown in vm.dialog_boxes.iter().skip(self.now.seen.boxes) {
+            said.push(format!("  [box] {}", self.shown(&shown.text)));
+        }
+        for asked in vm.question_boxes.iter().skip(self.now.seen.questions) {
+            said.push(format!("  [question] {}", self.shown(&asked.text)));
+        }
+        let quests = [
+            (&vm.quest_active, &self.now.seen.active, "started"),
+            (&vm.quest_succeeded, &self.now.seen.succeeded, "succeeded"),
+            (&vm.quest_failed, &self.now.seen.failed, "failed"),
+        ];
+        for (now, before, word) in quests {
+            for quest in now.difference(before) {
+                let title = vm.quest_names.get(quest).cloned().unwrap_or_default();
+                said.push(format!("  quest {word}: {}", self.shown(&title)));
+            }
+        }
+        let gold = vm.troop_gold.get(&0).copied().unwrap_or(0);
+        if gold != self.now.seen.gold {
+            said.push(format!("  gold {:+} (now {gold})", gold - self.now.seen.gold));
+        }
+        let members = self.members();
+        let everyone: BTreeSet<i64> = members.keys().chain(self.now.seen.members.keys()).copied().collect();
+        for troop in everyone {
+            let count = |of: &BTreeMap<i64, i64>| of.get(&troop).copied().unwrap_or(0);
+            let change = count(&members) - count(&self.now.seen.members);
+            if change != 0 {
+                let name = vm.troop_names.get(&troop).cloned().unwrap_or_default();
+                said.push(format!("  your party: {change:+} {name}"));
+            }
+        }
+        let problems = vm.host.as_ref().map_or(&[][..], |host| &host.problems);
+        for problem in problems.iter().skip(self.now.seen.problems) {
+            said.push(format!("  ! {}: {}", problem.record, problem.message));
+        }
+        self.now.seen = Seen {
+            gold,
+            members,
+            active: vm.quest_active.clone(),
+            succeeded: vm.quest_succeeded.clone(),
+            failed: vm.quest_failed.clone(),
+            boxes: vm.dialog_boxes.len(),
+            questions: vm.question_boxes.len(),
+            problems: problems.len(),
+        };
+        for line in said {
+            self.say(line);
+        }
+    }
+
+    /// Forgets the screens asked for earlier, so [`Play::follow`] sees only what the next blocks ask for.
+    fn listen(&mut self) {
+        let vm = self.vm();
+        vm.current_menu = None;
+        vm.screen_returned = false;
+        vm.mission_screen = false;
+        vm.current_presentation = None;
+        vm.v09.current_screen.clear();
+        vm.v09.conversation_active = false;
+        vm.v09.rest_calls.clear();
+    }
+
+    /// Goes where the blocks that just ran asked to go. `false` when they asked for nothing.
+    fn follow(&mut self, back: Option<usize>, trigger: bool, depth: usize) -> bool {
+        if depth > CHAIN {
+            if let Some(host) = self.vm().host.as_mut() {
+                host.problem("menus and conversations keep opening each other");
+            }
+            self.news();
+            self.now.screen = Screen::Map;
+            return true;
+        }
+        let vm = self.vm();
+        let menu = vm.current_menu.and_then(|id| usize::try_from(id).ok());
+        let screen = std::mem::take(&mut vm.v09.current_screen);
+        let talk = std::mem::take(&mut vm.v09.conversation_active).then_some(vm.v09.conversation_troop);
+        let rest: i64 = vm.v09.rest_calls.drain(..).map(|call| call.1).sum();
+        let scene = std::mem::take(&mut vm.mission_screen);
+        let returned = vm.screen_returned || screen == "map";
+        let presentation = vm.current_presentation.take();
+        let (place, mission) = (vm.current_scene, vm.jump_mission_template);
+        self.now.rest += rest;
+        if let Some(id) = presentation {
+            let name = self.world.name_at("presentations", id);
+            self.say(format!("(the screen {name} opens; screens are not drawn here)"));
+        }
+        if scene {
+            let place = place.map_or_else(|| "a scene".to_owned(), |id| self.world.name_at("scenes", id));
+            let what = mission.map_or_else(String::new, |id| format!(" ({})", self.world.name_at("mission_templates", id)));
+            self.say(format!("A 3D scene starts: {place}{what}. Say win, lose or leave."));
+            self.now.screen = Screen::Scene { mission: mission.and_then(|id| usize::try_from(id).ok()), menu: menu.or(back) };
+            return true;
+        }
+        if let Some(troop) = talk {
+            let state = if trigger && screen != "map_conversation" { "event_triggered" } else { "start" };
+            self.talk(troop, state, menu.or(back), depth + 1);
+            return true;
+        }
+        if let Some(menu) = menu {
+            self.open(menu, depth + 1);
+            return true;
+        }
+        if returned {
+            self.now.screen = Screen::Map;
+            self.say("(back on the map)");
+            return true;
+        }
+        if !screen.is_empty() {
+            self.say(format!("(the game's {} screen opens and closes)", screen.replace('_', " ")));
+        }
+        false
+    }
+
+    fn open(&mut self, id: usize, depth: usize) {
+        let world = Rc::clone(&self.world);
+        let Some(menu) = world.menus.get(id) else {
+            self.say(format!("  ! there is no menu number {id}"));
+            return;
+        };
+        self.listen();
+        self.now.screen = Screen::Menu { id, options: Vec::new() };
+        self.run(&menu.name, &menu.opening);
+        if !self.follow(None, false, depth) {
+            self.show_menu();
+        }
+    }
+
+    fn show_menu(&mut self) {
+        let world = Rc::clone(&self.world);
+        let Screen::Menu { id, .. } = self.now.screen else { return };
+        let menu = &world.menus[id];
+        let title = self.shown(&menu.text);
+        self.say(format!("== {} ==", world.name(&menu.name)));
+        self.say(title);
+        let mut options = Vec::new();
+        for (index, option) in menu.options.iter().enumerate() {
+            if self.run(&format!("{} option {}", menu.name, option.name), &option.condition) {
+                options.push(index);
+                let line = self.shown(&option.text);
+                self.say(format!(" {}. {line}", options.len()));
+            }
+        }
+        if options.is_empty() {
+            self.say(" (no options)");
+        }
+        self.now.screen = Screen::Menu { id, options };
+    }
+
+    fn pick(&mut self, choice: usize) -> Result<(), String> {
+        let world = Rc::clone(&self.world);
+        match self.now.screen.clone() {
+            Screen::Menu { id, options } => {
+                let menu = &world.menus[id];
+                let index = choice.checked_sub(1).and_then(|n| options.get(n)).ok_or("there is no such option")?;
+                let option = &menu.options[*index];
+                self.listen();
+                self.run(&format!("{} option {}", menu.name, option.name), &option.consequence);
+                if !self.follow(Some(id), false, 0) {
+                    self.show_menu();
+                }
+                self.rest();
+                Ok(())
+            }
+            Screen::Talk { options, menu } => {
+                let (line, repeat, said) =
+                    choice.checked_sub(1).and_then(|n| options.get(n)).cloned().ok_or("there is no such answer")?;
+                self.say(format!("You: {said}"));
+                self.listen();
+                self.vm().v09.repeat_object = repeat;
+                self.run(&line_name(line, &world.lines[line]), &world.lines[line].consequence);
+                self.speak(&world.lines[line].to, menu, 0);
+                self.rest();
+                Ok(())
+            }
+            _ => Err("nothing to choose from; try `menu`, `talk` or `help`".to_owned()),
+        }
+    }
+
+    fn talk(&mut self, troop: i64, state: &str, menu: Option<usize>, depth: usize) {
+        self.vm().v09.conversation_troop = troop;
+        let name = self.now.vm.troop_names.get(&troop).cloned().unwrap_or_default();
+        self.say(format!("-- talking to {name} --"));
+        self.listen();
+        self.speak(state, menu, depth);
+    }
+
+    /// Whether a line can be said to the person the player talks to.
+    fn suits(&self, line: &Line) -> bool {
+        let who = line.partner & 0xfff;
+        if line.partner & PARTY_TPL != 0 {
+            let party = self.now.vm.v09.encountered_party;
+            return party >= 0 && self.now.vm.party_state(party).template_id as u64 == who;
+        }
+        who == ANYONE || who as i64 == self.now.vm.v09.conversation_troop
+    }
+
+    /// Goes through the lines from `state` until the player has to answer or the conversation ends.
+    fn speak(&mut self, state: &str, menu: Option<usize>, depth: usize) {
+        let world = Rc::clone(&self.world);
+        let mut state = state.to_owned();
+        for _ in 0..CHAIN {
+            if state == "close_window" {
+                return self.hang_up(menu, depth);
+            }
+            let mut options = Vec::new();
+            let mut next = None;
+            for (index, line) in world.lines.iter().enumerate() {
+                if line.state != state || !self.suits(line) {
+                    continue;
+                }
+                let name = line_name(index, line);
+                if line.partner & PLYR == 0 {
+                    if self.run(&name, &line.condition) {
+                        let text = self.shown(&line.text);
+                        let who = self.now.vm.troop_names.get(&self.now.vm.v09.conversation_troop).cloned().unwrap_or_default();
+                        self.say(format!("{who}: {text}"));
+                        self.run(&name, &line.consequence);
+                        next = Some(line.to.clone());
+                        break;
+                    }
+                    continue;
+                }
+                // `repeat_for_*`: the line is offered once for each faction, party, troop or number
+                let objects = match line.partner >> 12 & 0xf {
+                    1 => 0..world.names.get("factions").map_or(0, Vec::len) as i64,
+                    2 => 0..self.now.vm.parties.iter().max().map_or(0, |last| last + 1),
+                    3 => 0..world.names.get("troops").map_or(0, Vec::len) as i64,
+                    4 => 0..100,
+                    5 => 0..1000,
+                    _ => 0..1,
+                };
+                for object in objects {
+                    self.vm().v09.repeat_object = object;
+                    if self.run(&name, &line.condition) {
+                        options.push((index, object, self.shown(&line.text)));
+                    }
+                }
+            }
+            match next {
+                Some(to) => state = to,
+                None if options.is_empty() => {
+                    self.say(format!("(nobody has a line for '{state}'; the conversation ends)"));
+                    return self.hang_up(menu, depth);
+                }
+                None => {
+                    for (n, (_, _, text)) in options.iter().enumerate() {
+                        self.say(format!(" {}. {text}", n + 1));
+                    }
+                    self.now.screen = Screen::Talk { options, menu };
+                    return;
+                }
+            }
+        }
+        if let Some(host) = self.vm().host.as_mut() {
+            host.problem(format!("the conversation goes round and round at '{state}'"));
+        }
+        self.news();
+        self.hang_up(menu, depth);
+    }
+
+    /// The end of a conversation: where its lines asked to go, else the menu it began in, else the map.
+    fn hang_up(&mut self, menu: Option<usize>, depth: usize) {
+        self.say("(the conversation ends)");
+        self.now.screen = Screen::Map;
+        if !self.follow(menu, false, depth + 1)
+            && let Some(menu) = menu
+        {
+            self.open(menu, depth + 1);
+        }
+    }
+
+    /// Ends a scene: for `win` / `lose` the mission's own triggers that wait for that outcome run first.
+    fn finish(&mut self, outcome: &str) -> Result<(), String> {
+        let Screen::Scene { mission, menu } = self.now.screen.clone() else {
+            return Err(format!("no scene is open, so there is nothing to {outcome}"));
+        };
+        let world = Rc::clone(&self.world);
+        self.listen();
+        let waits_for = match outcome {
+            "win" => "all_enemies_defeated",
+            "lose" => "main_hero_fallen",
+            _ => "",
+        };
+        self.vm().v09.main_hero_fallen_flag = outcome == "lose";
+        for trigger in mission.and_then(|id| world.missions.get(id)).into_iter().flat_map(|m| &m.triggers) {
+            if trigger.condition.iter().any(|op| op.name == waits_for && !op.neg) && self.run(&trigger.name, &trigger.condition) {
+                self.run(&trigger.name, &trigger.consequence);
+            }
+        }
+        self.vm().v09.main_hero_fallen_flag = false;
+        self.vm().mission_screen = false;
+        self.vm().jump_mission_template = None;
+        self.say(format!("(the scene ends: {outcome})"));
+        self.now.screen = Screen::Map;
+        if !self.follow(menu, false, 0) {
+            match menu {
+                Some(menu) => self.open(menu, 0),
+                None => self.say("(back on the map)"),
+            }
+        }
+        self.rest();
+        Ok(())
+    }
+
+    /// Lets the hours of a `rest_for_hours` pass once the player is on the map.
+    fn rest(&mut self) {
+        if matches!(self.now.screen, Screen::Map) && self.now.rest > 0 {
+            let hours = std::mem::take(&mut self.now.rest);
+            self.say(format!("(resting for {hours} hours)"));
+            self.wait(hours);
+        }
+    }
+
+    fn wait(&mut self, hours: i64) {
+        for passed in 1..=hours {
+            self.vm().advance_game_hours(1);
+            self.hour();
+            if self.stopped.is_some() {
+                return;
+            }
+            if !matches!(self.now.screen, Screen::Map) {
+                if passed < hours {
+                    self.say(format!("(stopped after {passed} of {hours} hours)"));
+                }
+                return;
+            }
+        }
+        let vm = &self.now.vm;
+        let line = format!("(day {}, {:02}:00)", vm.current_hours / 24 + 1, vm.time_of_day);
+        self.say(line);
+    }
+
+    /// Fires every map trigger due in the hour that just passed.
+    fn hour(&mut self) {
+        let world = Rc::clone(&self.world);
+        let now = self.now.vm.current_hours as f64;
+        for (index, trigger) in world.triggers.iter().enumerate() {
+            loop {
+                let clock = self.now.clocks[index].clone();
+                if let Some(due) = clock.due {
+                    if due > now {
+                        break;
+                    }
+                    self.fire(&trigger.name, &trigger.consequence);
+                    let next = if trigger.rearm >= ONCE { f64::INFINITY } else { due + trigger.rearm.max(trigger.check) };
+                    self.now.clocks[index] = Clock { next, due: None };
+                } else if clock.next <= now {
+                    let at = clock.next;
+                    self.now.clocks[index].next = if trigger.check > 0.0 { at + trigger.check } else { now + 1.0 };
+                    self.listen();
+                    if self.run(&trigger.name, &trigger.condition) {
+                        self.now.clocks[index].due = Some(at + trigger.delay);
+                    }
+                } else {
+                    break;
+                }
+                // `check 0` with nothing to wait for: once an hour is enough
+                if trigger.check <= 0.0 && self.now.clocks[index].due.is_none() {
+                    let next = &mut self.now.clocks[index].next;
+                    *next = next.max(now + 1.0);
+                }
+                if self.stopped.is_some() || !matches!(self.now.screen, Screen::Map) {
+                    return;
+                }
+            }
+        }
+    }
+
+    fn fire(&mut self, name: &str, ops: &[Op]) {
+        self.listen();
+        self.run(name, ops);
+        self.follow(None, true, 0);
+    }
+
+    fn go(&mut self, party: i64) {
+        let place = self.now.vm.party_position(party);
+        let name = self.now.vm.party_names.get(&party).cloned().unwrap_or_default();
+        self.say(format!("You reach {name} (travel takes no time here)."));
+        let world = Rc::clone(&self.world);
+        let vm = self.vm();
+        vm.set_party_position(0, place);
+        vm.v09.encountered_party = party;
+        vm.v09.encountered_party2 = -1;
+        vm.v09.encounter_active = true;
+        // the person who speaks for a party is its first member
+        vm.v09.conversation_troop = vm.party_member_stacks.get(&party).and_then(|s| s.first()).map_or(-1, |s| s.troop);
+        vm.trigger_params = vec![party, -1];
+        self.listen();
+        // ti_on_party_encounter (header_triggers.py)
+        for trigger in world.triggers.iter().filter(|t| t.check == -6.0) {
+            self.run(&trigger.name, &trigger.consequence);
+        }
+        // "called from the game engine whenever player party encounters another party" (module_scripts.py)
+        self.call("game_event_party_encounter", &[party, -1]);
+        if !self.follow(None, false, 0) {
+            self.say("(nothing happens)");
+        }
+        self.rest();
+    }
+
+    fn call(&mut self, script: &str, params: &[i64]) -> bool {
+        let mut args = vec![Arg::Name(format!("script_{script}"))];
+        args.extend(params.iter().map(|n| Arg::Int(*n)));
+        self.run(&format!("script_{script}"), &[Op::new("call_script", args)])
+    }
+
+    /// A number behind a word: a literal, a global, a register or a record's id.
+    fn operand(&self, word: &str) -> Result<i64, String> {
+        if let Some(n) = number(word) {
+            return Ok(n);
+        }
+        if word.starts_with('$') {
+            return Ok(self.now.vm.global(word));
+        }
+        if let Some(n) = word.strip_prefix("reg").and_then(|n| n.parse::<usize>().ok()).filter(|n| *n < 128) {
+            return Ok(self.now.vm.regs[n]);
+        }
+        let tables = ["troops", "parties", "factions", "quests", "items", "menus", "scenes", "strings", "party_templates", "skills"];
+        self.world.find(word, &tables).map(|(_, id)| id)
+    }
+
+    /// The value of something `expect` can ask for.
+    fn value(&self, thing: &str) -> Result<i64, String> {
+        let world = &self.world;
+        let vm = &self.now.vm;
+        let thing = thing.trim();
+        let gold = |troop: i64| vm.troop_gold.get(&troop).copied().unwrap_or(0);
+        let (word, rest) = thing.split_once(' ').unwrap_or((thing, ""));
+        let rest = rest.trim().trim_start_matches("of ");
+        match (word, rest) {
+            ("gold", "") => return Ok(gold(0)),
+            ("gold", who) => return Ok(gold(world.find(who, &["troops"])?.1)),
+            ("hours", "") => return Ok(vm.current_hours),
+            ("day", "") => return Ok(vm.current_hours / 24 + 1),
+            ("problems", "") => return Ok(vm.host.as_ref().map_or(0, |host| host.problems.len() as i64)),
+            ("menu", "") => {
+                return Ok(if let Screen::Menu { id, .. } = &self.now.screen { *id as i64 } else { -1 });
+            }
+            ("relation", pair) => {
+                let (a, b) = pair.split_once(" and ").ok_or("say: relation A and B")?;
+                return Ok(vm.relation(world.find(a, &["factions"])?.1, world.find(b, &["factions"])?.1));
+            }
+            // 0 not taken, 1 active, 2 succeeded, 3 failed
+            ("quest", name) if !name.is_empty() => {
+                let id = world.find(name, &["quests"])?.1;
+                let state = [&vm.quest_failed, &vm.quest_succeeded, &vm.quest_active];
+                return Ok(state.iter().position(|set| set.contains(&id)).map_or(0, |at| 3 - at as i64));
+            }
+            ("troops", name) if !name.is_empty() => {
+                let id = world.find(name, &["troops"])?.1;
+                return Ok(self.members().get(&id).copied().unwrap_or(0));
+            }
+            ("item", name) if !name.is_empty() => {
+                let id = world.find(name, &["items"])?.1;
+                return Ok(vm.troop_state(0).inventory.values().filter(|slot| slot.item == id).count() as i64);
+            }
+            ("size", name) if !name.is_empty() => {
+                let id = world.find(name, &["parties"])?.1;
+                return Ok(vm.party_member_stacks.get(&id).into_iter().flatten().map(|s| s.count).sum());
+            }
+            ("skill" | "slot", what) => {
+                let (what, who) = what.split_once(" of ").ok_or_else(|| format!("say: {word} <which> of <whom>"))?;
+                if word == "skill" {
+                    let at = world.skills.iter().position(|s| *s == plain(what)).ok_or_else(|| format!("no skill called '{what}'"))?;
+                    return Ok(vm.troop_state(world.find(who, &["troops"])?.1).skills.get(&(at as i64)).copied().unwrap_or(0));
+                }
+                let constant = || world.atlas.constant(what).and_then(|c| c.value.as_i64());
+                let slot = number(what).or_else(constant).ok_or_else(|| format!("no slot called '{what}'"))?;
+                let (id, n) = world.find(who, &["troops", "parties", "factions", "quests", "items", "scenes"])?;
+                let space = match id.split('_').next() {
+                    Some("trp") => SlotSpace::Troop,
+                    Some("p") => SlotSpace::Party,
+                    Some("fac") => SlotSpace::Faction,
+                    Some("qst") => SlotSpace::Quest,
+                    Some("itm") => SlotSpace::Item,
+                    _ => SlotSpace::Scene,
+                };
+                return Ok(vm.slot(space, n, slot));
+            }
+            _ => {}
+        }
+        if thing.contains(' ') {
+            return Err(format!("I don't know '{thing}'; see `help` for what expect can ask"));
+        }
+        if let Some(global) = self.global_name(thing) {
+            return Ok(vm.global(&global));
+        }
+        self.operand(thing).map_err(|_| format!("I don't know '{thing}'; a global is written $name"))
+    }
+
+    /// The global a word means: `$name`, the project's own name for one, or `name` when the module has `$name`.
+    fn global_name(&self, word: &str) -> Option<String> {
+        if let Some(reference) = self.world.atlas.reference_for(word).filter(|r| r.starts_with('$')) {
+            return Some(reference.to_owned());
+        }
+        if word.starts_with('$') {
+            return Some(word.to_owned());
+        }
+        let dollar = format!("${word}");
+        self.now.vm.globals.contains_key(&dollar).then_some(dollar)
+    }
+
+    fn see(&mut self, what: &str) -> Result<(), String> {
+        if let Ok(value) = self.value(what)
+            && (self.global_name(what).is_some() || what.contains(' ') || ["gold", "hours", "day", "problems"].contains(&what))
+        {
+            self.say(format!("{what} = {value}"));
+            return Ok(());
+        }
+        let world = Rc::clone(&self.world);
+        let (id, n) = world.find(what, &["troops", "parties", "factions", "quests", "items", "scenes"])?;
+        let vm = &self.now.vm;
+        let shown = world.shown.get(&id).cloned().unwrap_or_default();
+        let mut lines = vec![format!("{} ({id}, number {n}): {}", world.name(&id), self.shown(&shown))];
+        let stacks = |list: Option<&Vec<PartyStack>>| {
+            let each = list.into_iter().flatten().map(|s| format!("{} {}", s.count, vm.troop_names.get(&s.troop).cloned().unwrap_or_default()));
+            each.collect::<Vec<_>>().join(", ")
+        };
+        let space = if id.starts_with("trp_") {
+            let state = vm.troop_state(n);
+            let level = vm.troop_levels.get(&n).copied().unwrap_or(0);
+            let gold = vm.troop_gold.get(&n).copied().unwrap_or(0);
+            lines.push(format!("  level {level}, gold {gold}, faction {}", world.name_at("factions", vm.troop_faction(n))));
+            let attribute = |n: i64| state.attributes.get(&n).copied().unwrap_or(0);
+            lines.push(format!("  strength {}, agility {}, intelligence {}, charisma {}", attribute(0), attribute(1), attribute(2), attribute(3)));
+            let skills = state.skills.iter().filter(|(_, level)| **level > 0);
+            let skills: Vec<String> = skills.filter_map(|(at, level)| Some(format!("{} {level}", world.skills.get(*at as usize)?))).collect();
+            lines.push(format!("  skills: {}", skills.join(", ")));
+            let items = state.inventory.values().filter(|slot| slot.item >= 0);
+            let items: Vec<String> = items.map(|slot| vm.item_names.get(&slot.item).cloned().unwrap_or_default()).collect();
+            lines.push(format!("  items: {}", items.join(", ")));
+            Some(SlotSpace::Troop)
+        } else if id.starts_with("p_") {
+            let at = vm.party_position(n);
+            let faction = world.name_at("factions", vm.party_state(n).faction);
+            lines.push(format!("  faction {faction}, at {:.1}, {:.1}", at.x_um as f64 / 1e6, at.y_um as f64 / 1e6));
+            lines.push(format!("  members: {}", stacks(vm.party_member_stacks.get(&n))));
+            lines.push(format!("  prisoners: {}", stacks(vm.party_prisoner_stacks.get(&n))));
+            Some(SlotSpace::Party)
+        } else if id.starts_with("fac_") {
+            let others = vm.relations.iter().filter(|((a, b), value)| *a == n && *b != n && **value != 0);
+            let others: Vec<String> = others.map(|((_, b), value)| format!("{} {value}", world.name_at("factions", *b))).collect();
+            lines.push(format!("  relations: {}", others.join(", ")));
+            Some(SlotSpace::Faction)
+        } else if id.starts_with("qst_") {
+            let state = ["not taken", "active", "succeeded", "failed"];
+            lines.push(format!("  {}", state[self.value(&format!("quest {id}"))? as usize]));
+            Some(SlotSpace::Quest)
+        } else if id.starts_with("itm_") {
+            lines.push(format!("  value {}", vm.item_values.get(&n).copied().unwrap_or(0)));
+            Some(SlotSpace::Item)
+        } else {
+            Some(SlotSpace::Scene)
+        };
+        if let Some(space) = space {
+            let slots = vm.slots.range((space, n, i64::MIN)..=(space, n, i64::MAX)).filter(|(_, value)| **value != 0);
+            let slots: Vec<String> = slots.map(|((_, _, slot), value)| format!("{slot}={value}")).collect();
+            if !slots.is_empty() {
+                lines.push(format!("  slots: {}", slots.join(" ")));
+            }
+        }
+        for line in lines {
+            self.say(line);
+        }
+        Ok(())
+    }
+
+    fn expect(&mut self, rest: &str) -> Result<(), String> {
+        let (word, tail) = rest.split_once(' ').unwrap_or((rest, ""));
+        if word == "no" || word == "not" {
+            return match self.expect(tail) {
+                Ok(()) => Err(format!("did not expect {tail}")),
+                Err(_) => Ok(()),
+            };
+        }
+        let wanted = tail.trim().trim_matches('"');
+        if word == "text" {
+            let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+            return match flat(&self.heard).contains(&flat(wanted)) {
+                true => Ok(()),
+                false => Err(format!("expected the text \"{wanted}\"; what was shown:\n{}", self.heard.trim_end())),
+            };
+        }
+        if word == "option" {
+            return self.option(wanted).map(|_| ());
+        }
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let at = words.iter().position(|w| ["=", "==", "is", "!=", "<", ">", "<=", ">="].contains(w));
+        let at = at.ok_or("say: expect <thing> = <value>")?;
+        let (thing, right) = (words[..at].join(" "), words[at + 1..].join(" "));
+        let left = self.value(&thing)?;
+        let value = match thing.as_str() {
+            "menu" if right == "none" => -1,
+            "menu" => self.world.find(&right, &["menus"])?.1,
+            _ => self.value(&right)?,
+        };
+        let holds = match words[at] {
+            "=" | "==" | "is" => left == value,
+            "!=" => left != value,
+            "<" => left < value,
+            ">" => left > value,
+            "<=" => left <= value,
+            _ => left >= value,
+        };
+        let left = if thing == "menu" && left >= 0 { self.world.name_at("menus", left) } else { left.to_string() };
+        if holds { Ok(()) } else { Err(format!("expected {rest}, but {thing} is {left}")) }
+    }
+
+    /// The number of the shown option whose text contains `wanted`.
+    fn option(&self, wanted: &str) -> Result<usize, String> {
+        let texts: Vec<String> = match &self.now.screen {
+            Screen::Menu { id, options } => options.iter().map(|o| self.shown(&self.world.menus[*id].options[*o].text)).collect(),
+            Screen::Talk { options, .. } => options.iter().map(|o| o.2.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let wanted = wanted.to_lowercase();
+        texts.iter().position(|text| text.to_lowercase().contains(&wanted)).map(|at| at + 1).ok_or_else(|| {
+            format!("no option says \"{wanted}\"; there is: {}", if texts.is_empty() { "nothing to choose".to_owned() } else { texts.join(" | ") })
+        })
+    }
+
+    fn problems(&mut self) {
+        let Some(host) = self.now.vm.host.clone() else { return };
+        if host.problems.is_empty() && host.unmodelled.is_empty() && host.recorded.is_empty() {
+            return self.say("No problems.");
+        }
+        if !host.problems.is_empty() {
+            self.say("Problems while running:");
+            for p in &host.problems {
+                let times = if p.count > 1 { format!(" ({} times)", p.count) } else { String::new() };
+                self.say(format!("  {}: {}{times}", p.record, p.message));
+            }
+        }
+        if !host.unmodelled.is_empty() {
+            self.say("Operations play does not know (skipped; a condition counts as false):");
+            for (op, records) in &host.unmodelled {
+                let first = records.iter().next().cloned().unwrap_or_default();
+                let more = if records.len() > 1 { format!(" and {} more", records.len() - 1) } else { String::new() };
+                self.say(format!("  {op}: in {first}{more}"));
+            }
+        }
+        if !host.recorded.is_empty() {
+            let list: Vec<String> = host.recorded.iter().map(|(op, n)| format!("{op} ({n}x)")).collect();
+            self.say(format!("Operations that ran but changed nothing here: {}", list.join(", ")));
+        }
+    }
+
+    /// Carries out one typed line. `Err` is a message for the user; `Ok(false)` ends the game.
+    fn command(&mut self, line: &str) -> Result<bool, String> {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            return Ok(true);
+        }
+        let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let (word, rest) = (word.to_lowercase(), rest.trim());
+        if word == "expect" {
+            return self.expect(rest).map(|()| true);
+        }
+        if !matches!(word.as_str(), "save") {
+            self.heard.clear();
+        }
+        if let Ok(choice) = word.parse::<usize>() {
+            return self.pick(choice).map(|()| true);
+        }
+        match word.as_str() {
+            "help" | "?" => self.say(HELP),
+            "quit" | "exit" | "q" => return Ok(false),
+            "camp" => {
+                let id = self.world.find("mnu_camp", &["menus"])?.1;
+                self.open(id as usize, 0);
+                self.rest();
+            }
+            "menu" => {
+                let id = self.world.find(rest, &["menus"])?.1;
+                self.open(id as usize, 0);
+                self.rest();
+            }
+            "pick" | "choose" | "say" => {
+                let choice = self.option(rest.trim_matches('"'))?;
+                self.pick(choice)?;
+            }
+            "look" => match self.now.screen.clone() {
+                Screen::Menu { .. } => self.show_menu(),
+                Screen::Talk { options, .. } => {
+                    for (n, (_, _, text)) in options.iter().enumerate() {
+                        self.say(format!(" {}. {text}", n + 1));
+                    }
+                }
+                Screen::Scene { .. } => self.say("A 3D scene is open. Say win, lose or leave."),
+                Screen::Map => self.say("You are on the map."),
+            },
+            "talk" => {
+                let (who, state) = rest.rsplit_once(" from ").unwrap_or((rest, "start"));
+                let who = who.trim_start_matches("to ");
+                let (id, n) = self.world.find(who, &["troops", "parties"])?;
+                let mut troop = n;
+                if id.starts_with("p_") {
+                    let first = self.now.vm.party_member_stacks.get(&n).and_then(|s| s.first()).map(|s| s.troop);
+                    troop = first.ok_or_else(|| format!("nobody is in {who}"))?;
+                    self.vm().v09.encountered_party = n;
+                }
+                let menu = if let Screen::Menu { id, .. } = self.now.screen { Some(id) } else { None };
+                self.talk(troop, state.trim(), menu, 0);
+                self.rest();
+            }
+            "bye" if matches!(self.now.screen, Screen::Talk { .. }) => {
+                self.listen();
+                self.speak("close_window", None, 0);
+            }
+            "wait" => {
+                let mut words = rest.split_whitespace();
+                let amount = words.next().and_then(number).filter(|n| (1..=100_000).contains(n)).ok_or("say: wait 3 days, or wait 5 hours")?;
+                let unit = words.next().unwrap_or("hours");
+                if !matches!(self.now.screen, Screen::Map) {
+                    self.say("(you go back to the map first)");
+                    self.now.screen = Screen::Map;
+                }
+                self.wait(if unit.starts_with('d') { amount * 24 } else { amount });
+            }
+            "go" => {
+                let id = self.world.find(rest.trim_start_matches("to "), &["parties"])?.1;
+                self.go(id);
+            }
+            "win" | "lose" => self.finish(&word)?,
+            "leave" => match self.now.screen {
+                Screen::Scene { .. } => self.finish("leave")?,
+                _ => {
+                    self.now.screen = Screen::Map;
+                    self.say("(back on the map)");
+                }
+            },
+            "run" => {
+                let mut words = rest.split_whitespace();
+                let (id, _) = self.world.find(words.next().unwrap_or_default(), &["scripts"])?;
+                let params = words.map(|w| self.operand(w)).collect::<Result<Vec<_>, _>>()?;
+                self.listen();
+                let held = self.call(id.trim_start_matches("script_"), &params);
+                let vm = &self.now.vm;
+                let line = format!("({}; reg0 = {}, reg1 = {})", if held { "done" } else { "a condition failed" }, vm.regs[0], vm.regs[1]);
+                self.say(line);
+                self.follow(None, false, 0);
+                self.rest();
+            }
+            "do" => {
+                let mut words = rest.split_whitespace();
+                let name = words.next().unwrap_or_default();
+                if self.world.atlas.op(name).is_none() {
+                    return Err(format!("no operation called '{name}'"));
+                }
+                let args = words.map(|w| match w {
+                    w if w.starts_with('$') => Ok(Arg::Global(w.to_owned())),
+                    w if w.starts_with(':') => Ok(Arg::Local(w.to_owned())),
+                    w => match w.strip_prefix("reg").and_then(|n| n.parse::<u8>().ok()).filter(|n| *n < 128) {
+                        Some(n) => Ok(Arg::Reg(n)),
+                        None => self.operand(w).map(Arg::Int),
+                    },
+                });
+                let op = Op::new(name, args.collect::<Result<Vec<_>, String>>()?);
+                self.listen();
+                let held = self.run("typed command", &[op]);
+                self.say(if held { "(done)" } else { "(no: the condition failed)" });
+                self.follow(None, false, 0);
+            }
+            "see" => self.see(rest)?,
+            "find" => {
+                let word = plain(rest);
+                let world = Rc::clone(&self.world);
+                for (table, list) in &world.names {
+                    let found: Vec<&str> = list.iter().filter(|id| world.matches(id, &word)).take(12).map(|id| world.name(id)).collect();
+                    if !found.is_empty() {
+                        self.say(format!("{table}: {}", found.join(", ")));
+                    }
+                }
+            }
+            "set" => {
+                let rest = rest.replace('=', " ");
+                let (thing, value) = rest.trim().rsplit_once(char::is_whitespace).ok_or("say: set gold 500, or set $name 1")?;
+                let (thing, value) = (thing.trim(), self.operand(value)?);
+                if thing == "gold" {
+                    self.vm().troop_gold.insert(0, value);
+                } else {
+                    let name = self.global_name(thing).ok_or_else(|| format!("no global called '{thing}'; write it as ${thing}"))?;
+                    self.vm().set_global(&name, value);
+                }
+                self.now.seen.gold = self.now.vm.troop_gold.get(&0).copied().unwrap_or(0);
+                self.say(format!("{thing} = {value}"));
+            }
+            "problems" => self.problems(),
+            "save" => {
+                self.saved = Some(self.now.clone());
+                self.say("(saved)");
+            }
+            "load" => {
+                self.now = self.saved.clone().ok_or("nothing is saved yet")?;
+                self.say("(loaded)");
+            }
+            _ => return Err(format!("I don't know '{word}'; type help")),
+        }
+        Ok(true)
+    }
+}
+
+fn line_name(index: usize, line: &Line) -> String {
+    format!("dialog line {index} ({} -> {})", line.state, line.to)
+}
+
+struct Args {
+    dir: PathBuf,
+    script: Option<PathBuf>,
+    seed: i64,
+    strict: bool,
+    atlas: Option<PathBuf>,
+}
+
+fn parse_args(args: &[String]) -> Result<Args, String> {
+    let mut parsed = Args { dir: PathBuf::from("."), script: None, seed: 1, strict: false, atlas: None };
+    let mut folder = false;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().cloned().ok_or_else(|| format!("{arg} needs a value\n{USAGE}"));
+        match arg.as_str() {
+            "--script" => parsed.script = Some(value()?.into()),
+            "--atlas" => parsed.atlas = Some(value()?.into()),
+            "--seed" => parsed.seed = value()?.parse().map_err(|_| format!("--seed needs a number\n{USAGE}"))?,
+            "--strict" => parsed.strict = true,
+            other if !other.starts_with('-') && !folder => {
+                parsed.dir = other.into();
+                folder = true;
+            }
+            other => return Err(format!("unknown argument `{other}`\n{USAGE}")),
+        }
+    }
+    Ok(parsed)
+}
+
+/// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
+fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, BTreeMap<String, Vec<Json>>), String> {
+    use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
+    let (atlas, schemas) = project_atlas(dir, atlas)?;
+    let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
+    let (mut records, owners, _, lords, _) = loaded.map_err(|failure| match failure {
+        LoadFailure::Words(message) => message,
+        LoadFailure::Records(lines) => lines.join("\n  "),
+    })?;
+    uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
+    uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
+    Ok((atlas, records))
+}
+
+/// `uw play [folder]`.
+pub fn cmd(args: &[String]) -> ExitCode {
+    let args = match parse_args(args) {
+        Ok(args) => args,
+        Err(message) => return crate::fail(&message),
+    };
+    let script = match args.script.as_ref().map(std::fs::read_to_string).transpose() {
+        Ok(script) => script,
+        Err(error) => return crate::fail(&format!("cannot read the script: {error}")),
+    };
+    let started = std::time::Instant::now();
+    let (atlas, records) = match project(&args.dir, args.atlas) {
+        Ok(found) => found,
+        Err(message) => return crate::fail(&message),
+    };
+    let (world, vm) = load(atlas, &records, args.seed, args.strict);
+    let mut play = Play::new(world, vm);
+    println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
+    let begun = std::time::Instant::now();
+    play.listen();
+    play.call("game_start", &[]);
+    play.follow(None, false, 0);
+    println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
+
+    let typed = script.is_none() && std::io::stdin().is_terminal();
+    let mut lines: Box<dyn Iterator<Item = String>> = match &script {
+        Some(text) => Box::new(text.lines().map(str::to_owned)),
+        None => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
+    };
+    let (mut failed, mut checked, mut number) = (0, 0, 0);
+    while play.stopped.is_none() {
+        if typed {
+            print!("> ");
+            let _ = std::io::stdout().flush();
+        }
+        let Some(line) = lines.next() else { break };
+        number += 1;
+        if !typed && !line.trim().is_empty() {
+            println!("> {}", line.trim());
+        }
+        let test = line.trim_start().to_lowercase().starts_with("expect");
+        checked += usize::from(test);
+        match play.command(&line) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(message) => {
+                println!("{}{message}", if typed { String::new() } else { format!("line {number}: ") });
+                // in a written test a command that cannot be done is a failure too
+                failed += usize::from(!typed);
+            }
+        }
+    }
+    play.problems();
+    if checked > 0 || failed > 0 {
+        println!("{checked} expectations, {failed} failed");
+    }
+    if let Some(message) = play.stopped {
+        return crate::fail(&message);
+    }
+    if failed > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}

@@ -19,6 +19,7 @@ mod legacy_conv;
 mod corpus;
 mod patchload;
 mod report;
+mod play;
 mod sim;
 mod tried;
 mod tries;
@@ -129,6 +130,10 @@ const USAGE: &str = "usage:
       one-block mod report (kind, .uw files, locks, tables touched, check summary; no personal paths)
   uw llm [folder] [--out <file>] [--atlas <p>] [--no-check]
       an LLM-facing markdown summary of the project (layout, vocabulary pointers, kit trap list)
+  uw play [folder] [--script <file>] [--seed <n>] [--strict]
+      play the mod's menus, conversations, scripts and days in the terminal, without the game;
+      type help inside; --script (or piped input) runs a list of commands, and a failed `expect`
+      makes the exit code 1; --strict stops at the first problem
   uw sim <scenario.json> | uw sim --list
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error;
@@ -297,6 +302,7 @@ fn main() -> ExitCode {
         Some("check") => check::cmd(&args[1..]),
         Some("lsp") => lsp::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
+        Some("play") => play::cmd(&args[1..]),
         Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),
