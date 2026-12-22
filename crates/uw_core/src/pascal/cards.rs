@@ -24,6 +24,8 @@ pub(super) struct Kind {
 #[derive(Debug, Clone, Default)]
 pub struct Cards {
     pub(super) kinds: BTreeMap<String, Kind>,
+    /// the names of the game's own things: a quest not among them is the modder's
+    theirs: std::collections::HashSet<String>,
     /// the cards of those kinds, by file
     pub(super) rows: Vec<super::rows::Row>,
 }
@@ -141,6 +143,11 @@ fn lines_of<'t>(text: &'t str, meant: &'t dyn Fn(&str) -> bool) -> impl Iterator
 }
 
 impl Cards {
+    /// `things`: everything the game itself has.
+    pub fn of_game(things: &super::Things) -> Cards {
+        Cards { theirs: things.names().map(str::to_owned).collect(), ..Cards::default() }
+    }
+
     /// Forgets what was read from a file.
     pub fn forget(&mut self, file: &Path) {
         self.kinds.retain(|_, kind| kind.file != file);
@@ -205,12 +212,15 @@ impl Cards {
     /// The text without the cards of these kinds and without its screens, and what each stands for.
     pub fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
         let (rest, mut screens) = super::screens::lay(file, text)?;
+        let (rest, quests) = super::quests::lay(file, &rest, &self.theirs)?;
+        screens.extend(quests);
         let (rest, mut made) = self.lay_cards(&rest)?;
         // a kind of card may have a screen of its own
         for one in &mut made {
             let (text, own) = super::screens::lay(&one.from, &one.text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
+            let (text, quests) = super::quests::lay(&one.from, &text, &self.theirs).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
             one.text = text;
-            screens.extend(own.into_iter().map(|mut screen| {
+            screens.extend(own.into_iter().chain(quests).map(|mut screen| {
                 let lines = screen.lines.iter_mut().flatten();
                 lines.for_each(|line| *line = one.line(*line));
                 (screen.used, screen.card) = (one.used, one.card.clone());

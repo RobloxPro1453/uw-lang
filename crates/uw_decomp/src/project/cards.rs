@@ -43,7 +43,9 @@ pub fn unwatched(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Vec<St
         let (Some(values), Some(table)) = (records.get(&watched.table), atlas.tables.get(&watched.table)) else { continue };
         let Ok(end) = super::place::end_of(atlas, &watched.table, &watched.group) else { continue };
         let theirs: HashSet<&str> = table.entries.iter().filter_map(|entry| entry.name.as_deref()).collect();
-        let behind = values.iter().filter_map(name_of).skip_while(|name| *name != end).filter(|name| !theirs.contains(name));
+        // a quest of the modder's own counts its days itself
+        let lives = |name: &str| watched.table == "quests" && records.get("scripts").is_some_and(|scripts| scripts.iter().any(|script| name_of(script) == Some(&format!("{name}_quest_begun"))));
+        let behind = values.iter().filter_map(name_of).skip_while(|name| *name != end).filter(|name| !theirs.contains(name) && !lives(name));
         out.extend(behind.map(|name| {
             let (name, group) = (uw_core::pascal::camel(name, true), uw_core::pascal::camel(&watched.group, true));
             format!("note: {name} is not one of `{group}`, so {}; for that write `group := {group};` in it (a saved game from before will not fit)", watched.missed)
