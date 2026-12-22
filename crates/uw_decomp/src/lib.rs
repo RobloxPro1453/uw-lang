@@ -6,6 +6,7 @@
 
 pub mod decompile;
 pub mod names;
+pub mod merge;
 pub mod open;
 pub mod extract;
 pub mod project;

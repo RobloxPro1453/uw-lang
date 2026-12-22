@@ -46,7 +46,7 @@ pub(crate) fn install_names(atlas: &mut Atlas, dir: &Path) -> Result<usize, Stri
 /// Copies Native's `languages/` (all languages, unchanged) into `<dir>/languages/` (T-089).
 /// A missing game install is one printed line, not an error.
 fn write_game_card(dir: &Path) -> Result<(), String> {
-    let ini = crate::base::module(dir).map(|module| module.join("module.ini"));
+    let ini = crate::base::ini(dir);
     // without the game the card is written all the same: it says how to give one's own pictures
     let ini = ini.and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
     let path = dir.join("game.uw");
@@ -373,9 +373,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut atlas_path: Option<PathBuf> = None;
     let mut empty = false;
     let mut dir: Option<PathBuf> = None;
+    let mut with: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            "--with" => match it.next() {
+                Some(other) => with.push(other.clone()),
+                None => return crate::fail("--with needs another mod: its name in the game, or its folder"),
+            },
             "--from" => match it.next() {
                 Some(kind) => from = Some(kind.clone()),
                 None => return crate::fail("--from needs a mod: its name in the game, or its folder"),
@@ -408,7 +413,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let Some(dir) = dir else {
         return crate::fail(
-            "which folder should I write?\n  uw new <mod name>  (all of Native as UW text, to change)\n  uw create <name>  (an empty mod that adds to Native)\n  uw new <dir> --preset native|empty\n  uw new <mod name> --from \"<another mod>\"  (that mod as UW text, to change)\n  uw new <dir> --empty",
+            "which folder should I write?\n  uw new <mod name>  (all of Native as UW text, to change)\n  uw create <name>  (an empty mod that adds to Native)\n  uw new <dir> --preset native|empty\n  uw new <mod name> --from \"<another mod>\"  (that mod as UW text, to change)\n  uw new <mod name> --from \"<a mod>\" --with \"<another>\"  (the two in one)\n  uw new <dir> --empty",
         );
     };
     if let Some(preset_kind) = preset {
@@ -439,16 +444,23 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return empty_project(&dir);
     }
     match from.as_deref() {
+        None if !with.is_empty() => crate::fail("--with goes with `--from \"<mod>\"`: the mod the other one is put into"),
         Some("native") | None => export_project(&dir, atlas_path),
         Some(other) => {
-            let module = match crate::base::find(other) {
-                Ok(module) => module,
+            let modules = match std::iter::once(other).chain(with.iter().map(String::as_str)).map(crate::base::find).collect::<Result<Vec<_>, _>>() {
+                Ok(modules) => modules,
                 Err(message) => return crate::fail(&message),
             };
             if dir.is_dir() && std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_some()) {
                 return crate::fail(&format!("{} is not empty; a mod opens into a new folder", dir.display()));
             }
-            if let Err(message) = crate::base::keep(&module, &dir) {
+            let kept = if modules.len() > 1 {
+                // the folder is empty: this is Native's own atlas
+                atlas_and_schemas(&dir, atlas_path.clone()).and_then(|(native, schemas)| crate::base::join(&modules, &dir, &native, &schemas))
+            } else {
+                crate::base::keep(&modules[0], &dir)
+            };
+            if let Err(message) = kept {
                 return crate::fail(&message);
             }
             export_project(&dir, atlas_path)

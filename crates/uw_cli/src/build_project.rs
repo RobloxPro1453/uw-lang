@@ -1474,6 +1474,13 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     };
     match crate::build::install_on(crate::base::module(dir).as_deref(), &built.out, &modules_dir, &name) {
         Ok(dest) => {
+            for other in crate::base::others(dir) {
+                match crate::base::bring(&other, &modules_dir.join("Native"), &dest) {
+                    Ok(files) if !args.json => println!("{:<9} {files} file(s) from {}", "folders", other.display()),
+                    Ok(_) => {}
+                    Err(message) => return fail(args.json, &message),
+                }
+            }
             // SAL-D06: `install` has just copied Native whole, so the installed folder
             // already holds its four folders; completion here only overlays the project's
             // own files (hash-skipped when the installed copy already matches) and creates

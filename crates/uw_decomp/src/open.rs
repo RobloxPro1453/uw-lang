@@ -171,7 +171,7 @@ fn items(value: &Json) -> Option<&Vec<Json>> {
     value.as_array().or_else(|| value.get("list")?.as_array())
 }
 
-fn entries(prefix: Option<&str>, table: &str, found: Vec<(String, Json)>, native: &[Entry]) -> Vec<Entry> {
+pub(crate) fn entries(prefix: Option<&str>, table: &str, found: Vec<(String, Json)>, native: &[Entry]) -> Vec<Entry> {
     let name_of = |value: &Json| prefix.and(items(value)?.first()?.as_str().map(str::to_owned));
     let mut left: HashMap<String, usize> = HashMap::new();
     for (_, value) in &found {
