@@ -406,6 +406,14 @@ pub(super) const OWN_POSITIONS: [i64; 12] = [40, 41, 42, 43, 44, 45, 46, 47, 48,
 enum Member<'n> {
     Word(&'n Word),
     Slot { space: String, slot: Arg },
+    Able(Able),
+}
+
+/// Something of a troop that is asked for and raised: how, and which one of its kind it is.
+struct Able {
+    get: &'static str,
+    raise: &'static str,
+    what: Option<Arg>,
 }
 
 impl<'a> Native<'a> {
@@ -753,7 +761,40 @@ impl<'n, 'a> Block<'n, 'a> {
         Ok(())
     }
 
+    /// `for place in [Praven, Suno, Tihr] do`: the engine only counts, so each turn takes the thing that stands there.
+    fn over_these(&mut self, var: &str, things: &[Expr], backwards: bool) -> Res<()> {
+        if things.is_empty() {
+            return Err("there is nothing between the `[` and the `]` to go over".to_owned());
+        }
+        let turn = self.temp();
+        let count = self.code(if backwards { "try_for_range_backwards" } else { "try_for_range" })?;
+        self.push(count, vec![turn.clone(), Arg::Int(0), Arg::Int(things.len() as i64)]);
+        let [begin, otherwise, end, eq] = ["try_begin", "else_try", "try_end", "eq"].map(|op| self.code(op));
+        let (begin, otherwise, end, eq) = (begin?, otherwise?, end?, eq?);
+        let mut kinds: Vec<Option<String>> = Vec::new();
+        for (n, thing) in things.iter().enumerate() {
+            self.push(if n == 0 { begin } else { otherwise }, vec![]);
+            self.push(eq, vec![turn.clone(), Arg::Int(n as i64)]);
+            let kind = self.kind(thing);
+            let value = self.atom(thing)?;
+            kinds.push(kind.or_else(|| self.kind_of_value(&value)));
+            let place = self.place(&Expr::Name(var.to_owned()))?;
+            self.store(None, place, value)?;
+        }
+        self.push(end, vec![]);
+        self.set.insert(var.to_owned());
+        match kinds.swap_remove(0).filter(|kind| kinds.iter().all(|other| other.as_ref() == Some(kind))) {
+            Some(kind) => self.kinds.insert(var.to_owned(), kind),
+            None => self.kinds.remove(var),
+        };
+        Ok(())
+    }
+
     pub fn loop_head(&mut self, var: &str, over: &Expr, backwards: bool) -> Res<()> {
+        if let Expr::List(things) = over {
+            self.read.borrow_mut().insert(var.to_owned());
+            return self.over_these(var, things, backwards);
+        }
         self.read.borrow_mut().insert(var.to_owned());
         let place = self.place(&Expr::Name(var.to_owned()))?;
         let (op, mut args, kind) = match over {
@@ -893,10 +934,67 @@ impl<'n, 'a> Block<'n, 'a> {
                 }
             }
         }
+        if let Some(able) = self.able(kind, word, role).filter(|_| given == 0) {
+            return Ok(Member::Able(able));
+        }
         Err(match found.err().filter(|message| !message.is_empty()) {
             Some(message) => message + &self.give_it(kind, word, role, given),
             None => format!("`.{word}` does not fit here"),
         })
+    }
+
+    /// `Player.strength`, `Player.riding`, `Player.gold := 500`: what a troop's card says of it by the same name.
+    /// The kit asks for these with one operation, and can only raise them with another.
+    fn able(&self, kind: Option<&str>, word: &str, role: Role) -> Option<Able> {
+        if kind != Some("troop") || !matches!(role, Role::Get | Role::Set) {
+            return None;
+        }
+        let of = |get, raise, what| Some(Able { get, raise, what });
+        if word == "gold" {
+            return of("store_troop_gold", "troop_add_gold", None);
+        }
+        if let Some(which) = self.native.constant(&format!("ca_{word}")) {
+            return of("store_attribute_level", "troop_raise_attribute", Some(which));
+        }
+        if let Some(which) = self.native.constant(&format!("wpt_{word}")).or_else(|| self.native.constant(&format!("wpt_{word}_weapon"))) {
+            return of("store_proficiency_level", "troop_raise_proficiency_linear", Some(which));
+        }
+        let which = self.reference("skill", word)?.ok()?;
+        of("store_skill_level", "troop_raise_skill", Some(which))
+    }
+
+    fn ask_able(&mut self, able: &Able, troop: Arg, dest: Arg) -> Res<()> {
+        let code = self.code(able.get)?;
+        let args = match (&able.what, able.get) {
+            (None, _) => vec![dest, troop],
+            (Some(skill), "store_skill_level") => vec![dest, skill.clone(), troop],
+            (Some(which), _) => vec![dest, troop, which.clone()],
+        };
+        self.push(code, args);
+        Ok(())
+    }
+
+    /// Raises it by what is missing; the difference may be below zero.
+    fn set_able(&mut self, able: &Able, troop: Arg, value: Arg) -> Res<()> {
+        let missing = self.temp();
+        self.ask_able(able, troop.clone(), missing.clone())?;
+        let (less, raise) = (self.code("store_sub")?, self.code(able.raise)?);
+        self.push(less, vec![missing.clone(), value, missing.clone()]);
+        if let Some(which) = &able.what {
+            self.push(raise, vec![troop, which.clone(), missing]);
+            return Ok(());
+        }
+        // gold is taken with another operation than it is given
+        let codes = ["try_begin", "ge", "else_try", "val_mul", "troop_remove_gold", "try_end"].map(|op| self.code(op));
+        let [begin, ge, otherwise, mul, take, end] = codes;
+        self.push(begin?, vec![]);
+        self.push(ge?, vec![missing.clone(), Arg::Int(0)]);
+        self.push(raise, vec![troop.clone(), missing.clone()]);
+        self.push(otherwise?, vec![]);
+        self.push(mul?, vec![missing.clone(), Arg::Int(-1)]);
+        self.push(take?, vec![troop, missing]);
+        self.push(end?, vec![]);
+        Ok(())
     }
 
     // ---- values --------------------------------------------------------------------------------------
@@ -1434,6 +1532,11 @@ impl<'n, 'a> Block<'n, 'a> {
                 self.push(code, vec![dest.clone(), value, slot]);
                 Ok(dest)
             }
+            Member::Able(able) => {
+                let dest = dest.unwrap_or_else(|| self.temp());
+                self.ask_able(&able, value, dest.clone())?;
+                Ok(dest)
+            }
         }
     }
 
@@ -1630,6 +1733,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 self.push(code, vec![target, slot, value]);
                 Ok(())
             }
+            Member::Able(able) => self.set_able(&able, target, value),
         }
     }
 

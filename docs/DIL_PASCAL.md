@@ -53,6 +53,8 @@ Denetim: `if … then … else`, `case … of`, `for x in liste do`, `for i := 1
 `repeat … until`, `continue`, `break`, `exit`, `inc`, `dec` (`pascal/loops.rs` oyunda olan döngülere çevirir). Olaylar: `on <olay> do`, `every 3 seconds do`;
 ikisi de `do`'dan sonra, `begin`'den önce `var` alır. Yordam çağrısında değerlerin sayısı ve belli olan türü denetlenir.
 `var` ile yazılan bir değişken her yolda değer almıyorsa 0'dan (yazı boştan) başlar.
+`for place in [Praven, Suno] do` yazdığın şeylerin üzerinden geçer. Bir askerin altını, özellikleri, becerileri ve silah ustalığı
+kartındaki adıyla okunur ve değişir: `Player.gold := 500;`, `inc(Player.strength);`, `if someone.riding > 3 then`.
 
 ### Kendi alanların ve listelerin
 

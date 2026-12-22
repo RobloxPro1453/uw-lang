@@ -507,3 +507,24 @@ fn what_may_be_read_too_early_starts_from_nothing() {
     let ops = strict("var n = integer\na = 1\nif a > 5 {\n    n = 3\n} else {\n    n = 4\n}\nmessage(\"{n}\")\n").unwrap();
     assert_eq!(ops[0], "assign :a 1", "{ops:?}");
 }
+
+#[test]
+fn what_a_troop_can_do_is_read_and_given_by_its_name() {
+    let ops = strict("a = troop.player.strength\ntroop.player.riding = a\nmessage(\"{a}\")\n").unwrap();
+    assert_eq!(ops[0], "store_attribute_level :a trp_player 0");
+    assert!(ops[1].starts_with("store_skill_level :") && ops[1].ends_with(" skl_riding trp_player"), "{ops:?}");
+    assert!(ops[2].starts_with("store_sub ") && ops[3].starts_with("troop_raise_skill trp_player skl_riding :"), "{ops:?}");
+    // gold is given with one operation and taken with another
+    let ops = strict("troop.player.gold = 500\n").unwrap().join("\n");
+    assert!(ops.contains("troop_add_gold trp_player") && ops.contains("troop_remove_gold trp_player"), "{ops}");
+    // only what the kit can do: a level is asked for and never set, and a town has no strength
+    strict("troop.player.level = 5\n").unwrap_err();
+    strict("party.town_6.strength = 5\n").unwrap_err();
+}
+
+#[test]
+fn a_loop_goes_over_the_things_it_is_given() {
+    let ops = strict("for place in [party.town_6, party.town_7] {\n    message(\"{place.name}\")\n}\n").unwrap().join("\n");
+    assert!(ops.contains(" 0 2") && ops.contains("assign :place p_town_6") && ops.contains("assign :place p_town_7"), "{ops}");
+    strict("for place in [] {\n    message(\"a\")\n}\n").unwrap_err();
+}
