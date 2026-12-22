@@ -23,10 +23,15 @@ const ATLAS_DUMP_PY: &str = include_str!("../../../py/atlas_dump.py");
 
 const KIT_DIR_NAME: &str = "Module_system 1.171";
 
+/// What [`game_atlas`] keeps begins with this.
+const GAME_ATLAS: &str = "native-of-the-game-";
+
 const USAGE: &str = "usage:
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
       download the official TaleWorlds Module System 1.171 (if missing), verify its SHA-256,
-      and generate atlas.json using the bundled or installed Python 2.7.";
+      and generate atlas.json using the bundled or installed Python 2.7.
+      `uw new` and its projects need only the game. With the kit, `uw new` also has the names Native's authors
+      gave their local variables; without it they are named after what they hold.";
 
 /// `uw build --json`: first-run setup progress goes to stderr so stdout stays NDJSON.
 static PROGRESS_TO_STDERR: AtomicBool = AtomicBool::new(false);
@@ -207,6 +212,46 @@ pub fn find_existing_atlas(dir: Option<&Path>) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// The game's own Native as an atlas, for a machine without the kit: read once, then kept in the data folder until
+/// the game or `uw` changes. `None` when the game is not here.
+pub fn game_atlas() -> Result<Option<PathBuf>, String> {
+    let Some(native) = find_modules().map(|modules| modules.join("Native")) else { return Ok(None) };
+    let stamp = |path: &Path| {
+        let meta = fs::metadata(path).ok()?;
+        Some(format!("{} {} {:?}\n", path.display(), meta.len(), meta.modified().ok()))
+    };
+    let mut files: Vec<PathBuf> = fs::read_dir(&native)
+        .map_err(|e| format!("{}: {e}", native.display()))?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ending| ending == "txt"))
+        .collect();
+    files.sort();
+    files.extend(std::env::current_exe());
+    let stamps: String = files.iter().filter_map(|path| stamp(path)).collect();
+    let folder = data_dir();
+    let kept = folder.join(format!("{GAME_ATLAS}{}.json", &uw_kitrun::sha256_bytes(stamps.as_bytes())[..16]));
+    if kept.is_file() {
+        return Ok(Some(kept));
+    }
+    let mut atlas = crate::base::opened(&uw_decomp::words::atlas(), &native)?;
+    if let Some(kit) = atlas.kit_hash.as_deref().and_then(uw_decomp::words::kit_of) {
+        atlas.kit_hash = Some(kit);
+        atlas = uw_decomp::words::call_as_the_kit(atlas);
+    }
+    let text = serde_json::to_string(&atlas).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let old = fs::read_dir(&folder).into_iter().flatten().flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with(GAME_ATLAS));
+    for entry in old {
+        let _ = fs::remove_file(entry.path());
+    }
+    // two may begin at once, and neither may read half of it
+    let half = kept.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&half, text).map_err(|e| format!("{}: {e}", half.display()))?;
+    fs::rename(&half, &kept).map_err(|e| format!("{}: {e}", kept.display()))?;
+    Ok(Some(kept))
 }
 
 /// Ensures Module System 1.171 is present (downloading from TaleWorlds on first use if needed).
@@ -550,7 +595,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Some(mods) => println!("setup     Warband Modules: {}", mods.display()),
         None => println!("setup     Warband Modules not found automatically (pass --modules <path> or --no-install when building)"),
     }
-    println!("done      UW is ready. Try: uw build examples\\company");
+    println!("done      UW is ready. Try: uw new MyMod");
     ExitCode::SUCCESS
 }
 

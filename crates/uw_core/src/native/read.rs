@@ -211,7 +211,7 @@ pub fn kept(native: &Native, first: &str, rest: &str, known: &HashMap<String, Re
     let mut out: HashMap<String, Reg> = HashMap::new();
     for (name, _) in &given {
         let own = |line: &str| line.trim_start().strip_prefix(name).is_some_and(|rest| rest.trim_start().starts_with('=') && !rest.trim_start().starts_with("=="));
-        let theirs = !super::write::says(rest, name) || rest.lines().any(own);
+        let theirs = !reads(rest, name) || rest.lines().any(own);
         if out.contains_key(*name) || block.register(name).is_some() || theirs || native.atlas.global(name).is_some() || native.is_taken(name) || native.constant(name).is_some() {
             continue;
         }
@@ -223,6 +223,16 @@ pub fn kept(native: &Native, first: &str, rest: &str, known: &HashMap<String, Re
         }
     }
     out
+}
+
+/// Does the text say `name` as a value? The word after a dot and the name a value is given by are none.
+fn reads(text: &str, name: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| {
+        let (before, after) = (&text[..at], &text[at + name.len()..]);
+        let given = after.trim_start().strip_prefix('=').is_some_and(|rest| !rest.starts_with('='));
+        !before.ends_with(word) && (!before.ends_with('.') || before.ends_with("..")) && !after.starts_with(word) && !given
+    })
 }
 
 /// The parameter names a script's body opens with (`params center, lord`).
@@ -1849,4 +1859,19 @@ fn uw_nearest<'x>(wanted: &str, names: impl Iterator<Item = &'x str>) -> Option<
         .filter(|(distance, _)| *distance <= limit)
         .min()
         .map(|(_, name)| name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reads;
+
+    /// `town.lord` and `give(lord = 1)` do not read what `lord` holds.
+    #[test]
+    fn a_word_after_a_dot_and_the_name_of_a_given_value_read_nothing() {
+        assert!(!reads("if town.lord == troop.player { give(3, lord = 1) }", "lord"));
+        assert!(!reads("landlord = lords", "lord"));
+        assert!(reads("lord == troop.player", "lord"));
+        assert!(reads("for i in 0..lord { }", "lord"));
+        assert!(reads("text \"{lord.name} waits\"", "lord"));
+    }
 }

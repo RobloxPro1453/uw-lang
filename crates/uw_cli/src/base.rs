@@ -162,7 +162,12 @@ pub fn atlas(native: Atlas, dir: &Path) -> Result<Atlas, String> {
     if !is_own(dir) {
         return Ok(native);
     }
-    let mut atlas = uw_decomp::open::module(&native, &folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    opened(&native, &folder)
+}
+
+/// The module in `folder` with the words of `native`, and the mark that says which one it is.
+pub fn opened(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
+    let mut atlas = uw_decomp::open::module(native, folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     // a record is known by its place in these very files
     let of = ["scripts.txt", "troops.txt", "item_kinds1.txt", "parties.txt", "strings.txt"];
     let sums = of.iter().map(|file| uw_kitrun::sha256_file(&folder.join(file)).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
@@ -204,6 +209,24 @@ pub fn module(dir: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the game and nothing else, every record of Native reads back as itself. Skipped without the game.
+    #[test]
+    fn the_games_native_reads_without_the_kit() {
+        let Some(native) = crate::build::find_modules().map(|modules| modules.join("Native")).filter(|native| native.join("scripts.txt").is_file()) else { return };
+        let mut atlas = opened(&uw_decomp::words::atlas(), &native).expect("the game's Native opens");
+        let names = uw_decomp::names::derive(&atlas);
+        atlas.set_game_names(&uw_decomp::names::pairs(&names));
+        crate::readable::speak(&mut atlas);
+        let schemas = crate::embedded_meta::load_builtin_schemas().unwrap();
+        let (texts, lost) = crate::readable::export(&atlas, &schemas, false).unwrap();
+        println!("{} records", texts.len());
+        assert!(lost.is_empty() && texts.len() > 10_000);
+        let numbered = |text: &str| text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word.strip_prefix('l').is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())));
+        // the code of a map icon is shown as it is in the file, with the kit too
+        let bare: Vec<_> = texts.iter().filter(|((table, _), text)| table != "map_icons" && numbered(text)).map(|(record, _)| record).collect();
+        assert!(bare.is_empty(), "a local without a name: {bare:?}");
+    }
 
     #[test]
     fn the_other_mods_pictures_come_and_the_first_ones_stay() {

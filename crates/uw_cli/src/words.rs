@@ -580,13 +580,8 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
     let path = atlas
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(|| crate::build::find_up(dir, crate::ATLAS_REL))
-        .ok_or_else(|| {
-            format!(
-                "no atlas found ({ATLAS_REL} in this or a parent folder); \
-                 build it as described in docs/DEVELOPMENT.md (Atlas)",
-                ATLAS_REL = crate::ATLAS_REL
-            )
-        })?;
+        .or_else(crate::find_atlas)
+        .ok_or_else(crate::no_atlas)?;
     let atlas = Atlas::from_path(&path).map_err(|err| format!("{}: {err}", path.display()))?;
     let mut words = Vec::new();
     let mut seen = BTreeSet::new();

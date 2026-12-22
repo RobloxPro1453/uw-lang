@@ -68,7 +68,8 @@ Temel Komutlar:
   uw check [klasör]         Modu derlemeden hata kontrolünden geçirir
   uw build [klasör]         Modu derler ve Warband/Modules içine kurar (--verbose ile ayrıntılı)
   uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
-  uw setup                  Module System 1.171 ve atlas.json kurulumunu yapar
+  uw new <mod-adı>          Oyunun tamamını değiştirilebilir .uw metni olarak açar (yalnız oyun yeter)
+  uw setup                  İsteğe bağlı: Module System 1.171'i indirir (yerel değişken adları kitteki gibi olur)
 
 İnceleme & Araçlar:
   uw words [arama]          Oyun kelimeleri, işlemler ve sabitler (Atlas)
@@ -93,7 +94,8 @@ const USAGE: &str = "usage:
   uw update [--check] [--force] [--json]
       check GitHub Releases (RobloxPro1453/uw-lang) and update uw / uw-studio in place
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
-      download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
+      optional for `uw new` projects, which need only the game: download the official TaleWorlds Module System 1.171
+      and build atlas.json, for the kit's own names of local variables (`uw create` mods get it on their first build)
   uw create <mod name>
       start a new UW mod folder here (`main.uw` at the root; put `.uw` files in any folder);
       then `cd <mod name>` and `uw check` or `uw build`
@@ -950,12 +952,14 @@ fn parse(args: &[String]) -> Result<Common, String> {
 pub(crate) fn atlas_path(path: Option<PathBuf>) -> Result<PathBuf, String> {
     path.or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(find_atlas)
-        .ok_or_else(|| {
-            format!(
-                "no atlas found ({ATLAS_REL} or standalone cache); run `uw setup` (or `uw build`) to download \
-                 Module System 1.171 and generate it automatically"
-            )
-        })
+        .ok_or_else(no_atlas)
+}
+
+/// What to say when neither the game nor an atlas of the kit is here.
+pub(crate) fn no_atlas() -> String {
+    "Warband was not found, and UW reads the game's words and records from it. Say where its Modules folder is with \
+     `UW_MODULES=<Warband>/Modules`, or run `uw setup` to use the Module System kit instead"
+        .to_owned()
 }
 
 pub fn load(path: Option<PathBuf>) -> Result<model::Model, String> {
@@ -1576,8 +1580,14 @@ fn build_folder_index(args: &[String]) -> Option<usize> {
     None
 }
 
+/// The kit's atlas, else one read from the game's own Native.
 pub(crate) fn find_atlas() -> Option<PathBuf> {
-    setup::find_existing_atlas(None)
+    setup::find_existing_atlas(None).or_else(|| {
+        setup::game_atlas().unwrap_or_else(|message| {
+            eprintln!("the game's Native does not read: {message}");
+            None
+        })
+    })
 }
 
 /// `uw rename module <old.uw> <new.uw> [<dir>]` (C1.4): moves a core project file keeping its saved names.

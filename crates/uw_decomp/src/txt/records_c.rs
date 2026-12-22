@@ -165,7 +165,7 @@ fn tableau_id_name(token: &str) -> (String, String) {
 
 /// One `.txt` operand as an atlas value: plain integers stay, tagged values resolve through `m`
 /// (register-tagged integers stay raw, as the atlas holds them).
-fn atlas_operand(v: i64, m: &TxtMod) -> Value {
+pub(crate) fn atlas_operand(v: i64, m: &TxtMod) -> Value {
     if v >= (1i64 << 56) {
         let uv = v as u64;
         let (tag, index) = (uv >> 56, uv & ((1u64 << 56) - 1));

@@ -140,7 +140,7 @@ uw new my_mod                     # All of Native as readable UW text, to change
 uw create my_mod                  # An empty mod that adds to Native
 uw new total_mod --preset empty   # Initialize a standalone empty-base project
 uw check my_mod                   # Run parser, type, scale, and record diagnostics
-uw build my_mod                   # Compile via Module System 1.171 and deploy to Modules/
+uw build my_mod                   # Compile and deploy to Modules/
 uw decompile --core Native        # Decompile Native into readable UW core syntax
 uw version                        # Print active binary version and update channel
 uw update                         # Synchronize installed PATH binaries with GitHub Releases
@@ -153,7 +153,7 @@ A project needs only `main.uw` at its root; other `.uw` files may live in any fo
 import systems.stamina    // reads systems/stamina.uw, else features/systems/stamina.uw
 ```
 
-On initial invocation, `uw setup` downloads the official Module System 1.171 archive from TaleWorlds, verifies its SHA-256 digest, builds a staging baseline, and generates `atlas.json`. The Warband `Native` installation is never modified.
+`uw new` and the projects it makes need only the game: UW reads the installed `Native` and never modifies it. The game's files do not hold the names of local variables, so UW names them after what they hold. `uw setup` is optional there: it downloads the official Module System 1.171 archive from TaleWorlds, verifies its SHA-256 digest and generates `atlas.json`, which has the names Native's authors used. Mods made with `uw create` do need the kit; their first build fetches it.
 
 ### Building from Source
 

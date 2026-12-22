@@ -10,6 +10,7 @@ use std::path::Path;
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
 
+use crate::{items, items_mut};
 use crate::txt::{menus, presentations, read_txt, records_a, records_b, records_c, scripts, triggers, TxtMod};
 
 /// The files of a module, by the table each holds. `items` stands in `item_kinds1.txt` and on.
@@ -85,9 +86,22 @@ pub fn module(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
 
     // `0.000000` says nothing of how it was typed; a trigger's times are typed as whole numbers
     for (_, mission) in records.get_mut("mission_templates").into_iter().flatten() {
-        parts(mission).and_then(|parts| parts.get_mut(5)).and_then(self::parts).into_iter().flatten().for_each(whole_times);
+        items_mut(mission).and_then(|parts| parts.get_mut(5)).and_then(items_mut).into_iter().flatten().for_each(whole_times);
     }
     records.get_mut("triggers").into_iter().flatten().for_each(|(_, trigger)| whole_times(trigger));
+    for table in ["meshes", "scenes", "particle_systems", "animations"] {
+        records.get_mut(table).into_iter().flatten().for_each(|(_, record)| whole_numbers(record));
+    }
+    records.get_mut("factions").into_iter().for_each(|factions| said_once(factions));
+    // the code of a map icon stands in a field of its own
+    for (_, icon) in records.get_mut("map_icons").into_iter().flatten() {
+        let Some(triggers) = items_mut(icon).and_then(|parts| parts.last_mut()).filter(|last| last.is_object()) else { continue };
+        for op in items_mut(triggers).into_iter().flatten().filter_map(|trigger| items_mut(items_mut(trigger)?.get_mut(1)?)).flatten() {
+            for operand in items_mut(op).into_iter().flatten().skip(1) {
+                *operand = operand.as_i64().map_or(Json::Null, |tagged| records_c::atlas_operand(tagged, &m));
+            }
+        }
+    }
 
     let mut out = native.clone();
     out.globals = m.variables.clone();
@@ -104,7 +118,10 @@ pub fn module(native: &Atlas, folder: &Path) -> Result<Atlas, String> {
     out.ranges.retain(|range| stands(&range.value));
     out.constants.retain(|constant| stands(&constant.value));
     out.hooks = out.tables["scripts"].entries.iter().filter_map(|entry| entry.name.clone()).filter(|name| name.starts_with("game_")).collect();
-    Ok(out.reindexed())
+    let mut out = out.reindexed();
+    crate::meaning::name(&mut out);
+    crate::locals::name(&mut out);
+    Ok(out)
 }
 
 /// Makes every name one word, each still its own.
@@ -120,19 +137,36 @@ pub fn words(names: &mut [String]) {
     }
 }
 
-fn parts(value: &mut Json) -> Option<&mut Vec<Json>> {
-    match value {
-        Json::Array(parts) => Some(parts),
-        Json::Object(map) => map.get_mut("list")?.as_array_mut(),
-        _ => None,
-    }
-}
-
 fn whole_times(trigger: &mut Json) {
-    for time in parts(trigger).into_iter().flatten().take(3) {
+    for time in items_mut(trigger).into_iter().flatten().take(3) {
         if let Some(whole) = time.as_f64().filter(|time| time.fract() == 0.0 && (0.0..1e7).contains(time)) {
             *time = Json::from(whole as i64);
         }
+    }
+}
+
+/// `240.0` -> `240`. The game's files do tell `-0.0` from `0`.
+fn whole_numbers(value: &mut Json) {
+    if let Some(whole) = value.as_f64().filter(|number| value.is_f64() && number.fract() == 0.0 && (*number != 0.0 || number.is_sign_positive()) && number.abs() < 1e7) {
+        *value = Json::from(whole as i64);
+    }
+    items_mut(value).into_iter().flatten().for_each(whole_numbers);
+}
+
+/// The file has what two factions think of each other under both. Said twice, a change of one would be undone by the
+/// other: the later of the two says it.
+fn said_once(factions: &mut [(String, Json)]) {
+    let name = |value: &Json| items(value).and_then(|parts| parts.first()).cloned().unwrap_or_default();
+    let place: HashMap<String, usize> = factions.iter().enumerate().filter_map(|(at, (_, faction))| Some((name(faction).as_str()?.to_owned(), at))).collect();
+    let known: Vec<Vec<Json>> = factions.iter().map(|(_, faction)| items(faction).and_then(|parts| items(parts.get(4)?)).cloned().unwrap_or_default()).collect();
+    for (at, (_, faction)) in factions.iter_mut().enumerate() {
+        let own = name(faction);
+        let Some(relations) = items_mut(faction).and_then(|parts| items_mut(parts.get_mut(4)?)) else { continue };
+        relations.retain(|relation| {
+            let Some(other) = name(relation).as_str().and_then(|other| place.get(other)).copied() else { return true };
+            let back = known[other].iter().find(|back| name(back) == own);
+            other < at || back.and_then(|back| items(back)?.get(1)) != items(relation).and_then(|parts| parts.get(1))
+        });
     }
 }
 
@@ -165,10 +199,6 @@ fn ids(table: &str, text: &str) -> Result<Vec<String>, String> {
         "mission_templates" => tagged("mt_", "mst_", triggers::mission_template_ids(text)),
         _ => unreachable!("a table of FILES"),
     })
-}
-
-fn items(value: &Json) -> Option<&Vec<Json>> {
-    value.as_array().or_else(|| value.get("list")?.as_array())
 }
 
 pub(crate) fn entries(prefix: Option<&str>, table: &str, found: Vec<(String, Json)>, native: &[Entry]) -> Vec<Entry> {
@@ -213,7 +243,77 @@ fn names(native: &Entry, value: &Json) -> BTreeMap<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    /// A module of two scripts and three factions, with neither the kit nor the game: its files, then the text
+    /// made of them.
+    #[test]
+    fn a_small_module_opens_with_the_words_uw_brings() {
+        let words = crate::words::atlas();
+        let op = |name: &str, args: Json| {
+            let args = args.as_array().cloned().unwrap_or_default();
+            Json::from([vec![Json::from(words.op(name).expect(name).code)], args].concat())
+        };
+        let slot = |name: &str| words.constant(name).expect(name).value.clone();
+        let pay = json!(["pay", { "list": [
+            op("store_script_param_1", json!([":l0"])),
+            op("store_script_param_2", json!([":l1"])),
+            op("troop_get_slot", json!([":l2", ":l0", slot("slot_troop_leaded_party")])),
+            op("party_get_num_companion_stacks", json!([":l3", ":l2"])),
+            op("try_for_range", json!([":l4", 0, ":l3"])),
+            op("party_stack_get_troop_id", json!([":l5", ":l2", ":l4"])),
+            op("troop_add_gold", json!([":l5", ":l1"])),
+            op("try_end", json!([]))[0],
+            op("troop_set_slot", json!([":l0", slot("slot_troop_occupation"), slot("slto_kingdom_hero")])),
+        ] }]);
+        // it only hands its parameters on
+        let twice = json!(["pay_twice", { "list": [
+            op("store_script_param_1", json!([":l0"])),
+            op("store_script_param_2", json!([":l1"])),
+            op("call_script", json!(["script_pay", ":l0", ":l1"])),
+            op("call_script", json!(["script_pay", ":l0", ":l1"])),
+        ] }]);
+        let faction = |name: &str, others: Json| json!([name, name, 0, 0, { "list": others }, { "list": [] }]);
+        let mut records: BTreeMap<String, Vec<Json>> = words.tables.keys().map(|name| (name.clone(), Vec::new())).collect();
+        records.insert("scripts".to_owned(), vec![pay, twice]);
+        records.insert("factions".to_owned(), vec![faction("reds", json!([["blues", -0.5]])), faction("blues", json!([])), faction("greens", json!([["reds", 0.25]]))]);
+        let kept = crate::txt::write::Kept { variables: Vec::new(), texts: Vec::new() };
+        let written = crate::txt::write::module(&words, &records, &kept).expect("the module is written");
+        assert!(written.problems.is_empty(), "{:?}", written.problems);
+
+        let folder = std::env::temp_dir().join(format!("uw_small_module_{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (name, bytes) in &written.files {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+        let opened = module(&words, &folder);
+        std::fs::remove_dir_all(&folder).unwrap();
+        let opened = opened.expect("the module opens");
+
+        let locals = |script: usize| {
+            let mut out: Vec<String> = Vec::new();
+            let ops = crate::parse_ops(&items(&opened.tables["scripts"].entries[script].value).unwrap()[1]).unwrap();
+            for arg in ops.into_iter().flat_map(|op| op.args) {
+                if let crate::RawArg::Str(text) = arg
+                    && text.starts_with(':')
+                    && !out.contains(&text)
+                {
+                    out.push(text);
+                }
+            }
+            out
+        };
+        assert_eq!(locals(0), [":troop_no", ":gold", ":leaded_party", ":num_companion_stacks", ":stack", ":troop_2"]);
+        assert_eq!(locals(1), [":troop_no", ":gold"]);
+        let names = &opened.tables["scripts"].entries[0].names;
+        let said = |path: &str| names.get(path).map(String::as_str);
+        assert_eq!([said("1.2.3"), said("1.8.2"), said("1.8.3")], [Some("slot_troop_leaded_party"), Some("slot_troop_occupation"), Some("slto_kingdom_hero")]);
+        // what two factions think of each other stands once, though the file has it under both
+        let relations = |faction: usize| items(&items(&opened.tables["factions"].entries[faction].value).unwrap()[4]).unwrap().clone();
+        assert_eq!([relations(0), relations(1), relations(2)], [vec![], vec![json!(["reds", -0.5])], vec![json!(["reds", 0.25])]]);
+    }
 
     /// A module read and written again is the same module. `UW_OPEN` names another folder to try.
     #[test]

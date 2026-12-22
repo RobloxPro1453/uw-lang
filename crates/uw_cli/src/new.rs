@@ -13,9 +13,7 @@ pub(crate) fn atlas_and_schemas(dir: &Path, atlas_path: Option<PathBuf>) -> Resu
     let path = atlas_path
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(crate::find_atlas)
-        .ok_or_else(|| {
-            format!("no atlas found ({} in this or a parent folder)", crate::ATLAS_REL)
-        })?;
+        .ok_or_else(crate::no_atlas)?;
     let atlas = Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let atlas = crate::base::atlas(atlas, dir)?;
     let schemas = match crate::roundtrip::find_schemas() {
@@ -85,7 +83,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     // A field that should be a block but cannot be read exports as raw text, so say how many there
     // are instead of letting it pass for a readable body.
     let unreadable = uw_decomp::extract::unreadable(&atlas);
-    let (mut texts, lost) = match crate::readable::export(&atlas, &schemas, crate::base::is_own(dir)) {
+    // the kit's records say which line they are from: one read out of a game's files may hold what no text says
+    let compiled = atlas.tables.values().flat_map(|table| &table.entries).all(|entry| entry.line.is_none());
+    let (mut texts, lost) = match crate::readable::export(&atlas, &schemas, compiled) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };

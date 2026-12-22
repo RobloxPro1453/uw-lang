@@ -629,7 +629,8 @@ pub fn default_cache_dir() -> PathBuf {
     std::env::temp_dir().join("uw-kitrun-cache")
 }
 
-fn sha256_bytes(bytes: &[u8]) -> String {
+/// sha256 of bytes, lowercase hex.
+pub fn sha256_bytes(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex(&hasher.finalize())

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Record schemas (`kit-meta/records/*.toml`) and the C5.2 `default` column.
 pub mod near;
@@ -20,7 +20,7 @@ pub use schema::{FieldSchema, RecordSchema, SchemaError};
 pub const SCHEMA: u64 = 1;
 
 /// A header operation (`from header_operations.py`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Op {
     pub name: String,
     /// Opcode as written in the header; fits in `u64`.
@@ -38,7 +38,7 @@ pub struct Op {
 }
 
 /// A `*_begin` / `*_end` constant (`from module_constants.py`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Range {
     pub name: String,
     /// Kept as arbitrary JSON: the dump only guarantees a number.
@@ -48,7 +48,7 @@ pub struct Range {
 }
 
 /// A named integer from `header_*.py` (not ops) or `module_constants.py`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Constant {
     pub name: String,
     pub value: serde_json::Value,
@@ -58,7 +58,7 @@ pub struct Constant {
 }
 
 /// One entry of a Native table list.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Entry {
     /// Index in the table's list (what the kit uses as the entry id).
     pub index: usize,
@@ -87,7 +87,7 @@ impl Entry {
 }
 
 /// A Native table list together with where its identifiers come from.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Table {
     pub module: String,
     pub var: String,
@@ -102,7 +102,7 @@ pub struct Table {
 }
 
 /// The whole atlas, with loader-built lookup maps.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Atlas {
     pub schema: u64,
     pub kit_hash: Option<String>,
