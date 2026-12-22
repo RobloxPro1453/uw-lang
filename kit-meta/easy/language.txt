@@ -1,0 +1,56 @@
+# UW's own words, for `uw explain`: the word(s) | what it is. `like` words show an example that has them.
+# Every example comes from the guide, the snippets or a piece, which are built by a test (crates/uw_cli/src/examples.rs).
+menu | A page of text with options to pick. `Name.jump;` goes to it. Yours: `menu Name;`. One of the game's: `extend menu Town;`.
+option | A line the player can pick in a menu. `when …` says when it is there, `do …` what it does.
+extend | Adds to something the game already has: `extend menu`, `extend mission`, `extend talk`. The rest of it stays as it was.
+like | Begins with everything another card has; say only what is different: `troop RoadWarden like SwadianFootman;`.
+record | Gives things of the game a field of your own, kept in the save: `record Town; mill: integer; end;`, then `Praven.mill`.
+var | Outside, a variable of the whole mod, kept in the save. In a procedure, before `begin`, one that lives only there. A saved one holds a number, a `boolean`, a thing (`Troop`, `Town` …), a `text` or an `array`.
+const | A name for a value that never changes: `const rent = 20;`. Several may stand under one `const`.
+array | Many numbers under one name: `prices: array[1..20] of integer;`, then `prices[3]`. In a `record` or an outer `var`.
+every | Does something again and again: `every 7 days do`, `every 3 hours when … do`. In a mission: `every 1 seconds do`, `every frame do`. `continue` or `return` ends this time.
+on | Does something when it happens: `on open do` in a menu, a screen or a mission's own events.
+when | A condition behind an option, a line of talk, an `every` or a part of a screen: it is there only while this is so.
+procedure | Lines of your own under one name: `procedure Pay(who: Troop; much: integer);`. Said as `Pay(Player, 5);` or `Player.pay(5);`.
+function | A procedure that answers with a value: `function PriceOf(place: Town): integer;`. `return 80;` answers and ends it.
+return, exit | Ends the procedure; in a function `return x;` is its answer.
+if, then, else | Chooses: `if … then … else …;`. Several lines go between `begin` and `end`. No `;` before `else`.
+case | Chooses by a number: `case n of 1: …; 2, 5..9: …; else … end;`.
+for | Goes over things: `for place in towns do`, `for n := 1 to 3 do` (1, 2, 3), `for n in 0..3 do` (0, 1, 2: the last one is left out).
+while, repeat, until | Goes on as long as something is so: `while … do`, or `repeat … until …;`.
+break, continue | `break` leaves a loop, `continue` goes to its next turn.
+begin, end | Hold several lines together. One line needs none.
+inc, dec | `inc(x);` adds one, `inc(x, 5);` adds five; `dec` takes away.
+div, mod | Whole numbers: `7 div 2` is 3, `7 mod 2` is 1.
+integer | A whole number. There are no others in the game's memory; for a half count in hundredths.
+boolean | Yes or no: `true` or `false`.
+text, string | Words between `'`. `{ }` inside shows a value. `var motto: text;` outside keeps one in the save. Two cannot be compared; a function may answer with one.
+message | Shows a line at the lower left: `message('Hello.');`, `message('Look out!', red);`.
+screen | A page of your own with labels, buttons and lists: `screen Ledger; begin … end;`, opened with `Ledger.start;`. 1000 wide, 750 high, (0, 0) at the lower left.
+hud | Written like a `screen`, and stays while you play; `when` behind a part says when it is seen.
+label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`.
+button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.
+slider, number, checkbox, choice | They change a variable: `slider share from 0 to 100;`, `number bid from 1 to 50;`, `checkbox loud 'Noise';`, `choice pick of 'Low', 'High';` (0 is the first).
+bar | A bar that fills: `bar stamina from 0 to 100;`. It follows the variable by itself.
+list | One row of a screen for each thing, and it scrolls: `list place in towns where … at (50, 100) size (900, 400) do begin … end;`.
+edit | The player types a name: `edit Player.name;`. The game keeps what is typed only as the name of a thing.
+talk, say, reply, goto | What people say. `talk start;` with `when game.conversationTroop = …`, then `say '…';` and the answers `reply '…' do …;`.
+quest | A task in the player's book: `quest FindTheRing; begin … end;`.
+mission | A 3D scene and its rules: who stands where, what happens in it. `extend mission LeadCharge;` adds to the battles.
+troop | A kind of soldier, or one person (`flags := [hero]`): `troop RoadWarden like SwadianFootman;`.
+item | A weapon, armour, horse or goods: `item WardenSword like SwordMedievalA;`.
+Troop | As a type: a soldier's kind or a person. `Player`, `KingHarlaus`, `SwadianFootman` are Troops.
+Town, Castle, Village | As a type: a place on the map; they are parties too. `towns`, `castles`, `villages` are all of them. The one you are in is `currentTown`.
+Party | As a type: anything that stands or moves on the map. `MainParty` is the player's own.
+Faction | As a type: a kingdom or another side: `Swadia`, `PlayerFaction`. `a.relation(b) < 0` is war.
+Item | As a type: a weapon, armour, horse or goods: `Beef.kindCount(Player)` is how many the player has.
+Agent | As a type: somebody in a 3D scene, only while it lasts. `agent.position`, `agent.hitPoints`.
+Player | The player, a Troop: `Player.gold`, `Player.level`, `Player.name`, `Player.hasItem(Beef)`.
+MainParty | The player's party: `MainParty.size`, `MainParty.morale`, `MainParty.position`.
+currentTown | The town, castle or village the player is in. Only good while they are there.
+PlayerFaction | The kingdom the player serves or rules.
+npcKingdoms, kingdoms | All kingdoms; `npcKingdoms` leaves the player's own out.
+game | What belongs to nobody: `game.currentDay` (0 on the first), `game.conversationTroop`, `game.relation(…)`.
+key | A key of the keyboard in a mission or on a screen: `key.leftShift.isDown` while it is held, `key.r.clicked` once.
+s0, s1, s2, s3, s4, s5 | The game's own boxes for texts: `s5 := Praven.name;`, shown as `{s5}`. They are shared by everything; put a text in just before you show it.
+reg0, reg1, reg2 | The game's own boxes for numbers. You need none: use a variable.

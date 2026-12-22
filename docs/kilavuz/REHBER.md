@@ -88,6 +88,30 @@ end;
 Sayılar tamsayıdır: `div` böler, `mod` kalanı verir. `var`da verilen değer yeni oyun başlarken konur; mod eklenmeden
 önce kaydedilmiş oyunda 0'dır.
 
+`var motto: text;` yazı tutar, kayıtta da kalır: `motto := 'Yaşasın {Player.name}!';`. Bütün modun tek değişkenidir; liste
+ya da `record` alanı olamaz. İki yazı karşılaştırılamaz, oyunda yolu yok: yanında bir sayı ya da şey tut.
+
+Menünün yazısı menü açılırken hazırlanır. Bir seçenek onu değiştiriyorsa `OldMill.jump;` ile bitir.
+
+Tek `const` altına birkaç sabit, tek ad altına birçok sayı koyabilirsin:
+
+```uw
+const
+  shelves = 5;
+  shelfPrice = 40;
+
+var
+  stock: array[1..shelves] of integer;
+
+procedure FillShelf(which: integer);
+begin
+  if Player.gold < shelfPrice or stock[which] > 0 then
+    return;
+  dec(Player.gold, shelfPrice);
+  stock[which] := 10;
+end;
+```
+
 Oyundaki şeylere `record` ile kendi alanlarını ekle:
 
 ```uw
@@ -134,7 +158,8 @@ begin
 end;
 ```
 
-`break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir.
+`break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir. `for n := 1 to 3` 1, 2 ve 3'ü
+alır; `for n in 0..3` sonuncuyu almaz: 0, 1, 2.
 
 ## Kendi sözcüklerin
 
@@ -181,6 +206,8 @@ every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
 
+`game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
+
 ## Ekranlar
 
 ```uw
@@ -209,6 +236,40 @@ Yukarıdan aşağı konabilecekler: `label` yazı, `button` düğme, `link` tık
 `slider` sürgü, `number` sayı kutusu, `bar` çubuk, `checkbox` işaret kutusu, `choice` seçenek, `edit` yazı kutusu,
 `list` liste. Her parçanın arkasına `at (x, y)`, `size`, `color`, `tip`, `when` yazılabilir. Ekran 1000 eninde, 750
 boyundadır; (0, 0) sol alttır. `hud` da aynı yazılır, sen oynarken ekranda kalır.
+
+```uw
+var
+  bid: integer := 10;
+  loud: boolean;
+  tone: integer;
+
+screen Kings;
+begin
+  on open do
+    tone := 0;
+
+  label 'The kings of Calradia' at (50, 690) size 2;
+  list court in npcKingdoms where court.leader <> Player at (50, 250) size (900, 400) do
+  begin
+    label '{court.name}';
+    label '{court.leader.name}' at 350;
+    link 'Send a gift' at 700 when Player.gold >= bid do
+    begin
+      dec(Player.gold, bid);
+      message('{court.leader.name} has your gift.');
+    end;
+  end;
+  number bid from 10 to 500 at (50, 180);
+  checkbox loud 'Tell everybody' at (50, 130);
+  choice tone of 'Humble', 'Proud' at (400, 130);
+  button 'Done' at (800, 60) do
+    close;
+end;
+```
+
+`list` her şey için bir satır yapar ve kayar; satırın içinde `at`in ardından gelen tek sayı soldan uzaklıktır. `slider`,
+`number`, `checkbox` ve `choice` adını verdiğin değişkeni değiştirir; `choice`ta ilk seçenek 0'dır. `edit Player.name;`
+oyuncuya bir ad yazdırır.
 
 ## Yeni şeyler
 
@@ -256,6 +317,38 @@ begin
 end;
 ```
 
+## Savaşta
+
+```uw
+var
+  breath: integer;
+
+extend mission LeadCharge;                // the battles in the open field
+begin
+  on afterMissionStart do
+    breath := 100;
+
+  every 1 seconds do
+  begin
+    if key.leftShift.isDown and breath > 0 then
+      dec(breath, 10)
+    else if breath < 100 then
+      inc(breath, 5);
+  end;
+
+  every frame do
+    if key.r.clicked then
+      message('Breath: {breath}');
+end;
+
+hud BreathBar;
+begin
+  bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
+end;
+```
+
+Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `extend` ile ekle.
+
 ## Denemek
 
 Sonu `.play` olan dosya bir denemedir. `uw test` hepsini çalıştırır, sonra modun içine bir robot salar.
@@ -268,6 +361,19 @@ expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
 ```
+
+| `.play` dosyasında | |
+|---|---|
+| `menu Ad`, `camp`, `go praven`, `talk king_harlaus` | bir yere git, biriyle konuş |
+| `pick "içinden sözler"` | seçenek, cevap ya da ekranda tıklanacak şey; listede `pick "Satırın adı: sözler"` |
+| `put 2 50` | ekrandaki ikinci şeye değer ver |
+| `wait 5 days`, `wait 3 hours` | haritada zaman geçer; bunun için menüden çıkılır |
+| `run Ad 5 Swadia` | kendi yordamlarından biri |
+| `set gold 500`, `set $degisken 3` | bir şeyi değiştir |
+| `expect gold = 505`, `expect $degisken >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `expect text "…"`, `expect no text "…"` | ekranda ne yazdı |
+| `expect option "…"`, `expect no option "…"` | ne seçilebiliyor |
+| `expect menu = Ad` | neredesin |
 
 `uw test`in *Not verified* altında saydıkları oyunun dışında bir şey yapmaz: onlara oyunun içinde bak.
 

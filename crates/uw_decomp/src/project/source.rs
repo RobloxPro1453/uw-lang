@@ -72,6 +72,12 @@ impl Sources {
         let mut fields = Vec::new();
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| {
             let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
+            // a text is kept as the name of a troop of its own
+            let mut text = text;
+            for one in told.iter().filter(|one| one.of.is_none() && one.bounds.is_none() && matches!(one.is.as_str(), "text" | "string")) {
+                let holder = pascal::camel(&uw_core::native::read::text_holder(&one.name), true);
+                text.push_str(&format!("\n\ntroop {holder};\nbegin\n  name := ' ';\n  pluralName := ' ';\n  flags := [hero, inactive];\n  faction := Commoners;\nend;\n"));
+            }
             fields.extend(told);
             Ok(text)
         }))).collect();

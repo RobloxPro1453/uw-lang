@@ -9,7 +9,7 @@ use super::tidy::{alike, Exact, Reg, Registers, FIRST_NUMBER, FIRST_TEXT};
 use super::{register, Arg, Error, Native, Op, Register, REG0};
 
 mod own;
-pub use own::{Field, Is};
+pub use own::{Field, Is, text_holder};
 
 type Res<T> = Result<T, String>;
 
@@ -1672,7 +1672,8 @@ impl<'n, 'a> Block<'n, 'a> {
         if self.native.marks.is_some() {
             for (name, (label, arg)) in names.iter().zip(args) {
                 let got = if label.is_none() && matches!(name.as_str(), "string" | "string_id" | "string_no") { self.plainly(arg) } else { None };
-                if let Some(got) = got.filter(|got| got != "string") {
+                // the game's own code says -1 for no text
+                if let Some(got) = got.filter(|got| got != "string" && !matches!(arg, Expr::Int(-1)) && !matches!(arg, Expr::Bin("-", none, one) if matches!((&**none, &**one), (Expr::Int(0), Expr::Int(1))))) {
                     return Err(format!("a text belongs here, and this is a {}; to show it write it into one: `'{{…}}'`", said_kind(&got)));
                 }
             }

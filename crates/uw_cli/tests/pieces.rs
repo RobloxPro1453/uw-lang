@@ -99,6 +99,15 @@ fn what_the_guide_shows_builds_and_plays() {
     assert!(ok, "{text}");
     let (ok, text) = uw(&["play", "modum", "--script", "guide.play"]);
     assert!(ok, "{text}");
+    // what a function answers is what is asked
+    std::fs::write(root.join("modum/asks.uw"), ASKS).expect("write");
+    std::fs::write(root.join("asks.play"), "run Asks\nexpect $rightOnes = 5\nexpect $wrongOnes = 0\nexpect text \"Honour first\"\nexpect text \"Praven: For Player!\"\nexpect no text \"{!}\"\n").expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "asks.play"]);
+    assert!(ok, "{text}");
+    std::fs::write(root.join("modum/asks.uw"), "procedure Same;\nbegin\n  s5 := Praven.name;\n  if s5 = 'Praven' then\n    message('same');\nend;\n").expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(!ok && text.contains("two texts cannot be compared"), "{text}");
+    std::fs::remove_file(root.join("modum/asks.uw")).expect("remove");
     // the mod README.md begins with
     let readme = include_str!("../../../README.md").replace("\r\n", "\n");
     let mill = readme.split("```pascal\n").nth(1).and_then(|rest| rest.split("\n```").next()).expect("an example");
@@ -108,6 +117,67 @@ fn what_the_guide_shows_builds_and_plays() {
     assert!(ok && text.contains("Praven has a mill."), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Questions that are functions, alone and among others.
+const ASKS: &str = r"
+const
+  FirstOnes = 6;
+  SecondOnes = 2;
+
+var
+  rightOnes: integer;
+  wrongOnes: integer;
+  motto: text;
+  oath: text := 'Honour first';
+
+function Solved(first, second: integer): boolean;
+begin
+  if rightOnes >= 0 then
+  begin
+    if first = FirstOnes then
+      return true;
+    if second = SecondOnes then
+      return true;
+  end;
+  return false;
+end;
+
+procedure Asks;
+var
+  value: integer;
+begin
+  if Solved(5, 0) then
+    inc(wrongOnes);
+  if Solved(6, 0) then
+    inc(rightOnes);
+  if not Solved(5, 0) then
+    inc(rightOnes);
+  if not Solved(5, 2) then
+    inc(wrongOnes);
+  if rightOnes > 0 and Solved(5, 0) then
+    inc(wrongOnes);
+  if Solved(5, 0) or Solved(5, 2) then
+    inc(rightOnes);
+  value := 1;
+  while Solved(value, 2) and value < 3 do
+    inc(value);
+  if value = 3 then
+    inc(rightOnes);
+  if MainParty.size > 0 and Player.hasItem(Beef) = false then
+    inc(rightOnes);
+  message('{motto} {oath}');
+  motto := 'For {Player.name}';
+  oath := Praven.name;
+  motto := '{motto}!';
+  message(Both);
+  message(oath);
+end;
+
+function Both: text;
+begin
+  return '{oath}: {motto}';
+end;
+";
 
 type Uw = Box<dyn Fn(&[&str]) -> (bool, String) + Sync>;
 

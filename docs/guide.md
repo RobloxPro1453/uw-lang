@@ -85,6 +85,30 @@ end;
 Numbers are whole: `div` divides, `mod` gives what is left. A value given in `var` is set when a new game begins; in a
 game saved before the mod had it, it is 0.
 
+`var motto: text;` keeps a text, in the save too: `motto := 'For {Player.name}!';`. It is one variable of the whole mod, not
+a list or a field of a `record`. Two texts cannot be compared, the game has no way to: keep a number or a thing beside it.
+
+The text of a menu is worked out when the menu opens. If an option changes what it says, end with `OldMill.jump;`.
+
+Several constants may stand under one `const`, and many numbers under one name:
+
+```uw
+const
+  shelves = 5;
+  shelfPrice = 40;
+
+var
+  stock: array[1..shelves] of integer;
+
+procedure FillShelf(which: integer);
+begin
+  if Player.gold < shelfPrice or stock[which] > 0 then
+    return;
+  dec(Player.gold, shelfPrice);
+  stock[which] := 10;
+end;
+```
+
 Give the things of the game fields of your own with `record`:
 
 ```uw
@@ -131,7 +155,8 @@ begin
 end;
 ```
 
-`break` leaves a loop, `continue` goes to the next one, `return` ends the procedure.
+`break` leaves a loop, `continue` goes to the next one, `return` ends the procedure. `for n := 1 to 3` takes 1, 2 and 3;
+`for n in 0..3` leaves the last one out: 0, 1, 2.
 
 ## Your own words
 
@@ -176,6 +201,8 @@ every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
 
+`game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
+
 ## Screens
 
 ```uw
@@ -204,6 +231,40 @@ What is on it, from the top down: `label`, `button`, `link`, `image`, `portrait`
 `checkbox`, `choice`, `edit`, `list`. Behind a part you may say `at (x, y)`, `size`, `color`, `tip`, `when`. The
 screen is 1000 wide and 750 high, and (0, 0) is at the bottom left. A `hud` is written the same way and stays while you
 play.
+
+```uw
+var
+  bid: integer := 10;
+  loud: boolean;
+  tone: integer;
+
+screen Kings;
+begin
+  on open do
+    tone := 0;
+
+  label 'The kings of Calradia' at (50, 690) size 2;
+  list court in npcKingdoms where court.leader <> Player at (50, 250) size (900, 400) do
+  begin
+    label '{court.name}';
+    label '{court.leader.name}' at 350;
+    link 'Send a gift' at 700 when Player.gold >= bid do
+    begin
+      dec(Player.gold, bid);
+      message('{court.leader.name} has your gift.');
+    end;
+  end;
+  number bid from 10 to 500 at (50, 180);
+  checkbox loud 'Tell everybody' at (50, 130);
+  choice tone of 'Humble', 'Proud' at (400, 130);
+  button 'Done' at (800, 60) do
+    close;
+end;
+```
+
+`list` makes a row for each thing and scrolls; in a row one number after `at` is how far from the left a part stands.
+`slider`, `number`, `checkbox` and `choice` change the variable they name; `choice` gives 0 for the first. `edit
+Player.name;` lets the player type a name.
 
 ## New things
 
@@ -251,6 +312,38 @@ begin
 end;
 ```
 
+## In a battle
+
+```uw
+var
+  breath: integer;
+
+extend mission LeadCharge;                // the battles in the open field
+begin
+  on afterMissionStart do
+    breath := 100;
+
+  every 1 seconds do
+  begin
+    if key.leftShift.isDown and breath > 0 then
+      dec(breath, 10)
+    else if breath < 100 then
+      inc(breath, 5);
+  end;
+
+  every frame do
+    if key.r.clicked then
+      message('Breath: {breath}');
+end;
+
+hud BreathBar;
+begin
+  bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
+end;
+```
+
+Each kind of fight is a mission of its own in `missions/`: extend those you want.
+
 ## Trying it
 
 A file that ends in `.play` is a test. `uw test` runs all of them, and then lets a robot loose in your mod.
@@ -263,6 +356,19 @@ expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
 ```
+
+| In a `.play` file | |
+|---|---|
+| `menu Name`, `camp`, `go praven`, `talk king_harlaus` | go somewhere, speak to somebody |
+| `pick "words of it"` | an option, a reply, or something to click on a screen; in a list `pick "Name of the row: words"` |
+| `put 2 50` | give the second thing on a screen a value |
+| `wait 5 days`, `wait 3 hours` | time goes by on the map; you leave the menu for it |
+| `run Name 5 Swadia` | one of your procedures |
+| `set gold 500`, `set $yourVariable 3` | change something |
+| `expect gold = 505`, `expect $yourVariable >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `expect text "…"`, `expect no text "…"` | what was shown |
+| `expect option "…"`, `expect no option "…"` | what can be picked |
+| `expect menu = Name` | where you are |
 
 What `uw test` lists under *Not verified* has no effect outside the game: look at that in the game itself.
 

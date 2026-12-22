@@ -148,6 +148,9 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     match crate::build_project::load_records(dir, &atlas, &schemas) {
         Ok(_) => {
             summary(json, 0);
+            if !json {
+                println!("No mistakes in {}.", dir.file_name().and_then(|name| name.to_str()).unwrap_or("the mod"));
+            }
             ExitCode::SUCCESS
         }
         Err(LoadFailure::Words(message)) => failed(dir, &message, json),

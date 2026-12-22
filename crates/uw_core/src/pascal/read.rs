@@ -589,7 +589,11 @@ impl Reader<'_> {
             match token {
                 Token::Word(word) => {
                     let mut name = snake(word);
-                    if let Some(script) = self.things.text_script(&name).filter(|_| !dotted && after == Some(&Token::Sign("("))) {
+                    if let Some(script) = self.things.text_script(&name).filter(|_| {
+                        // `message(Rank)` asks it too, as `if Solved then` does
+                        let alone = || word.starts_with(|c: char| c.is_ascii_uppercase()) && self.things.functions.contains(&name) && self.things.kind(&name).is_none();
+                        !dotted && (after == Some(&Token::Sign("(")) || alone())
+                    }) {
                         name = script.to_owned();
                     }
                     let thing = !dotted && word.starts_with(|c: char| c.is_ascii_uppercase()) && after != Some(&Token::Sign("("));

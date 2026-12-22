@@ -1101,6 +1101,10 @@ fn cmd_explain(args: &[String]) -> ExitCode {
     // an operation by its kit name: how a mod writes it
     let said = uw_names::said(&model.atlas, &thing);
     let written = said.as_deref().map_or(thing.as_str(), |said| said.split('(').next().unwrap_or(said));
+    if let Some(text) = examples::language(&thing) {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
     let mine = whereis::said(&dir, written, common.all);
     let used = mine.as_ref().map(|mine| mine.used.as_str()).unwrap_or_default();
     if let Some(mine) = mine.as_ref().filter(|mine| !mine.written.is_empty()) {

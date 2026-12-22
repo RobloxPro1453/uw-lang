@@ -227,7 +227,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
 
 fn add(from: &str, root: &Path, to: Option<PathBuf>) -> Result<String, String> {
     if !root.join("uw.toml").is_file() || !uw_decomp::project::source::is_pascal(root) {
-        return Err(format!("{} is not a mod made with `uw new`; go into its folder first", root.display()));
+        return Err(format!("there is no mod in {}: go into the folder of one made with `uw new`, or say where it is: --mod <folder>", std::path::absolute(root).unwrap_or_else(|_| root.to_owned()).display()));
     }
     let files = if is_address(from) {
         from_git(from)?
@@ -247,7 +247,7 @@ fn add(from: &str, root: &Path, to: Option<PathBuf>) -> Result<String, String> {
     let inside = to.unwrap_or_else(|| Path::new("pieces").join(name));
     let place = root.join(&inside);
     put(&files, from, root, &place)?;
-    let mut said = format!("Added {}: {}\n", inside.display(), about(&files));
+    let mut said = format!("Added {}: {}\n", place.display(), about(&files));
     for (name, bytes) in files.iter().filter(|(name, _)| name.ends_with(".uw")) {
         let made: Vec<String> = std::str::from_utf8(bytes).map(|text| makes(text).map(|(kind, name)| format!("{kind} {name}")).collect()).unwrap_or_default();
         said += &format!("  {name}: {}\n", made.join(", "));
