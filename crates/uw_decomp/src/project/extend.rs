@@ -1,0 +1,292 @@
+//! `extend menu Camp; begin … end;`: what a modder adds to a thing of the game from a file of their own. It is put
+//! into that thing's text before anything is read, so it means what it would mean written there.
+
+use std::path::{Path, PathBuf};
+
+/// Lines that now stand in another file than the one they were written in.
+#[derive(Debug, Clone, PartialEq)]
+struct Moved {
+    file: PathBuf,
+    /// where they stand, from 1, and how many
+    at: usize,
+    lines: usize,
+    /// how many lines of the file's own they took the place of
+    instead: usize,
+    from: PathBuf,
+    from_line: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Extended {
+    moved: Vec<Moved>,
+}
+
+/// One entry of a card: its lines, counted from the card's first.
+struct Part {
+    first: usize,
+    end: usize,
+    word: String,
+    block: bool,
+}
+
+/// The entries between a card's first line and its last. Notes and empty lines go with what follows them.
+fn parts(lines: &[&str]) -> Vec<Part> {
+    let mut out: Vec<Part> = Vec::new();
+    let mut gap = None;
+    for (n, line) in lines.iter().enumerate() {
+        let body = line.strip_prefix("    ").unwrap_or("");
+        let starts = body.starts_with(|c: char| !c.is_whitespace() && !"}])".contains(c));
+        if body.trim().is_empty() || starts && body.starts_with("//") {
+            gap.get_or_insert(n);
+        } else if starts {
+            if let (Some(last), Some(gap)) = (out.last_mut(), gap) {
+                last.end = gap;
+            }
+            let word = body.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            out.push(Part { first: gap.take().unwrap_or(n), end: n + 1, word, block: body.trim_end().ends_with('{') });
+        } else {
+            gap = None;
+            if let Some(last) = out.last_mut() {
+                last.end = n + 1;
+            }
+        }
+    }
+    out
+}
+
+/// `line` (`level 9`) as the one value in the card's `{strength 7, level 4}` lists that is called that: the line it is in,
+/// with the new value.
+fn inner(card: &[&str], line: &str) -> Option<(usize, String)> {
+    let (word, value) = line.trim().split_once(' ')?;
+    let said = format!("{word} ");
+    let mut found = card.iter().enumerate().flat_map(|(n, line)| line.match_indices(&said).map(move |(at, _)| (n, at)));
+    let ((n, at), None) = (found.next()?, found.next()) else { return None };
+    let (before, rest) = card[n].split_at(at);
+    if before.trim().is_empty() || !before.trim_end().ends_with(['{', ',']) {
+        return None;
+    }
+    let rest = &rest[said.len()..];
+    Some((n, format!("{before}{said}{value}{}", &rest[rest.find([',', '}'])?..])))
+}
+
+/// `(kind, name)` of a card's or a function's first line.
+fn head(line: &str) -> Option<(&str, String)> {
+    let (kind, rest) = line.split_once(' ')?;
+    let name: String = rest.trim_start_matches('"').chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    (line.starts_with(|c: char| c.is_ascii_lowercase()) && !name.is_empty() && line.trim_end().ends_with('{')).then_some((super::kind_meant(kind), name))
+}
+
+fn card_end(lines: &[&str], from: usize) -> Option<usize> {
+    lines[from..].iter().position(|line| *line == "}").map(|n| from + n)
+}
+
+/// A thing that stands in two files: the shorter one is what a modder wrote to add something.
+pub fn twice(texts: &mut [(PathBuf, Result<String, String>)]) {
+    let mut seen: std::collections::HashMap<(String, String), (usize, usize, usize)> = Default::default();
+    let mut wrong = Vec::new();
+    for (at, (file, text)) in texts.iter().enumerate() {
+        let Ok(text) = text else { continue };
+        // the game itself has things of one name; their files are `tutorial_arrows#1.uw` and `#2`
+        if file.file_stem().is_some_and(|stem| stem.to_string_lossy().contains('#')) {
+            continue;
+        }
+        let lines: Vec<&str> = text.split('\n').collect();
+        for (n, line) in lines.iter().enumerate() {
+            let Some((kind, name)) = head(line).filter(|(kind, _)| !matches!(*kind, "talk" | "dialog" | "on" | "every" | "trigger" | "simple_trigger" | "extend")) else { continue };
+            let size = card_end(&lines, n).map_or(0, |end| end - n);
+            let here = (at, n + 1, size);
+            match seen.get(&(kind.to_owned(), name.clone())).copied() {
+                Some(there) if there.0 != at => {
+                    let (own, game) = if size <= there.2 { (here, there) } else { (there, here) };
+                    wrong.push((own.0, format!("line {}: there is already a {kind} called `{name}`, in {}; to add to it write `extend` in front of the first line", own.1, texts[game.0].0.display())));
+                }
+                Some(_) => {}
+                None => drop(seen.insert((kind.to_owned(), name), here)),
+            }
+        }
+    }
+    for (at, message) in wrong {
+        texts[at].1 = Err(format!("{}: {message}", texts[at].0.display()));
+    }
+}
+
+/// Takes every `extend` out of the texts and puts what it says where it belongs.
+pub fn put(texts: &mut [(PathBuf, Result<String, String>)]) -> Extended {
+    struct Wish {
+        file: PathBuf,
+        line: usize,
+        kind: String,
+        name: String,
+        body: Vec<String>,
+    }
+    let mut wishes = Vec::new();
+    for (file, text) in texts.iter_mut() {
+        let Ok(plain) = text else { continue };
+        if !plain.starts_with("extend ") && !plain.contains("\nextend ") {
+            continue;
+        }
+        let mut lines: Vec<&str> = plain.split('\n').collect();
+        let mut n = 0;
+        while n < lines.len() {
+            let Some(rest) = lines[n].strip_prefix("extend ") else {
+                n += 1;
+                continue;
+            };
+            let (Some((kind, name)), Some(end)) = (head(rest), card_end(&lines, n)) else {
+                n += 1;
+                continue;
+            };
+            let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
+            wishes.push(Wish { file: file.clone(), line: n + 2, kind: kind.to_owned(), name, body });
+            lines[n..=end].fill("");
+            n = end + 1;
+        }
+        *plain = lines.join("\n");
+    }
+    let mut out = Extended::default();
+    for wish in wishes {
+        let place = texts.iter().position(|(_, text)| {
+            text.as_ref().is_ok_and(|text| text.contains(&wish.name) && text.lines().any(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)))
+        });
+        let Some(place) = place else {
+            let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
+            own.1 = Err(format!("{}: line {}: there is no {} called `{}` to extend", wish.file.display(), wish.line - 1, wish.kind, wish.name));
+            continue;
+        };
+        let file = texts[place].0.clone();
+        let Ok(text) = &mut texts[place].1 else { continue };
+        let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+        let body: Vec<&str> = wish.body.iter().map(String::as_str).collect();
+        let code = wish.kind == "script";
+        let pieces = if code { vec![Part { first: 0, end: body.len(), word: String::new(), block: true }] } else { parts(&body) };
+        for piece in pieces {
+            let all: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let from = all.iter().position(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)).expect("found above");
+            let Some(end) = card_end(&all, from) else { break };
+            let there = parts(&all[from + 1..end]);
+            let same: Vec<&Part> = there.iter().filter(|part| !piece.word.is_empty() && part.word == piece.word).collect();
+            // `level := 9` stands among a troop's attributes
+            let said: Vec<usize> = (piece.first..piece.end).filter(|n| !body[*n].trim().is_empty() && !body[*n].trim().starts_with("//")).collect();
+            if let (true, [line]) = (same.is_empty() && !code, said.as_slice())
+                && let Some((at, new)) = inner(&all[from + 1..end], body[*line])
+            {
+                lines[from + 1 + at] = new;
+                out.moved.push(Moved { file: file.clone(), at: from + 2 + at, lines: 1, instead: 1, from: wish.file.clone(), from_line: wish.line + line });
+                continue;
+            }
+            let opens = |line: &str| line.trim() == "on open {";
+            let says_open = |lines: &[&str], part: &Part| lines[part.first..part.end].iter().position(|line| opens(line)).map(|n| part.first + n);
+            let (mut first, mut last) = (piece.first, piece.end);
+            let (at, instead) = if let (Some(mine), Some(open)) = (says_open(&body, &piece), same.iter().find(|part| says_open(&all[from + 1..end], part).is_some())) {
+                // a menu opens once: what is said goes after what the game does there
+                (first, last) = (mine + 1, piece.end - 1);
+                (from + open.end, 0)
+            } else if let ([was], false) = (same.as_slice(), piece.block || piece.word == "spawn") {
+                // a value said again is the new one
+                (from + 1 + was.first, was.end - was.first)
+            } else if piece.word == "option" {
+                // the way out stays last
+                (there.iter().rfind(|part| part.word == "option").map_or(end, |last| from + 1 + last.first), 0)
+            } else {
+                (end, 0)
+            };
+            let new: Vec<String> = body[first..last].iter().map(|line| (*line).to_owned()).collect();
+            let count = new.len();
+            lines.splice(at..at + instead, new);
+            for moved in out.moved.iter_mut().filter(|moved| moved.file == file && moved.at > at) {
+                moved.at = moved.at + count - instead;
+            }
+            out.moved.push(Moved { file: file.clone(), at: at + 1, lines: count, instead, from: wish.file.clone(), from_line: wish.line + first });
+        }
+        *text = lines.join("\n");
+    }
+    out
+}
+
+impl Extended {
+    /// Where the modder wrote what stands in `line` of `file`.
+    fn written(&self, file: &Path, line: usize) -> (PathBuf, usize) {
+        let mut own = line;
+        for moved in self.moved.iter().filter(|moved| moved.file == file) {
+            if (moved.at..moved.at + moved.lines).contains(&line) {
+                return (moved.from.clone(), moved.from_line + line - moved.at);
+            }
+            if line >= moved.at + moved.lines {
+                own = own + moved.instead - moved.lines;
+            }
+        }
+        (file.to_path_buf(), own)
+    }
+
+    /// `camp.uw: line 40: …` as the file and line the modder wrote it in.
+    pub fn said(&self, error: String) -> String {
+        let Some((file, rest)) = error.split_once(": line ") else { return error };
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let path = Path::new(file.trim_start());
+        match rest[..digits].parse() {
+            Ok(line) if self.moved.iter().any(|moved| moved.file == path) => {
+                let (file, line) = self.written(path, line);
+                format!("{}: line {line}{}", file.display(), &rest[digits..])
+            }
+            _ => error,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(game: &str, own: &str) -> (String, String, Extended) {
+        let mut texts = vec![(PathBuf::from("camp.uw"), Ok(game.to_owned())), (PathBuf::from("own.uw"), Ok(own.to_owned()))];
+        let extended = put(&mut texts);
+        let mut texts = texts.into_iter().map(|(_, text)| text.unwrap_or_else(|error| error));
+        (texts.next().unwrap(), texts.next().unwrap(), extended)
+    }
+
+    const CAMP: &str = "menu camp {\n    text \"Hi\"\n    on open {\n        a = 1\n    }\n    option go \"Go\" {\n        b = 1\n    }\n\n    option leave \"Leave\" {\n    }\n}\n";
+
+    #[test]
+    fn an_option_comes_before_the_way_out_and_an_error_names_the_file_it_was_written_in() {
+        let (game, own, extended) = run(CAMP, "// mine\nextend menu camp {\n    text \"Ho\"\n    on open {\n        c = 2\n    }\n    option tell \"Tell\" {\n        d = 1\n    }\n}\n");
+        assert_eq!(
+            game,
+            "menu camp {\n    text \"Ho\"\n    on open {\n        a = 1\n        c = 2\n    }\n    option go \"Go\" {\n        b = 1\n    }\n    option tell \"Tell\" {\n        d = 1\n    }\n\n    option leave \"Leave\" {\n    }\n}\n"
+        );
+        assert!(own.starts_with("// mine\n") && !own.contains("extend"), "{own}");
+        assert_eq!(extended.said("camp.uw: line 11: bad".into()), "own.uw: line 8: bad");
+        assert_eq!(extended.said("camp.uw: line 5: bad".into()), "own.uw: line 5: bad");
+        // the game's own lines are where they were
+        assert_eq!(extended.said("camp.uw: line 8: bad".into()), "camp.uw: line 7: bad");
+        assert_eq!(extended.said("camp.uw: line 14: bad".into()), "camp.uw: line 10: bad");
+        assert_eq!(extended.said("other.uw: line 14: bad".into()), "other.uw: line 14: bad");
+    }
+
+    #[test]
+    fn a_thing_written_twice_is_said_where_the_modder_wrote_it() {
+        let own = "menu camp {\n    text \"x\"\n}\n";
+        let mut texts = vec![(PathBuf::from("a.uw"), Ok(own.to_owned())), (PathBuf::from("camp.uw"), Ok(CAMP.to_owned()))];
+        twice(&mut texts);
+        assert_eq!(texts[0].1, Err("a.uw: line 1: there is already a menu called `camp`, in camp.uw; to add to it write `extend` in front of the first line".to_owned()));
+        assert!(texts[1].1.is_ok());
+        let mut texts = vec![(PathBuf::from("camp#1.uw"), Ok(CAMP.to_owned())), (PathBuf::from("camp#2.uw"), Ok(CAMP.to_owned()))];
+        twice(&mut texts);
+        assert!(texts.iter().all(|(_, text)| text.is_ok()));
+    }
+
+    #[test]
+    fn a_value_among_others_is_said_alone() {
+        let game = "troop farmer {\n    level = 1\n    attributes {strength 7, agility 5}\n}\n";
+        let (game, _, extended) = run(game, "extend troop farmer {\n\n    agility 30\n}\n");
+        assert_eq!(game, "troop farmer {\n    level = 1\n    attributes {strength 7, agility 30}\n}\n");
+        assert_eq!(extended.said("camp.uw: line 3: bad".into()), "own.uw: line 3: bad");
+    }
+
+    #[test]
+    fn a_function_goes_on_and_what_is_not_there_is_said() {
+        let (game, ..) = run("fn pay(who) {\n    a = 1\n}\n", "extend fn pay {\n    b = 2\n}\n");
+        assert_eq!(game, "fn pay(who) {\n    a = 1\n    b = 2\n}\n");
+        let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");
+        assert_eq!(own, "own.uw: line 2: there is no menu called `kamp` to extend");
+    }
+}

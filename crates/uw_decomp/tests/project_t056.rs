@@ -128,7 +128,7 @@ fn a_duplicated_record_is_an_error_naming_both_files() {
     let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect_err("a duplicated record is an error");
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains("factions no_faction: iki kayıt aynı id:"), "{}", errors[0]);
+    assert!(errors[0].contains("factions no_faction: two records are called this:"), "{}", errors[0]);
     assert!(errors[0].contains("no_faction.uw"), "{}", errors[0]);
     assert!(errors[0].contains("kopya.uw"), "{}", errors[0]);
 

@@ -1182,6 +1182,21 @@ pub fn load_records_with_owners_names_and_lords(
     ),
     LoadFailure,
 > {
+    read_records(dir, atlas, schemas).map_err(|failure| match failure {
+        LoadFailure::Records(errors) if uw_decomp::project::source::is_pascal(dir) => {
+            let mut files = Vec::new();
+            let _ = crate::readable::uw_files(dir, &mut files);
+            let sources = uw_decomp::project::source::Sources::open(dir, &files);
+            LoadFailure::Records(errors.into_iter().map(|error| sources.extended.said(error)).collect())
+        }
+        other => other,
+    })
+}
+
+type ReadRecords =
+    (BTreeMap<String, Vec<Json>>, BTreeMap<String, String>, Vec<uw_decomp::project::LanguageName>, Vec<uw_decomp::project::LordLine>, BTreeMap<String, String>);
+
+fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Result<ReadRecords, LoadFailure> {
     if uw_decomp::project::is_second_text(dir) {
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
         let load = || uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text));
@@ -1275,7 +1290,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
                 eprintln!("  {line}");
             }
             return fail(args.json, &format!(
-                "{} sahip sorunu in {}; hiçbir şey derlenmedi",
+                "{} problems with owners in {}; nothing was built",
                 errors.len(),
                 dir.display()
             ));
@@ -1288,7 +1303,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
                 eprintln!("  {line}");
             }
             return fail(args.json, &format!(
-                "{} lord sorunu in {}; hiçbir şey derlenmedi",
+                "{} problems with lords in {}; nothing was built",
                 errors.len(),
                 dir.display()
             ));

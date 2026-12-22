@@ -158,14 +158,14 @@ pub(super) fn order_records(
                 .find(|&i| used[i] && table_records[i].id == *id)
                 .unwrap_or(extra);
             errors.push(format!(
-                "{} {id}: iki kayıt aynı id: {} ve {}",
+                "{} {id}: two records are called this: {} and {}",
                 schema.table,
                 table_records[extra].file.display(),
                 table_records[other].file.display()
             ));
         } else if indexes.len() > 1 {
             errors.push(format!(
-                "{} {id}: iki kayıt aynı id: {} ve {}",
+                "{} {id}: two records are called this: {} and {}",
                 schema.table,
                 table_records[indexes[0]].file.display(),
                 table_records[indexes[1]].file.display()

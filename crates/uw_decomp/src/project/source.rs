@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use uw_core::pascal::{self, Things};
 
+use super::extend::{self, Extended};
 use super::extras::Extras;
 
 /// Every thing of Native by kind and name, so a name means the same whatever files the modder deletes.
@@ -26,6 +27,8 @@ pub struct Sources {
     pub things: Things,
     /// its pictures and the `game` card
     pub extras: Extras,
+    /// what one file says of another one's things
+    pub extended: Extended,
 }
 
 /// What was read last, and the text it was read from: a build asks twice for the same files.
@@ -49,7 +52,7 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default() };
         }
         let mut things = Things::default();
         things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
@@ -60,6 +63,8 @@ impl Sources {
         });
         let mut extras = Extras::default();
         let mut texts: Vec<(PathBuf, Result<String, String>)> = texts;
+        extend::twice(&mut texts);
+        let extended = extend::put(&mut texts);
         for (file, text) in &mut texts {
             if let Ok(plain) = text {
                 *text = extras.take(plain, file).map_err(|e| format!("{}: {e}", file.display()));
@@ -70,7 +75,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended }
     }
 
     /// The text of one of the files it was opened with.

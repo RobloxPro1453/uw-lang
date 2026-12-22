@@ -173,6 +173,23 @@ impl Reader<'_> {
             Some(Token::Word(word)) => snake(word),
             _ => return Self::error(at, "a card begins with what it is: `troop`, `item`, `menu`, `procedure` …"),
         };
+        if kind == "extend" {
+            // `extend menu Camp;` is a card's first line behind one more word
+            line.tokens.remove(0);
+            let kind = line.tokens.first().and_then(|token| if let Token::Word(word) = token { Some(snake(word)) } else { None }).unwrap_or_default();
+            if self.word().as_deref() != Some("begin") || line.tokens.len() != 2 {
+                return Self::error(at, "what is added to a thing of the game is written like this: `extend menu Camp;`, then `begin … end;`");
+            }
+            line.tokens.iter_mut().for_each(lower);
+            let code = matches!(kind.as_str(), "procedure" | "function");
+            if code {
+                line.tokens[0] = Token::Word("fn".into());
+            }
+            line.tokens.insert(0, Token::Word("extend".into()));
+            let body = self.block(code, false)?;
+            self.sign(";");
+            return Ok(Node::Block { head: line, body, more: false });
+        }
         let gives = |token: &Token| *token == Token::Sign(":=") || kind == "const" && *token == Token::Sign("=");
         let given = line.tokens.iter().position(gives);
         if let Some(given) = given {

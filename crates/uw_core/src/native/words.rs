@@ -329,6 +329,9 @@ impl Words {
             near = words.keys().copied().collect();
         }
         let whose = kind.map_or("nothing here is called".to_owned(), |kind| format!("`{kind}` has no"));
+        if near.first() == Some(&word) {
+            return format!("`.{word}` of a `{}` cannot stand here: it is only asked for, or only given a value", kind.unwrap_or("thing"));
+        }
         let said: Vec<String> = near.iter().map(|name| format!("`.{name}{}`", if words.get(name) == Some(&true) { "(…)" } else { "" })).collect();
         match said.is_empty() {
             true => format!("{whose} `.{word}`"),

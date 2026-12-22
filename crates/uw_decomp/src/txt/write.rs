@@ -245,7 +245,7 @@ impl<'a> Writer<'a> {
     }
 
     fn rows(&self, table: &str) -> &'a [Json] {
-        &self.records[table]
+        self.records.get(table).map_or(&[], Vec::as_slice)
     }
 
     fn put(&mut self, file: &'static str, text: &str) {
