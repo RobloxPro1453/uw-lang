@@ -51,7 +51,7 @@ pub struct Things {
     /// functions that answer with a text, by the name the modder calls them -> the script's own
     /// (`get_prosperity_text` -> `get_prosperity_text_to_s50`)
     texts: HashMap<String, String>,
-    /// the functions, by name
+    /// the functions and the constants, by name
     functions: std::collections::HashSet<String>,
 }
 
@@ -114,10 +114,10 @@ impl Things {
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
                 let behind = line[kind.len()..].starts_with(' ');
                 let kind = snake(kind);
-                if kind == "function" && behind {
+                if matches!(kind.as_str(), "function" | "const") && behind {
                     self.functions.insert(snake(name));
                 }
-                if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
+                if !matches!(kind.as_str(), "procedure" | "function" | "const" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
             }

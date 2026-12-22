@@ -33,6 +33,7 @@ mod readable;
 mod easy;
 mod effects;
 mod embedded_meta;
+mod examples;
 mod explain;
 mod extras;
 mod fields;
@@ -1040,6 +1041,19 @@ fn add_tr(model: model::Model, dir: Option<PathBuf>) -> Result<model::Model, Str
     }
 }
 
+/// The folder itself, or the only project in it: who asks from beside their mod means the mod.
+pub(crate) fn near_project(dir: PathBuf) -> PathBuf {
+    let project = |dir: &Path| dir.join(uw_core::project::UW_TOML_FILE).is_file();
+    if project(&dir) {
+        return dir;
+    }
+    let mut inside = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| project(path));
+    match (inside.next(), inside.next()) {
+        (Some(only), None) => only,
+        _ => dir,
+    }
+}
+
 fn cmd_explain(args: &[String]) -> ExitCode {
     // `--json` and the trailing project folder are read here: the shared parse joins every other word
     // into the thing to explain, so "merchant quest" keeps working.
@@ -1067,12 +1081,9 @@ fn cmd_explain(args: &[String]) -> ExitCode {
         folder = words.pop().map(PathBuf::from);
     }
     let thing = words.join(" ");
-    let dir = match folder {
-        Some(dir) => dir,
-        None => match std::env::current_dir() {
-            Ok(dir) => dir,
-            Err(err) => return fail(&format!("current folder: {err}")),
-        },
+    let dir = match folder.map(Ok).unwrap_or_else(std::env::current_dir).map(near_project) {
+        Ok(dir) => dir,
+        Err(err) => return fail(&format!("current folder: {err}")),
     };
     let model = match load_named_in(common.atlas, &dir).and_then(|model| add_tr(model, common.tr)) {
         Ok(model) => model,

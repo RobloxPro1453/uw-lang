@@ -739,7 +739,9 @@ pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() && !things.functions.contains(&snake(inside)) {
         return None;
     }
-    let tokens = value_tokens(inside)?;
+    // a function that answers with a text is asked without `()` too, like one that answers with a number
+    let called = things.functions.contains(&snake(inside)) && things.texts.contains_key(&snake(inside));
+    let tokens = value_tokens(&if called { format!("{inside}()") } else { inside.to_owned() })?;
     let code = Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(&tokens, 1).ok()?;
     Some(super::plain::tokens(&code))
 }

@@ -1066,7 +1066,8 @@ impl<'n, 'a> Block<'n, 'a> {
                 if let Some(global) = self.native.atlas.global(name) {
                     return Ok(Arg::Str(format!("${global}")));
                 }
-                if self.native.is_taken(name) {
+                // `value.…` is a path of the kit's, and a very usual name; a name that is set is itself before a dot too
+                if self.native.is_taken(name) && name != "value" {
                     return Err(format!("`{name}` already means something in the game; pick another name"));
                 }
                 self.set.insert(name.clone());
@@ -1386,14 +1387,19 @@ impl<'n, 'a> Block<'n, 'a> {
             while known.is_none() && self.fills.len() < PLACES && self.is_shown_elsewhere(words) {
                 self.fills.push(String::new());
             }
+            if known.is_none() && (self.fills.iter().filter(|fill| !fill.is_empty()).count() >= FILLS || self.fills.len() >= PLACES) {
+                // more than one line can fill in: what stands so far becomes one value, and its places are free again
+                // (Native itself stores `{s1}…` into `s1`: it is filled in before it is stored)
+                let code = self.code("str_store_string")?;
+                self.push(code, vec![Arg::Int(FIRST_TEXT), Arg::Str(format!("@{out}"))]);
+                self.fills = vec!["\n".to_owned()];
+                out = format!("{{s{FIRST_TEXT}}}");
+            }
             let at = known.unwrap_or(self.fills.len());
             let name = if words { format!("s{}", FIRST_TEXT + at as i64) } else { format!("reg{}", FIRST_NUMBER + at as i64) };
             out.push_str(&format!("{{{name}"));
             if known.is_some() {
                 continue;
-            }
-            if self.fills.iter().filter(|fill| !fill.is_empty()).count() >= FILLS || at >= PLACES {
-                return Err(format!("one line can fill in {FILLS} values; put the rest in `s` registers first"));
             }
             self.fills.push(inside.to_owned());
             if words && let Expr::Call(callee, _) = &value
@@ -2249,6 +2255,15 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Call(callee, args) => (&**callee, args.as_slice()),
             other => (other, &[][..]),
         };
+        // `Player.hasItem(Beef)`: the kit asks it of the player alone
+        if let Expr::Dot(object, word) = callee
+            && matches!(&**object, Expr::Dot(head, who) if who == "player" && matches!(&**head, Expr::Name(head) if head == "troop"))
+            && self.member_there(Some("troop"), word, Role::Test, args.len()).is_err()
+            && let Some(found) = self.native.words.plain_word("player", word, Role::Test, args.len())
+        {
+            let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+            return self.emit(found, None, None, None, given);
+        }
         match callee {
             Expr::Name(name) if matches!(expr, Expr::Call(..)) => {
                 if matches!(name.as_str(), "neg" | "this_or_next") || self.native.atlas.op(name).is_some() {

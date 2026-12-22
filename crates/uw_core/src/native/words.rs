@@ -90,6 +90,7 @@ const EXTRA: &[(&str, &str, Role, &str, &str)] = &[
     ("pos", "scale_y", Role::Get, "position_get_scale_y", "d o"),
     ("pos", "scale_z", Role::Get, "position_get_scale_z", "d o"),
     ("pos", "distance_to_terrain", Role::Get, "position_get_distance_to_terrain", "d o"),
+    ("party", "size", Role::Get, "store_party_size", "d o"),
     ("party", "size_without_prisoners", Role::Get, "store_party_size_wo_prisoners", "d o"),
     ("math", "sqrt", Role::Get, "store_sqrt", "d value"),
     ("troop", "start_map_conversation", Role::Run, "start_map_conversation", "o"),

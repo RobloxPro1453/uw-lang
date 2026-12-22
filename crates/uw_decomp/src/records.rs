@@ -1309,9 +1309,12 @@ fn encode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Optio
     // (`party_template.hero_party`); the record text therefore also answers to the
     // bare entry name and to the path's last segment, not only the atlas id.
     let short = id.rsplit('.').next().unwrap_or(id);
+    let named = atlas.reference_for(short).filter(|_| short != id);
     let entry = entries
         .iter()
         .find(|entry| entry.id.as_deref() == Some(id))
+        // `item.plain_heater_shield`: the game's name behind the path
+        .or_else(|| named.and_then(|named| entries.iter().find(|entry| entry.id.as_deref() == Some(named))))
         .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(id)))
         .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(short)));
     match entry {
