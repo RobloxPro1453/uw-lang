@@ -285,8 +285,8 @@ impl Words {
     }
 
     /// `object.word` / `object.word(a, b)` as an operation. Without a known kind the word must mean one
-    /// operation only.
-    pub fn object_word(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Result<&Word, String> {
+    /// operation only. `None`: nothing is called so ([`Words::no_such`] says it).
+    pub fn object_word(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Result<&Word, Option<String>> {
         let fits: Vec<&Word> = self
             .by_word
             .get(word)
@@ -307,7 +307,7 @@ impl Words {
             false => fits,
         };
         match fits.as_slice() {
-            [] => Err(self.no_such(kind, word)),
+            [] => Err(None),
             [first, rest @ ..] if rest.iter().all(|w| w.op == first.op) => Ok(first),
             many => {
                 let mut kinds: Vec<&str> = many.iter().map(|w| w.subject.as_str()).collect();
@@ -315,16 +315,16 @@ impl Words {
                 kinds.dedup();
                 let word = crate::pascal::camel(word, false);
                 let said: Vec<String> = kinds.iter().map(|kind| format!("`{}(…).{word}`", crate::pascal::camel(kind, false))).collect();
-                Err(match kind {
+                Err(Some(match kind {
                     Some(kind) => format!("a {} has no `.{word}` of its own; there is {}", crate::pascal::camel(kind, false), said.join(" and ")),
                     None => format!("say whose `.{word}` this is: {}", said.join(" or ")),
-                })
+                }))
             }
         }
     }
 
     /// Nothing is called `.word`: what comes near it, or everything there is when that is little.
-    fn no_such(&self, kind: Option<&str>, word: &str) -> String {
+    pub fn no_such(&self, kind: Option<&str>, word: &str) -> String {
         let own = |found: &&Word| found.has_object() && found.word != "slot" && kind.is_none_or(|kind| kind == found.subject);
         let words: BTreeMap<&str, bool> = self.all().filter(own).map(|found| (found.word.as_str(), found.given().next().is_some())).collect();
         let slots: HashSet<&str> = self.slot_words(kind).map(|(slot, _)| slot).collect();

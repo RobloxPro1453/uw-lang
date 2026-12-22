@@ -449,6 +449,9 @@ impl Cards<'_> {
         let native = given_by_native(self.atlas);
         for card in &cards {
             let gives = card.kind.map(|kind| kind.gives.as_slice()).unwrap_or(&[]);
+            if card.given.iter().all(|given| gives.contains(&given.word)) {
+                continue;
+            }
             let partners: Vec<&str> = self.beside(tables, card).filter(|beside| !beside.slot).map(|beside| beside.property.as_str()).collect();
             for given in card.given.iter().filter(|given| !gives.contains(&given.word) && !partners.contains(&given.word.as_str())) {
                 let mut value = kinds(&given.value);

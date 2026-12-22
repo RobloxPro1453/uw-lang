@@ -449,7 +449,8 @@ impl Extended {
         format!("{}: line {}: {}", place.0, place.1, pascal::hints::told(message, line, &text, &self.things))
     }
 
-    fn placed(&self, error: String) -> String {
+    /// [`Extended::said`] for a place alone: nothing is read for it.
+    pub fn placed(&self, error: String) -> String {
         let Some((file, rest)) = error.split_once(": line ") else { return error };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
         let path = Path::new(file.trim_start());

@@ -210,7 +210,7 @@ impl<'n> Block<'n, '_> {
         let script = fits(word)
             .or_else(|| fits(&format!("{word}_{}", kind.as_deref()?)))
             .or_else(|| native.scripts.keys().find(|script| super::super::text_answer(script).is_some_and(|(name, _)| name == word) && native.text_of(script).is_some()).and_then(|script| fits(script)))?;
-        let of_the_game = [Role::Run, Role::Get].into_iter().any(|role| self.member(kind.as_deref(), word, role, args.len()).is_ok());
+        let of_the_game = [Role::Run, Role::Get].into_iter().any(|role| self.member_there(kind.as_deref(), word, role, args.len()).is_ok());
         if of_the_game {
             return None;
         }
