@@ -1454,7 +1454,8 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         // whole module folder, project files winning over Native's. With no Warband
         // install found there is nothing to complete from: the four folders are still
         // created and the build succeeds as before.
-        let native = crate::base::module(dir);
+        // The whole of Native, or of a big mod, is a gigabyte: a Pascal project's output is what it makes itself.
+        let native = if own { None } else { crate::base::module(dir) };
         match sal_d06_complete_output_folders(dir, native.as_deref(), &built.out) {
             Ok(report) => sal_d06_announce(&report, args.json),
             Err(message) => return fail(args.json, &message),

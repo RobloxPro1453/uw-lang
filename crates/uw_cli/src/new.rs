@@ -245,7 +245,7 @@ fn list_changes(dir: &Path, atlas: &Atlas, schemas: &[Schema]) -> ExitCode {
     for line in &lines {
         println!("{line}");
     }
-    println!("{}: {total} records, {same} as in Native, {} different", dir.display(), lines.len());
+    println!("{}: {total} records, {same} unchanged, {} different", dir.display(), lines.len());
     ExitCode::SUCCESS
 }
 

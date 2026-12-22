@@ -1302,6 +1302,42 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The base module's files for a new install. A file the last install (`old`, made by uw) has unchanged is linked
+/// from there instead of copied: a mod with a gigabyte of pictures installs at once. Never linked to the base itself,
+/// so nothing done to the mod reaches it; `old` goes away when the new install stands.
+fn stage_base(base: &Path, old: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let stamp = |path: &Path| fs::metadata(path).ok().filter(|meta| meta.is_file()).and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
+    for entry in fs::read_dir(base).map_err(|e| format!("{}: {e}", base.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let (from, last, target) = (entry.path(), old.join(entry.file_name()), to.join(entry.file_name()));
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            stage_base(&from, &last, &target)?;
+        } else if stamp(&last).is_none_or(|last| stamp(&from) != Some(last)) || fs::hard_link(&last, &target).is_err() {
+            fs::copy(&from, &target).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// [`copy_tree`] over files that may be links: each is taken away first, so the last install keeps its own.
+fn lay_over(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let target = to.join(entry.file_name());
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            lay_over(&entry.path(), &target)?;
+        } else {
+            if target.exists() {
+                fs::remove_file(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+            }
+            fs::copy(entry.path(), &target).map_err(|e| format!("{}: {e}", entry.path().display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// `<modules>/<name>` = a copy of `<modules>/Native` with the built files over it.
 ///
 /// The new install is staged beside the destination and swapped in only once the copy is
@@ -1340,10 +1376,9 @@ pub fn install_on(base: Option<&Path>, out: &Path, modules: &Path, name: &str) -
     let _ = fs::remove_dir_all(&staging);
     let _ = fs::remove_dir_all(&backup);
     let staged = || -> Result<(), String> {
-        copy_tree(&native, &staging)?;
+        stage_base(&native, &dest, &staging)?;
         write(&staging.join(MOD_MARKER), "made by uw build from Native + this mod; `uw build` replaces it\n")?;
-        copy_tree(out, &staging)?;
-        Ok(())
+        lay_over(out, &staging)
     };
     if let Err(e) = staged() {
         let _ = fs::remove_dir_all(&staging);
@@ -1503,6 +1538,31 @@ mod tests {
         install(&out, &modules, "praven_start").unwrap();
         assert!(!dest.join("stale.txt").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_second_install_links_what_did_not_change_and_never_touches_the_base() {
+        let modules = std::env::temp_dir().join(format!("uw-install-links-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&modules);
+        let (native, out, dest) = (modules.join("Native"), modules.join("out"), modules.join("mine"));
+        for (file, text) in [("module.ini", "ini"), ("scripts.txt", "native"), ("Resource/a.brf", "picture"), ("Resource/b.brf", "other")] {
+            fs::create_dir_all(native.join(file).parent().unwrap()).unwrap();
+            fs::write(native.join(file), text).unwrap();
+        }
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("scripts.txt"), "first").unwrap();
+        install(&out, &modules, "mine").unwrap();
+        // somebody works in the installed folder: the next install brings the base's file back
+        fs::write(dest.join("Resource/b.brf"), "touched by hand").unwrap();
+        fs::write(out.join("scripts.txt"), "second").unwrap();
+        install(&out, &modules, "mine").unwrap();
+        let read = |path: &Path| fs::read_to_string(path).unwrap();
+        assert_eq!([read(&dest.join("scripts.txt")), read(&dest.join("Resource/a.brf")), read(&dest.join("Resource/b.brf"))], ["second", "picture", "other"]);
+        fs::write(dest.join("Resource/a.brf"), "mine now").unwrap();
+        fs::write(dest.join("scripts.txt"), "mine now").unwrap();
+        assert_eq!([read(&native.join("Resource/a.brf")), read(&native.join("scripts.txt"))], ["picture", "native"]);
+        assert_eq!(fs::read_dir(&modules).unwrap().count(), 3, "nothing is left behind");
+        let _ = fs::remove_dir_all(&modules);
     }
 
     #[test]
