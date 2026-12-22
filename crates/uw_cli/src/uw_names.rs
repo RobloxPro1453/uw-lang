@@ -41,6 +41,11 @@ pub fn matching(atlas: &Atlas, query: &str) -> Vec<(String, String)> {
     found.into_keys().map(|(_, _, name, what)| (name, what)).collect()
 }
 
+/// How a mod writes the operation the kit calls `op`: `party.addMembers(troopId, number)`.
+pub fn said(atlas: &Atlas, op: &str) -> Option<String> {
+    Words::new(atlas).all().find(|word| word.op == op).map(written)
+}
+
 /// The operations written with exactly this name, `countMembersOfType` or `party.countMembersOfType`, each with
 /// how it is written.
 pub fn operations(atlas: &Atlas, query: &str) -> Vec<(String, String)> {
