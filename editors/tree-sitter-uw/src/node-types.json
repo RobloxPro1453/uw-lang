@@ -2844,6 +2844,22 @@
           "named": true
         },
         {
+          "type": "pascal_event",
+          "named": true
+        },
+        {
+          "type": "pascal_game",
+          "named": true
+        },
+        {
+          "type": "pascal_talk",
+          "named": true
+        },
+        {
+          "type": "pascal_text",
+          "named": true
+        },
+        {
           "type": "rate",
           "named": true
         },
@@ -3750,6 +3766,10 @@
           {
             "type": "native_block",
             "named": true
+          },
+          {
+            "type": "pascal_block",
+            "named": true
           }
         ]
       },
@@ -4464,6 +4484,253 @@
     }
   },
   {
+    "type": "pascal_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_block",
+          "named": true
+        },
+        {
+          "type": "native_call",
+          "named": true
+        },
+        {
+          "type": "native_field",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "pascal_block",
+          "named": true
+        },
+        {
+          "type": "pascal_field",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_event",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_field",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": ".",
+            "named": false
+          },
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_game",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          }
+        ]
+      },
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "pascal_talk",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_text",
+    "named": true,
+    "fields": {
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "string",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "place",
     "named": true,
     "fields": {
@@ -5130,6 +5397,22 @@
           "named": true
         },
         {
+          "type": "pascal_event",
+          "named": true
+        },
+        {
+          "type": "pascal_game",
+          "named": true
+        },
+        {
+          "type": "pascal_talk",
+          "named": true
+        },
+        {
+          "type": "pascal_text",
+          "named": true
+        },
+        {
           "type": "screen_declaration",
           "named": true
         },
@@ -5769,6 +6052,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          },
           {
             "type": "talk_block",
             "named": true
@@ -7106,6 +7393,14 @@
   },
   {
     "type": "\"",
+    "named": false
+  },
+  {
+    "type": "'",
+    "named": false
+  },
+  {
+    "type": "''",
     "named": false
   },
   {

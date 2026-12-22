@@ -699,6 +699,19 @@
       }
     },
     "string": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_double_quoted"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_single_quoted"
+        }
+      ]
+    },
+    "_double_quoted": {
       "type": "SEQ",
       "members": [
         {
@@ -755,6 +768,67 @@
           "content": {
             "type": "STRING",
             "value": "\""
+          }
+        }
+      ]
+    },
+    "_single_quoted": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "'"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 1,
+                  "content": {
+                    "type": "PATTERN",
+                    "value": "[^'{\\n]+"
+                  }
+                }
+              },
+              {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 1,
+                  "content": {
+                    "type": "STRING",
+                    "value": "''"
+                  }
+                }
+              },
+              {
+                "type": "SYMBOL",
+                "name": "interpolation"
+              },
+              {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 1,
+                  "content": {
+                    "type": "STRING",
+                    "value": "{"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "IMMEDIATE_TOKEN",
+          "content": {
+            "type": "STRING",
+            "value": "'"
           }
         }
       ]
@@ -897,6 +971,22 @@
         },
         {
           "type": "SYMBOL",
+          "name": "pascal_event"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "pascal_talk"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "pascal_text"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "pascal_game"
+        },
+        {
+          "type": "SYMBOL",
           "name": "native_name"
         }
       ]
@@ -1016,8 +1106,17 @@
                             "type": "FIELD",
                             "name": "body",
                             "content": {
-                              "type": "SYMBOL",
-                              "name": "native_block"
+                              "type": "CHOICE",
+                              "members": [
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "native_block"
+                                },
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "pascal_block"
+                                }
+                              ]
                             }
                           }
                         ]
@@ -1121,6 +1220,342 @@
           "value": "}"
         }
       ]
+    },
+    "pascal_block": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "begin"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_pascal_part"
+          }
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "end"
+          },
+          "named": true,
+          "value": "identifier"
+        }
+      ]
+    },
+    "_pascal_part": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "pascal_field"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "pascal_block"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_native_part"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "on_keyword"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "fn_keyword"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "import_keyword"
+              }
+            ]
+          },
+          "named": true,
+          "value": "identifier"
+        }
+      ]
+    },
+    "pascal_field": {
+      "type": "PREC",
+      "value": 3,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_name"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_pascal_path"
+                }
+              ]
+            }
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": ":="
+            },
+            "named": true,
+            "value": "operator"
+          }
+        ]
+      }
+    },
+    "_pascal_path": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_name"
+        },
+        {
+          "type": "REPEAT1",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "."
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_name"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "pascal_event": {
+      "type": "PREC_DYNAMIC",
+      "value": -10,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "on_keyword"
+                },
+                "named": true,
+                "value": "identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
+                  "value": "every"
+                },
+                "named": true,
+                "value": "identifier"
+              }
+            ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_pascal_head"
+          },
+          {
+            "type": "FIELD",
+            "name": "body",
+            "content": {
+              "type": "SYMBOL",
+              "name": "pascal_block"
+            }
+          }
+        ]
+      }
+    },
+    "_pascal_head": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_name"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "number"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "native_list"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_native_operator"
+          },
+          {
+            "type": "STRING",
+            "value": "."
+          },
+          {
+            "type": "STRING",
+            "value": ","
+          }
+        ]
+      }
+    },
+    "pascal_talk": {
+      "type": "PREC_DYNAMIC",
+      "value": -10,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": "talk"
+            },
+            "named": true,
+            "value": "identifier"
+          },
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_name"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_pascal_head"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "FIELD",
+            "name": "body",
+            "content": {
+              "type": "SYMBOL",
+              "name": "pascal_block"
+            }
+          }
+        ]
+      }
+    },
+    "pascal_text": {
+      "type": "PREC_DYNAMIC",
+      "value": -10,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "kind",
+            "content": {
+              "type": "SYMBOL",
+              "name": "identifier"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_name"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_numbered_name"
+                  },
+                  "named": true,
+                  "value": "identifier"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "string"
+                }
+              ]
+            }
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": ":="
+            },
+            "named": true,
+            "value": "operator"
+          },
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "string"
+            }
+          }
+        ]
+      }
+    },
+    "pascal_game": {
+      "type": "PREC_DYNAMIC",
+      "value": -10,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "kind",
+            "content": {
+              "type": "SYMBOL",
+              "name": "identifier"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "body",
+            "content": {
+              "type": "SYMBOL",
+              "name": "pascal_block"
+            }
+          }
+        ]
+      }
     },
     "_native_part": {
       "type": "CHOICE",
@@ -2591,8 +3026,17 @@
           "type": "FIELD",
           "name": "body",
           "content": {
-            "type": "SYMBOL",
-            "name": "talk_block"
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "talk_block"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "pascal_block"
+              }
+            ]
           }
         }
       ]
@@ -6814,6 +7258,93 @@
     }
   ],
   "conflicts": [
+    [
+      "_native_parens",
+      "arguments",
+      "tuple_or_paren"
+    ],
+    [
+      "_native_part",
+      "record_field"
+    ],
+    [
+      "native_block",
+      "record_literal"
+    ],
+    [
+      "_native_part",
+      "record_literal"
+    ],
+    [
+      "native_list",
+      "bracket_list"
+    ],
+    [
+      "pascal_talk",
+      "talk_tree"
+    ],
+    [
+      "_native_operator",
+      "talk_declaration"
+    ],
+    [
+      "_name",
+      "_talk_head"
+    ],
+    [
+      "_native_part",
+      "argument"
+    ],
+    [
+      "_native_parens",
+      "arguments"
+    ],
+    [
+      "_pascal_path",
+      "_native_part"
+    ],
+    [
+      "_native_part",
+      "dotted_name",
+      "function_call"
+    ],
+    [
+      "_native_part",
+      "dotted_name"
+    ],
+    [
+      "_native_parens",
+      "tuple_or_paren"
+    ],
+    [
+      "_native_part",
+      "duration"
+    ],
+    [
+      "_native_part",
+      "_primary_expression"
+    ],
+    [
+      "pascal_event",
+      "function_call"
+    ],
+    [
+      "pascal_event",
+      "dotted_name",
+      "function_call"
+    ],
+    [
+      "pascal_event",
+      "dotted_name"
+    ],
+    [
+      "pascal_event",
+      "duration"
+    ],
+    [
+      "pascal_event",
+      "_primary_expression"
+    ],
     [
       "record_field",
       "dotted_name"

@@ -102,6 +102,7 @@ def load_vocabulary(uw_bin):
     required = [
         "keywords", "keyword_details", "types", "units", "literals", "operators",
         "kinds", "constants", "std_modules", "std", "std_details", "text_keywords", "record_kinds",
+        "pascal_keywords", "pascal_kinds",
     ]
     missing = [key for key in required if key not in vocab]
     if missing:
@@ -147,7 +148,7 @@ def keyword_groups(vocab):
 
 def vscode_grammar(vocab):
     groups = keyword_groups(vocab)
-    keywords = alternation(groups["keywords"])
+    keywords = alternation(groups["keywords"] + vocab["pascal_keywords"])
     operators = alternation(groups["operators"])
     literals = alternation(groups["literals"])
     units = alternation(vocab["units"])
@@ -192,11 +193,11 @@ def vscode_grammar(vocab):
             "strings": {
                 "patterns": [
                     {
-                        "name": "string.quoted.double.uw",
-                        "begin": '["“”]',
-                        "end": '["“”]',
+                        "name": f"string.quoted.{name}.uw",
+                        "begin": quote,
+                        "end": quote,
                         "patterns": [
-                            {"name": "constant.character.escape.uw", "match": r"\\."},
+                            {"name": "constant.character.escape.uw", "match": escape},
                             {
                                 "name": "meta.interpolation.uw",
                                 "begin": r"\{",
@@ -216,10 +217,27 @@ def vscode_grammar(vocab):
                             },
                         ],
                     }
+                    # `'...'` is the Pascal text's; `''` in it is one quote
+                    for name, quote, escape in [("double", '["“”]', r"\\."), ("single", "'", "''")]
                 ]
             },
             "declarations": {
                 "patterns": [
+                    {
+                        # The same in Pascal: `troop NordFootman;`, `string Yes := 'Yes.';`.
+                        "match": r"^(" + alternation(vocab["pascal_kinds"]) + r")(?:\s+(&?[A-Za-z0-9_]+))?(?=\s*(?:;|:=|when\b))",
+                        "captures": {
+                            "1": {"name": "storage.type.record.uw"},
+                            "2": {"name": "entity.name.function.record.uw"},
+                        },
+                    },
+                    {
+                        "match": r"^(procedure|function)\s+(&?[A-Za-z0-9_]+)",
+                        "captures": {
+                            "1": {"name": "keyword.declaration.function.uw"},
+                            "2": {"name": "entity.name.function.uw"},
+                        },
+                    },
                     {
                         # A record of a `uw new <mod>` project: `troop nord_footman {`.
                         "match": r"^(" + alternation(vocab["record_kinds"]) + r")\s+([A-Za-z0-9_]+)(?=\s*(?:[({\"]|->))",
@@ -337,6 +355,11 @@ def vscode_grammar(vocab):
             "fields": {
                 "patterns": [
                     {
+                        # `  name := 'Praven';`
+                        "name": "entity.other.attribute-name.uw",
+                        "match": r"^\s+&?[A-Za-z_][A-Za-z0-9_]*(?=\s*:=)",
+                    },
+                    {
                         # `    value 6`, `    flags [...]`: a word with its value right after it.
                         "name": "entity.other.attribute-name.uw",
                         "match": r"^\s+[A-Za-z_][A-Za-z0-9_]*(?=\s+(?:[\"\[{A-Za-z0-9_]|-[0-9]))",
@@ -355,6 +378,8 @@ def vscode_grammar(vocab):
                 "patterns": [
                     {"name": "constant.language.uw", "match": r"\b(?:" + literals + r")\b"},
                     {"name": "constant.other.uw", "match": r"\b[A-Z][A-Z0-9_]{1,}\b"},
+                    # a thing of the game: `Praven`
+                    {"name": "support.constant.uw", "match": r"\b[A-Z][A-Za-z0-9_]*\b(?!\s*\()"},
                 ]
             },
             "numbers": {
@@ -384,7 +409,7 @@ def vscode_grammar(vocab):
                     {"name": "keyword.operator.range.uw", "match": r"\.\."},
                     {
                         "name": "keyword.operator.uw",
-                        "match": r"\+=|-=|\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]",
+                        "match": r":=|\+=|-=|\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]",
                     },
                 ]
             },
@@ -463,7 +488,7 @@ def zed_highlights(vocab):
         "",
         any_of_identifier("operator", groups["operators"]),
     ]
-    keyword_words = unique_sorted(groups["keywords"])
+    keyword_words = unique_sorted(groups["keywords"] + vocab["pascal_keywords"])
     parts.append(
         "((identifier) @keyword\n"
         "  (#any-of? @keyword\n"
@@ -475,8 +500,8 @@ def zed_highlights(vocab):
     )
     parts += [
         "",
-        "; User constants: the ALL_CAPS spelling.",
-        '((identifier) @constant\n  (#match? @constant "^_*[A-Z][A-Z0-9_]*$"))',
+        "; A name that starts big: a thing of the game (`Praven`), a constant (`MAX_SPEED`).",
+        '((identifier) @constant\n  (#match? @constant "^_*[A-Z]"))',
         "",
         "; Declarations: `on x.y`, `fn name`, `import path`, and calls.",
         "(fn_keyword) @keyword",
@@ -488,6 +513,12 @@ def zed_highlights(vocab):
         "(function_call name: (identifier) @function)",
         "(native_record kind: (identifier) @type)",
         "(native_record name: (_) @function)",
+        "(pascal_game kind: (identifier) @type)",
+        "(pascal_text kind: (identifier) @type)",
+        "(pascal_text name: (_) @function)",
+        "(pascal_talk name: (identifier) @function)",
+        "(native_record body: (pascal_block (pascal_field name: (identifier) @property)))",
+        "(pascal_game body: (pascal_block (pascal_field name: (identifier) @property)))",
         "",
         "; Standard-library calls (`math.clamp`, `ui.panel`, ...): the name after the dot.",
         "((function_call name: (identifier) @function.builtin)\n"

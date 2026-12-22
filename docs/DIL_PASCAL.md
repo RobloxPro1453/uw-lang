@@ -76,17 +76,21 @@ Derleyici kalıbı bilir, hangi şeyin hangi bağı olduğunu **bağ kitabı** (
   (1.336 ekran ölçüsü) ve `Data/*.txt` aynı `game` kartından, adıyla ve açıklamasıyla yazılır.
 - Oyunda denenmeyen her madde "denenmedi" işareti taşır; kesinmiş gibi yazılmaz.
 
-## 5. Resim, yüz, ses
+## 5. Resim, ayar ve kartlar (yazıldı, oyunda denenmedi)
 
-- `'my_arms.png'` yazılır. UW resmi oyunun dokusuna çevirir, malzemesini ve düzlemini üretir, `module.ini`'ye ekler.
-- `face := like Harlaus;` ya da oyunun yüz ekranından yapıştırılan kod; uzun sayı kartta ad olarak görünür.
-- Var olan bir resmin değişmesi (ana menü arka planı) aynı yazımla olur.
+- `arms := 'my_arms.png'`, `game.backgroundMesh := 'camp.png'`: UW dokuyu, malzemeyi ve düzlemi üretir (`uw_pictures.brf`),
+  `module.ini`'ye ekler. `assets/Textures/pic_camp.png` oyunun aynı adlı resminin yerine geçer.
+- `game.uw` içindeki `game` kartı: `mainMenu`, `loadingScreen`, `launcher` resimleri ve `module.ini`'nin bütün ayarları
+  (`kit-meta/settings.txt`).
+- Kart türleri `kit-meta/links.toml`'dadır. `usual` yazılmayan alanın olağan değeri, `counted` oyunun kodunda duran liste
+  uzunluğudur (yoldaşlar için `16`). `town`, `castle`, `village` kendi sahnelerini, dükkâncılarını ve sahibini getirir;
+  `companion` söylediği 40 yazıyı, kimi sevip kiminle kavga ettiğini tek kartta tutar.
+- `kit-meta/names.txt`: oyunun ekranda ad vermediği kayıtların bizdeki adı (`SwadianCulture`).
+- (Yapılacak) `face := like Harlaus;` ya da oyunun yüz ekranından yapıştırılan kod.
 
 ## 6. Sıfırdan mod
 
-`uw new <ad> --empty`: yalnız motorun aradığı kayıtlar, tek açılış ekranı ve tek harita. Kendi kart türlerini, ekranını,
-silahını, takım ve tur kuralını modcu aynı dille yazar. Bitiş ölçüsü: Native'den hiçbir kayıt kullanmayan küçük bir takım
-nişancısı (tur, satın alma ekranı, iki takım, skor) baştan sona UW ile yazılmış, derlenmiş ve sahibince oynanmış olacak.
+Sahibi 2026-12-22'de `--empty`'yi ve takım nişancısı örneğini bıraktı: hedef olağan `uw new` projesidir.
 
 ## 7. Derleyicinin katmanları
 
@@ -117,6 +121,6 @@ Native (kit / kurulu modül) ─ var olan döküm ─> ağaç ─ ad ve bağ kit
 | P4 | Bağ kitabı + krallık kartı uçtan uca | "bir krallık daha" sınavı; **sahibi oyunda dener** |
 | P5 | Resim, yüz, ana menü, `game` kartı | sahibi oyunda dener |
 | P6 | Kalan kart türleri (kişi, şehir, asker, eşya, parti, görev, savaş, ekran) | kapsamda açık 0 |
-| P7 | `--empty` ve takım nişancısı örneği | örnek derlenir, oynanır |
+| P7 | (bırakıldı, 2026-12-22) `--empty` ve takım nişancısı | |
 | P8 | Başka modların okunaklı dökümü | kurulu bir mod açılır, aynı derlenir |
 | P9 | Editör, hata metinleri, belgeler; eski yazının silinmesi | tek dil kalır |

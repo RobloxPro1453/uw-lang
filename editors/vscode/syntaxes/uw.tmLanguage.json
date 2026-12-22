@@ -115,11 +115,73 @@
               ]
             }
           ]
+        },
+        {
+          "name": "string.quoted.single.uw",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.uw",
+              "match": "''"
+            },
+            {
+              "name": "meta.interpolation.uw",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.interpolation.begin.uw"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.interpolation.end.uw"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#kinds"
+                },
+                {
+                  "include": "#numbers"
+                },
+                {
+                  "include": "#names"
+                },
+                {
+                  "include": "#operators"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
     "declarations": {
       "patterns": [
+        {
+          "match": "^(animation|bandit|castle|companion|faction|fn|game|infoPage|item|king|kingdom|lady|lord|mapIcon|menu|mesh|mission|particleSystem|party|partyTemplate|postfxParam|presentation|pretender|quest|scene|sceneProp|skill|skin|sound|string|tableauMaterial|talk|town|track|tradeGood|troop|village)(?:\\s+(&?[A-Za-z0-9_]+))?(?=\\s*(?:;|:=|when\\b))",
+          "captures": {
+            "1": {
+              "name": "storage.type.record.uw"
+            },
+            "2": {
+              "name": "entity.name.function.record.uw"
+            }
+          }
+        },
+        {
+          "match": "^(procedure|function)\\s+(&?[A-Za-z0-9_]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.function.uw"
+            },
+            "2": {
+              "name": "entity.name.function.uw"
+            }
+          }
+        },
         {
           "match": "^(animation|faction|fn|info_page|item|map_icon|menu|mesh|mission|particle_system|party|party_template|postfx_param|presentation|quest|scene|scene_prop|skill|skin|sound|string|tableau_material|track|troop)\\s+([A-Za-z0-9_]+)(?=\\s*(?:[({\\\"]|->))",
           "captures": {
@@ -294,7 +356,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:after|as|attempt|backwards|before|break|cancel|class|close|const|continue|delay|else|emit|event|every|extend|fn|for|global|goto|if|import|in|inline|kit|let|like|max|menu|migrate|ms|new|of|on|once|option|otherwise|override|rearm|reply|require|return|say|screen|start|talk|to|ui|until|var|wait|when|where|while|with)\\b"
+          "match": "\\b(?:after|as|attempt|backwards|before|begin|break|cancel|class|close|const|continue|delay|div|do|else|emit|end|event|every|extend|fn|for|function|global|goto|if|import|in|inline|kit|let|like|max|menu|migrate|mod|ms|new|of|on|once|option|otherwise|override|procedure|rearm|reply|require|return|say|screen|start|talk|then|to|ui|until|var|wait|when|where|while|with)\\b"
         }
       ]
     },
@@ -318,6 +380,10 @@
       "patterns": [
         {
           "name": "entity.other.attribute-name.uw",
+          "match": "^\\s+&?[A-Za-z_][A-Za-z0-9_]*(?=\\s*:=)"
+        },
+        {
+          "name": "entity.other.attribute-name.uw",
           "match": "^\\s+[A-Za-z_][A-Za-z0-9_]*(?=\\s+(?:[\\\"\\[{A-Za-z0-9_]|-[0-9]))"
         }
       ]
@@ -339,6 +405,10 @@
         {
           "name": "constant.other.uw",
           "match": "\\b[A-Z][A-Z0-9_]{1,}\\b"
+        },
+        {
+          "name": "support.constant.uw",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b(?!\\s*\\()"
         }
       ]
     },
@@ -390,7 +460,7 @@
         },
         {
           "name": "keyword.operator.uw",
-          "match": "\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]"
+          "match": ":=|\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]"
         }
       ]
     },

@@ -4,6 +4,10 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-22 · Resim, ayar, şehir ve yoldaş kartları (P5, P6'nın yarısı)
+Her değere kendi adı, yazılar kullanıldığı yerde; `'resim.png'` ve `game` kartı; `town`/`castle`/`village`/`companion` tek kartla (`links.toml` `usual`, `counted`; `names.txt`). Zed ve VS Code Pascal'ı renklendiriyor.
+Doğrulama: 12.815/12.815 kayıt; oyunun okuduğu 31 dosya aynı, `variable_uses.txt` yalnız sırada farklı; dilbilgisi 2.435 dosyanın 2.432'sini hatasız okuyor. Oyunda denenmedi. Sıradaki: kalan kart türleri (asker, eşya, görev, savaş), bilinmeyen bağ uyarısı.
+
 ## 2026-12-22 · Pascal yazısı ve kartlar (P1–P4)
 `uw new` artık Pascal yazar (`native_text = 4`, `uw_core/src/pascal/`); krallık tek kartta (`project/cards.rs` + veri `kit-meta/links.toml`): grup içine yerleşir, sırayla okunan listelerin hepsinde eşi olur, başlangıç değerleri Native'in verdiği yere yazılır. Native'in kendi kartları da bunları gösterir (`king`, `banner`, `renown`, `foodBonus`…).
 Doğrulama: 12.815/12.815 kayıt, 32/32 dosya aynı; yeni krallık ve değiştirilmiş Swadia derlemesinde her fark tek tek okundu. Bulgu: bir kaydın adı `1` olabiliyor (sayıyla karışıyordu). Oyunda denenmedi (CHECKUP). Eksik: kitapta olmayan bağ için uyarı; yeni şehir (`.sco` kopyası). Sıradaki: P5.

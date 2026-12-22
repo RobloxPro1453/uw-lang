@@ -4,11 +4,12 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 
 ## Son biten iş (2026-12-22): Pascal ve kartlar
 
-- Tasarım ve plan: `docs/DIL_PASCAL.md` (sahibi onayladı, tam yetki verdi). P1–P4 kodu bitti, oyunda denenmedi. **Sıradaki: P5** (resim, yüz, ana menü, `game` kartı).
+- Tasarım ve plan: `docs/DIL_PASCAL.md` (sahibi onayladı, tam yetki verdi). P1–P4 kodu bitti, P5 (yüz kodu dışında) ve P6'nın şehir/kale/köy/yoldaş kartları da; hiçbiri oyunda denenmedi. **Sıradaki:** kalan kart türleri (asker, eşya, görev, savaş), yüz kodu, bilinmeyen bağ uyarısı. `--empty` bırakıldı.
+- Resim ve ayar: `project/extras.rs` (yazıdan ayırır), `uw_cli/src/extras.rs` (doku, BRF, `module.ini`, `.sco` kopyası).
 - `*.uw` (Pascal) → `project/source.rs` düz metne çevirir → kanıtlı arka uç. `.uw/native.things` çıplak adların türünü tutar.
 - Kart: `project/cards.rs` (`take` alanı olmayan satırları ayırır, `partners` sıralı listeler, `start` başlangıç değerleri, `of_native` Native kartlarına yazar), `project/place.rs` (grup içine yerleştirme, kayan numaralar). Yeni bağ eklemek = `kit-meta/links.toml` satırı.
 - Karttaki değer Native'inkiyle aynıysa kart susar, betikte yapılan değişiklik geçer; farklıysa kart kazanır.
-- **Açık (P4):** kitapta olmayan bağ için uyarı yok; yeni şehir/köy sahneleri `.sco` kopyası ister; modcunun kendi kart türü; ad kitabı (`Culture_1`, `slotTroop_2aryMoralityType`, `reg3`).
+- **Açık (P4):** kitapta olmayan bağ için uyarı yok; modcunun kendi kart türü; numaralı yazmaç artıkları (reg 659, s 2299, pos 1050).
 - Kapsam tabanı (1.734 grup, `py/silent_links.py`) ve sıralı liste taraması (`py/parallel_lists.py`) yeniden üretilebilir.
 
 ## Önceki iş (2026-12-20): yazı Module System'e benzemiyor

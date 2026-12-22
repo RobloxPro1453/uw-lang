@@ -31,6 +31,7 @@
 - `town`, `castle` and `village` cards: a new one brings its scenes (with the layout of one of the game's), its merchants, elder and arena, and `owner` gives it away at the start (not tried in the game yet).
 - `companion` cards: `companion Borcha;` holds all a companion says, whom he likes and quarrels with, his home and price; a new companion is one card (not tried in the game yet).
 - More names: `Borcha` for `Npc1`, `SwadianCulture` for `Culture_1`.
+- Zed and VS Code colour the Pascal text: `begin … end`, single-quoted texts, cards and their fields, names of the game.
 
 ## [0.4.0] - 2026-12-20
 

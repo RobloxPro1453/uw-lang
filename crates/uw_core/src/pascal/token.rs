@@ -23,7 +23,7 @@ impl std::fmt::Display for Error {
 }
 
 /// Words Pascal needs for itself; a name that is one is written `&end`.
-pub(super) const RESERVED: &[&str] = &["begin", "end", "then", "do", "mod", "div", "procedure", "function", "var"];
+pub const RESERVED: &[&str] = &["begin", "end", "then", "do", "mod", "div", "procedure", "function", "var"];
 
 /// `king_harlaus` as `KingHarlaus` (`kingHarlaus` when not `big`); as it is when that could not be read back.
 pub fn camel(name: &str, big: bool) -> String {

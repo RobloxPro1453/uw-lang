@@ -71,3 +71,16 @@
 (native_record
   kind: (identifier) @context
   name: (_) @name) @item
+
+; the Pascal text of a `uw new <mod>` project
+(pascal_talk
+  name: (identifier) @name) @item
+
+(pascal_text
+  kind: (identifier) @context
+  name: (_) @name) @item
+
+(pascal_game
+  kind: (identifier) @name) @item
+
+(pascal_event) @item

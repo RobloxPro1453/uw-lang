@@ -145,3 +145,7 @@ Found by eight DeepSeek writers and the merge; each is a Q (root-cause council) 
   such as `has_tutorial`. Hiding or moving a main-menu button: no kit or `module.ini` way found yet (engine screen).
 - [E10 2026-12-06] Before E10, an `override` read an untyped number parameter as a raw engine integer while UW numbers are x1000 fixed point, so `amount >= 100` really compared with 100.000. Fixed: the parameter is now scaled (`val_mul`) on read; typed object parameters are unchanged. Found while building `override_probe` (not yet seen in game).
 - [E8 2026-12-06] Native fingerprints (`sha1(repr(entry))` in the kit's Python 2.7) are stable between runs, so `native.lock` does not flap on rebuilds.
+- [2026-12-22] BRF meshes have v = 0 at the bottom while the DDS is stored upright; Native's menu pictures use materials with
+  multiply blending (flags `0x300`). Read from the installed game's files; our own pictures were not seen in the game yet.
+- [2026-12-22] `script_initialize_npcs` finds a companion's texts by `16 * n`: the 16 is a literal, so a 17th companion needs
+  it changed (`counted` in `links.toml`). Some of the text ids in the middle of those lists are misnamed; only the position counts.
