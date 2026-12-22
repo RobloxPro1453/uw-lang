@@ -61,7 +61,7 @@ const CHAIN: usize = 60;
 /// Operations one block may run; the game has no limit, so this only catches endless loops.
 const STEPS: usize = 60_000_000;
 
-type Block = Rc<Vec<Op>>;
+type Block = Arc<Vec<Op>>;
 
 struct MenuOption {
     name: String,
@@ -330,7 +330,7 @@ impl<'a> Loader<'a> {
 
     fn block(&mut self, value: Option<&Json>) -> Block {
         let statements = value.and_then(items).cloned().unwrap_or_default();
-        Rc::new(statements.iter().filter_map(|statement| self.op(statement)).collect())
+        Arc::new(statements.iter().filter_map(|statement| self.op(statement)).collect())
     }
 
     /// A reference inside a record: a number, or a name with or without its table's prefix.
@@ -707,16 +707,17 @@ impl Play {
     }
 
     /// Runs one block as `record`; a block that broke off counts as not holding.
-    fn run(&mut self, record: &str, ops: &[Op]) -> bool {
-        if ops.is_empty() {
-            return true;
-        }
+    fn run(&mut self, record: &str, ops: &Block) -> bool {
+        ops.is_empty() || self.run_with(record, |vm| vm.run_block(ops))
+    }
+
+    fn run_with(&mut self, record: &str, run: impl FnOnce(&mut Vm) -> Result<bool, uw_sim::SimError>) -> bool {
         let vm = self.vm();
         vm.steps = 0;
         if let Some(host) = vm.host.as_mut() {
             host.context = vec![record.to_owned()];
         }
-        let held = match vm.run_ops(ops) {
+        let held = match run(vm) {
             Ok(held) => held,
             Err(error) => {
                 let message = match error {
@@ -1214,7 +1215,7 @@ impl Play {
         }
     }
 
-    fn fire(&mut self, name: &str, ops: &[Op]) {
+    fn fire(&mut self, name: &str, ops: &Block) {
         self.listen();
         self.run(name, ops);
         self.follow(None, true, 0);
@@ -1249,7 +1250,7 @@ impl Play {
     fn call(&mut self, script: &str, params: &[i64]) -> bool {
         let mut args = vec![Arg::Name(format!("script_{script}"))];
         args.extend(params.iter().map(|n| Arg::Int(*n)));
-        self.run(&format!("script_{script}"), &[Op::new("call_script", args)])
+        self.run_with(&format!("script_{script}"), |vm| vm.run_ops(&[Op::new("call_script", args)]))
     }
 
     /// A number behind a word: a literal, a global, a register or a record's id.
@@ -1409,8 +1410,8 @@ impl Play {
             Some(SlotSpace::Scene)
         };
         if let Some(space) = space {
-            let slots = vm.slots.range((space, n, i64::MIN)..=(space, n, i64::MAX)).filter(|(_, value)| **value != 0);
-            let slots: Vec<String> = slots.map(|((_, _, slot), value)| format!("{slot}={value}")).collect();
+            let slots = vm.slots.of(space, n).filter(|(_, value)| *value != 0);
+            let slots: Vec<String> = slots.map(|(slot, value)| format!("{slot}={value}")).collect();
             if !slots.is_empty() {
                 lines.push(format!("  slots: {}", slots.join(" ")));
             }
@@ -1617,7 +1618,7 @@ impl Play {
                 });
                 let op = Op::new(name, args.collect::<Result<Vec<_>, String>>()?);
                 self.listen();
-                let held = self.run("typed command", &[op]);
+                let held = self.run_with("typed command", |vm| vm.run_ops(&[op]));
                 self.say(if held { "(done)" } else { "(no: the condition failed)" });
                 self.follow(None, false, 0);
             }
@@ -1772,6 +1773,10 @@ fn begin(world: World, vm: Vm, quiet: bool) -> Play {
 
 /// `uw play [folder]`.
 pub fn cmd(args: &[String]) -> ExitCode {
+    uw_sim::with_big_stack(|| cmd_here(args))
+}
+
+fn cmd_here(args: &[String]) -> ExitCode {
     let args = match parse_args(args) {
         Ok(args) => args,
         Err(message) => return crate::fail(&message),

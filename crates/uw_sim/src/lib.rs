@@ -28,8 +28,12 @@ pub mod dialog;
 pub mod host;
 pub mod shared;
 pub mod watch;
+mod globals;
+mod known;
 mod load;
 mod ops;
+mod ready;
+mod slots;
 pub mod ui;
 
 pub use bridge::{
@@ -44,6 +48,8 @@ pub use dialog::{
 pub use load::{
     CancelReason, CancelledCopy, ContinuedCopy, FlowSave, FlowSpec, LoadReport,
 };
+pub use globals::Globals;
+pub use slots::Slots;
 pub use ops::{op_classes, sim_only_ops, supported_ops};
 
 /// One Module System operation (`(assign, ":x", 5)`, `(neg|eq, reg0, 0)`).
@@ -1999,11 +2005,11 @@ pub struct Vm {
     /// (the clone used to be the full `Vec<Op>`); the frame borrows through it
     /// while the `Vm` stays mutably borrowed for the callee's own state.
     pub scripts: Shared<BTreeMap<String, Arc<Vec<Op>>>>,
-    pub globals: Shared<BTreeMap<String, i64>>,
+    pub globals: Globals,
     pub regs: [i64; 128],
     pub strings: Vec<String>,
     pub positions: [Pos; 128],
-    pub slots: Shared<BTreeMap<(SlotSpace, i64, i64), i64>>,
+    pub slots: Slots,
     /// V09 recorded state (screen/UI, players, multiplayer/server/team,
     /// options, geometry/time, sound, graphics, spawn/battle, encounters,
     /// economy helpers); defaults and semantics are documented on its fields.
@@ -2082,7 +2088,7 @@ pub struct Vm {
     pub troop_items: Shared<BTreeMap<i64, Vec<(i64, i64)>>>,
     /// Recorded troop state (V03 `troop_*` property and inventory ops); an
     /// unseen troop reads [`TroopState::default`].
-    pub troop_states: Shared<BTreeMap<i64, TroopState>>,
+    pub troop_states: Shared<BTreeMap<i64, Shared<TroopState>>>,
     /// Upgrade tree keyed by `(troop_id, upgrade_path)`; a missing node reads -1.
     pub troop_upgrades: Shared<BTreeMap<(i64, i64), i64>>,
     /// Item values read by `item_get_value` and multiplied into the `reg0`
@@ -2170,7 +2176,7 @@ pub struct Vm {
     pub party_leaders: Shared<BTreeMap<i64, i64>>,
     /// Recorded campaign state per party (see [`PartyState`]); an unseen
     /// party reads [`PartyState::default`].
-    pub party_states: Shared<BTreeMap<i64, PartyState>>,
+    pub party_states: Shared<BTreeMap<i64, Shared<PartyState>>>,
     /// Attachment links child party -> host party (an unattached party reads
     /// -1 from `party_get_attached_to`).
     pub party_attached_to: Shared<BTreeMap<i64, i64>>,
@@ -2364,7 +2370,7 @@ pub struct Vm {
     pub step_limit: usize,
     pub call_depth_limit: usize,
     /// Worked out once for each script.
-    pub(crate) jumps: ops::Jumps,
+    pub(crate) ready: ready::Scripts,
     pub steps: usize,
 }
 
@@ -2432,11 +2438,11 @@ impl Vm {
         Self {
             host: None,
             scripts: Shared::default(),
-            globals: Shared::default(),
+            globals: Globals::default(),
             regs: [0; 128],
             strings: vec![String::new(); 128],
             positions: [Pos::default(); 128],
-            slots: Shared::default(),
+            slots: Slots::default(),
             v09: V09State::new(),
             agents: Vec::new(),
             parties: Vec::new(),
@@ -2584,7 +2590,7 @@ impl Vm {
             next_prop_instance_id: 1,
             step_limit: 200_000,
             call_depth_limit: 64,
-            jumps: ops::Jumps::default(),
+            ready: ready::Scripts::default(),
             steps: 0,
             party_member_stacks: Shared::default(),
             party_prisoner_stacks: Shared::default(),
@@ -2696,11 +2702,11 @@ impl Vm {
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);
         self.party_leaders.extend(seed.party_leaders);
-        self.party_states.extend(seed.party_states);
+        self.party_states.extend(seed.party_states.into_iter().map(|(party, state)| (party, state.into())));
         for (child, host) in seed.party_attachments {
             self.attach_party(child, host);
         }
-        self.troop_states.extend(seed.troop_states);
+        self.troop_states.extend(seed.troop_states.into_iter().map(|(troop, state)| (troop, state.into())));
         let seeded_troops: Vec<i64> = self
             .troop_states
             .iter()
@@ -2868,7 +2874,13 @@ impl Vm {
     /// unseen troop (scalars 0, health 100, capacity 106, empty inventory).
     /// Reading creates no entry.
     pub fn troop_state(&self, troop: i64) -> TroopState {
-        self.troop_states.get(&troop).cloned().unwrap_or_default()
+        self.troop_ref(troop).clone()
+    }
+
+    /// [`Vm::troop_state`] without a copy.
+    pub(crate) fn troop_ref(&self, troop: i64) -> &TroopState {
+        static UNSEEN: std::sync::LazyLock<TroopState> = std::sync::LazyLock::new(TroopState::default);
+        self.troop_states.get(&troop).map_or_else(|| &*UNSEEN, |state| state)
     }
 
     /// Mutable recorded state for `troop`, creating a default entry on first
@@ -2881,7 +2893,18 @@ impl Vm {
     /// for an unseen party (all zeros, helpfulness 100, cur_town/battle
     /// opponent -1). Reading creates no entry.
     pub fn party_state(&self, party: i64) -> PartyState {
-        self.party_states.get(&party).cloned().unwrap_or_default()
+        self.party_ref(party).clone()
+    }
+
+    /// [`Vm::party_state`] without a copy.
+    pub(crate) fn party_ref(&self, party: i64) -> &PartyState {
+        static UNSEEN: std::sync::LazyLock<PartyState> = std::sync::LazyLock::new(PartyState::default);
+        self.party_states.get(&party).map_or_else(|| &*UNSEEN, |state| state)
+    }
+
+    /// Whether `party` is on the map now.
+    pub(crate) fn party_is_there(&self, party: i64) -> bool {
+        crate::watch::holds(&self.parties, party)
     }
 
     /// Mutable recorded state for `party`, creating a default entry on first
@@ -2972,6 +2995,12 @@ impl Vm {
         // own lowering walk). The OS commits only pages actually touched.
         let vm = self;
         run_on_big_stack(move || vm.exec_frame(ops, &[], 0))
+    }
+
+    /// [`Vm::run_ops`] for a block that runs again and again: it is made ready only the first time.
+    pub fn run_block(&mut self, ops: &Arc<Vec<Op>>) -> Result<bool, SimError> {
+        let vm = self;
+        run_on_big_stack(move || vm.exec_script(ops, &[], 0))
     }
 
     /// Calls a registered script by name (`"foo"` or `"script_foo"`) with script parameters.

@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Arg, Op, PartyStack, SimError, Vm};
+use crate::ready::{Arg, Locals, Op};
+use crate::{PartyStack, SimError, Vm};
 
 /// A party template as `spawn_around_party` / `party_add_template` use it.
 #[derive(Debug, Clone, Default)]
@@ -69,7 +70,7 @@ pub const RECORDED_ONLY: &[&str] = &[
 ];
 
 /// Where an operation takes a string id. A number there is a string of the table (or a string register), not a value.
-fn string_position(op: &str) -> Option<usize> {
+pub(crate) fn string_position(op: &str) -> Option<usize> {
     Some(match op {
         "str_store_string" | "troop_set_name" | "troop_set_plural_name" | "party_set_name" | "party_set_extra_text"
         | "faction_set_name" | "class_set_name" | "create_text_overlay" | "create_button_overlay"
@@ -107,13 +108,12 @@ impl Vm {
     ///
     /// Assumption: a bare number under 128 is a string register (`s5` is the number 5 in the kit), a value in a
     /// variable is a string id. The engine tells them apart by the tag bits a value loses here.
-    pub(crate) fn host_text(&self, op: &Op, locals: &BTreeMap<String, i64>) -> Option<Op> {
+    pub(crate) fn host_text(&self, op: &Op, index: usize, locals: &Locals) -> Option<Op> {
         let host = self.host.as_ref()?;
-        let index = string_position(&op.name)?;
         let id = match op.args.get(index)? {
             Arg::Int(n) => *n,
-            Arg::Local(name) => locals.get(name).copied().unwrap_or(0),
-            Arg::Global(name) => self.globals.get(name).copied().unwrap_or(0),
+            Arg::Local(var) => locals[var.place],
+            Arg::Global(var) => self.globals.at(var.place),
             Arg::Reg(r) => self.regs.get(*r as usize).copied().unwrap_or(0),
             _ => return None,
         };
@@ -129,9 +129,13 @@ impl Vm {
     }
 
     /// Writes down the operands of `op` that name something that is not there.
-    pub(crate) fn host_watch(&mut self, op: &Op, locals: &BTreeMap<String, i64>) {
-        let Some(watch) = self.host.as_ref().and_then(|host| host.watch.clone()) else { return };
-        for (index, wanted) in watch.wants(&op.name) {
+    pub(crate) fn host_watch(&mut self, op: &Op, locals: &Locals) {
+        let Some(watch) = self.host.as_ref().and_then(|host| host.watch.as_ref()) else { return };
+        if watch.wants(op).is_empty() {
+            return;
+        }
+        let watch = std::sync::Arc::clone(watch);
+        for (index, wanted) in watch.wants(op) {
             let Some(arg) = op.args.get(*index) else { continue };
             let value = self.read_val(locals, arg);
             if let (Some(wrong), Some(host)) = (wanted.wrong(value, &self.parties), self.host.as_mut()) {

@@ -171,7 +171,7 @@ impl Vm {
     /// it is the load model for flow copies and mod globals.
     pub fn save_flows(&self, flows: &[FlowSpec]) -> FlowSave {
         FlowSave {
-            globals: (*self.globals).clone(),
+            globals: self.globals.to_map(),
             current_hours: self.current_hours,
             time_of_day: self.time_of_day,
             flows: flows.to_vec(),
