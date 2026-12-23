@@ -12,20 +12,18 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 371 |
+| MIT License (`MIT`) | 354 |
 | Unicode License v3 (`Unicode-3.0`) | 19 |
 | Apache License 2.0 (`Apache-2.0`) | 9 |
-| BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`) | 9 |
-| BSD 2-Clause "Simplified" License (`BSD-2-Clause`) | 1 |
+| BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`) | 3 |
+| zlib License (`Zlib`) | 2 |
 | MIT No Attribution (`MIT-0`) | 1 |
-| zlib License (`Zlib`) | 1 |
 
 ## Packages
 
 | Package | Version | License | Repository |
 |---|---|---|---|
 | `adler2` | 2.0.1 | `0BSD OR MIT OR Apache-2.0` | https://github.com/oyvindln/adler2 |
-| `aes` | 0.8.4 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/block-ciphers |
 | `ahash` | 0.8.16 | `MIT OR Apache-2.0` | https://github.com/tkaitchuck/ahash |
 | `aho-corasick` | 1.1.5 | `Unlicense OR MIT` | https://github.com/BurntSushi/aho-corasick |
 | `alloc-no-stdlib` | 3.0.0 | `BSD-3-Clause` | https://github.com/dropbox/rust-alloc-no-stdlib |
@@ -53,7 +51,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `bit-vec` | 0.8.0 | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-vec |
 | `bit-vec` | 0.10.2 | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-vec |
 | `bitflags` | 2.13.2 | `MIT OR Apache-2.0` | https://github.com/bitflags/bitflags |
-| `block-buffer` | 0.10.4 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `block-buffer` | 0.12.2 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `blocking` | 1.7.0 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/blocking |
 | `borrow-or-share` | 0.2.4 | `MIT-0` | https://github.com/yescallop/borrow-or-share |
@@ -65,8 +62,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `byteorder` | 1.5.1 | `Unlicense OR MIT` | https://github.com/BurntSushi/byteorder |
 | `byteorder-lite` | 0.1.0 | `Unlicense OR MIT` | https://github.com/image-rs/byteorder-lite |
 | `bytes` | 1.12.2 | `MIT` | https://github.com/tokio-rs/bytes |
-| `bzip2` | 0.5.2 | `MIT OR Apache-2.0` | https://github.com/trifectatechfoundation/bzip2-rs |
-| `bzip2-sys` | 0.1.13+1.0.8 | `MIT OR Apache-2.0` | https://github.com/alexcrichton/bzip2-rs |
 | `cairo-rs` | 0.22.11 | `MIT` | https://github.com/gtk-rs/gtk-rs-core |
 | `cairo-sys-rs` | 0.22.9 | `MIT` | https://github.com/gtk-rs/gtk-rs-core |
 | `camino` | 1.2.6 | `MIT OR Apache-2.0` | https://github.com/camino-rs/camino |
@@ -77,19 +72,14 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `cfb` | 0.14.0 | `MIT` | https://github.com/mdsteele/rust-cfb |
 | `cfg-expr` | 0.20.11 | `MIT OR Apache-2.0` | https://github.com/EmbarkStudios/cfg-expr |
 | `cfg-if` | 1.0.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/cfg-if |
-| `cipher` | 0.4.4 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `concurrent-queue` | 2.5.0 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/concurrent-queue |
 | `const-oid` | 0.10.3 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/formats |
-| `constant_time_eq` | 0.3.1 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | https://github.com/cesarb/constant_time_eq |
+| `constant_time_eq` | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | https://codeberg.org/cesarb/constant_time_eq |
 | `cookie` | 0.18.3 | `MIT OR Apache-2.0` | https://github.com/SergioBenitez/cookie-rs |
-| `cpufeatures` | 0.2.17 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `cpufeatures` | 0.3.1 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
-| `crc` | 3.4.0 | `MIT OR Apache-2.0` | https://github.com/mrhooray/crc-rs.git |
-| `crc-catalog` | 2.5.0 | `MIT OR Apache-2.0` | https://github.com/akhilles/crc-catalog.git |
 | `crc32fast` | 1.5.6 | `MIT OR Apache-2.0` | https://github.com/srijs/rust-crc32fast |
 | `crossbeam-channel` | 0.5.17 | `MIT OR Apache-2.0` | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-utils` | 0.8.23 | `MIT OR Apache-2.0` | https://github.com/crossbeam-rs/crossbeam |
-| `crypto-common` | 0.1.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `crypto-common` | 0.2.2 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `ctor` | 1.0.14 | `Apache-2.0 OR MIT` | https://github.com/mmastrac/linktime |
 | `darling` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
@@ -101,7 +91,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `deranged` | 0.5.9 | `MIT OR Apache-2.0` | https://github.com/jhpratt/deranged |
 | `derive_more` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
 | `derive_more-impl` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
-| `digest` | 0.10.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `digest` | 0.11.3 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `dirs` | 7.0.0 | `MIT OR Apache-2.0` | https://codeberg.org/dirs/dirs-rs |
 | `dirs-sys` | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/dirs-dev/dirs-sys-rs |
@@ -149,7 +138,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `gdkwayland-sys` | 0.19.0 | `MIT` | https://github.com/gtk-rs/gtk3-rs |
 | `gdkx11` | 0.19.0 | `MIT` | https://github.com/gtk-rs/gtk3-rs |
 | `gdkx11-sys` | 0.19.0 | `MIT` | https://github.com/gtk-rs/gtk3-rs |
-| `generic-array` | 0.14.7 | `MIT` | https://github.com/fizyk20/generic-array.git |
 | `getrandom` | 0.3.4 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `getrandom` | 0.4.4 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `gio` | 0.22.11 | `MIT` | https://github.com/gtk-rs/gtk-rs-core |
@@ -166,7 +154,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `hashbrown` | 0.17.2 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | `heck` | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/withoutboats/heck |
 | `hex` | 0.4.3 | `MIT OR Apache-2.0` | https://github.com/KokaKiwi/rust-hex |
-| `hmac` | 0.12.1 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/MACs |
 | `html5ever` | 0.40.1 | `MIT OR Apache-2.0` | https://github.com/servo/html5ever |
 | `http` | 1.6.0 | `MIT OR Apache-2.0` | https://github.com/hyperium/http |
 | `hybrid-array` | 0.4.16 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hybrid-array |
@@ -185,13 +172,11 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `indexmap` | 1.9.3 | `Apache-2.0 OR MIT` | https://github.com/bluss/indexmap |
 | `indexmap` | 2.14.2 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
 | `infer` | 0.22.0 | `MIT` | https://github.com/bojand/infer |
-| `inout` | 0.1.4 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `is-docker` | 0.2.0 | `MIT` | https://github.com/TheLarkInn/is-docker |
 | `is-wsl` | 0.4.0 | `MIT` | https://github.com/TheLarkInn/is-wsl |
 | `itoa` | 1.0.19 | `MIT OR Apache-2.0` | https://github.com/dtolnay/itoa |
 | `javascriptcore-rs` | 2.1.0 | `MIT` | https://github.com/tauri-apps/javascriptcore-rs |
 | `javascriptcore-rs-sys` | 2.1.0 | `MIT` | https://github.com/tauri-apps/javascriptcore-rs |
-| `jobserver` | 0.1.35 | `MIT OR Apache-2.0` | https://github.com/rust-lang/jobserver-rs |
 | `json-patch` | 5.0.0 | `MIT OR Apache-2.0` | https://github.com/idubrov/json-patch |
 | `jsonptr` | 0.8.2 | `MIT OR Apache-2.0` | https://github.com/chanced/jsonptr |
 | `jsonschema` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
@@ -204,8 +189,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `litemap` | 0.8.3 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `lock_api` | 0.4.14 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `log` | 0.4.35 | `MIT OR Apache-2.0` | https://github.com/rust-lang/log |
-| `lzma-rs` | 0.3.0 | `MIT` | https://github.com/gendx/lzma-rs |
-| `lzma-sys` | 0.1.20 | `MIT OR Apache-2.0` | https://github.com/alexcrichton/xz2-rs |
 | `markup5ever` | 0.40.0 | `MIT OR Apache-2.0` | https://github.com/servo/html5ever |
 | `memchr` | 2.8.4 | `Unlicense OR MIT` | https://github.com/BurntSushi/memchr |
 | `memoffset` | 0.9.1 | `MIT` | https://github.com/Gilnaa/memoffset |
@@ -234,7 +217,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `parking` | 2.2.1 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/parking |
 | `parking_lot` | 0.12.5 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `parking_lot_core` | 0.9.12 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
-| `pbkdf2` | 0.12.2 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/password-hashes/tree/master/pbkdf2 |
 | `percent-encoding` | 2.3.2 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url/ |
 | `phf` | 0.14.0 | `MIT` | https://github.com/rust-phf/rust-phf |
 | `phf_codegen` | 0.14.0 | `MIT` | https://github.com/rust-phf/rust-phf |
@@ -266,6 +248,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `rustc-hash` | 2.1.4 | `Apache-2.0 OR MIT` | https://github.com/rust-lang/rustc-hash |
 | `rustc_version` | 0.4.1 | `MIT OR Apache-2.0` | https://github.com/djc/rustc-version-rs |
 | `rustix` | 1.1.6 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/bytecodealliance/rustix |
+| `rustversion` | 1.0.23 | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `same-file` | 1.0.6 | `Unlicense OR MIT` | https://github.com/BurntSushi/same-file |
 | `schemars` | 0.8.22 | `MIT` | https://github.com/GREsau/schemars |
 | `schemars_derive` | 0.8.22 | `MIT` | https://github.com/GREsau/schemars |
@@ -285,7 +268,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `serialize-to-javascript` | 0.1.2 | `MIT OR Apache-2.0` | https://github.com/chippers/serialize-to-javascript |
 | `serialize-to-javascript-impl` | 0.1.2 | `MIT OR Apache-2.0` | https://github.com/chippers/serialize-to-javascript |
 | `servo_arc` | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/servo/stylo |
-| `sha1` | 0.10.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
 | `sha2` | 0.11.3 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
 | `shlex` | 2.0.1 | `MIT OR Apache-2.0` | https://github.com/comex/rust-shlex |
 | `signal-hook-registry` | 1.4.9 | `MIT OR Apache-2.0` | https://github.com/vorner/signal-hook |
@@ -303,7 +285,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `strsim` | 0.11.1 | `MIT` | https://github.com/rapidfuzz/strsim-rs |
 | `strum` | 0.28.0 | `MIT` | https://github.com/Peternator7/strum |
 | `strum_macros` | 0.28.0 | `MIT` | https://github.com/Peternator7/strum |
-| `subtle` | 2.6.1 | `BSD-3-Clause` | https://github.com/dalek-cryptography/subtle |
 | `syn` | 2.0.119 | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `syn` | 3.0.10 | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `synstructure` | 0.14.0 | `MIT` | https://github.com/mystor/synstructure |
@@ -344,6 +325,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `tracing` | 0.1.44 | `MIT` | https://github.com/tokio-rs/tracing |
 | `tracing-attributes` | 0.1.31 | `MIT` | https://github.com/tokio-rs/tracing |
 | `tracing-core` | 0.1.36 | `MIT` | https://github.com/tokio-rs/tracing |
+| `typed-path` | 0.13.0 | `MIT OR Apache-2.0` | https://github.com/chipsenkbeil/typed-path |
 | `typeid` | 1.0.3 | `MIT OR Apache-2.0` | https://github.com/dtolnay/typeid |
 | `typenum` | 1.20.1 | `MIT OR Apache-2.0` | https://github.com/paholg/typenum |
 | `uds_windows` | 1.2.1 | `MIT` | https://github.com/haraldh/rust_uds_windows |
@@ -394,7 +376,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `wry` | 0.58.2 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/wry |
 | `x11` | 2.21.0 | `MIT` | https://github.com/AltF02/x11-rs.git |
 | `x11-dl` | 2.21.0 | `MIT` | https://github.com/AltF02/x11-rs.git |
-| `xz2` | 0.1.7 | `MIT OR Apache-2.0` | https://github.com/alexcrichton/xz2-rs |
 | `yoke` | 0.8.4 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `yoke-derive` | 0.8.4 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `zbus` | 5.19.0 | `MIT` | https://github.com/z-galaxy/zbus/ |
@@ -409,12 +390,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `zerotrie` | 0.2.5 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `zerovec` | 0.11.9 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `zerovec-derive` | 0.11.7 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
-| `zip` | 2.6.1 | `MIT` | https://github.com/zip-rs/zip2.git |
+| `zip` | 9.10.1 | `MIT` | https://github.com/zip-rs/zip2 |
+| `zlib-rs` | 0.6.9 | `Zlib` | https://github.com/trifectatechfoundation/zlib-rs |
 | `zmij` | 1.0.23 | `MIT` | https://github.com/dtolnay/zmij |
 | `zopfli` | 0.8.4 | `Apache-2.0` | https://github.com/zopfli-rs/zopfli |
-| `zstd` | 0.13.6 | `BSD-3-Clause` | https://github.com/gyscos/zstd-rs |
-| `zstd-safe` | 7.4.2 | `BSD-3-Clause` | https://github.com/gyscos/zstd-rs |
-| `zstd-sys` | 2.2.0+zstd.1.6.0 | `BSD-3-Clause AND BSD-2-Clause` | https://github.com/gyscos/zstd-rs |
 | `zune-core` | 0.5.4 | `MIT OR Apache-2.0 OR Zlib` | https://github.com/etemesi254/zune-image |
 | `zune-jpeg` | 0.5.15 | `MIT OR Apache-2.0 OR Zlib` | https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg |
 | `zvariant` | 5.15.1 | `MIT` | https://github.com/z-galaxy/zbus/ |
@@ -2661,7 +2640,7 @@ Apache License
 
 Used by:
 
-- `constant_time_eq 0.3.1`
+- `constant_time_eq 0.6.2`
 - `dunce 1.0.5`
 
 ```
@@ -2740,122 +2719,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ```
-### BSD 2-Clause "Simplified" License (`BSD-2-Clause`)
-
-Used by:
-
-- `zstd-sys 2.2.0+zstd.1.6.0`
-
-```
-The decoders for legacy formats, in zstd/lib/legacy/, include code under the
-2-clause BSD license:
-
-BSD 2-Clause License
-
-Copyright (C) 2013-2016, Yann Collet.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-    * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-    * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-```
-### BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`)
-
-Used by:
-
-- `zstd-safe 7.4.2`
-- `zstd-sys 2.2.0+zstd.1.6.0`
-- `zstd 0.13.6`
-
-```
-BSD 3-Clause License
-
-Copyright (c) 2026, Alexandre Bury
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-```
-### BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`)
-
-Used by:
-
-- `zstd-sys 2.2.0+zstd.1.6.0`
-
-```
-BSD License
-
-For Zstandard software
-
-Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
- * Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
- * Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
- * Neither the name Facebook, nor Meta, nor the names of its contributors may
-   be used to endorse or promote products derived from this software without
-   specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-```
 ### BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`)
 
 Used by:
@@ -2882,44 +2745,6 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 Used by:
 
-- `subtle 2.6.1`
-
-```
-Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
-Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-1. Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
-TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
-
-```
-### BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`)
-
-Used by:
-
 - `alloc-stdlib 0.3.0`
 
 ```
@@ -2934,47 +2759,6 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-```
-### BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`)
-
-Used by:
-
-- `zstd-sys 2.2.0+zstd.1.6.0`
-
-```
-The auto-generated bindings are under the 3-clause BSD license:
-
-BSD License
-
-For Zstandard software
-
-Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the following conditions are met:
-
- * Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
- * Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
- * Neither the name Facebook, nor Meta, nor the names of its contributors may
-   be used to endorse or promote products derived from this software without
-   specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ```
 ### MIT License (`MIT`)
@@ -3173,42 +2957,6 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `sha1 0.10.7`
-
-```
-Copyright (c) 2006-2009 Graydon Hoare
-Copyright (c) 2009-2013 Mozilla Foundation
-Copyright (c) 2016 Artyom Pavlov
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `brotli 9.1.5`
 
 ```
@@ -3374,7 +3122,6 @@ Used by:
 - `cc 1.13.0`
 - `cfg-if 1.0.5`
 - `find-msvc-tools 0.1.17`
-- `jobserver 0.1.35`
 - `pkg-config 0.3.34`
 
 ```
@@ -3613,41 +3360,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `bzip2-sys 0.1.13+1.0.8`
-- `bzip2 0.5.2`
-
-```
-Copyright (c) 2014-2025 Alex Crichton and Contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
 ```
 ### MIT License (`MIT`)
 
@@ -3976,41 +3688,6 @@ SOFTWARE.
 
 Used by:
 
-- `lzma-sys 0.1.20`
-- `xz2 0.1.7`
-
-```
-Copyright (c) 2016 Alex Crichton
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `futures-channel 0.3.34`
 - `futures-core 0.3.34`
 - `futures-executor 0.3.34`
@@ -4283,40 +3960,6 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `cipher 0.4.4`
-
-```
-Copyright (c) 2016-2020 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `sha2 0.11.3`
 
 ```
@@ -4324,76 +3967,6 @@ Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
 Copyright (c) 2009-2013 Mozilla Foundation
 Copyright (c) 2006-2009 Graydon Hoare
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `digest 0.10.7`
-- `hmac 0.12.1`
-
-```
-Copyright (c) 2017 Artyom Pavlov
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `pbkdf2 0.12.2`
-
-```
-Copyright (c) 2017 Artyom Pavlov
-Copyright (c) 2018-2023 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -4808,40 +4381,6 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `aes 0.8.4`
-
-```
-Copyright (c) 2018 Artyom Pavlov
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `bytes 1.12.2`
 
 ```
@@ -4948,40 +4487,6 @@ Used by:
 
 ```
 Copyright (c) 2018 Tom Kaitchuck
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `block-buffer 0.10.4`
-
-```
-Copyright (c) 2018-2019 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -5351,40 +4856,6 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `cpufeatures 0.2.17`
-
-```
-Copyright (c) 2020-2025 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `const-oid 0.10.3`
 - `cpufeatures 0.3.1`
 
@@ -5420,79 +4891,10 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `crypto-common 0.1.7`
-
-```
-Copyright (c) 2021 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `crypto-common 0.2.2`
 
 ```
 Copyright (c) 2021-2026 RustCrypto Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `inout 0.1.4`
-
-```
-Copyright (c) 2022 The RustCrypto Project Developers
-Copyright (c) 2022 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -6088,36 +5490,6 @@ SOFTWARE.
 
 Used by:
 
-- `lzma-rs 0.3.0`
-
-```
-MIT License
-
-Copyright (c) 2017 - 2018  Guillaume Endignoux
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `tauri-build 2.8.0`
 - `tauri-codegen 2.8.0`
 - `tauri-macros 2.8.0`
@@ -6276,36 +5648,6 @@ SOFTWARE.
 
 Used by:
 
-- `crc 3.4.0`
-
-```
-MIT License
-
-Copyright (c) 2017 crc-rs Developers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `ico 0.6.0`
 
 ```
@@ -6342,36 +5684,6 @@ Used by:
 MIT License
 
 Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `crc-catalog 2.5.0`
-
-```
-MIT License
-
-Copyright (c) 2019 Akhil Velagapudi
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -7331,6 +6643,7 @@ Used by:
 - `ref-cast-impl 1.0.27`
 - `ref-cast 1.0.27`
 - `rustix 1.1.6`
+- `rustversion 1.0.23`
 - `semver 1.0.28`
 - `serde-untagged 0.1.9`
 - `serde 1.0.230`
@@ -7346,6 +6659,7 @@ Used by:
 - `system-deps 9.0.1`
 - `thiserror-impl 2.0.21`
 - `thiserror 2.0.21`
+- `typed-path 0.13.0`
 - `typeid 1.0.3`
 - `unicode-ident 1.0.27`
 - `x11-dl 2.21.0`
@@ -7690,6 +7004,7 @@ SOFTWARE.
 Used by:
 
 - `tracing-core 0.1.36`
+- `zip 9.10.1`
 
 ```
 The MIT License (MIT)
@@ -7714,38 +7029,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `zip 2.6.1`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2014 Mathijs van de Nes
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-Some files in the "tests/data" subdirectory of this repository are under other
-licences; see files named LICENSE.*.txt for details.
 ```
 ### MIT License (`MIT`)
 
@@ -8319,35 +7602,6 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ```
-### MIT License (`MIT`)
-
-Used by:
-
-- `generic-array 0.14.7`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2015 Bartłomiej Kamiński
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
 ### MIT No Attribution (`MIT-0`)
 
 Used by:
@@ -8498,6 +7752,34 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 
 Used by:
 
+- `zlib-rs 0.6.9`
+
+```
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+```
+### zlib License (`Zlib`)
+
+Used by:
+
 - `foldhash 0.2.0`
 
 ```
@@ -8558,6 +7840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+
 ---
 
 ## Bundled fonts
@@ -8582,20 +7865,28 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 
 | License | Packages |
 |---|---|
-| `MIT` | 130 |
-| `ISC` | 41 |
-| `BSD-2-Clause` | 7 |
-| `BSD-3-Clause` | 5 |
-| `Apache-2.0` | 2 |
+| `MIT` | 105 |
+| `ISC` | 17 |
+| `Apache-2.0` | 3 |
+| `BSD-3-Clause` | 3 |
+| `BSD-2-Clause` | 2 |
 | `MIT OR Apache-2.0` | 2 |
+| `(BSD-2-Clause OR MIT OR Apache-2.0)` | 1 |
+| `(MIT OR WTFPL)` | 1 |
 | `0BSD` | 1 |
 | `Apache-2.0 OR MIT` | 1 |
+| `MIT-0` | 1 |
 
 ### npm packages
 
 | Package | Version | License | Resolved |
 |---|---|---|---|
-| `@mapbox/node-pre-gyp` | 1.0.11 | `BSD-3-Clause` | https://registry.npmjs.org/@mapbox/node-pre-gyp/-/node-pre-gyp-1.0.11.tgz |
+| `@asamuzakjp/css-color` | 3.2.0 | `MIT` | https://registry.npmjs.org/@asamuzakjp/css-color/-/css-color-3.2.0.tgz |
+| `@csstools/color-helpers` | 5.1.0 | `MIT-0` | https://registry.npmjs.org/@csstools/color-helpers/-/color-helpers-5.1.0.tgz |
+| `@csstools/css-calc` | 2.1.4 | `MIT` | https://registry.npmjs.org/@csstools/css-calc/-/css-calc-2.1.4.tgz |
+| `@csstools/css-color-parser` | 3.1.0 | `MIT` | https://registry.npmjs.org/@csstools/css-color-parser/-/css-color-parser-3.1.0.tgz |
+| `@csstools/css-parser-algorithms` | 3.0.5 | `MIT` | https://registry.npmjs.org/@csstools/css-parser-algorithms/-/css-parser-algorithms-3.0.5.tgz |
+| `@csstools/css-tokenizer` | 3.0.4 | `MIT` | https://registry.npmjs.org/@csstools/css-tokenizer/-/css-tokenizer-3.0.4.tgz |
 | `@radix-ui/react-compose-refs` | 1.1.7 | `MIT` | https://registry.npmjs.org/@radix-ui/react-compose-refs/-/react-compose-refs-1.1.7.tgz |
 | `@radix-ui/react-context` | 1.3.2 | `MIT` | https://registry.npmjs.org/@radix-ui/react-context/-/react-context-1.3.2.tgz |
 | `@radix-ui/react-dialog` | 1.3.4 | `MIT` | https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.4.tgz |
@@ -8615,7 +7906,6 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `@tauri-apps/api` | 2.13.0 | `Apache-2.0 OR MIT` | https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz |
 | `@tauri-apps/plugin-dialog` | 2.9.0 | `MIT OR Apache-2.0` | https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz |
 | `@tauri-apps/plugin-opener` | 2.7.3 | `MIT OR Apache-2.0` | https://registry.npmjs.org/@tauri-apps/plugin-opener/-/plugin-opener-2.7.3.tgz |
-| `@tootallnate/once` | 2.0.1 | `MIT` | https://registry.npmjs.org/@tootallnate/once/-/once-2.0.1.tgz |
 | `@types/d3-color` | 3.1.3 | `MIT` | https://registry.npmjs.org/@types/d3-color/-/d3-color-3.1.3.tgz |
 | `@types/d3-drag` | 3.0.7 | `MIT` | https://registry.npmjs.org/@types/d3-drag/-/d3-drag-3.0.7.tgz |
 | `@types/d3-interpolate` | 3.0.4 | `MIT` | https://registry.npmjs.org/@types/d3-interpolate/-/d3-interpolate-3.0.4.tgz |
@@ -8626,30 +7916,15 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `@types/react-dom` | 19.3.0 | `MIT` | https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz |
 | `@xyflow/react` | 12.12.1 | `MIT` | https://registry.npmjs.org/@xyflow/react/-/react-12.12.1.tgz |
 | `@xyflow/system` | 0.0.84 | `MIT` | https://registry.npmjs.org/@xyflow/system/-/system-0.0.84.tgz |
-| `abab` | 2.0.6 | `BSD-3-Clause` | https://registry.npmjs.org/abab/-/abab-2.0.6.tgz |
-| `abbrev` | 1.1.1 | `ISC` | https://registry.npmjs.org/abbrev/-/abbrev-1.1.1.tgz |
-| `acorn` | 8.19.0 | `MIT` | https://registry.npmjs.org/acorn/-/acorn-8.19.0.tgz |
-| `acorn-globals` | 7.0.1 | `MIT` | https://registry.npmjs.org/acorn-globals/-/acorn-globals-7.0.1.tgz |
-| `acorn-walk` | 8.3.5 | `MIT` | https://registry.npmjs.org/acorn-walk/-/acorn-walk-8.3.5.tgz |
-| `agent-base` | 6.0.2 | `MIT` | https://registry.npmjs.org/agent-base/-/agent-base-6.0.2.tgz |
-| `ansi-regex` | 5.0.1 | `MIT` | https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz |
-| `aproba` | 2.1.0 | `ISC` | https://registry.npmjs.org/aproba/-/aproba-2.1.0.tgz |
-| `are-we-there-yet` | 2.0.0 | `ISC` | https://registry.npmjs.org/are-we-there-yet/-/are-we-there-yet-2.0.0.tgz |
-| `asynckit` | 0.4.0 | `MIT` | https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz |
-| `balanced-match` | 1.0.2 | `MIT` | https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz |
-| `brace-expansion` | 1.1.22 | `MIT` | https://registry.npmjs.org/brace-expansion/-/brace-expansion-1.1.22.tgz |
-| `call-bind-apply-helpers` | 1.0.2 | `MIT` | https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz |
-| `canvas` | 2.11.2 | `MIT` | https://registry.npmjs.org/canvas/-/canvas-2.11.2.tgz |
-| `chownr` | 2.0.0 | `ISC` | https://registry.npmjs.org/chownr/-/chownr-2.0.0.tgz |
+| `agent-base` | 7.1.4 | `MIT` | https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz |
+| `base64-js` | 1.5.1 | `MIT` | https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz |
+| `bl` | 4.1.0 | `MIT` | https://registry.npmjs.org/bl/-/bl-4.1.0.tgz |
+| `buffer` | 5.7.1 | `MIT` | https://registry.npmjs.org/buffer/-/buffer-5.7.1.tgz |
+| `canvas` | 3.2.5 | `MIT` | https://registry.npmjs.org/canvas/-/canvas-3.2.5.tgz |
+| `chownr` | 1.1.4 | `ISC` | https://registry.npmjs.org/chownr/-/chownr-1.1.4.tgz |
 | `classcat` | 5.0.5 | `MIT` | https://registry.npmjs.org/classcat/-/classcat-5.0.5.tgz |
 | `cmdk` | 1.1.1 | `MIT` | https://registry.npmjs.org/cmdk/-/cmdk-1.1.1.tgz |
-| `color-support` | 1.1.3 | `ISC` | https://registry.npmjs.org/color-support/-/color-support-1.1.3.tgz |
-| `combined-stream` | 1.0.8 | `MIT` | https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz |
-| `concat-map` | 0.0.1 | `MIT` | https://registry.npmjs.org/concat-map/-/concat-map-0.0.1.tgz |
-| `console-control-strings` | 1.1.0 | `ISC` | https://registry.npmjs.org/console-control-strings/-/console-control-strings-1.1.0.tgz |
-| `cssom` | 0.3.8 | `MIT` | https://registry.npmjs.org/cssom/-/cssom-0.3.8.tgz |
-| `cssom` | 0.5.0 | `MIT` | https://registry.npmjs.org/cssom/-/cssom-0.5.0.tgz |
-| `cssstyle` | 2.3.0 | `MIT` | https://registry.npmjs.org/cssstyle/-/cssstyle-2.3.0.tgz |
+| `cssstyle` | 4.6.0 | `MIT` | https://registry.npmjs.org/cssstyle/-/cssstyle-4.6.0.tgz |
 | `csstype` | 3.2.4 | `MIT` | https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz |
 | `d3-color` | 3.1.1 | `ISC` | https://registry.npmjs.org/d3-color/-/d3-color-3.1.1.tgz |
 | `d3-dispatch` | 3.0.2 | `ISC` | https://registry.npmjs.org/d3-dispatch/-/d3-dispatch-3.0.2.tgz |
@@ -8660,127 +7935,86 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `d3-timer` | 3.0.2 | `ISC` | https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.2.tgz |
 | `d3-transition` | 3.0.2 | `ISC` | https://registry.npmjs.org/d3-transition/-/d3-transition-3.0.2.tgz |
 | `d3-zoom` | 3.0.1 | `ISC` | https://registry.npmjs.org/d3-zoom/-/d3-zoom-3.0.1.tgz |
-| `data-urls` | 3.0.2 | `MIT` | https://registry.npmjs.org/data-urls/-/data-urls-3.0.2.tgz |
+| `data-urls` | 5.0.0 | `MIT` | https://registry.npmjs.org/data-urls/-/data-urls-5.0.0.tgz |
 | `debug` | 4.4.3 | `MIT` | https://registry.npmjs.org/debug/-/debug-4.4.3.tgz |
 | `decimal.js` | 10.6.0 | `MIT` | https://registry.npmjs.org/decimal.js/-/decimal.js-10.6.0.tgz |
-| `decompress-response` | 4.2.1 | `MIT` | https://registry.npmjs.org/decompress-response/-/decompress-response-4.2.1.tgz |
-| `delayed-stream` | 1.0.0 | `MIT` | https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz |
-| `delegates` | 1.0.0 | `MIT` | https://registry.npmjs.org/delegates/-/delegates-1.0.0.tgz |
+| `decompress-response` | 6.0.0 | `MIT` | https://registry.npmjs.org/decompress-response/-/decompress-response-6.0.0.tgz |
+| `deep-extend` | 0.6.0 | `MIT` | https://registry.npmjs.org/deep-extend/-/deep-extend-0.6.0.tgz |
 | `detect-libc` | 2.1.2 | `Apache-2.0` | https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz |
 | `detect-node-es` | 1.1.0 | `MIT` | https://registry.npmjs.org/detect-node-es/-/detect-node-es-1.1.0.tgz |
 | `dockview` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview/-/dockview-4.13.1.tgz |
 | `dockview-core` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview-core/-/dockview-core-4.13.1.tgz |
 | `dockview-react` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview-react/-/dockview-react-4.13.1.tgz |
-| `domexception` | 4.0.0 | `MIT` | https://registry.npmjs.org/domexception/-/domexception-4.0.0.tgz |
-| `dunder-proto` | 1.0.1 | `MIT` | https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz |
-| `emoji-regex` | 8.0.0 | `MIT` | https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz |
-| `entities` | 6.0.1 | `BSD-2-Clause` | https://registry.npmjs.org/entities/-/entities-6.0.1.tgz |
-| `es-define-property` | 1.0.1 | `MIT` | https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz |
-| `es-errors` | 1.3.0 | `MIT` | https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz |
-| `es-object-atoms` | 1.1.2 | `MIT` | https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz |
-| `es-set-tostringtag` | 2.1.0 | `MIT` | https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz |
-| `escodegen` | 2.1.0 | `BSD-2-Clause` | https://registry.npmjs.org/escodegen/-/escodegen-2.1.0.tgz |
-| `esprima` | 4.0.1 | `BSD-2-Clause` | https://registry.npmjs.org/esprima/-/esprima-4.0.1.tgz |
-| `estraverse` | 5.3.0 | `BSD-2-Clause` | https://registry.npmjs.org/estraverse/-/estraverse-5.3.0.tgz |
-| `esutils` | 2.0.3 | `BSD-2-Clause` | https://registry.npmjs.org/esutils/-/esutils-2.0.3.tgz |
-| `fabric` | 6.9.1 | `MIT` | https://registry.npmjs.org/fabric/-/fabric-6.9.1.tgz |
-| `form-data` | 4.0.7 | `MIT` | https://registry.npmjs.org/form-data/-/form-data-4.0.7.tgz |
-| `fs-minipass` | 2.1.0 | `ISC` | https://registry.npmjs.org/fs-minipass/-/fs-minipass-2.1.0.tgz |
-| `fs.realpath` | 1.0.0 | `ISC` | https://registry.npmjs.org/fs.realpath/-/fs.realpath-1.0.0.tgz |
-| `function-bind` | 1.1.2 | `MIT` | https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz |
-| `gauge` | 3.0.2 | `ISC` | https://registry.npmjs.org/gauge/-/gauge-3.0.2.tgz |
-| `get-intrinsic` | 1.3.0 | `MIT` | https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz |
+| `end-of-stream` | 1.4.5 | `MIT` | https://registry.npmjs.org/end-of-stream/-/end-of-stream-1.4.5.tgz |
+| `entities` | 9.0.0 | `BSD-2-Clause` | https://registry.npmjs.org/entities/-/entities-9.0.0.tgz |
+| `expand-template` | 2.0.3 | `(MIT OR WTFPL)` | https://registry.npmjs.org/expand-template/-/expand-template-2.0.3.tgz |
+| `fabric` | 7.4.0 | `MIT` | https://registry.npmjs.org/fabric/-/fabric-7.4.0.tgz |
+| `fs-constants` | 1.0.0 | `MIT` | https://registry.npmjs.org/fs-constants/-/fs-constants-1.0.0.tgz |
 | `get-nonce` | 1.0.1 | `MIT` | https://registry.npmjs.org/get-nonce/-/get-nonce-1.0.1.tgz |
-| `get-proto` | 1.0.1 | `MIT` | https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz |
-| `glob` | 7.2.3 | `ISC` | https://registry.npmjs.org/glob/-/glob-7.2.3.tgz |
-| `gopd` | 1.2.0 | `MIT` | https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz |
-| `has-symbols` | 1.1.0 | `MIT` | https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz |
-| `has-tostringtag` | 1.0.2 | `MIT` | https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz |
-| `has-unicode` | 2.0.1 | `ISC` | https://registry.npmjs.org/has-unicode/-/has-unicode-2.0.1.tgz |
-| `hasown` | 2.0.4 | `MIT` | https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz |
-| `html-encoding-sniffer` | 3.0.0 | `MIT` | https://registry.npmjs.org/html-encoding-sniffer/-/html-encoding-sniffer-3.0.0.tgz |
-| `http-proxy-agent` | 5.0.0 | `MIT` | https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-5.0.0.tgz |
-| `https-proxy-agent` | 5.0.1 | `MIT` | https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-5.0.1.tgz |
+| `github-from-package` | 0.0.0 | `MIT` | https://registry.npmjs.org/github-from-package/-/github-from-package-0.0.0.tgz |
+| `html-encoding-sniffer` | 4.0.0 | `MIT` | https://registry.npmjs.org/html-encoding-sniffer/-/html-encoding-sniffer-4.0.0.tgz |
+| `http-proxy-agent` | 7.0.2 | `MIT` | https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-7.0.2.tgz |
+| `https-proxy-agent` | 7.0.6 | `MIT` | https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz |
 | `iconv-lite` | 0.6.3 | `MIT` | https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.6.3.tgz |
-| `inflight` | 1.0.6 | `ISC` | https://registry.npmjs.org/inflight/-/inflight-1.0.6.tgz |
+| `ieee754` | 1.2.1 | `BSD-3-Clause` | https://registry.npmjs.org/ieee754/-/ieee754-1.2.1.tgz |
 | `inherits` | 2.0.4 | `ISC` | https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz |
-| `is-fullwidth-code-point` | 3.0.0 | `MIT` | https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz |
+| `ini` | 1.3.8 | `ISC` | https://registry.npmjs.org/ini/-/ini-1.3.8.tgz |
 | `is-potential-custom-element-name` | 1.0.1 | `MIT` | https://registry.npmjs.org/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz |
-| `jsdom` | 20.0.3 | `MIT` | https://registry.npmjs.org/jsdom/-/jsdom-20.0.3.tgz |
+| `jsdom` | 26.1.0 | `MIT` | https://registry.npmjs.org/jsdom/-/jsdom-26.1.0.tgz |
+| `lru-cache` | 10.4.3 | `ISC` | https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz |
 | `lucide-react` | 0.469.0 | `ISC` | https://registry.npmjs.org/lucide-react/-/lucide-react-0.469.0.tgz |
-| `make-dir` | 3.1.0 | `MIT` | https://registry.npmjs.org/make-dir/-/make-dir-3.1.0.tgz |
-| `math-intrinsics` | 1.1.0 | `MIT` | https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz |
-| `mime-db` | 1.52.0 | `MIT` | https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz |
-| `mime-types` | 2.1.35 | `MIT` | https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz |
-| `mimic-response` | 2.1.0 | `MIT` | https://registry.npmjs.org/mimic-response/-/mimic-response-2.1.0.tgz |
-| `minimatch` | 3.1.5 | `ISC` | https://registry.npmjs.org/minimatch/-/minimatch-3.1.5.tgz |
-| `minipass` | 3.3.6 | `ISC` | https://registry.npmjs.org/minipass/-/minipass-3.3.6.tgz |
-| `minipass` | 3.3.6 | `ISC` | https://registry.npmjs.org/minipass/-/minipass-3.3.6.tgz |
-| `minipass` | 5.0.0 | `ISC` | https://registry.npmjs.org/minipass/-/minipass-5.0.0.tgz |
-| `minizlib` | 2.1.2 | `MIT` | https://registry.npmjs.org/minizlib/-/minizlib-2.1.2.tgz |
-| `mkdirp` | 1.0.4 | `MIT` | https://registry.npmjs.org/mkdirp/-/mkdirp-1.0.4.tgz |
+| `mimic-response` | 3.1.0 | `MIT` | https://registry.npmjs.org/mimic-response/-/mimic-response-3.1.0.tgz |
+| `minimist` | 1.2.8 | `MIT` | https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz |
+| `mkdirp-classic` | 0.5.3 | `MIT` | https://registry.npmjs.org/mkdirp-classic/-/mkdirp-classic-0.5.3.tgz |
 | `monaco-editor` | 0.52.2 | `MIT` | https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.52.2.tgz |
 | `ms` | 2.1.3 | `MIT` | https://registry.npmjs.org/ms/-/ms-2.1.3.tgz |
-| `nan` | 2.30.0 | `MIT` | https://registry.npmjs.org/nan/-/nan-2.30.0.tgz |
-| `node-fetch` | 2.7.0 | `MIT` | https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz |
-| `nopt` | 5.0.0 | `ISC` | https://registry.npmjs.org/nopt/-/nopt-5.0.0.tgz |
-| `npmlog` | 5.0.1 | `ISC` | https://registry.npmjs.org/npmlog/-/npmlog-5.0.1.tgz |
+| `napi-build-utils` | 2.0.0 | `MIT` | https://registry.npmjs.org/napi-build-utils/-/napi-build-utils-2.0.0.tgz |
+| `node-abi` | 3.107.0 | `MIT` | https://registry.npmjs.org/node-abi/-/node-abi-3.107.0.tgz |
+| `node-addon-api` | 7.1.1 | `MIT` | https://registry.npmjs.org/node-addon-api/-/node-addon-api-7.1.1.tgz |
 | `nwsapi` | 2.2.28 | `MIT` | https://registry.npmjs.org/nwsapi/-/nwsapi-2.2.28.tgz |
-| `object-assign` | 4.1.1 | `MIT` | https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz |
 | `once` | 1.4.0 | `ISC` | https://registry.npmjs.org/once/-/once-1.4.0.tgz |
-| `parse5` | 7.3.0 | `MIT` | https://registry.npmjs.org/parse5/-/parse5-7.3.0.tgz |
-| `path-is-absolute` | 1.0.1 | `MIT` | https://registry.npmjs.org/path-is-absolute/-/path-is-absolute-1.0.1.tgz |
-| `psl` | 1.15.0 | `MIT` | https://registry.npmjs.org/psl/-/psl-1.15.0.tgz |
+| `parse5` | 8.1.1 | `MIT` | https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz |
+| `prebuild-install` | 7.1.3 | `MIT` | https://registry.npmjs.org/prebuild-install/-/prebuild-install-7.1.3.tgz |
+| `pump` | 3.0.4 | `MIT` | https://registry.npmjs.org/pump/-/pump-3.0.4.tgz |
 | `punycode` | 2.3.1 | `MIT` | https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz |
-| `querystringify` | 2.2.0 | `MIT` | https://registry.npmjs.org/querystringify/-/querystringify-2.2.0.tgz |
+| `rc` | 1.2.8 | `(BSD-2-Clause OR MIT OR Apache-2.0)` | https://registry.npmjs.org/rc/-/rc-1.2.8.tgz |
 | `react` | 19.3.1 | `MIT` | https://registry.npmjs.org/react/-/react-19.3.1.tgz |
 | `react-dom` | 19.3.1 | `MIT` | https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz |
 | `react-remove-scroll` | 2.7.2 | `MIT` | https://registry.npmjs.org/react-remove-scroll/-/react-remove-scroll-2.7.2.tgz |
 | `react-remove-scroll-bar` | 2.3.8 | `MIT` | https://registry.npmjs.org/react-remove-scroll-bar/-/react-remove-scroll-bar-2.3.8.tgz |
 | `react-style-singleton` | 2.2.3 | `MIT` | https://registry.npmjs.org/react-style-singleton/-/react-style-singleton-2.2.3.tgz |
 | `readable-stream` | 3.6.2 | `MIT` | https://registry.npmjs.org/readable-stream/-/readable-stream-3.6.2.tgz |
-| `requires-port` | 1.0.0 | `MIT` | https://registry.npmjs.org/requires-port/-/requires-port-1.0.0.tgz |
-| `rimraf` | 3.0.2 | `ISC` | https://registry.npmjs.org/rimraf/-/rimraf-3.0.2.tgz |
+| `rrweb-cssom` | 0.8.0 | `MIT` | https://registry.npmjs.org/rrweb-cssom/-/rrweb-cssom-0.8.0.tgz |
 | `safe-buffer` | 5.2.1 | `MIT` | https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz |
 | `safer-buffer` | 2.1.2 | `MIT` | https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz |
 | `saxes` | 6.0.0 | `ISC` | https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz |
 | `scheduler` | 0.28.0 | `MIT` | https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz |
-| `semver` | 6.3.2 | `ISC` | https://registry.npmjs.org/semver/-/semver-6.3.2.tgz |
 | `semver` | 7.8.6 | `ISC` | https://registry.npmjs.org/semver/-/semver-7.8.6.tgz |
-| `set-blocking` | 2.0.0 | `ISC` | https://registry.npmjs.org/set-blocking/-/set-blocking-2.0.0.tgz |
-| `signal-exit` | 3.0.7 | `ISC` | https://registry.npmjs.org/signal-exit/-/signal-exit-3.0.7.tgz |
 | `simple-concat` | 1.0.1 | `MIT` | https://registry.npmjs.org/simple-concat/-/simple-concat-1.0.1.tgz |
-| `simple-get` | 3.1.1 | `MIT` | https://registry.npmjs.org/simple-get/-/simple-get-3.1.1.tgz |
-| `source-map` | 0.6.1 | `BSD-3-Clause` | https://registry.npmjs.org/source-map/-/source-map-0.6.1.tgz |
-| `string-width` | 4.2.3 | `MIT` | https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz |
+| `simple-get` | 4.0.1 | `MIT` | https://registry.npmjs.org/simple-get/-/simple-get-4.0.1.tgz |
 | `string_decoder` | 1.4.0 | `MIT` | https://registry.npmjs.org/string_decoder/-/string_decoder-1.4.0.tgz |
-| `strip-ansi` | 6.0.1 | `MIT` | https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz |
+| `strip-json-comments` | 2.0.1 | `MIT` | https://registry.npmjs.org/strip-json-comments/-/strip-json-comments-2.0.1.tgz |
 | `symbol-tree` | 3.2.4 | `MIT` | https://registry.npmjs.org/symbol-tree/-/symbol-tree-3.2.4.tgz |
-| `tar` | 6.2.1 | `ISC` | https://registry.npmjs.org/tar/-/tar-6.2.1.tgz |
+| `tar-fs` | 2.1.6 | `MIT` | https://registry.npmjs.org/tar-fs/-/tar-fs-2.1.6.tgz |
+| `tar-stream` | 2.2.0 | `MIT` | https://registry.npmjs.org/tar-stream/-/tar-stream-2.2.0.tgz |
 | `three` | 0.187.0 | `MIT` | https://registry.npmjs.org/three/-/three-0.187.0.tgz |
-| `tough-cookie` | 4.1.4 | `BSD-3-Clause` | https://registry.npmjs.org/tough-cookie/-/tough-cookie-4.1.4.tgz |
-| `tr46` | 0.0.3 | `MIT` | https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz |
-| `tr46` | 3.0.0 | `MIT` | https://registry.npmjs.org/tr46/-/tr46-3.0.0.tgz |
+| `tldts` | 6.1.86 | `MIT` | https://registry.npmjs.org/tldts/-/tldts-6.1.86.tgz |
+| `tldts-core` | 6.1.86 | `MIT` | https://registry.npmjs.org/tldts-core/-/tldts-core-6.1.86.tgz |
+| `tough-cookie` | 5.1.2 | `BSD-3-Clause` | https://registry.npmjs.org/tough-cookie/-/tough-cookie-5.1.2.tgz |
+| `tr46` | 5.1.1 | `MIT` | https://registry.npmjs.org/tr46/-/tr46-5.1.1.tgz |
 | `tslib` | 2.9.1 | `0BSD` | https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz |
-| `universalify` | 0.2.0 | `MIT` | https://registry.npmjs.org/universalify/-/universalify-0.2.0.tgz |
-| `url-parse` | 1.5.10 | `MIT` | https://registry.npmjs.org/url-parse/-/url-parse-1.5.10.tgz |
+| `tunnel-agent` | 0.6.0 | `Apache-2.0` | https://registry.npmjs.org/tunnel-agent/-/tunnel-agent-0.6.0.tgz |
 | `use-callback-ref` | 1.3.3 | `MIT` | https://registry.npmjs.org/use-callback-ref/-/use-callback-ref-1.3.3.tgz |
 | `use-sidecar` | 1.1.3 | `MIT` | https://registry.npmjs.org/use-sidecar/-/use-sidecar-1.1.3.tgz |
 | `use-sync-external-store` | 1.7.0 | `MIT` | https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.7.0.tgz |
 | `util-deprecate` | 1.0.2 | `MIT` | https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz |
-| `w3c-xmlserializer` | 4.0.0 | `MIT` | https://registry.npmjs.org/w3c-xmlserializer/-/w3c-xmlserializer-4.0.0.tgz |
-| `webidl-conversions` | 3.0.1 | `BSD-2-Clause` | https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz |
+| `w3c-xmlserializer` | 5.0.0 | `MIT` | https://registry.npmjs.org/w3c-xmlserializer/-/w3c-xmlserializer-5.0.0.tgz |
 | `webidl-conversions` | 7.0.0 | `BSD-2-Clause` | https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-7.0.0.tgz |
-| `whatwg-encoding` | 2.0.0 | `MIT` | https://registry.npmjs.org/whatwg-encoding/-/whatwg-encoding-2.0.0.tgz |
-| `whatwg-mimetype` | 3.0.0 | `MIT` | https://registry.npmjs.org/whatwg-mimetype/-/whatwg-mimetype-3.0.0.tgz |
-| `whatwg-url` | 11.0.0 | `MIT` | https://registry.npmjs.org/whatwg-url/-/whatwg-url-11.0.0.tgz |
-| `whatwg-url` | 5.0.0 | `MIT` | https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz |
-| `wide-align` | 1.1.5 | `ISC` | https://registry.npmjs.org/wide-align/-/wide-align-1.1.5.tgz |
+| `whatwg-encoding` | 3.1.1 | `MIT` | https://registry.npmjs.org/whatwg-encoding/-/whatwg-encoding-3.1.1.tgz |
+| `whatwg-mimetype` | 4.0.0 | `MIT` | https://registry.npmjs.org/whatwg-mimetype/-/whatwg-mimetype-4.0.0.tgz |
+| `whatwg-url` | 14.2.0 | `MIT` | https://registry.npmjs.org/whatwg-url/-/whatwg-url-14.2.0.tgz |
 | `wrappy` | 1.0.2 | `ISC` | https://registry.npmjs.org/wrappy/-/wrappy-1.0.2.tgz |
-| `ws` | 8.23.2 | `MIT` | https://registry.npmjs.org/ws/-/ws-8.23.2.tgz |
-| `xml-name-validator` | 4.0.0 | `Apache-2.0` | https://registry.npmjs.org/xml-name-validator/-/xml-name-validator-4.0.0.tgz |
+| `ws` | 8.23.4 | `MIT` | https://registry.npmjs.org/ws/-/ws-8.23.4.tgz |
+| `xml-name-validator` | 5.0.0 | `Apache-2.0` | https://registry.npmjs.org/xml-name-validator/-/xml-name-validator-5.0.0.tgz |
 | `xmlchars` | 2.2.0 | `MIT` | https://registry.npmjs.org/xmlchars/-/xmlchars-2.2.0.tgz |
-| `yallist` | 4.0.0 | `ISC` | https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz |
-| `yallist` | 4.0.0 | `ISC` | https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz |
-| `yallist` | 4.0.0 | `ISC` | https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz |
 | `zustand` | 4.5.7 | `MIT` | https://registry.npmjs.org/zustand/-/zustand-4.5.7.tgz |

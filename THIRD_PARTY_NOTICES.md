@@ -12,9 +12,9 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 142 |
-| Apache License 2.0 (`Apache-2.0`) | 5 |
-| zlib License (`Zlib`) | 2 |
+| MIT License (`MIT`) | 145 |
+| Apache License 2.0 (`Apache-2.0`) | 6 |
+| zlib License (`Zlib`) | 3 |
 | MIT No Attribution (`MIT-0`) | 1 |
 | Unicode License v3 (`Unicode-3.0`) | 1 |
 
@@ -40,6 +40,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `castaway` | 0.2.4 | `MIT` | https://github.com/sagebind/castaway |
 | `cfg-if` | 1.0.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/cfg-if |
 | `compact_str` | 0.8.2 | `MIT` | https://github.com/ParkMyCar/compact_str |
+| `constant_time_eq` | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | https://codeberg.org/cesarb/constant_time_eq |
 | `countme` | 3.0.1 | `MIT OR Apache-2.0` | https://github.com/matklad/countme |
 | `cpufeatures` | 0.2.17 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | `MIT OR Apache-2.0` | https://github.com/srijs/rust-crc32fast |
@@ -121,10 +122,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `rustversion` | 1.0.23 | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | 1.0.23 | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `scopeguard` | 1.2.0 | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
-| `serde` | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| `serde_core` | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| `serde_derive` | 1.0.229 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
-| `serde_json` | 1.0.154 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
+| `serde` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| `serde_core` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| `serde_derive` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
+| `serde_json` | 1.0.157 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | `serde_spanned` | 0.6.9 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `sha2` | 0.10.9 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
 | `signal-hook` | 0.3.18 | `Apache-2.0 OR MIT` | https://github.com/vorner/signal-hook |
@@ -145,6 +146,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `toml_datetime` | 0.6.11 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_edit` | 0.22.27 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_write` | 0.1.2 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `typed-path` | 0.13.0 | `MIT OR Apache-2.0` | https://github.com/chipsenkbeil/typed-path |
 | `typenum` | 1.20.1 | `MIT OR Apache-2.0` | https://github.com/paholg/typenum |
 | `unicode-general-category` | 1.1.0 | `Apache-2.0` | https://github.com/yeslogic/unicode-general-category |
 | `unicode-ident` | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` | https://github.com/dtolnay/unicode-ident |
@@ -164,7 +166,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `windows_x86_64_msvc` | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `winnow` | 0.7.15 | `MIT` | https://github.com/winnow-rs/winnow |
 | `zerocopy` | 0.8.66 | `BSD-2-Clause OR Apache-2.0 OR MIT` | https://github.com/google/zerocopy |
-| `zip` | 2.6.1 | `MIT` | https://github.com/zip-rs/zip2.git |
+| `zeroize` | 1.9.2 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
+| `zeroize_derive` | 1.5.0 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
+| `zip` | 9.10.1 | `MIT` | https://github.com/zip-rs/zip2 |
+| `zlib-rs` | 0.6.10 | `Zlib` | https://github.com/trifectatechfoundation/zlib-rs |
 | `zmij` | 1.0.23 | `MIT` | https://github.com/dtolnay/zmij |
 | `zopfli` | 0.8.4 | `Apache-2.0` | https://github.com/zopfli-rs/zopfli |
 | `zune-core` | 0.5.5 | `MIT OR Apache-2.0 OR Zlib` | https://github.com/etemesi254/zune-image |
@@ -818,6 +823,7 @@ Used by:
 
 Used by:
 
+- `constant_time_eq 0.6.2`
 - `ryu 1.0.23`
 
 ```
@@ -1746,6 +1752,40 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
+- `zeroize 1.9.2`
+
+```
+Copyright (c) 2018-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `getrandom 0.4.4`
 
 ```
@@ -1819,6 +1859,40 @@ Used by:
 
 ```
 Copyright (c) 2019 Nick Fitzgerald
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `zeroize_derive 1.5.0`
+
+```
+Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2707,12 +2781,13 @@ Used by:
 - `rustc-hash 1.1.0`
 - `rustix 0.38.44`
 - `rustversion 1.0.23`
-- `serde 1.0.229`
-- `serde_core 1.0.229`
-- `serde_derive 1.0.229`
-- `serde_json 1.0.154`
+- `serde 1.0.230`
+- `serde_core 1.0.230`
+- `serde_derive 1.0.230`
+- `serde_json 1.0.157`
 - `syn 2.0.119`
 - `syn 3.0.10`
+- `typed-path 0.13.0`
 - `unicode-ident 1.0.27`
 - `zmij 1.0.23`
 
@@ -2836,7 +2911,7 @@ THE SOFTWARE.
 
 Used by:
 
-- `zip 2.6.1`
+- `zip 9.10.1`
 
 ```
 The MIT License (MIT)
@@ -2861,8 +2936,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Some files in the "tests/data" subdirectory of this repository are under other
-licences; see files named LICENSE.*.txt for details.
 ```
 ### MIT License (`MIT`)
 
@@ -3185,6 +3258,34 @@ authorization of the copyright holder.
 
 Used by:
 
+- `zlib-rs 0.6.10`
+
+```
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+```
+### zlib License (`Zlib`)
+
+Used by:
+
 - `foldhash 0.1.5`
 - `foldhash 0.2.0`
 
@@ -3245,3 +3346,4 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
