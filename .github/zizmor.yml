@@ -1,0 +1,7 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # GitHub's own scanner is meant to follow its major version; everything else is pinned to a commit
+        "github/codeql-action/*": ref-pin
+        "*": hash-pin

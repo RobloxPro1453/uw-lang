@@ -1,0 +1,18 @@
+name: Something is wrong
+description: UW did something it should not, or a message did not help
+body:
+  - type: textarea
+    id: code
+    attributes: { label: "The smallest .uw file that shows it", render: pascal }
+    validations: { required: true }
+  - type: textarea
+    id: said
+    attributes: { label: "What UW said, or what the game did", render: text }
+    validations: { required: true }
+  - type: textarea
+    id: wanted
+    attributes: { label: "What you expected" }
+  - type: input
+    id: version
+    attributes: { label: "Version (uw --version) and system" }
+    validations: { required: true }

@@ -1,0 +1,10 @@
+name: I could not write something in UW
+description: A mod you wanted to make and the language stood in the way
+body:
+  - type: textarea
+    id: mod
+    attributes: { label: "What should happen in the game" }
+    validations: { required: true }
+  - type: textarea
+    id: tried
+    attributes: { label: "How you would like to write it", render: pascal }
