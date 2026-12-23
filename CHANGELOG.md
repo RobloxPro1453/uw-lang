@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Fixed: a forgotten value was let through.** `Player.addGold;` or `Player.gold(5);` built without a word and gave the game a broken operation; both are told now, with their line. A wrong word after a dot (`Trial.open;`) says what there is instead.
 - Screens: everything on an open screen follows your variables: colours, tips, places, pictures, texts made by a function.
 - Screens: `panel` (a frame), `heading`, and `label … width 400 height 100` for words that wrap and scroll. `edit motto;` writes into a `text` variable of the mod.
 - The editor offers and explains the words of a screen, also inside columns, pages and panels.

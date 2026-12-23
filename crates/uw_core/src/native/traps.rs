@@ -37,6 +37,9 @@ pub struct Trap {
     /// the one thing of the game it is about
     #[serde(default)]
     pub thing: Option<String>,
+    /// operations that are well known to work with fewer values than their signature has, and how many they need
+    #[serde(default)]
+    pub fewest: HashMap<String, usize>,
     pub what: String,
     pub instead: String,
 }
@@ -99,9 +102,36 @@ fn fits(like: &str, name: &str) -> bool {
     }
 }
 
+/// What the signature `(name, <a>, <b>, [<c>])` cannot do without; what stands in `[ ]` may be left out.
+fn needed<'s>(name: &str, signature: &'s str) -> Vec<&'s str> {
+    let own = |rest: &&str| rest.trim_start().strip_prefix(name).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+    let Some(rest) = signature.split('(').skip(1).find(own) else { return Vec::new() };
+    let takes = rest.split(')').next().unwrap_or("").split('[').next().unwrap_or("");
+    takes.split('<').skip(1).filter_map(|part| part.split('>').next()).collect()
+}
+
 const FRACTIONS: [&str; 9] = ["store_sqrt", "store_pow", "store_sin", "store_cos", "store_tan", "store_asin", "store_acos", "store_atan", "store_atan2"];
 /// A menu is left, or another opened, by one of these; a script may do it too.
 const LEAVES: [&str; 5] = ["change_screen_", "jump_to_", "start_", "call_script", "finish_"];
+
+/// Has the operation fewer values than it can do with? Then what it needs.
+fn missing<'n>(native: &'n Native, op: &Op) -> Option<Vec<&'n str>> {
+    let info = native.op_of(op.code)?;
+    let needs = needed(&info.name, &info.signature);
+    let few = TRAPS.iter().find(|trap| trap.id == "value-missing").and_then(|trap| trap.fewest.get(&info.name));
+    (op.args.len() < few.copied().unwrap_or(needs.len())).then_some(needs)
+}
+
+/// The operations of the game's own code that lack a value: slips of its makers, and no fault of who has them in a file.
+pub fn own_slips(native: &Native, ops: impl Iterator<Item = Op>) -> HashSet<Op> {
+    ops.filter(|op| missing(native, op).is_some()).map(|op| nameless(&op)).collect()
+}
+
+/// `op` whatever its variables are called: the readable text gives some another name.
+pub fn nameless(op: &Op) -> Op {
+    let arg = |arg: &Arg| if matches!(arg, Arg::Str(name) if name.starts_with(':')) { Arg::Str(":".to_owned()) } else { arg.clone() };
+    Op { code: op.code, args: op.args.iter().map(arg).collect() }
+}
 
 /// The traps in one block.
 pub fn look(native: &Native, ops: &[Op], stands: &Stands) -> Vec<Found> {
@@ -126,6 +156,9 @@ pub fn look(native: &Native, ops: &[Op], stands: &Stands) -> Vec<Found> {
     for (at, (op, name)) in ops.iter().zip(&names).enumerate() {
         let args = &op.args;
         locals.extend(args.iter().filter_map(|arg| if let Arg::Str(name) = arg { name.strip_prefix(':') } else { None }));
+        if let Some(needs) = missing(native, op) {
+            add("value-missing", at, &format!("{} ({}), and there {} only {}", needs.len(), needs.join(", ").replace('_', " "), if args.len() == 1 { "is" } else { "are" }, args.len()));
+        }
         match *name {
             "else_try" | "else_try_begin" | "try_end" | "end_try" => {
                 gone.retain(|_, inside| *inside < depth);

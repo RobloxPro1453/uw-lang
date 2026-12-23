@@ -21,6 +21,11 @@ fn ops(atlas: &Atlas, lines: &[&str]) -> Vec<Op> {
 #[test]
 fn every_trap_goes_off_and_its_neighbour_does_not() {
     let atlas = Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json")).expect("the kit fixture loads");
+    let mut atlas = atlas;
+    // the fixture says nothing of what an operation takes
+    for (name, takes) in [("troop_add_gold", "(troop_add_gold,<troop_id>,<value>),"), ("agent_set_scripted_destination", "(agent_set_scripted_destination,<agent_id>,<position_no>,<auto>,<no_rethink>),")] {
+        atlas.ops.iter_mut().find(|op| op.name == name).expect(name).signature = takes.to_owned();
+    }
     let native = Native::new(&atlas).expect("the fixture has operations");
     let map = Stands { table: "simple_triggers", ..Default::default() };
     let mission = |on| Stands { table: "mission_templates", on: Some(on), ..Default::default() };
@@ -40,6 +45,8 @@ fn every_trap_goes_off_and_its_neighbour_does_not() {
         ("messages-stay-off", &map, &["set_show_messages 0"], 0, &["set_show_messages 0", "set_show_messages 1"]),
         ("note-line", &map, &["add_troop_note_from_sreg trp_player 8 0 0"], 0, &["add_troop_note_from_sreg trp_player 7 0 0"]),
         ("empty-range", &map, &["store_random_in_range :x 5 5"], 0, &["store_random_in_range :x 5 6"]),
+        ("value-missing", &map, &["troop_add_gold trp_player"], 0, &["troop_add_gold trp_player 5"]),
+        ("value-missing", &spawn, &["agent_set_scripted_destination :x"], 0, &["agent_set_scripted_destination :x pos1"]),
         ("hour-of-the-day", &before, &["scene_set_day_time 24"], 0, &["scene_set_day_time 23"]),
         ("party-size-limits", &map, &["set_party_creation_random_limits 0 200"], 0, &["set_party_creation_random_limits 0 100"]),
         ("menu-opens-itself", &menu, &["jump_to_menu mnu_pit"], 0, &["try_begin", "gt $x 1", "jump_to_menu mnu_pit", "try_end"]),

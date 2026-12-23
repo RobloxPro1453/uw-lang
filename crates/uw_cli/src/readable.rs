@@ -501,6 +501,8 @@ pub struct Project<'a> {
     extended: uw_decomp::project::extend::Extended,
     /// what the engine punishes in the record read last, by its lines: `line 4: …`
     warned: std::sync::Mutex<Vec<String>>,
+    /// the game's own operations that lack a value
+    slips: std::sync::OnceLock<HashSet<Op>>,
     /// text of a block -> the registers its texts may not have
     avoid: std::sync::Mutex<HashMap<String, HashSet<Reg>>>,
 }
@@ -521,7 +523,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), avoid: Default::default(), extended: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), slips: Default::default(), avoid: Default::default(), extended: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -746,6 +748,12 @@ impl<'a> Project<'a> {
         // `presentation MyBattle like Battle`: it leans on the same things around it
         let first = || known(records::parsed_id(Some(self.atlas), schema, self.extended.first_like(&schema.kind, &word(head))?));
         known(key).or_else(first).unwrap_or(&[])
+    }
+
+    /// Is it a slip of the game's own code? Looked up only when a line lacks a value, which is rare.
+    pub(crate) fn is_own_slip(&self, op: &Op) -> bool {
+        let blocks = || uw_decomp::extract::all(self.atlas).into_iter().flat_map(|block| to_native(&block.ops));
+        self.slips.get_or_init(|| uw_core::native::traps::own_slips(&self.native, blocks())).contains(&uw_core::native::traps::nameless(op))
     }
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {

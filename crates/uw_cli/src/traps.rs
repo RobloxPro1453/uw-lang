@@ -65,7 +65,10 @@ pub(crate) fn look(project: &Project, schema: &Schema, text: &str, script: Optio
         let lined = read::lined(native, block, script, exact);
         // what is put in front of a block (`starts` of a menu) has no line
         let before = ops.len().saturating_sub(lined.len());
-        for Found { error, op, message, .. } in found {
+        for Found { id: trap, error, op, message } in found {
+            if trap == "value-missing" && project.is_own_slip(&ops[op]) {
+                continue;
+            }
             let line = op.checked_sub(before).and_then(|op| lined.get(op)).map_or(1, |(line, _)| *line);
             if block.lines().nth(line.saturating_sub(1) as usize).is_some_and(|said| exact.line(said).is_some()) {
                 continue;
@@ -110,6 +113,9 @@ mod tests {
             fired.extend(stuck(&native, &entry.value).map(|found| format!("{} {}", found.id, entry.name.as_deref().unwrap_or(""))));
         }
         assert!(seen > 4000, "{seen} blocks");
+        // its makers forgot a value here and there; those very lines are let through (`Project::is_own_slip`)
+        let slips = fired.extract_if(.., |fired| fired.starts_with("value-missing ")).count();
+        assert!((1..100).contains(&slips), "{slips} slips");
         assert_eq!(fired, ["menu-without-way-out captivity_avoid_wilderness"]);
     }
 }
