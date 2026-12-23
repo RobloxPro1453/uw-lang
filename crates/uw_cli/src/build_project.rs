@@ -1192,7 +1192,7 @@ pub type ReadRecords =
 fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Result<ReadRecords, LoadFailure> {
     if uw_decomp::project::is_second_text(dir) {
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
-        let load = || uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text));
+        let load = || uw_decomp::project::sal_b17_mixed::load_mixed_warning(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text), &mut || reader.take_warnings());
         let mut loaded = load();
         // ends: each time a block has fewer registers to choose from
         while loaded.is_ok() && reader.texts_clash() {
@@ -1256,7 +1256,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             Err(message) => return fail(args.json, &message),
         }
     }
-    let (mut records, owners, names, lords, MixedReport { copies, fields, .. }) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
+    let (mut records, owners, names, lords, MixedReport { copies, fields, warnings, places, .. }) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
         Ok(records) => records,
         Err(LoadFailure::Words(message)) => return fail(args.json, &message),
         Err(LoadFailure::Records(errors)) => {
@@ -1271,6 +1271,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             ));
         }
     };
+    crate::check::say_warnings(dir, &warnings, args.json);
     let order = crate::build::order_lock(&|table| {
         let values = records.get(table).map(Vec::as_slice).unwrap_or(&[]);
         values.iter().filter_map(|value| Some(uw_decomp::items(value)?.first()?.as_str()?.to_owned())).collect()
@@ -1462,7 +1463,8 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     if let Err(e) = std::fs::write(&order_path, order) {
         return fail(args.json, &format!("{}: {e}", order_path.display()));
     }
-    if let Err(message) = crate::build::sal_e04_report_and_gate(dir, &sal_e04_before, args.save_break_ok, args.json) {
+    let said = |table: &str, name: &str| places.iter().find(|place| place.table == table && place.id == name).map(|place| place.said.clone());
+    if let Err(message) = crate::build::sal_e04_report_placed(dir, &sal_e04_before, args.save_break_ok, args.json, &said) {
         return fail(args.json, &message);
     }
     if !args.install {

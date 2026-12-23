@@ -225,6 +225,22 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
     out
 }
 
+/// A block's operations, each with its line: for what is looked at after it compiled ([`super::traps`]).
+pub fn lined(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Vec<(u32, Op)> {
+    let Ok(stmts) = parse(native, text) else { return Vec::new() };
+    let mut block = Block::new(native);
+    block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    block.lines = text.lines().collect();
+    block.exact = Some(exact);
+    block.registers = exact.names.clone();
+    block.foresee(&stmts);
+    if block.body(&stmts, script.is_some()).is_err() {
+        return Vec::new();
+    }
+    block.ats.resize(block.ops.len(), block.at);
+    block.ats.into_iter().zip(block.ops).collect()
+}
+
 /// Number registers Native has no use for (`kit-meta/registers.toml`), those `{…}` fills left out.
 const FREE_NUMBERS: [i64; 22] = [22, 26, 27, 28, 30, 33, 34, 35, 36, 37, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 62];
 
@@ -409,6 +425,8 @@ pub(super) struct Block<'n, 'a> {
     short_params: [bool; 2],
     /// the line being read
     at: u32,
+    /// the line of each of `ops`, as far as the lines before this one go
+    ats: Vec<u32>,
     /// locals a line gives a value, with the first such line
     given: Vec<(String, u32)>,
     /// locals something reads
@@ -518,7 +536,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -673,6 +691,7 @@ impl<'n, 'a> Block<'n, 'a> {
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
             self.fills.clear();
+            self.ats.resize(self.ops.len(), self.at);
             self.at = stmt.line;
             let at = |message| Error { line: stmt.line, message };
             match &stmt.kind {

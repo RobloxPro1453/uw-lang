@@ -145,9 +145,12 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Ok(found) => found,
         Err(message) => return failed(dir, &message, json),
     };
-    match crate::build_project::load_records(dir, &atlas, &schemas) {
-        Ok(_) => {
-            summary(json, 0);
+    match crate::build_project::load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
+        Ok((.., report)) => {
+            say_warnings(dir, &report.warnings, json);
+            if json {
+                println!("{}", serde_json::json!({"summary": {"errors": 0, "warnings": report.warnings.len()}}));
+            }
             ExitCode::SUCCESS
         }
         Err(LoadFailure::Words(message)) => failed(dir, &message, json),
@@ -164,6 +167,28 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                 }
             }
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// What is likely wrong with a project's own code: it still builds.
+pub fn say_warnings(dir: &Path, warnings: &[String], json: bool) {
+    if warnings.is_empty() {
+        return;
+    }
+    let files = if json { uw_files(dir) } else { Vec::new() };
+    for warning in warnings {
+        if json {
+            let found = project_problem(dir, &files, warning);
+            println!(
+                "{}",
+                serde_json::json!({
+                    "file": found.file, "line": found.line, "column": found.column, "end_line": found.end_line, "end_column": found.end_column,
+                    "severity": "warning", "code": found.code, "message": found.message, "help": found.help,
+                })
+            );
+        } else {
+            eprintln!("  warning: {warning}");
         }
     }
 }

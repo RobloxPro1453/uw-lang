@@ -1,0 +1,252 @@
+# What a modder's code can say that the game punishes. Read by `crates/uw_core/src/native/traps.rs`; each `id` is a
+# rule there or, with `ops`, the whole rule: these operations do not work in the tables of `not_in`.
+#
+# level   error: it can never work; warning: it is likely wrong; silent: looked at and left alone, with the reason
+# sure    "always"  it follows from what the operation is
+#         "kit"     the Module System's own comment says so
+#         "native"  the game's own code never does it, counted over every block of it
+# what    what happens; `{0}` is the name in the modder's code
+# instead what to write
+#
+# None of this was tried in the running game here: `sure` says where it comes from.
+
+[[trap]]
+id = "divide-by-zero"
+level = "error"
+sure = "always"
+source = "header_operations.py:1145,1166,1174; Native: 0 of 954 divisions"
+what = "this divides by 0"
+instead = "divide by a number that is never 0"
+
+[[trap]]
+id = "remove-fixed-party"
+level = "error"
+sure = "kit"
+source = "header_operations.py:531 (only parties made while playing, or it corrupts the game)"
+what = "`{0}` is part of the map from the start, and removing it breaks the player's save"
+instead = "hide it instead: `{0}.disable()`"
+
+[[trap]]
+id = "calls-itself"
+level = "error"
+sure = "always"
+source = "Native's 12 scripts that call themselves all do so under a condition"
+what = "`{0}` always calls itself again, so it never ends"
+instead = "put the call inside an `if` that stops being true"
+
+[[trap]]
+id = "gold-to-player-party"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:463 (party_id should be different from 0)"
+what = "gold given to the player's party is lost"
+instead = "give it to the player: `Player.gold += ...`"
+
+[[trap]]
+id = "wounded-not-hero"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:594 (only for heroes)"
+what = "`{0}` is a kind of soldier, and only a single person can be asked whether they are wounded"
+instead = "ask about a lord or a companion, or count the wounded of a whole party"
+
+[[trap]]
+id = "used-after-removal"
+level = "warning"
+sure = "native"
+source = "Native reads a party after remove_party once, and only to compare its number (simple_triggers 80)"
+what = "`{0}` was removed above, so nothing is left to ask or change"
+instead = "do this before the party is removed"
+
+[[trap]]
+id = "trigger-has-no-such-value"
+level = "warning"
+sure = "kit"
+source = "header_triggers.py, the comment of each ti_; with what Native itself reads"
+what = "this moment gives only {0}, so this reads something left over"
+instead = "read a value the moment gives"
+
+[[trap]]
+id = "fraction-size-not-set"
+level = "warning"
+sure = "native"
+source = "Native: 0 of 11 blocks with a root or a sine leave it out"
+what = "this counts in fractions, and how fine they are is whatever ran before"
+instead = "put `game.fixedPointMultiplier := 100;` above it: 1.00 is then 100"
+
+[[trap]]
+id = "messages-stay-off"
+level = "warning"
+sure = "native"
+source = "tuzak-2 #9; header_operations.py:483; Native: 0 blocks end with messages off"
+what = "messages are switched off here and never on again, so the player sees none from now on"
+instead = "put `game.showMessages := 1;` at the end"
+
+[[trap]]
+id = "note-line"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:490-499 (8 lines at most)"
+what = "a note has 8 lines, 0 to 7, and this writes line {0}"
+instead = "use a number from 0 to 7"
+
+[[trap]]
+id = "empty-range"
+level = "warning"
+sure = "always"
+source = "header_operations.py:1153,1196 (the upper end is left out)"
+what = "nothing lies from {0}: the last number is left out"
+instead = "make the second number at least one more than the first"
+
+[[trap]]
+id = "hour-of-the-day"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:541 (0-23)"
+what = "a day has the hours 0 to 23, and this says {0}"
+instead = "use a number from 0 to 23"
+
+[[trap]]
+id = "party-size-limits"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:466 (0-100)"
+what = "these limits go from 0 to 100, and this says {0}"
+instead = "use numbers from 0 to 100"
+
+[[trap]]
+id = "too-many-names"
+level = "warning"
+sure = "kit"
+source = "process_operations.py:459 (128 local variables)"
+what = "this uses {0} variables at once, and the game has room for 128"
+instead = "move part of it into a procedure of its own"
+
+[[trap]]
+id = "menu-opens-itself"
+level = "warning"
+sure = "always"
+source = "Native: no menu does"
+what = "this menu always jumps to itself as it opens, so the player never gets past it"
+instead = "jump to another menu, or put the jump inside an `if`"
+
+[[trap]]
+id = "menu-without-way-out"
+level = "warning"
+sure = "native"
+source = "Native: 1 menu, captivity_avoid_wilderness, which nothing opens"
+what = "nothing in this menu closes it or opens another, so the player is stuck in it"
+instead = "add an option that leaves, with `screen.return();` or `OtherMenu.jump();`"
+
+[[trap]]
+id = "only-in-a-scene"
+level = "warning"
+sure = "native"
+source = "Native: 0 uses in simple_triggers and triggers; header_operations.py:359-361 for the ground"
+ops = ["agent_*", "store_agent_hit_points", "try_for_agents", "try_for_prop_instances", "entry_point_*", "scene_prop_*", "prop_instance_*", "team_*", "mission_cam_*", "finish_mission", "get_player_agent_no", "add_reinforcements_to_entry", "spawn_agent", "spawn_item", "spawn_horse", "spawn_scene_prop", "main_hero_fallen", "all_enemies_defeated", "position_set_z_to_ground_level", "position_get_distance_to_terrain", "position_get_distance_to_ground_level"]
+not_in = ["simple_triggers", "triggers"]
+what = "this works only inside a scene, and it runs while the player is on the map"
+instead = "put it in a moment of the scene (`mission`), such as `on afterMissionStart do`"
+
+[[trap]]
+id = "only-in-a-presentation"
+level = "warning"
+sure = "native"
+source = "Native: 0 uses in these tables; header_operations.py:365"
+ops = ["create_*_overlay", "create_*_overlay_with_*", "presentation_set_duration"]
+not_in = ["simple_triggers", "triggers", "menus", "dialogs", "mission_templates"]
+what = "this works only while a presentation is on the screen"
+instead = "put it in a `presentation`, and open that with its `.start();`"
+
+[[trap]]
+id = "only-in-its-first-moment"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:541 (must be called in ti_before_mission_start)"
+ops = ["scene_set_day_time"]
+only_on = [-19.0]
+not_in = ["simple_triggers", "triggers", "menus", "dialogs", "presentations"]
+what = "this works only before a scene starts"
+instead = "put it in the mission's `on beforeMissionStart do`"
+
+[[trap]]
+id = "only-in-a-conversation-scene"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:50-51 (only in mission template triggers); Native: 26 uses, all there"
+ops = ["conversation_screen_is_active"]
+not_in = ["simple_triggers", "triggers", "menus", "dialogs", "presentations"]
+what = "this can be asked only in a moment of a scene"
+instead = "ask it in a moment of the `mission`"
+
+[[trap]]
+id = "only-in-a-menu"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:364 (only in game menus)"
+ops = ["start_background_presentation"]
+not_in = ["simple_triggers", "triggers", "dialogs", "mission_templates", "presentations"]
+what = "this works only in a menu"
+instead = "open a presentation with its `.start();` here"
+
+[[trap]]
+id = "only-on-the-map"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:454 (works on map only)"
+ops = ["set_camera_follow_party"]
+not_in = ["mission_templates", "scene_props"]
+what = "this works only on the map, and it runs in a scene"
+instead = "do it in a menu or in an `every` of the map"
+
+[[trap]]
+id = "cheat-mode-only"
+level = "warning"
+sure = "kit"
+source = "header_operations.py:1052-1053 (only with cheat mode)"
+ops = ["mission_set_time_speed", "mission_time_speed_move_to_value"]
+not_in = ["*"]
+what = "this does nothing unless the player has cheats switched on"
+instead = "do not build the mod on it"
+
+# ---- looked at, and left alone ----
+
+[[trap]]
+id = "loop-removes-what-it-goes-over"
+level = "silent"
+sure = "native"
+source = "scripts remove_cattles_if_herd_is_close_to_party, simple_triggers 52 and 80"
+what = "the game's own code removes the party it stands at inside `try_for_parties`, three times"
+instead = ""
+
+[[trap]]
+id = "agent-hurts-itself"
+level = "silent"
+sure = "native"
+source = "engine-quirks.md: one mod saw a crash; mission_templates multiplayer_ccoop does it"
+what = "one mod saw a crash and the game's own code does it: not settled"
+instead = ""
+
+[[trap]]
+id = "agent-set-wielded-item"
+level = "silent"
+sure = "native"
+source = "engine-quirks.md: one mod saw a crash after a flag; Native: 11 uses"
+what = "the game's own code uses it"
+instead = ""
+
+[[trap]]
+id = "menu-of-more-than-16-options"
+level = "silent"
+sure = "native"
+source = "KNOWLEDGE.md: seen once, and it is not known whether hidden options count"
+what = "only 16 options were seen on the screen; what is counted is not known"
+instead = ""
+
+[[trap]]
+id = "scene-question-in-a-menu"
+level = "silent"
+sure = "native"
+source = "menus custom_battle_end, lost_tavern_duel, town"
+what = "the game's own menus ask about the fighters of the battle that just ended"
+instead = ""

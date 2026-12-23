@@ -12,7 +12,7 @@ use uw_core::native::{self, Arg, Native, Op};
 use uw_decomp::records::{self, form, Schema};
 use uw_decomp::{Block, RawArg, RawOp};
 
-fn to_native(ops: &[RawOp]) -> Vec<Op> {
+pub(crate) fn to_native(ops: &[RawOp]) -> Vec<Op> {
     let arg = |arg: &RawArg| match arg {
         RawArg::Int(n) => Arg::Int(*n),
         RawArg::Str(s) => Arg::Str(s.clone()),
@@ -20,7 +20,17 @@ fn to_native(ops: &[RawOp]) -> Vec<Op> {
     ops.iter().map(|op| Op { code: op.code, args: op.args.iter().map(arg).collect() }).collect()
 }
 
-fn to_raw(ops: Vec<Op>) -> Vec<RawOp> {
+/// A block as the atlas has it.
+pub(crate) fn from_json(block: &Json) -> Option<Vec<Op>> {
+    let arg = |arg: &Json| arg.as_i64().map(Arg::Int).or_else(|| arg.as_str().map(|text| Arg::Str(text.to_owned())));
+    let op = |op: &Json| match op.as_array() {
+        Some(parts) => Some(Op { code: parts.first()?.as_u64()?, args: parts[1..].iter().map(arg).collect::<Option<_>>()? }),
+        None => Some(Op { code: op.as_u64()?, args: Vec::new() }),
+    };
+    block.get("list")?.as_array()?.iter().map(op).collect()
+}
+
+pub(crate) fn to_raw(ops: Vec<Op>) -> Vec<RawOp> {
     let arg = |arg| match arg {
         Arg::Int(n) => RawArg::Int(n),
         Arg::Str(s) => RawArg::Str(s),
@@ -489,6 +499,8 @@ pub struct Project<'a> {
     changed: std::sync::Mutex<HashMap<String, (Option<String>, Vec<Op>)>>,
     /// which cards were made like which
     extended: uw_decomp::project::extend::Extended,
+    /// what the engine punishes in the record read last, by its lines: `line 4: …`
+    warned: std::sync::Mutex<Vec<String>>,
     /// text of a block -> the registers its texts may not have
     avoid: std::sync::Mutex<HashMap<String, HashSet<Reg>>>,
 }
@@ -509,7 +521,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default(), extended: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), avoid: Default::default(), extended: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -624,6 +636,12 @@ impl<'a> Project<'a> {
         self.record(schema, text).map(|_| ())
     }
 
+    /// What the engine punishes in the record that was read last (`uw_core::native::traps`): `line 4: …`. Only what
+    /// is the modder's own; Native's records and lines never say anything.
+    pub fn take_warnings(&self) -> Vec<String> {
+        std::mem::take(&mut *self.warned.lock().expect("no reader panicked"))
+    }
+
     /// After every record was read: did a script get the register its caller still keeps a text in? Then the
     /// caller's texts go elsewhere when the records are read once more.
     pub fn texts_clash(&self) -> bool {
@@ -664,6 +682,7 @@ impl<'a> Project<'a> {
 
     /// One record's text as `(id, value)`. A record that says what Native's says is Native's, value for value.
     pub fn record(&self, schema: &Schema, text: &str) -> Result<(String, Json), String> {
+        self.take_warnings();
         let schema = self.schemas.iter().find(|own| own.table == schema.table).unwrap_or(schema);
         if let Some(entry) = self.untouched(schema, text) {
             return Ok((record_key(schema, entry), entry.value.clone()));
@@ -689,7 +708,10 @@ impl<'a> Project<'a> {
             Err(message) => self.compile(schema, text, &Exact::default()).map_err(|_| message)?,
         };
         Ok(match known.iter().find(|entry| is(&value, entry)) {
-            Some(entry) => (id, entry.value.clone()),
+            Some(entry) => {
+                self.take_warnings();
+                (id, entry.value.clone())
+            }
             None => (id, value),
         })
     }
@@ -730,6 +752,7 @@ impl<'a> Project<'a> {
         // a menu's text and its options' are all on the screen at once: each keeps its values in places of its own
         let mut on_screen: HashSet<Reg> = HashSet::new();
         let is_menu = schema.table == "menus";
+        let mut blocks: Vec<(String, Vec<Op>)> = Vec::new();
         let mut compile = |text: &str| {
             let avoid = self.avoid.lock().expect("no reader panicked").get(text).cloned();
             let shows = is_menu && text.contains("\nmessage(");
@@ -747,6 +770,7 @@ impl<'a> Project<'a> {
             let opens = starts.as_ref().filter(|(first, _)| text.strip_prefix(first).is_some_and(|rest| rest.is_empty() || rest.starts_with("\nmessage(")));
             let ops: Vec<RawOp> = opens.map(|(_, ops)| to_raw(ops.clone())).into_iter().flatten().chain(ops).collect();
             self.changed.lock().expect("no reader panicked").insert(text.to_owned(), (script.clone(), to_native(&ops)));
+            blocks.push((text.to_owned(), to_native(&ops)));
             let slips = native::read::suspects(&self.native, text, script.as_deref(), exact);
             match slips.into_iter().find(|(name, _)| !self.native_locals().contains(name)) {
                 Some((_, slip)) => Err(slip.to_string()),
@@ -754,6 +778,8 @@ impl<'a> Project<'a> {
             }
         };
         let (id, mut value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
+        let warned = crate::traps::look(self, schema, text, script.as_deref(), exact, &value, &blocks)?;
+        *self.warned.lock().expect("no reader panicked") = warned;
         if schema.table == "menus" {
             fill_menu(&mut value, &exact.names);
         }

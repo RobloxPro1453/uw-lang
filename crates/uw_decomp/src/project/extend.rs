@@ -31,6 +31,10 @@ pub struct Extended {
     cards: Vec<(usize, Vec<usize>)>,
     /// kind and name of a card that is like another -> that one's name
     likes: std::collections::HashMap<(String, String), String>,
+    /// what an `extend` says of a thing (kind, name, which value) -> where it is said, and how
+    given: std::collections::HashMap<(String, String, String), (String, String)>,
+    /// two files that `extend` one thing in the same place, each with its file and line
+    pub clashes: Vec<String>,
     /// what the project's names mean, to say them as the modder does
     pub(super) things: pascal::Things,
 }
@@ -162,6 +166,8 @@ struct Wish {
     kind: String,
     name: String,
     body: Vec<String>,
+    /// said with `extend`, not in the thing's own card
+    adds: bool,
 }
 
 /// Takes every `extend` out of the texts and puts what it says where it belongs.
@@ -184,7 +190,7 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
                 continue;
             };
             let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
-            wishes.push(Wish { file: file.clone(), line: n + 2, kind: kind.to_owned(), name, body });
+            wishes.push(Wish { file: file.clone(), line: n + 2, kind: kind.to_owned(), name, body, adds: true });
             lines[n..=end].fill("");
             n = end + 1;
         }
@@ -198,7 +204,7 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
         for n in 0..lines.len() {
             let (Some(like), Some(end)) = (like(lines[n]), card_end(&lines, n)) else { continue };
             let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
-            own.push(Wish { file: file.clone(), line: n + 2, kind: super::kind_meant(like.word).to_owned(), name: like.name, body });
+            own.push(Wish { file: file.clone(), line: n + 2, kind: super::kind_meant(like.word).to_owned(), name: like.name, body, adds: false });
             lines[n + 1..=end].fill("");
         }
         *plain = lines.join("\n");
@@ -320,8 +326,15 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 && let Some((at, new)) = inner(&all[from + 1..end], body[*line])
             {
                 lines[from + 1 + at] = new;
+                if wish.adds {
+                    let word = body[*line].split_whitespace().next().unwrap_or("").to_owned();
+                    out.gives(&wish, &Part { first: *line, end: line + 1, word, block: false }, made);
+                }
                 out.moves(&file, from + 1 + at, 1, 1, made.written(&wish.file, wish.line + line));
                 continue;
+            }
+            if wish.adds && !code && !piece.word.is_empty() {
+                out.gives(&wish, &piece, made);
             }
             let opens = |line: &str| line.trim() == "on open {";
             let says_open = |lines: &[&str], part: &Part| lines[part.first..part.end].iter().position(|line| opens(line)).map(|n| part.first + n);
@@ -358,6 +371,30 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
 pub const AS_WRITTEN: usize = 1_000_000;
 
 impl Extended {
+    /// Keeps where an `extend` gives a value or an option, and tells when another file already did.
+    fn gives(&mut self, wish: &Wish, part: &Part, made: &Extended) {
+        let said = wish.body[part.first..part.end].iter().map(|line| line.trim()).filter(|line| !line.is_empty() && !line.starts_with("//")).collect::<Vec<_>>().join("\n");
+        let option = part.word == "option";
+        if part.block && !option || part.word == "spawn" {
+            // these stand beside each other
+            return;
+        }
+        let first = wish.body[part.first..part.end].iter().position(|line| !line.trim().is_empty() && !line.trim().starts_with("//")).unwrap_or(0);
+        let called = if option { said.split_whitespace().nth(1).unwrap_or("").to_owned() } else { part.word.clone() };
+        let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line + part.first + first)).trim_end_matches([' ', ':']).to_owned();
+        let key = (wish.kind.clone(), wish.name.clone(), format!("{}{called}", if option { "option " } else { "" }));
+        if let Some((there, was)) = self.given.get(&key)
+            && *was != said
+            && there.split(": line ").next() != here.split(": line ").next()
+        {
+            let what = if option { "both are in the menu" } else { "this one counts" };
+            // as the modder writes them
+            let as_said = |name: &str, big| if made.lines.contains_key(&wish.file) { pascal::camel(name, big) } else { name.to_owned() };
+            self.clashes.push(format!("{here}: `{}` of `{}` is said in {there} too; {what}", as_said(&called, option), as_said(&wish.name, true)));
+        }
+        self.given.insert(key, (here, said));
+    }
+
     /// The card of the game this one was made like, if any: what it knows beside its text holds for this one too.
     pub fn first_like(&self, kind: &str, name: &str) -> Option<&str> {
         let mut found = self.likes.get(&(kind.to_owned(), name.to_owned()))?;
@@ -564,6 +601,22 @@ mod tests {
         let (game, _, extended) = run(game, "extend troop farmer {\n\n    agility 30\n}\n");
         assert_eq!(game, "troop farmer {\n    level = 1\n    attributes {strength 7, agility 30}\n}\n");
         assert_eq!(extended.said("camp.uw: line 3: bad".into()), "own.uw: line 3: bad");
+    }
+
+    #[test]
+    fn two_files_that_say_another_thing_of_one_value_are_told() {
+        let clashes = |one: &str, two: &str| {
+            let mut texts = [("camp.uw", CAMP), ("one.uw", one), ("two.uw", two)].map(|(file, text)| (PathBuf::from(file), Ok(text.to_owned())));
+            put(&mut texts, Extended::default()).clashes
+        };
+        let text = |said: &str| format!("extend menu camp {{\n    text \"{said}\"\n}}\n");
+        assert_eq!(clashes(&text("Ho"), &format!("\n{}", text("Hey"))), ["two.uw: line 3: `text` of `camp` is said in one.uw: line 2 too; this one counts"]);
+        assert!(clashes(&text("Ho"), &text("Ho")).is_empty());
+        let option = |name: &str, does: &str| format!("extend menu camp {{\n    option {name} \"Go\" {{\n        {does}\n    }}\n}}\n");
+        assert_eq!(clashes(&option("bank", "a = 1"), &option("bank", "b = 1")), ["two.uw: line 2: `bank` of `camp` is said in one.uw: line 2 too; both are in the menu"]);
+        assert!(clashes(&option("bank", "a = 1"), &option("inn", "b = 1")).is_empty());
+        let opens = "extend menu camp {\n    on open {\n        c = 2\n    }\n}\n";
+        assert!(clashes(opens, &opens.replace('2', "3")).is_empty(), "both stand there, one after the other");
     }
 
     #[test]

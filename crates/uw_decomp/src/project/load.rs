@@ -368,6 +368,8 @@ pub struct Loaded {
     pub copies: BTreeMap<String, String>,
     /// Where every record is written.
     pub places: Vec<Place>,
+    /// What is likely wrong, each with its file and line.
+    pub warnings: Vec<String>,
 }
 
 /// Where a record is written.
@@ -394,6 +396,18 @@ pub fn load_with_owners_names_and_lords(
     schemas: &[Schema],
     dir: &Path,
     parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
+) -> Result<Loaded, Vec<String>> {
+    load_warning(atlas, schemas, dir, parse, &mut Vec::new)
+}
+
+/// [`load_with_owners_names_and_lords`], asking `warned` after each record what is likely wrong with it
+/// (`line 4: …`, by the record's own lines).
+pub fn load_warning(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    dir: &Path,
+    parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
+    warned: &mut dyn FnMut() -> Vec<String>,
 ) -> Result<Loaded, Vec<String>> {
     let lock_path = dir.join(LOCK_FILE);
     let text = std::fs::read_to_string(&lock_path).map_err(|e| vec![format!("{}: {e}", lock_path.display())])?;
@@ -423,11 +437,13 @@ pub fn load_with_owners_names_and_lords(
     let mut late: Vec<(&str, String, String)> = Vec::new();
     let mut copies = BTreeMap::new();
     let mut places = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(usize, &PathBuf, Vec<_>)> = Vec::new();
     let sources = super::source::Sources::open(dir, &files);
     errors.extend(sources.twice.iter().cloned());
+    warnings.extend(sources.extended.clashes.iter().cloned());
     let mut texts: Vec<(&PathBuf, &str)> = Vec::new();
     for file in &files {
         match sources.text(file) {
@@ -496,6 +512,7 @@ pub fn load_with_owners_names_and_lords(
             let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             match parse(schema, &record) {
                 Ok((id, value)) => {
+                    warnings.extend(warned().iter().map(|said| sources.extended.said(format!("{}: {}", file.display(), piece.at_line(said)))));
                     if let Some((owner, offset)) = owner {
                         let party = format!("{}{id}", schema.id_prefix);
                         match faction_id(atlas, &owner) {
@@ -726,7 +743,7 @@ pub fn load_with_owners_names_and_lords(
         errors.extend(card.given.iter().map(|given| format!("{}: `{}` is not a field of this record", (card.said)(given.line), given.word)));
     }
     if errors.is_empty() {
-        Ok(Loaded { records: result, owners, names, lords, removed, copies, places })
+        Ok(Loaded { records: result, owners, names, lords, removed, copies, places, warnings })
     } else {
         Err(errors)
     }
