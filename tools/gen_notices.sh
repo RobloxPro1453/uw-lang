@@ -6,7 +6,7 @@ set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-list() { cargo about generate about.hbs --config about.toml --manifest-path "$1" --locked --all-features --fail | tr -d '\r'; }
+list() { cargo about generate about.hbs --config about.toml --manifest-path "$1" --locked --all-features --fail -o "$tmp/raw.md"; tr -d '\r' < "$tmp/raw.md"; }
 list Cargo.toml > "$tmp/root.md"
 list studio/src-tauri/Cargo.toml > "$tmp/studio.md"
 awk '/name: Studio npm license gate/ { on = 1 } on && /^ *NODE$/ { exit } reading { print } on && /<<.NODE.$/ { reading = 1 }' .github/workflows/ci.yml > "$tmp/npm.js"
