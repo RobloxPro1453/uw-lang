@@ -116,11 +116,16 @@ import {
   PencilBrush,
   Rect,
   filters,
+  InteractiveFabricObject,
   type FabricObject,
 } from "fabric";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, dialogs, inTauri, opener } from "../../api";
 import { useStudio, type ExitGuard } from "../../store";
+
+// fabric 7 measures from the middle of a shape; this panel places shapes by their left top corner
+InteractiveFabricObject.ownDefaults.originX = "left";
+InteractiveFabricObject.ownDefaults.originY = "top";
 
 const WEB_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
 const DEFAULT_FILL = "#0078d4";
@@ -1177,7 +1182,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         if (t !== "rect" && t !== "ellipse" && t !== "text" && t !== "crop" && t !== "eyedropper") return;
         let p: { x: number; y: number };
         try {
-          p = c.getPointer(e);
+          p = c.getScenePoint(e);
         } catch {
           return;
         }
@@ -1247,7 +1252,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           const ce = (opt as { e?: MouseEvent }).e;
           if (ce) {
             try {
-              const cp = cnv.getPointer(ce);
+              const cp = cnv.getScenePoint(ce);
               setCropBox({
                 left: Math.min(cropDrag.startX, cp.x),
                 top: Math.min(cropDrag.startY, cp.y),
@@ -1266,7 +1271,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         if (!e) return;
         let p: { x: number; y: number };
         try {
-          p = cnv.getPointer(e);
+          p = cnv.getScenePoint(e);
         } catch {
           return;
         }
@@ -1303,7 +1308,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         const e = (opt as { e?: MouseEvent }).e;
         try {
           if (e) {
-            const p = cnv.getPointer(e);
+            const p = cnv.getScenePoint(e);
             const w = Math.abs(p.x - drag.startX);
             const h = Math.abs(p.y - drag.startY);
             if (w < 4 || h < 4) {
