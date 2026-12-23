@@ -2,6 +2,9 @@
 
 `docs/PROGRESS.md`'den taşındı; en üstte en yeni.
 
+## 2026-12-20 · Okunaklı Native 3: yazı artık Module System'e benzemiyor
+Konuşmalar tek ağaç (`talk/say/reply/goto/close`), `fn`, `mission`, numarasız `every`/`on` (`map_events.uw`), `spawn` satırları, öneksiz adlar (`talk_troop`, `occupation.x`), `native_text = 3`. 12.815 kayıt kanıtlı; 32/32 dosya kitin kendi derlemesiyle aynı. Bulgu: yeni ayrılmış kelimeler eski (sürüm 2) projeyi kırıyordu, eski proje kopyasıyla yakalandı, düzeldi ve testlendi. Oyunda denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8.
+
 ## 2026-12-20 · Okunaklı Native 2: düz metin, silme, editör desteği (N5, N7)
 `"{center.name} …"`, `return x`, tek satır hesap, yazım hatası önerisi, kayıt silme (turnuva sınavı), konuşmalar 1.346 → 166 dosya, Zed/VS Code (renk, hata, tamamlama, tanıma gitme). Dokunulmamış Native 32/32 aynı. Bulgu: `Atlas::resolve_ref` her aramada tabloyu baştan geziyordu; dizinle `uw new` 45,6 → 13,6 sn (debug). Oyunda ve editör penceresinde denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8 (eski ön yüzü silme).
 

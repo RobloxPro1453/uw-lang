@@ -2,6 +2,8 @@
 
 Example mods in the classic syntax (`{ }`, `fn`; see [guide-classic.md](../docs/guide-classic.md)). For the language of today look at [`pieces/`](../pieces/README.md) and the [guide](../docs/guide.md). Build one with `uw build examples/<name>` (add `--no-install` to compile without installing into Warband), or just look at it with `uw check examples/<name>`.
 
+[`tryout/`](tryout/tryout.uw) is in the language of today: one page in the camp menu that tries in the real game what no simulator can answer. `uw add <this repo>/examples/tryout` in a mod of your own.
+
 The release package ships `company/`, `merchant/`, `alex/`, `steve/`, `menu_demo/` and `praven_start/`; the rest are development examples and probes.
 
 ## Mods

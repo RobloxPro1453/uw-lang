@@ -23,6 +23,7 @@
 - `message(Praven.name)` and `message(Rank)` work: a text of a thing or of a function is given as it is.
 - Two texts compared (`if s5 = 'yes'`) are an error; it built and was never so. `Player.hasItem(Beef) = false` works.
 - `uw words` and `uw explain` say in English what each of the game's 1,060 operations does.
+- `examples/tryout`: one page in the camp menu that tries the new things in the real game.
 - `uw explain screen`, `Town`, `every` tell what UW's own words mean, with an example. `uw check` says when there are no mistakes. `uw add` says the whole path.
 - The guide has lists, arrays, all parts of a screen, keys and bars in a battle, and the words of `.play` files.
 - `extend mission` no longer finds mistakes in two of the game's own missions.

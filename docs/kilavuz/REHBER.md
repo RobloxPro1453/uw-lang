@@ -482,6 +482,8 @@ expect text "The whole of Suno"
 | `pick "içinden sözler"` | seçenek, cevap ya da ekranda tıklanacak şey; listede `pick "Satırın adı: sözler"` |
 | `put 2 50` | ekrandaki ikinci şeye değer ver |
 | `wait 5 days`, `wait 3 hours` | haritada zaman geçer; bunun için menüden çıkılır |
+| `ride praven`, `peace on` | saat saat yol alır, yakalanabilirsin; `peace on` iken peşine düşen olmaz |
+| `fight`, `press r`, `hold left_shift`, `wait 5 seconds` | savaşta: sonuna dek dövüş, tuşlar, süre (gerçeğinin kaba bir taklidi) |
 | `run Ad 5 Swadia` | kendi yordamlarından biri |
 | `set gold 500`, `set $degisken 3` | bir şeyi değiştir |
 | `expect gold = 505`, `expect $degisken >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |

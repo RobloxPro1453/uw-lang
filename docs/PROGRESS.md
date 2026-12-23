@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-23 (sabah) · Dört cephe birleşti, yazı kayıtta kalıyor
+Yaşayan görevler, geri dönülen konuşmalar, tuzak uyarıları, kayıt bozma raporu, yaşayan `uw play` (kovalama, savaş), modu tanıyan editör (açılış 31 → 7,6 sn). Yeni güç: `var motto: text;`.
+Üç sessiz hata kapandı: `if Fonksiyon(x)` hep doğruydu; `game.keyIsDown(key.x)` başka tuşu soruyordu; türü bilinmeyen değişkenin `.jump`'ı menü sanılıyordu. İşlemlerin 1.060 açıklaması İngilizce.
+Doğrulama: ilgili test takımları ve Native 12.815 kayıt aynı. Oyunda hiçbiri denenmedi. Sıradaki DEVIR'de.
+
 ## 2026-12-23 · Sekiz acemi yazar, yeni README, dört yarım cephe
 Sekiz DeepSeek yazarı yalnız kılavuzla mod yazdı (7 çalışıyor, 1 kısmen); takıldıkları dil yerleri kapandı (`const` bloğu, 8'den çok değer, `every` içinde `continue`, `Player.hasItem`). `uw words <konu>` örnek gösterir.
 README baştan yazıldı; başındaki değirmen modu `tests/pieces.rs`'te derlenip oynanır. Türkçe kılavuz `REHBER.md`. Yaşayan belgeler bugünkü dile göre düzeltildi.
@@ -44,6 +49,3 @@ Ayrıca kanıtlandı ve düzeldi: birbirini çağıran iki kendi `fn`'i metnini 
 
 ## 2026-12-21 · Okunaklı Native 3b: arayüz yerleri tek satır, konumlara ad
 `pos1.x = 10; pos1.y = 700; ui(x).position = pos1` → `ui(x).position = (10, 700)` (612 satır); bloğun kendi kurduğu konum adlı (`player_agent_position = player_agent.position`); `posN` 5.804 → 3.356. Değişen satır kendi konumunu kurar (`init_position`, boş `pos53..59`); sonra okunan konum satırlarını korur. 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997. Oyunda denenmedi. Sıradaki: betiklerde konum adı (çağıranların okuduğunu bilmek gerek).
-
-## 2026-12-20 · Okunaklı Native 3: yazı artık Module System'e benzemiyor
-Konuşmalar tek ağaç (`talk/say/reply/goto/close`), `fn`, `mission`, numarasız `every`/`on` (`map_events.uw`), `spawn` satırları, öneksiz adlar (`talk_troop`, `occupation.x`), `native_text = 3`. 12.815 kayıt kanıtlı; 32/32 dosya kitin kendi derlemesiyle aynı. Bulgu: yeni ayrılmış kelimeler eski (sürüm 2) projeyi kırıyordu, eski proje kopyasıyla yakalandı, düzeldi ve testlendi. Oyunda denenmedi (CHECKUP). Sıradaki: oyun denemesi, N8.

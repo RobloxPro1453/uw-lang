@@ -2,20 +2,25 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Paralel cepheler (2026-12-23, yarım; önce bunu bitir)
+## Şu an (2026-12-23 sabahı)
 
-Dört Opus ajanı ayrı dalda durdu (hepsi WIP, **birleştirme öncesi test şart**); aynı ajana SendMessage ile ya da dalın üstünde devam edilir:
+Dört Opus cephesi `main`'de birleşti. Ne nerede:
 
-| Dal (`worktree-agent-…`) | Biten | Kalan |
+| Cephe | Kod | Açık kalan |
 |---|---|---|
-| `a25a309e6d5681494` görev + konuşma | `X.start/finish/fail/note`, `questions:`, konuşmada `if`/`say when`, parçalar inn/guildjob/companion | inn ve companion oyunu geçmedi (uw_sim yer sınırı düzeltildi, denenmedi), testler hiç koşmadı |
-| `acfd2db03858c8668` tuzaklar | `kit-meta/traps.toml` kuralları, kayıt bozma raporu | Native'de 2 yanlış alarm (`stuck`), `--with` çakışmaları, hız |
-| `a813e2dddd08a3778` taklit | sahne kaba oynanıyor, robot süre sınırlı | harita kovalama denenmedi, testler yok |
-| `a3cf830ced72dff2d` editör | modu tanıyan tamamlama, hızlı düzeltme, gezinme (yazıldı) | açılış yavaşladı (30 sn'den 59 sn'ye), test yok |
+| Görev, konuşma | `uw_core/src/pascal/quests.rs`, `uw_decomp/src/project/talk.rs`, parçalar `inn`/`guildjob`/`companion` | editör yeni görev/konuşma sözlerini önermiyor |
+| Tuzaklar, kayıt bozma, `--with` | `kit-meta/traps.toml`, `uw_core/src/native/traps.rs`, `uw_cli/src/traps.rs`, `uw_decomp/src/merge.rs` | gerçek büyük iki modla denenmedi |
+| Yaşayan taklit | `uw_cli/src/play/{map,fight}.rs`, `uw_sim/src/fidelity.rs` | hız, görüş, hasar kaba tahmin; robot savaşı oynamıyor, yalnız kazanır/kaybeder |
+| Editör | `uw_cli/src/lsp/{complete,index,mend,nav,code}.rs`, `tests/lsp_pascal.rs` | VS Code ve Zed'de elle denenmedi; ipuçlarının başlıkları Türkçe |
 
-Sekiz DeepSeek yazarı yalnız kılavuzla mod yazdı: 7 çalışıyor, 1 kısmen (battle). Dil takılmaları `main`'de kapandı; kalan: `uw check`
-başarıda susuyor, `uw explain Town/screen/list/every` UW'nin kendi sözünü anlatmıyor, `uw add --to` tam yolu demiyor, kılavuzda liste
-satırları / `on open` / diziler / `const` bloğu / `.play` dili eksik. Bitince: birleştir, bir kez test et, bir kez yayınla.
+Ayrıca: `var motto: text;` kayıtta kalır (`uw_text_<ad>` adlı gizli askerin adı, `project/source.rs`); `if Fonksiyon(x)` gerçekten sorar
+(`native/read/own.rs` `asked`); `key.x` ile sorulan tuş doğru işleme gider (`key_asked`); UW'nin kendi sözleri `kit-meta/easy/language.txt`,
+işlemlerin İngilizcesi `kit-meta/easy/op-meanings.txt`. Bir mod yeni kayıt ekleyince eski numaralar yerinde kalır (`load.rs` `last_order`, `order.lock`).
+
+**Bilinen sınır:** menünün yazısı açılırken hazırlanır; seçenek yazmaçları değiştirirse eski sayı görünebilir, `Menü.jump;` tazeler. Oyunda aynı mı, bilinmiyor.
+
+**Sıradaki büyük adımlar:** (1) tek bir deneme modu: yeni her şey tek oturumda oyunda denenir (en büyük borç); (2) editörde görev/konuşma sözleri ve
+İngilizce ipuçları; (3) ekranda iki sütun ve sekme; (4) robot savaşı gerçekten oynasın; (5) `uw build` hızı (`extract::all` derlemede birkaç kez koşuyor).
 
 ## Buradan devam (2026-12-22 gecesi, limit sıfırlanınca ilk oturum)
 
@@ -51,10 +56,10 @@ saplanma; her başlıktan sırayla bir adım. "Bitti" = parçası ya da testi va
 | `uw test` bilmediği işlemi söylemiyor | doğru, daha da fazlası: tanınmayanlar da kayboluyordu. **Yapıldı** ("Not verified", `robot.rs` `not_verified`) |
 | Kapsam ölçüsü | doğru. **Yapıldı** (kaç seçenek/konuşma/yordam); koşulun iki yanı ve birden çok tohum açık |
 | Yeni kayıt türleri oyunda denenmedi | doğru, en büyük borç. Tek bir deneme modu hazırlanır, sahibi tek oturumda oynar |
-| Simülatörde işlemin sadakat sınıfı | doğru; `uw sim --list` alanı + tek kaynak. Açık |
-| Motor tuzakları derlerken söylensin | doğru; `kit-meta/anlam/tuzaklar` -> uyarı, önce yalnız çökme kanıtı olanlar. Açık |
-| Kayıt kırılınca hangi kayıt, ne bozulur | doğru; `build.rs` `KAYIT KIRAR` raporu ayrıntılansın. Açık |
-| `--with` gerçek mod çiftleriyle denensin | kısmen; başkalarının modunu çevirmek iş değil. Çatışmada sessiz kalmasın, yeter |
+| Simülatörde işlemin sadakat sınıfı | doğru. **Yapıldı** (`uw sim --list`: exact 469, rough 271, no_effect 321) |
+| Motor tuzakları derlerken söylensin | doğru; `kit-meta/anlam/tuzaklar` -> uyarı, önce yalnız çökme kanıtı olanlar. **Yapıldı** (`traps.toml`) |
+| Kayıt kırılınca hangi kayıt, ne bozulur | doğru; `build.rs` `KAYIT KIRAR` raporu ayrıntılansın. **Yapıldı** (kayıt, satır, ne yapmalı) |
+| `--with` gerçek mod çiftleriyle denensin | kısmen; başkalarının modunu çevirmek iş değil. Çatışmada sessiz kalmasın, yeter. **Yapıldı** |
 | Kalan 245 ham satırı sınıfla | hayır: Native yazısı bitmiş temel |
 
 Oyun denemeleri (`docs/CHECKUP.md`) sahibinin işi; hiçbiri geçti sayılmaz.

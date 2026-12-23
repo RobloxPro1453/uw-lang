@@ -478,6 +478,8 @@ expect text "The whole of Suno"
 | `pick "words of it"` | an option, a reply, or something to click on a screen; in a list `pick "Name of the row: words"` |
 | `put 2 50` | give the second thing on a screen a value |
 | `wait 5 days`, `wait 3 hours` | time goes by on the map; you leave the menu for it |
+| `ride praven`, `peace on` | rides hour by hour, and you can be caught; with `peace on` nobody hunts you |
+| `fight`, `press r`, `hold left_shift`, `wait 5 seconds` | in a battle: fight it out, keys, time (a rough model of the real thing) |
 | `run Name 5 Swadia` | one of your procedures |
 | `set gold 500`, `set $yourVariable 3` | change something |
 | `expect gold = 505`, `expect $yourVariable >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
