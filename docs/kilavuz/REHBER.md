@@ -235,7 +235,9 @@ end;
 Yukarıdan aşağı konabilecekler: `label` yazı, `button` düğme, `link` tıklanan yazı, `image` resim, `portrait` yüz,
 `slider` sürgü, `number` sayı kutusu, `bar` çubuk, `checkbox` işaret kutusu, `choice` seçenek, `edit` yazı kutusu,
 `list` liste. Her parçanın arkasına `at (x, y)`, `size`, `color`, `tip`, `when` yazılabilir. Ekran 1000 eninde, 750
-boyundadır; (0, 0) sol alttır. `hud` da aynı yazılır, sen oynarken ekranda kalır.
+boyundadır; (0, 0) sol alttır. `hud` da aynı yazılır, sen oynarken ekranda kalır:
+`hud Breath over LeadCharge;` adını verdiğin savaşlarda, `Breath.start;` istediğin yerde açar. Her ekranı bir şey açmalıdır;
+hiçbir şeyin açmadığı ekranı `uw check` söyler.
 
 ```uw
 var
@@ -323,7 +325,7 @@ end;
 - `by place.prosperity` en yükseği başa koyar, `by 0 - place.prosperity` en düşüğü. `under 'Town'` satırların o parçasının
   üstündeki başlıktır; `empty 'There are none.'` hiç satır yokken görünür.
 
-Aynı anda en çok iki liste görünebilir. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
+Aynı anda en çok iki liste görünebilir; oyunun kendi ekranları hep tek liste gösterir, en güvenlisi her birine ayrı `page`. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
 
 Uzun yazı, çevresine bir çerçeve ve yazılacak bir kutu:
 
@@ -377,6 +379,7 @@ begin
   name := 'Road Warden';
   pluralName := 'Road Wardens';
   level := 18;
+  faceCode := 0xd00000001124000000020000000000000001c00800000000000000000;
 end;
 
 item WardenSword like SwordMedievalA;
@@ -388,7 +391,9 @@ end;
 ```
 
 `like` ötekinin her şeyiyle başlar; yalnız farklı olanı yaz. Başka neler yazılabildiğini görmek için oyunun kendi
-dosyalarından birini aç (`troops/`, `items/`).
+dosyalarından birini aç (`troops/`, `items/`). `faceCode` yüzdür: beğendiğin birinin dosyasından kodunu al ya da oyunun
+düzenleme kipini (edit mode) açıp yüz yaparken Ctrl+E'ye bas.
+`faceCode_2` de yazarsan her askerin yüzü ikisinin arasında olur.
 
 ## Görevler
 
@@ -529,24 +534,28 @@ begin
 
   every 1 seconds do
   begin
-    if key.leftShift.isDown and breath > 0 then
+    if key.leftAlt.isDown and breath > 0 then
       dec(breath, 10)
     else if breath < 100 then
       inc(breath, 5);
   end;
 
   every frame do
-    if key.r.clicked then
+    if key.b.clicked then
       message('Breath: {breath}');
 end;
 
-hud BreathBar;
+hud BreathBar over LeadCharge;
 begin
   bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
 end;
 ```
 
-Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `extend` ile ekle.
+Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `extend` ile ekle. `over` birkaç dövüş alır:
+`hud BreathBar over LeadCharge, VillageRaid;`. Oyun aynı anda tek ekran gösterir; emir ekranı açıkken çubuk kaybolur,
+kapanınca geri gelir.
+
+Oyun, sorduğun tuşu kendi işi için de kullanmaya devam eder: Shift yakınlaştırır, R kamerayı çevirir; başka tuş seç.
 
 ## Denemek
 

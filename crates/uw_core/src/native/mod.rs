@@ -223,6 +223,11 @@ impl<'a> Native<'a> {
         self.script_kinds.insert(name.to_lowercase(), kinds);
     }
 
+    /// Is a modder told what the game's own code gets away with?
+    pub fn is_strict(&self) -> bool {
+        self.marks.is_some()
+    }
+
     /// From here on a modder's text is read: what would silently go wrong in it is an error. `blocks`: the game's own.
     pub fn be_strict<'o>(&mut self, blocks: impl Iterator<Item = &'o [Op]>) {
         fn walk(value: &serde_json::Value, out: &mut HashSet<String>) {

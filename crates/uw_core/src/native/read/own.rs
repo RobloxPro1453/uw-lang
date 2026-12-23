@@ -191,14 +191,16 @@ impl<'n> Block<'n, '_> {
     }
 
     fn answers_alone(&self, name: &str) -> bool {
-        self.native.marks.is_some() && !self.is_set(name) && self.native.script_params(name).is_some_and(<[String]>::is_empty) && self.name(name).is_err()
+        self.strict() && !self.is_set(name) && self.native.script_params(name).is_some_and(<[String]>::is_empty) && self.name(name).is_err()
     }
 
     /// `someone.heal(5)` is `Heal(someone, 5)`: a procedure or function whose first value is such a thing is said after
     /// it, and `letter.start(giver)` is `StartQuest(letter, giver)`. What the game's own words mean stays theirs.
     fn as_script(&self, object: &Expr, word: &str, args: &[(Option<String>, Expr)]) -> Option<Expr> {
         let native = self.native;
-        native.marks.as_ref()?;
+        if !self.strict() {
+            return None;
+        }
         if let Expr::Name(head) = object
             && !self.is_set(head)
             && (matches!(head.as_str(), "script" | "global" | "local") || native.words.is_head(head))
@@ -366,7 +368,7 @@ impl<'n> Block<'n, '_> {
                 _ => None,
             }
         }
-        if self.native.marks.is_none() || !matches!(value, Expr::Dot(..) | Expr::Call(..)) || !self.is_text(&value) {
+        if !self.strict() || !matches!(value, Expr::Dot(..) | Expr::Call(..)) || !self.is_text(&value) {
             return value;
         }
         written(&value).map_or(value, |inside| Expr::Text(format!("{{{inside}}}")))
@@ -499,7 +501,7 @@ impl<'n> Block<'n, '_> {
                 }
                 let (left, right) = (self.value(left)?, self.value(right)?);
                 let said = |value: &Expr| matches!(value, Expr::Text(_)) || self.is_text(value) || matches!(value, Expr::Name(name) if matches!(self.register(name), Some((super::super::Register::Text, _))));
-                if said(&left) || said(&right) {
+                if !self.of_game && (said(&left) || said(&right)) {
                     return Err("two texts cannot be compared: the game has no question for that. Keep a number or a thing beside the text and ask about it; on a screen, `choice` gives a number".to_owned());
                 }
                 Cond::Compare(sign, left, right)

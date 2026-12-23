@@ -109,6 +109,20 @@ module.exports = grammar({
     [$._name, $.when_statement, $.when_declaration],
     [$._primary_expression, $.duration],
     [$.talk_line],
+    [$._name, $.pascal_vars],
+    [$.pascal_vars],
+    [$.pascal_consts],
+    [$._name],
+    [$._pascal_one, $.dotted_name, $.function_call],
+    [$._pascal_type, $.type_expression],
+    [$._name, $.pascal_if],
+    [$._name, $.pascal_loop],
+    [$._pascal_one, $.dotted_name],
+    [$._pascal_one, $._primary_expression],
+    [$._name, $._pascal_one],
+    [$.pascal_card, $.new_declaration],
+    [$.pascal_card, $.dotted_name],
+    [$.const_declaration, $.pascal_const],
     [$._name, $.when_statement],
   ],
 
@@ -187,6 +201,11 @@ module.exports = grammar({
       $.migrate_declaration,
       $.legacy_mod_declaration,
       $.native_record,
+      $.pascal_procedure,
+      $.pascal_vars,
+      $.pascal_consts,
+      $.pascal_record,
+      $.pascal_card,
       $.pascal_event,
       $.pascal_talk,
       $.pascal_text,
@@ -235,9 +254,14 @@ module.exports = grammar({
     _pascal_part: $ => choice(
       $.pascal_field,
       $.pascal_block,
+      $.pascal_case,
+      ...['do', 'then', 'div', 'mod', 'var', 'const', 'array', 'procedure', 'function', 'record'].filter(word => !KEYWORDS.includes(word)).map(word => kw($, word)),
       $._native_part,
       alias(choice($.on_keyword, $.fn_keyword, $.import_keyword), $.identifier),
     ),
+
+    // `case Player.level of 1: ...; end;`
+    pascal_case: $ => seq(kw($, 'case'), repeat($._pascal_part), kw($, 'end')),
 
     // `name := 'Nord Footman'`
     pascal_field: $ => prec(3, seq(
@@ -246,13 +270,73 @@ module.exports = grammar({
     )),
     _pascal_path: $ => seq($._name, repeat1(seq('.', $._name))),
 
-    // `on partyEncounter do begin ... end;`, `every 1 hour do begin ... end;`
+    // `on partyEncounter do begin ... end;`, `every 1 hour do Pay(Player);`
     pascal_event: $ => prec.dynamic(-10, seq(
       choice(alias($.on_keyword, $.identifier), kw($, 'every')),
       $._pascal_head,
-      field('body', $.pascal_block),
+      choice(field('body', $.pascal_block), seq(kw($, 'do'), choice(field('body', $._pascal_does), seq($.pascal_vars, field('body', $.pascal_block))))),
     )),
     _pascal_head: $ => repeat1(choice($._name, $.number, $.native_list, $._native_operator, '.', ',')),
+
+    // One thing done, with no `begin` around it.
+    _pascal_does: $ => choice($.pascal_block, $.pascal_if, $.pascal_loop, $.pascal_does),
+    pascal_if: $ => prec.right(seq(
+      kw($, 'if'), repeat1($._native_part), kw($, 'then'), $._pascal_does, optional(seq(kw($, 'else'), $._pascal_does)),
+    )),
+    pascal_loop: $ => seq(choice(kw($, 'for'), kw($, 'while')), repeat1($._native_part), kw($, 'do'), $._pascal_does),
+    pascal_does: $ => prec.right(seq(
+      $._name,
+      repeat(choice(seq('.', $._name), $.native_list)),
+      optional(seq(alias(':=', $.operator), $._pascal_value)),
+    )),
+
+    // What stands behind `:=` or `=`: values with a sign between each two.
+    _pascal_value: $ => prec.right(seq($._pascal_one, repeat(seq(choice($._native_operator, kw($, 'div'), kw($, 'mod')), $._pascal_one)))),
+    _pascal_one: $ => prec.right(seq(
+      repeat(choice(op($, '-'), kw($, 'not'))),
+      choice($.string, $.number, $.color, $.native_list, seq($._name, repeat(choice(seq('.', $._name), $.native_list)))),
+    )),
+
+    // `procedure Heal(who: Troop; much: integer);`, `function PriceOf(place: Town): integer;`
+    pascal_procedure: $ => seq(
+      field('kind', choice(kw($, 'procedure'), kw($, 'function'))),
+      field('name', $._name),
+      optional(alias($._native_parens, $.native_list)),
+      optional(seq(':', field('type', $._name))),
+      optional($.pascal_vars),
+      field('body', $.pascal_block),
+    ),
+
+    // `var` and what follows it: `a, b: integer := 5;`
+    pascal_vars: $ => prec.dynamic(-1, seq(kw($, 'var'), repeat1($.pascal_var))),
+    pascal_var: $ => prec.right(seq(
+      field('name', $._name),
+      repeat(seq(',', field('name', $._name))),
+      ':',
+      field('type', $._pascal_type),
+      optional(seq(alias(':=', $.operator), $._pascal_value)),
+    )),
+    _pascal_type: $ => choice(
+      seq($._name, repeat(seq('.', $._name))),
+      seq(kw($, 'array'), optional($.native_list), kw($, 'of'), $._name),
+    ),
+
+    // `const` with several names under it; one alone is a `const_declaration`
+    pascal_consts: $ => prec.dynamic(-1, seq(kw($, 'const'), repeat1($.pascal_const))),
+    pascal_const: $ => prec.right(seq(field('name', $._name), op($, '='), field('value', $._pascal_value))),
+
+    // `record Town; savings: integer; end;`
+    pascal_record: $ => seq(field('kind', kw($, 'record')), field('name', $._name), repeat($.pascal_var), kw($, 'end')),
+
+    // `screen Ledger; begin ... end;`, `extend menu Camp; begin ... end;`, `hud Breath over LeadCharge; begin ... end;`
+    pascal_card: $ => prec.dynamic(-10, seq(
+      choice(
+        seq(field('kind', kw($, 'screen')), field('name', $._name)),
+        seq(field('kind', choice(kw($, 'extend'), kw($, 'new'), kw($, 'override'))), field('what', $._name), field('name', $._name)),
+      ),
+      repeat(choice($._name, $.native_list, '.', ',')),
+      field('body', $.pascal_block),
+    )),
 
     // `talk start when talkTroop in Kings; begin ... end;`
     pascal_talk: $ => prec.dynamic(-10, seq(

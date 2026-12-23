@@ -54,6 +54,35 @@ pub fn unwatched(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Vec<St
     out
 }
 
+/// A note for each new screen, menu and fight that nothing in the whole mod opens: it is right, and nobody will see it.
+pub fn unopened(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Vec<String> {
+    fn mentions(value: &Json, whole: &str) -> bool {
+        match value {
+            Json::String(text) => text == whole,
+            Json::Array(items) => items.iter().any(|item| mentions(item, whole)),
+            Json::Object(map) => map.values().any(|item| mentions(item, whole)),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    for (table, prefix, said, how) in [("presentations", "prsnt_", "screen", ".start"), ("menus", "mnu_", "menu", ".jump"), ("mission_templates", "mt_", "fight", ".jump")] {
+        let (Some(values), Some(known)) = (records.get(table), atlas.tables.get(table)) else { continue };
+        let theirs: HashSet<&str> = known.entries.iter().filter_map(|entry| entry.name.as_deref()).collect();
+        for name in values.iter().filter_map(name_of).filter(|name| !theirs.contains(name)) {
+            let whole = format!("{prefix}{name}");
+            // what it says of itself opens nothing
+            let elsewhere = |(other, record): (&String, &Json)| !(other == table && name_of(record) == Some(name)) && mentions(record, &whole);
+            if records.iter().flat_map(|(other, records)| records.iter().map(move |record| (other, record))).any(elsewhere) {
+                continue;
+            }
+            let name = uw_core::pascal::camel(name, true);
+            let hud = if table == "presentations" { format!(", or `hud {name} over LeadCharge;` for a hud of the field battle") } else { String::new() };
+            out.push(format!("note: nothing opens the {said} `{name}`, so nobody will see it; write `{name}{how};` where it should come up{hud}"));
+        }
+    }
+    out
+}
+
 /// A kind of card the game has no kind of record for.
 #[derive(Debug, Deserialize)]
 pub struct Kind {

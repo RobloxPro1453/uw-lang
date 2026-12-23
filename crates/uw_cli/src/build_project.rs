@@ -1226,7 +1226,7 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema], before:
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
                 loaded.report.vars = reader.vars();
-                let notes = loaded.removed.iter().map(|gone| gone.note().to_string()).chain(uw_decomp::project::unwatched(atlas, &loaded.records)).collect();
+                let notes = loaded.removed.iter().map(|gone| gone.note().to_string()).chain(uw_decomp::project::unwatched(atlas, &loaded.records)).chain(uw_decomp::project::unopened(atlas, &loaded.records)).collect();
                 ((loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report), notes)
             })
             .map_err(LoadFailure::Records);

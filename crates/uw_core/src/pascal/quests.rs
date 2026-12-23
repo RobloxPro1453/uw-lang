@@ -355,9 +355,11 @@ impl Quest {
         out.put(format!("end;\nextend procedure FailQuest;\nbegin\nif questNo = {name} then {own}QuestLost;\nend;"));
 
         if counts {
+            // the game says itself that a quest failed; why, only where the modder does not
+            let ran_out = if self.on.contains_key("fail") { String::new() } else { format!("message('You ran out of time: {{{name}.name}}', red);\n") };
             // a game saved while the quest was a plain record has none of the two
             out.put(format!(
-                "every 1 hour when {name}.active do\nvar\n  questLeft: integer;\nbegin\n{global}Runs := 1;\nif {global}Until = 0 and {name}.expirationDays > 0 then\n{global}Until := game.currentHours + {name}.expirationDays * 24;\nif {global}Until > 0 then\nbegin\nquestLeft := {global}Until - game.currentHours;\nif questLeft <= 0 then\nbegin\n{own}QuestText;\nmessage('You ran out of time: {{{name}.name}}', red);\n{own}QuestFail;\nend\nelse\nbegin\nquestLeft := (questLeft + 23) div 24;\nif questLeft <> {name}.expirationDays then\nbegin\n{name}.expirationDays := questLeft;\n{days_note}\nend;\nend;\nend;\nend;"
+                "every 1 hour when {name}.active do\nvar\n  questLeft: integer;\nbegin\n{global}Runs := 1;\nif {global}Until = 0 and {name}.expirationDays > 0 then\n{global}Until := game.currentHours + {name}.expirationDays * 24;\nif {global}Until > 0 then\nbegin\nquestLeft := {global}Until - game.currentHours;\nif questLeft <= 0 then\nbegin\n{own}QuestText;\n{ran_out}{own}QuestFail;\nend\nelse\nbegin\nquestLeft := (questLeft + 23) div 24;\nif questLeft <> {name}.expirationDays then\nbegin\n{name}.expirationDays := questLeft;\n{days_note}\nend;\nend;\nend;\nend;"
             ));
         }
         for (every, when, lines, line) in &self.every {
@@ -516,6 +518,9 @@ mod tests {
             assert!(made.text.contains(line), "{line}\n{}", made.text);
         }
         assert!(made.text.contains("procedure LetterQuestOnFail;\n  var\n    n: integer;\n  begin".replace("\n  var", "\nvar").as_str()), "{}", made.text);
+        // who says what `on fail` says needs no second line for it
+        assert!(!made.text.contains("ran out of time"));
+        assert!(quest("  name := 'A';\n  days := 10;").unwrap().text.contains("ran out of time"));
         // each line is the modder's own
         let at = made.text.lines().position(|line| line.trim() == "n := 1;").unwrap();
         assert_eq!((made.line(at + 1), made.text.lines().count()), (10, made.lines.as_ref().unwrap().len()));

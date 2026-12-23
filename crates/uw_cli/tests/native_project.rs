@@ -347,3 +347,46 @@ end;
     assert!(!ok && text.contains("camp.uw: line ") && text.contains("uses menu `CampAction`, which this project removed"), "{text}");
     assert!(text.contains("the talk goes on in `arenaIntro_1`, but this project removed every line that starts there"), "{text}");
 }
+
+/// What the game's own code gets away with is never held against a modder who changed another line of it.
+#[test]
+fn a_changed_block_of_the_game_is_not_blamed_for_the_games_own_lines() {
+    let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/uw-staging/atlas.json");
+    if !atlas.is_file() {
+        eprintln!("skipped: no atlas at {}", atlas.display());
+        return;
+    }
+    let atlas = atlas.to_str().expect("utf-8 path");
+    let root = Scratch::new("lenient");
+    let dir = root.0.join("modum");
+    let project = dir.to_str().expect("utf-8 path");
+    let (ok, text) = uw(&["new", project, "--atlas", atlas]);
+    assert!(ok, "{text}");
+
+    // each has a line of the game's own that a modder would be told about, and gets one more at its end
+    let theirs = ["functions/diplomacy_start_war_between_kingdoms.uw", "functions/get_relevant_comment_for_log_entry.uw", "functions/game_get_troop_note.uw", "functions/cf_create_kingdom_party.uw"];
+    for name in theirs {
+        let file = dir.join(name);
+        let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let end = text.rfind("end;").expect("it ends");
+        std::fs::write(&file, format!("{}  message('hello');\n{}", &text[..end], &text[end..])).expect("write");
+    }
+    // and a title that is only moved
+    let budget = dir.join("presentations/budget_report.uw");
+    let text = std::fs::read_to_string(&budget).expect("budget report");
+    let moved = text.lines().map(|line| if line.contains("260") { line.replace("260", "261") } else { line.to_owned() }).collect::<Vec<_>>().join("\n");
+    assert!(moved != text, "nothing stands at 260 any more");
+    std::fs::write(&budget, moved + "\n").expect("write");
+    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    assert!(ok && text.contains("No mistakes"), "{text}");
+
+    // the same line is the modder's own once they write it elsewhere, and what nothing opens is said
+    let mine = dir.join("mine.uw");
+    std::fs::write(&mine, "hud Purse;\nbegin\n  label '{Player.gold}';\nend;\n\nmenu Mill;\nbegin\n  text := 'A mill.';\n  option 'Leave.' do\n    Town.jump;\nend;\n").expect("write");
+    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    assert!(ok && text.contains("nothing opens the screen `Purse`") && text.contains("nothing opens the menu `Mill`"), "{text}");
+    change(&mine, "hud Purse;", "hud Purse over LeadCharge;");
+    change(&mine, "Town.jump", "Mill.jump");
+    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    assert!(ok && !text.contains("`Purse`") && text.contains("`Mill`"), "{text}");
+}

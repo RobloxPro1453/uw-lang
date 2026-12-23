@@ -54,12 +54,13 @@ pub(super) struct World<'w> {
 }
 
 /// The words that begin something in a file, and what comes with them.
-const TOP: [(&str, &str, &str); 11] = [
+const TOP: [(&str, &str, &str); 12] = [
     ("procedure", "something to do, by a name", "procedure ${1:Heal}(${2:who: Troop});\nbegin\n  $0\nend;"),
     ("function", "something to work out and answer", "function ${1:PriceOf}(${2:place: Town}): ${3:integer};\nbegin\n  return $0;\nend;"),
     ("menu", "a text and what can be chosen", "menu ${1:OldMill};\nbegin\n  text := '${2:The wheel has not turned for years.}';\n\n  option '${3:Leave.}' do\n    Town.jump;\nend;"),
     ("screen", "a screen of your own", "screen ${1:Ledger};\nbegin\n  label '${2:Your ledger}' size 2;\n  $0\n  button 'Done' do\n    close;\nend;"),
     ("hud", "stays on the screen while you play", "hud ${1:Purse};\nbegin\n  label '${2:{Player.gold\\} denars}';\nend;"),
+    ("hud … over", "stays on the screen in the fights you name", "hud ${1:Breath} over ${2:LeadCharge};\nbegin\n  label '${3:{Player.gold\\} denars}';\nend;"),
     ("talk", "a talk with somebody", "talk start;\nbegin\n  when game.conversationTroop = ${1:KingHarlaus};\n  say '${2:Yes?}';\n\n  reply '${3:Nothing.}' do\n    close;\nend;"),
     ("every", "again and again on the map", "every ${1:7 days} do\nbegin\n  $0\nend;"),
     ("record", "fields of your own for the things of the game", "record ${1:Town};\n  ${2:savings}: ${3:integer};\nend;"),
@@ -450,12 +451,14 @@ pub(super) fn at(world: &World, code: &Code, offset: usize) -> (usize, Vec<Offer
         return (start, Vec::new());
     }
     let mut out = Vec::new();
-    let braces = in_text(code, offset);
-    if braces == Some(None) {
-        return (start, out);
-    }
+    // one `match`: rustc 1.97.0 at opt-level 1 gets `== Some(None)` followed by `.flatten()` wrong (None became a number)
+    let braces = match in_text(code, offset) {
+        Some(None) => return (start, out),
+        Some(from) => from,
+        None => None,
+    };
     let item = code.item_at(offset);
-    let before: Vec<Token> = match braces.flatten() {
+    let before: Vec<Token> = match braces {
         Some(from) => super::code::tokens(&text[..start], from, 0),
         None => code.tokens.iter().copied().take_while(|token| token.start < start).collect(),
     };

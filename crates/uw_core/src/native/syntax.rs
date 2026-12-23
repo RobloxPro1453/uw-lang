@@ -275,8 +275,12 @@ impl Parser {
                 return Ok(out);
             }
             let line = self.line();
+            let when = matches!(self.peek(), Tok::Word(word) if word == "when");
             let kind = self.deeper(Parser::statement)?;
             if !matches!(self.peek(), Tok::Line | Tok::End | Tok::Sign("}")) {
+                if when {
+                    return Err((line, "`when` stands first, before everything the block does; further down ask with `if … then`".to_owned()));
+                }
                 return Err(self.error("this line should have ended here"));
             }
             out.push(Stmt { line, kind });

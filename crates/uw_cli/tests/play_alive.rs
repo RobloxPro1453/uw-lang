@@ -164,6 +164,17 @@ procedure AmbushMe;
 begin
   Ambush(MainParty);
 end;
+
+var
+  lookedAt: integer;
+  myCourage: integer := 60;
+
+hud Courage over LeadCharge;
+begin
+  bar myCourage from 0 to 100 at (40, 60) size (200, 18) color green;
+  every 1 seconds do
+    inc(lookedAt);
+end;
 "#;
 
 /// One mod for all of these: the caravan and the challenge that come with UW, and the two above.
@@ -348,4 +359,14 @@ fn a_battle_of_the_game_brings_in_those_who_wait() {
     script += &"hit enemy 200\n".repeat(11);
     script += "expect enemies = 1\nwait 15 seconds\nexpect enemies > 1\n";
     plays("battle.play", &script);
+}
+
+#[test]
+fn a_hud_is_there_in_the_battle_and_comes_back() {
+    let mut battle = "run AmbushMe\ngo $robbers\n1\nmenu simple_encounter\nexpect $lookedAt = 0\n1\n".to_owned();
+    battle += &"hit enemy 200\n".repeat(11);
+    battle += "wait 3 seconds\nexpect $lookedAt >= 2\n";
+    // the game shows one thing at a time: once the orders took its place and are closed, it is there again
+    let script = format!("{battle}do presentation_set_duration 0\nset $lookedAt 0\nwait 3 seconds\nexpect $lookedAt >= 2\n");
+    plays("hud.play", &script);
 }

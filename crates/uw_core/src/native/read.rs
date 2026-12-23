@@ -100,7 +100,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
     if names.is_empty() {
         return Ok(None);
     }
-    let by_lines = Exact::default().avoiding(exact.avoid.clone());
+    let by_lines = exact.bare();
     let mut moved: HashSet<String> = HashSet::new();
     // what the game itself reads before it is set, in whatever register
     let mut as_ever: HashSet<String> = HashSet::new();
@@ -173,7 +173,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
 /// Does the game's own text of the record already read `name` where it may not have its value? Then a changed one
 /// may as well.
 fn native_strays(native: &Native, script: Option<&str>, exact: &Exact, registers: &Registers, name: &str) -> bool {
-    let by_lines = Exact::default().avoiding(exact.avoid.clone());
+    let by_lines = exact.bare();
     let spare = match exact.names[name] {
         Reg::Text(_) => Reg::Text(SPARE.start),
         Reg::Number(_) => Reg::Number(SPARE.start),
@@ -205,6 +205,8 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
     let Ok(stmts) = parse(native, text) else { return Vec::new() };
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    block.lines = text.lines().collect();
+    block.exact = Some(exact);
     block.registers = exact.names.clone();
     block.foresee(&stmts);
     if block.body(&stmts, script.is_some()).is_err() {
@@ -442,6 +444,8 @@ pub(super) struct Block<'n, 'a> {
     /// how many `(x, y)` the block has made so far
     places: usize,
     free_positions: Vec<i64>,
+    /// the line at hand is the game's own ([`Exact::own`])
+    of_game: bool,
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
@@ -536,7 +540,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0, of_game: false }
     }
 
     /// The register a name stands for.
@@ -686,10 +690,22 @@ impl<'n, 'a> Block<'n, 'a> {
         self.set.contains(local)
     }
 
+    /// Is the one who wrote this line told what the game's own code gets away with?
+    fn strict(&self) -> bool {
+        !self.of_game && self.native.marks.is_some()
+    }
+
+    /// Looks whether the line, counted from 1, is one of the game's.
+    fn on_line(&mut self, line: usize) {
+        let said = line.checked_sub(1).and_then(|n| self.lines.get(n));
+        self.of_game = said.zip(self.exact).is_some_and(|(said, exact)| exact.own.contains(said.trim()));
+    }
+
     /// `tail`: a script is over once this is, so its last line may say what it answers.
     fn body(&mut self, stmts: &[Stmt], tail: bool) -> Result<(), Error> {
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
+            self.on_line(stmt.line as usize);
             self.fills.clear();
             self.ats.resize(self.ops.len(), self.at);
             self.at = stmt.line;
@@ -699,6 +715,12 @@ impl<'n, 'a> Block<'n, 'a> {
                     for (n, (cond, body)) in arms.iter().enumerate() {
                         let code = if n == 0 { self.native.codes.try_begin } else { self.native.codes.else_try };
                         self.push(code, Vec::new());
+                        if n > 0 {
+                            // `} else if … {` stands over what is in it
+                            let above = body.first().map_or(0, |first| first.line as usize - 1);
+                            let head = (1..=above).rev().find(|n| self.lines.get(n - 1).is_some_and(|line| !line.trim().is_empty()));
+                            self.on_line(head.unwrap_or(0));
+                        }
                         if let Some(cond) = cond {
                             self.cond(&*self.own_cond(cond).map_err(at)?).map_err(at)?;
                         }
@@ -745,6 +767,7 @@ impl<'n, 'a> Block<'n, 'a> {
             match skipped(stmt) {
                 Some(cond) => {
                     self.fills.clear();
+                    self.on_line(stmt.line as usize);
                     self.at = stmt.line;
                     let at = |message| Error { line: stmt.line, message };
                     let cond = self.own_cond(cond).map_err(at)?.into_owned();
@@ -983,7 +1006,7 @@ impl<'n, 'a> Block<'n, 'a> {
         let words = &self.native.words;
         let exact = self.native.atlas.constant(word).is_some();
         let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given) };
-        if let (Ok(_), None, Role::Run, Some(_)) = (&found, kind, role, &self.native.marks) {
+        if let (Ok(_), None, Role::Run, true) = (&found, kind, role, self.strict()) {
             // `place.jump()` of nobody knows what would be taken for a menu's
             let whose = words.whose(word);
             if whose.len() > 1 {
@@ -1140,7 +1163,7 @@ impl<'n, 'a> Block<'n, 'a> {
             .chain(self.native.atlas.constants.iter().map(|c| self.native.atlas.said(&c.name)));
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
-            None if self.native.marks.is_some() => format!("nothing is called `{name}` here: no line above sets it (a variable of the whole mod is told outside, `var {}: integer;`)", crate::pascal::camel(name, false)),
+            None if self.strict() => format!("nothing is called `{name}` here: no line above sets it (a variable of the whole mod is told outside, `var {}: integer;`)", crate::pascal::camel(name, false)),
             None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
         })
     }
@@ -1493,7 +1516,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Is what stands between braces something the game itself reads? Always, where nobody asked to be told.
     fn is_games(&self, inside: &str) -> bool {
-        let Some(marks) = &self.native.marks else { return true };
+        let Some(marks) = self.native.marks.as_ref().filter(|_| self.strict()) else { return true };
         let of_two = inside.split_once('/').is_some_and(|(_, other)| !other.trim().starts_with(|c: char| c.is_ascii_digit()));
         inside.trim().is_empty() || inside.starts_with('!') || of_two || inside == "playername" || register(inside).is_some() || marks.contains(inside)
     }
@@ -1562,7 +1585,7 @@ impl<'n, 'a> Block<'n, 'a> {
         };
         let Some(kind) = plain.or_else(guessed).or_else(games).filter(|kind| kind != "string") else { return Ok(value) };
         if !matches!(self.member_there(Some(&kind), "name", Role::Get, 0), Ok(Member::Word(word)) if word.subject == kind) {
-            return if sure && self.native.marks.is_some() { Err(format!("`{{{inside}}}` is a {}, and the game knows no name to show for one", said_kind(&kind))) } else { Ok(value) };
+            return if sure && self.strict() { Err(format!("`{{{inside}}}` is a {}, and the game knows no name to show for one", said_kind(&kind))) } else { Ok(value) };
         }
         let value = if matches!(value, Expr::Name(_)) { Expr::Call(Box::new(Expr::Name(kind)), vec![(None, value)]) } else { value };
         Ok(Expr::Dot(Box::new(value), "name".to_owned()))
@@ -1697,7 +1720,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// The values between the parentheses, put where their names say.
     fn labelled(&mut self, names: Vec<String>, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
-        if self.native.marks.is_some() {
+        if self.strict() {
             for (name, (label, arg)) in names.iter().zip(args) {
                 let got = if label.is_none() && matches!(name.as_str(), "string" | "string_id" | "string_no") { self.plainly(arg) } else { None };
                 // the game's own code says -1 for no text
@@ -1842,7 +1865,7 @@ impl<'n, 'a> Block<'n, 'a> {
         let (target, kind) = self.object_before(object, word)?;
         let target = self.guard(target, value);
         let member = self.member(kind.as_deref(), word, Role::Set, 0)?;
-        if self.native.marks.is_some() && matches!(value, Expr::Text(_)) {
+        if self.strict() && matches!(value, Expr::Text(_)) {
             // the kit calls what takes a text `string_id`, `name` …
             let texts = |names: &[String]| names.iter().any(|name| ["str", "text", "name", "msg", "message", "url"].iter().any(|part| name.contains(part)));
             let takes = match &member {
@@ -1934,7 +1957,7 @@ impl<'n, 'a> Block<'n, 'a> {
     /// Are these the values a procedure asks for: as many, and none of a kind that is plainly another? The game's own
     /// may be called the way the game itself calls them.
     fn fits(&self, script: &str, params: &[String], args: &[(Option<String>, Expr)]) -> Res<()> {
-        if self.native.marks.is_none() {
+        if !self.strict() {
             return Ok(());
         }
         let key = script.to_lowercase();
@@ -2059,7 +2082,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Err(format!("`.{word}` is not something to do"));
                 };
                 // `Player.gold;`: gold is a value of a troop, and only another kind of thing has an action of that name
-                if let (Some(_), Some(kind)) = (&self.native.marks, kind.as_deref())
+                if let (true, Some(kind)) = (self.strict(), kind.as_deref())
                     && found.subject != kind
                     && [Role::Get, Role::Set].iter().any(|role| self.member_there(Some(kind), word, *role, 0).is_ok_and(|member| !matches!(member, Member::Word(other) if other.subject != kind)))
                 {

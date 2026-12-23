@@ -230,7 +230,8 @@ end;
 What is on it, from the top down: `label`, `button`, `link`, `image`, `portrait`, `slider`, `number`, `bar`,
 `checkbox`, `choice`, `edit`, `list`. Behind a part you may say `at (x, y)`, `size`, `color`, `tip`, `when`. The
 screen is 1000 wide and 750 high, and (0, 0) is at the bottom left. A `hud` is written the same way and stays while you
-play.
+play: `hud Breath over LeadCharge;` shows it in the battles you name, `Breath.start;` where you ask for it. Something
+must open a screen; `uw check` tells you of one that nothing opens.
 
 ```uw
 var
@@ -318,7 +319,8 @@ end;
 - `by place.prosperity` puts the highest first; `by 0 - place.prosperity` the lowest. `under 'Town'` is the heading over
   that part of the rows, and `empty 'There are none.'` is shown when there are no rows.
 
-At most two lists can be seen at once. What leaves the screen or stands on a list is told with its line.
+At most two lists can be seen at once; the game's own screens never show more than one, so a `page` for each is the safe
+way. What leaves the screen or stands on a list is told with its line.
 
 Words, a frame around them, and something to write:
 
@@ -372,6 +374,7 @@ begin
   name := 'Road Warden';
   pluralName := 'Road Wardens';
   level := 18;
+  faceCode := 0xd00000001124000000020000000000000001c00800000000000000000;
 end;
 
 item WardenSword like SwordMedievalA;
@@ -383,7 +386,8 @@ end;
 ```
 
 `like` begins with everything the other one has; say only what is different. Open one of the game's own files
-(`troops/`, `items/`) to see what else can be said.
+(`troops/`, `items/`) to see what else can be said. `faceCode` is the face: take the code of somebody who looks right
+from their file, or turn the game's edit mode on and press Ctrl+E while you make a face. With `faceCode_2` too, each soldier gets a face between the two.
 
 ## Quests
 
@@ -525,24 +529,28 @@ begin
 
   every 1 seconds do
   begin
-    if key.leftShift.isDown and breath > 0 then
+    if key.leftAlt.isDown and breath > 0 then
       dec(breath, 10)
     else if breath < 100 then
       inc(breath, 5);
   end;
 
   every frame do
-    if key.r.clicked then
+    if key.b.clicked then
       message('Breath: {breath}');
 end;
 
-hud BreathBar;
+hud BreathBar over LeadCharge;
 begin
   bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
 end;
 ```
 
-Each kind of fight is a mission of its own in `missions/`: extend those you want.
+Each kind of fight is a mission of its own in `missions/`: extend those you want. `over` takes several,
+`hud BreathBar over LeadCharge, VillageRaid;`. The game shows one screen at a time, so the bar goes away while the
+orders are open and comes back after them.
+
+The game keeps its own use of a key you ask about: Shift looks closer and R turns the camera, so choose another.
 
 ## Trying it
 

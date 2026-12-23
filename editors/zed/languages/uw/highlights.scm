@@ -96,6 +96,10 @@
 (pascal_text kind: (identifier) @type)
 (pascal_text name: (_) @function)
 (pascal_talk name: (identifier) @function)
+(pascal_procedure name: (identifier) @function)
+(pascal_card name: (identifier) @function)
+(pascal_record name: (identifier) @type)
+(pascal_card body: (pascal_block (pascal_field name: (identifier) @property)))
 (native_record body: (pascal_block (pascal_field name: (identifier) @property)))
 (pascal_game body: (pascal_block (pascal_field name: (identifier) @property)))
 

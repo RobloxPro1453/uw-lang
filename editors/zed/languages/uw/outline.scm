@@ -84,3 +84,22 @@
   kind: (identifier) @name) @item
 
 (pascal_event) @item
+
+(pascal_procedure
+  kind: (identifier) @context
+  name: (identifier) @name) @item
+
+(pascal_var
+  name: (identifier) @name) @item
+
+(pascal_const
+  name: (identifier) @name) @item
+
+(pascal_record
+  kind: (identifier) @context
+  name: (identifier) @name) @item
+
+(pascal_card
+  kind: (identifier) @context
+  what: (identifier)? @context
+  name: (identifier) @name) @item

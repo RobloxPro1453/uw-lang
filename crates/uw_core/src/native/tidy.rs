@@ -65,9 +65,16 @@ pub struct Exact {
     pub registers: Option<std::sync::Arc<Registers>>,
     /// the game's texts whose words stand in the code: `@You win.` -> `str_you_win`
     pub texts: HashMap<String, String>,
+    /// every line of the game's own text: nobody is told what is wrong in one they did not write
+    pub own: std::sync::Arc<HashSet<String>>,
 }
 
 impl Exact {
+    /// The same record with nothing of the game's operations known, only which lines are its own.
+    pub(super) fn bare(&self) -> Exact {
+        Exact { avoid: self.avoid.clone(), own: self.own.clone(), ..Exact::default() }
+    }
+
     pub fn add_line(&mut self, line: &str, ops: &[Op]) {
         let slot = self.lines.entry(line.trim().to_owned()).or_insert_with(|| Some(ops.to_vec()));
         if slot.as_deref() != Some(ops) {
@@ -118,6 +125,11 @@ impl Exact {
         self.registers = self.registers.take().or(other.registers);
         self.names.extend(other.names);
         self.kept.extend(other.kept);
+        if self.own.is_empty() {
+            self.own = other.own;
+        } else {
+            std::sync::Arc::make_mut(&mut self.own).extend(other.own.iter().cloned());
+        }
         for (line, ops) in other.lines {
             match ops {
                 Some(ops) => self.add_line(&line, &ops),

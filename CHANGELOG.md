@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- **Fixed: some of the game's own screens, missions and functions could not be changed.** After an edit, `uw build` could blame a line of the game's that you never touched (the budget report among them) and build nothing. The game's own lines are no longer held against you; yours still are.
+- **New: `hud Breath over LeadCharge;`** keeps a hud on the screen in the battles you name, and brings it back after the orders are closed.
+- `uw check` and `uw build` say when nothing opens a screen, hud, menu or fight of yours.
+- A quest that says something in `on fail` no longer also prints "You ran out of time".
+- The guide shows how to give somebody a face, and which keys the game already uses in a battle.
+- The `ledger` piece shows one list at a time, the way the game's own screens do.
+- `when` in the wrong place is told as such.
+- Zed: a mod of your own is coloured and outlined without gaps. Lists of variables, `procedure`, `function`, `record`, `screen`, `extend`, `case` and one-line `every … do` were read as mistakes in every piece that comes with UW. The extension carries the version of the release.
 - **`uw test` now plays your own missions, quests, screens and timers**, counts which of your blocks ran, and names those it did not reach with their line. It plays the same way every time; `--longer <n>` lets it play more or less.
 - Fixed: `uw test` listed errors in your own screens as the game's.
 - `uw check`, `uw build` and `uw play` no longer read an unchanged project again: a second check takes about a second. The cache is in the project's `target/uw-cache/`, can be deleted at any time, and `UW_NO_CACHE=1` turns it off.

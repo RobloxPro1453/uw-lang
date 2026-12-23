@@ -173,11 +173,11 @@
   },
   "Hud": {
     "prefix": "hud",
-    "description": "Stays on the screen while you play.",
+    "description": "Stays on the screen in the fights you name.",
     "body": [
-      "hud ${1:PurseLine};",
+      "hud ${1:PurseLine} over ${2:LeadCharge};",
       "begin",
-      "  label '${2:{Player.gold} denars}' at (900, 700);",
+      "  label '${3:{Player.gold} denars}' at (900, 700);",
       "end;"
     ]
   },

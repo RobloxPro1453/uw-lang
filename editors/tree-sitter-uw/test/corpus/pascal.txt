@@ -1,0 +1,150 @@
+================
+What a mod of your own is made of
+================
+
+var
+  breath, courage: integer := 5;
+  names: array [1..5] of Troop;
+
+extend menu Camp;
+begin
+  option Rest 'Rest.' when breath < 5 do
+    Rest(2);
+end;
+
+function Half(much: integer): integer;
+var
+  out: integer;
+begin
+  case much of
+    1: return 0;
+  end;
+  return much div 2;
+end;
+
+record Town;
+  savings: integer;
+end;
+
+every 7 days do
+  inc(Praven.savings, Half(20) + 1);
+
+hud Breath over LeadCharge, VillageRaid;
+begin
+  bar breath from 0 to 100 at (40, 60);
+end;
+
+---
+
+(source_file
+  (pascal_vars
+    (identifier)
+    (pascal_var
+      (identifier)
+      (identifier)
+      (identifier)
+      (operator)
+      (number))
+    (pascal_var
+      (identifier)
+      (identifier)
+      (native_list
+        (number)
+        (operator)
+        (number))
+      (identifier)
+      (identifier)))
+  (pascal_card
+    (identifier)
+    (identifier)
+    (identifier)
+    (pascal_block
+      (identifier)
+      (identifier)
+      (native_field
+        (identifier)
+        (string))
+      (identifier)
+      (identifier)
+      (operator)
+      (number)
+      (identifier)
+      (native_call
+        (identifier)
+        (native_list
+          (number)))
+      (identifier)))
+  (pascal_procedure
+    (identifier)
+    (identifier)
+    (native_list
+      (identifier)
+      (identifier))
+    (identifier)
+    (pascal_vars
+      (identifier)
+      (pascal_var
+        (identifier)
+        (identifier)))
+    (pascal_block
+      (identifier)
+      (pascal_case
+        (identifier)
+        (identifier)
+        (native_field
+          (identifier)
+          (number))
+        (native_field
+          (identifier)
+          (number))
+        (identifier))
+      (identifier)
+      (identifier)
+      (identifier)
+      (number)
+      (identifier)))
+  (pascal_record
+    (identifier)
+    (identifier)
+    (pascal_var
+      (identifier)
+      (identifier))
+    (identifier))
+  (pascal_event
+    (identifier)
+    (number)
+    (identifier)
+    (identifier)
+    (pascal_does
+      (identifier)
+      (native_list
+        (identifier)
+        (identifier)
+        (native_call
+          (identifier)
+          (native_list
+            (number)))
+        (operator)
+        (number))))
+  (native_record
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (identifier)
+    (pascal_block
+      (identifier)
+      (identifier)
+      (identifier)
+      (native_field
+        (identifier)
+        (number))
+      (native_field
+        (identifier)
+        (number))
+      (native_call
+        (identifier)
+        (native_list
+          (number)
+          (number)))
+      (identifier))))

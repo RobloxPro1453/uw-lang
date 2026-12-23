@@ -49,22 +49,20 @@ begin
 
   page 'Kingdoms'
   begin
-    column width 560 left
+    label 'Who holds the most';
+    list realm in npcKingdoms by realm.townsHeld do
     begin
-      label 'Who holds the most';
-      list realm in npcKingdoms by realm.townsHeld do
-      begin
-        label '{realm.name}' at 0 under 'Kingdom';
-        label '{realm.townsHeld}' at 400 under 'Towns';
-      end;
+      label '{realm.name}' at 0 under 'Kingdom';
+      label '{realm.townsHeld}' at 400 under 'Towns';
     end;
-    column
+  end;
+
+  page 'Noted'
+  begin
+    label 'Towns you have noted';
+    list town in towns when town.noted empty 'None yet.' do
     begin
-      label 'Towns you have noted';
-      list town in towns when town.noted empty 'None yet.' do
-      begin
-        label '{town.name}';
-      end;
+      label '{town.name}';
     end;
   end;
 

@@ -24,3 +24,5 @@
 (override_declaration) @fold
 (ms_statement) @fold
 (pascal_block) @fold
+(pascal_record) @fold
+(pascal_case) @fold

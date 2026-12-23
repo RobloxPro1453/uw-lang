@@ -2844,6 +2844,14 @@
           "named": true
         },
         {
+          "type": "pascal_card",
+          "named": true
+        },
+        {
+          "type": "pascal_consts",
+          "named": true
+        },
+        {
           "type": "pascal_event",
           "named": true
         },
@@ -2852,11 +2860,23 @@
           "named": true
         },
         {
+          "type": "pascal_procedure",
+          "named": true
+        },
+        {
+          "type": "pascal_record",
+          "named": true
+        },
+        {
           "type": "pascal_talk",
           "named": true
         },
         {
           "type": "pascal_text",
+          "named": true
+        },
+        {
+          "type": "pascal_vars",
           "named": true
         },
         {
@@ -4528,7 +4548,244 @@
           "named": true
         },
         {
+          "type": "pascal_case",
+          "named": true
+        },
+        {
           "type": "pascal_field",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_card",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          }
+        ]
+      },
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "what": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_case",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_block",
+          "named": true
+        },
+        {
+          "type": "native_call",
+          "named": true
+        },
+        {
+          "type": "native_field",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "pascal_block",
+          "named": true
+        },
+        {
+          "type": "pascal_case",
+          "named": true
+        },
+        {
+          "type": "pascal_field",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_const",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": ".",
+            "named": false
+          },
+          {
+            "type": "color",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "native_list",
+            "named": true
+          },
+          {
+            "type": "number",
+            "named": true
+          },
+          {
+            "type": "operator",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_consts",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "pascal_const",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_does",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
           "named": true
         },
         {
@@ -4548,6 +4805,18 @@
         "types": [
           {
             "type": "pascal_block",
+            "named": true
+          },
+          {
+            "type": "pascal_does",
+            "named": true
+          },
+          {
+            "type": "pascal_if",
+            "named": true
+          },
+          {
+            "type": "pascal_loop",
             "named": true
           }
         ]
@@ -4571,6 +4840,10 @@
         },
         {
           "type": "operator",
+          "named": true
+        },
+        {
+          "type": "pascal_vars",
           "named": true
         }
       ]
@@ -4630,6 +4903,232 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "pascal_if",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_block",
+          "named": true
+        },
+        {
+          "type": "native_call",
+          "named": true
+        },
+        {
+          "type": "native_field",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "pascal_block",
+          "named": true
+        },
+        {
+          "type": "pascal_does",
+          "named": true
+        },
+        {
+          "type": "pascal_if",
+          "named": true
+        },
+        {
+          "type": "pascal_loop",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_loop",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_block",
+          "named": true
+        },
+        {
+          "type": "native_call",
+          "named": true
+        },
+        {
+          "type": "native_field",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "pascal_block",
+          "named": true
+        },
+        {
+          "type": "pascal_does",
+          "named": true
+        },
+        {
+          "type": "pascal_if",
+          "named": true
+        },
+        {
+          "type": "pascal_loop",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_procedure",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "pascal_block",
+            "named": true
+          }
+        ]
+      },
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "pascal_vars",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_record",
+    "named": true,
+    "fields": {
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "pascal_var",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -4725,6 +5224,89 @@
       "types": [
         {
           "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_var",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": ".",
+            "named": false
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "native_list",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "color",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "native_list",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_vars",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "pascal_var",
           "named": true
         }
       ]
@@ -5397,6 +5979,14 @@
           "named": true
         },
         {
+          "type": "pascal_card",
+          "named": true
+        },
+        {
+          "type": "pascal_consts",
+          "named": true
+        },
+        {
           "type": "pascal_event",
           "named": true
         },
@@ -5405,11 +5995,23 @@
           "named": true
         },
         {
+          "type": "pascal_procedure",
+          "named": true
+        },
+        {
+          "type": "pascal_record",
+          "named": true
+        },
+        {
           "type": "pascal_talk",
           "named": true
         },
         {
           "type": "pascal_text",
+          "named": true
+        },
+        {
+          "type": "pascal_vars",
           "named": true
         },
         {

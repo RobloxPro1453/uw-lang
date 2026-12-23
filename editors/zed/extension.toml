@@ -1,6 +1,6 @@
 id = "uw-lang"
 name = "UW"
-version = "0.1.0"
+version = "0.4.0"
 schema_version = 1
 authors = ["UW"]
 description = "UW (universal_warband) language support: syntax highlighting, outline, brackets and the `uw lsp` language server"

@@ -1669,6 +1669,7 @@ impl Screen {
 pub(super) fn lay(file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
     let mut out = text.to_owned();
     let mut made = Vec::new();
+    let mut over: Vec<(String, String)> = Vec::new();
     let mut at = 0;
     for (n, line) in text.split_inclusive('\n').enumerate() {
         let start = at;
@@ -1681,13 +1682,42 @@ pub(super) fn lay(file: &Path, text: &str) -> Result<(String, Vec<Made>), Error>
         if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
             return wrong(n + 1, format!("the name of a `{head}` begins with a large letter: `{head} {};`", camel(&snake(name), true)));
         }
-        let begin = 2 + usize::from(is(pieces.get(2), ";"));
+        let mut begin = 2;
+        let mut fights: Vec<(String, usize)> = Vec::new();
+        if low(pieces.get(2)) == "over" {
+            if *head != "hud" {
+                return wrong(n + 1, format!("only a `hud` lies over a fight; a `{head}` is opened: `{name}.start;`"));
+            }
+            loop {
+                let Some(fight) = pieces.get(begin + 1).and_then(word) else {
+                    return wrong(n + 1, format!("say which fights it lies over: `hud {name} over LeadCharge;`"));
+                };
+                let line = pieces[begin + 1].line;
+                // the game shows one at a time: the two would take turns every frame
+                if let Some((_, other)) = over.iter().find(|(there, _): &&(String, String)| *there == snake(fight)) {
+                    return wrong(line, format!("`{other}` lies over {fight} already, and the game shows one at a time; put what both show into one `hud`"));
+                }
+                over.push((snake(fight), name.to_owned()));
+                fights.push((fight.to_owned(), line));
+                begin += 2;
+                if !is(pieces.get(begin), ",") {
+                    break;
+                }
+            }
+        }
+        begin += usize::from(is(pieces.get(begin), ";"));
         let Some(past) = Some(begin).filter(|_| low(pieces.get(begin)) == "begin").and_then(|_| past(&pieces, begin)) else {
             return wrong(n + 1, format!("what is on `{name}` stands between `begin` and `end;` below this"));
         };
         let mut reader = Reader { text, pieces: &pieces, n: begin + 1, end: past - 1, list: false };
         let screen = reader.screen(name.to_owned(), n + 1, *head == "hud")?;
-        let (written, lines) = screen.write();
+        let (mut written, mut lines) = screen.write();
+        for (fight, line) in fights {
+            // whatever the game shows meanwhile closes it, so it comes back by itself; the orders come first
+            let kept = format!("extend mission {fight};\nbegin\nevery frame when not game.isPresentationActive({name}) and not game.isPresentationActive(presentation.battle) do\n{name}.start;\nend;\n");
+            lines.extend(std::iter::repeat_n(line, kept.lines().count()));
+            written.push_str(&kept);
+        }
         blank(&mut out, start..pieces[past - 1].at.end + usize::from(is(pieces.get(past), ";")));
         made.push(Made {
             card: format!("{head} {name}"),
@@ -1756,6 +1786,20 @@ mod tests {
         let made = one("hud Clock;\nbegin\n  label '{hours}' color yellow;\n  every 2 seconds do\n    Look;\nend;\n");
         assert!(made.text.contains("flags := [readOnly, manualEndOnly];") && !made.text.contains("escape") && !made.text.contains("backgroundMesh"), "{}", made.text);
         assert!(made.text.contains("0xFFE040") && made.text.contains("global.clockEvery0 := uiNow + (2) * 1000;"));
+    }
+
+    #[test]
+    fn a_hud_stays_over_the_fights_it_names() {
+        let made = one("hud Breath over LeadCharge,\n  VillageRaid;\nbegin\n  bar breath from 0 to 100;\nend;\n");
+        assert_eq!(made.text.matches("Breath.start;").count(), 2, "{}", made.text);
+        assert!(made.text.contains("extend mission VillageRaid;\nbegin\nevery frame when not game.isPresentationActive(Breath)"), "{}", made.text);
+        let lines = made.lines.unwrap();
+        assert_eq!((lines.len(), lines.last()), (made.text.lines().count(), Some(&2)));
+        assert!(!one("hud Breath;\nbegin\n  label 'A';\nend;\n").text.contains("extend"));
+        assert!(error("screen Book over LeadCharge;\nbegin\n  label 'A';\nend;\n").contains("only a `hud`"));
+        assert!(error("hud A over ;\nbegin\n  label 'A';\nend;\n").contains("which fights"));
+        let two = "hud A over LeadCharge;\nbegin\n  label 'A';\nend;\nhud B over LeadCharge;\nbegin\n  label 'B';\nend;\n";
+        assert!(error(two).contains("one at a time"));
     }
 
     #[test]

@@ -211,7 +211,7 @@ Zed belgesindeki yayın akışı ve ön koşullar:
   iletilen PR eklentiyi `extensions/<eklenti-id>` altında alt modül (HTTPS adres, dal
   üzerindeki commit) olarak ekler. `extension.toml` depo kökünde değilse PR'daki
   `extensions.toml` girdisinde `path` alt klasörü gösterir; bu depo için `path = "editors/zed"`.
-  Girdideki `version`, `extension.toml` içindeki `version` ile aynı olmalıdır (`0.1.0`).
+  Girdideki `version`, `extension.toml` içindeki `version` ile aynı olmalıdır (`0.4.0`).
 - Eklenti kimliği kebab-case olmalı, `zed` ya da `extension` kelimelerini içermemeli ve
   sağladığı dili göstermelidir: `uw-lang`.
 - Dil sunucusu eklentiye gömülmez; kullanıcının ortamından (PATH) bulunur. UW eklentisi bunu

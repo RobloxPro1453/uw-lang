@@ -5,27 +5,28 @@ camp
 pick "Open the ledger"
 expect text "Held by"
 expect no text "Who holds the most"
-# 1 to 3 are the tabs, 4 is Done: 5 is what can be clicked in the first row
+# 1 to 4 are the tabs, 5 is Done: 6 is what can be clicked in the first row
 pick "Kingdoms"
 expect text "Who holds the most"
-expect text "None yet."
 expect no text "Held by"
+pick "Noted"
+expect text "None yet."
 pick "Towns"
-5
+6
 expect text "Noted: 1"
-pick "Kingdoms"
+pick "Noted"
 expect no text "None yet."
 expect text "Uxkhal"
 pick "Done"
 expect menu = camp
 pick "Open the ledger"
 expect text "Held by"
-# what is written and pulled on the third page is shown at once
+# what is written and pulled on the last page is shown at once
 pick "Your notes"
 expect text "You wrote: Nothing yet."
-put 4 Sell the salt in Tihr
+put 5 Sell the salt in Tihr
 expect text "You wrote: Sell the salt in Tihr"
-put 5 0
+put 6 0
 expect text "less wealth than 0: 0"
-put 5 100
+put 6 100
 expect text "less wealth than 100: 22"

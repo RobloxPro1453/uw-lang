@@ -16,7 +16,7 @@ pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
 
-pub use cards::unwatched;
+pub use cards::{unopened, unwatched};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 

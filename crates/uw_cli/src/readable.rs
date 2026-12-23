@@ -507,6 +507,9 @@ pub fn write_sums(dir: &Path, text: &str) -> Result<(), String> {
 pub struct Project<'a> {
     atlas: &'a Atlas,
     native: Native<'a>,
+    /// the game without what the project adds and without what a modder is told, as `uw new` wrote it: its own code
+    /// says things nobody should write
+    bare: std::sync::OnceLock<Native<'a>>,
     /// the kit's schemas, with the types this text shows (`project_ty`)
     schemas: Vec<Schema>,
     /// the game's code
@@ -554,7 +557,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(&blocks), blocks, kept: None, entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), slips: Default::default(), avoid: Default::default(), extended: Default::default() })
+        Ok(Project { atlas, native, bare: Default::default(), schemas, paths: block_paths(&blocks), blocks, kept: None, entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), slips: Default::default(), avoid: Default::default(), extended: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -933,16 +936,24 @@ impl<'a> Project<'a> {
         })
     }
 
+    fn bare(&self) -> &Native<'a> {
+        if !self.native.is_strict() {
+            return &self.native;
+        }
+        self.bare.get_or_init(|| native_with(self.atlas, &self.blocks).expect("the project has the game's operations"))
+    }
+
     fn print_with(&self, schema: &Schema, entry: &Entry, together: bool) -> (String, Exact) {
         let script = (schema.table == "scripts").then_some(entry.name.as_deref()).flatten();
         let blocks = self.blocks_of(&schema.table, entry.index);
         let reads = together.then(|| self.reads());
-        let mut printer = Printer { native: &self.native, entry, table: &schema.table, blocks, script, reads, exact: Exact::default(), shared: HashMap::new() };
+        let mut printer = Printer { native: self.bare(), entry, table: &schema.table, blocks, script, reads, exact: Exact::default(), shared: HashMap::new() };
         printer.share();
         let shared = printer.shared.clone();
         let text = form::print(self.atlas, schema, entry, blocks, &mut printer);
         // the texts of a menu and its options say the names too
         let text = if shared.is_empty() { text } else { mentions(&text, |reg| shared.get(&reg).cloned()) };
+        printer.exact.own = std::sync::Arc::new(text.lines().map(|line| line.trim().to_owned()).collect());
         printer.exact.registers = reads.map(|reads| reads.registers.clone());
         (text, printer.exact)
     }
