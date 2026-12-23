@@ -61,7 +61,7 @@ begin
     Town.jump;
   end;
 
-  option TalkHimDown 'Let Runa speak to him.' when runaTrust > 0 do
+  option TalkHimDown 'Let Runa speak to him.' when Player.charisma >= 10 do
   begin
     message('Nobody knows what she said to him. He gives it away.');
     RunasHammer.finish;

@@ -71,7 +71,7 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 
 ## 4. Design rules
 
-0. **A Pascal project (`native_text = 4`) is built without the kit.** `uw_decomp/src/txt/write.rs` writes the game's `.txt` files from the records; `UW_WITH_KIT=1` still runs the kit's own steps, to compare the two. The rules on the kit below are for the other kinds of project.
+0. **A Pascal project (`native_text = 4`) is built without the kit.** `uw_decomp/src/txt/write.rs` writes the game's `.txt` files from the records; `UW_WITH_KIT=1` still runs the kit's own steps, to compare the two. The rules on the kit below are for the other kinds of project. What the project was last read as is kept in its `target/uw-cache/` (`uw_cli/src/kept.rs`), keyed by the content of every project file, the atlas and the program itself; `UW_NO_CACHE=1` reads everything anew.
 1. **The kit is read-only.** The Module System folder is never written; builds run in a fresh staging copy.
 2. **Native plus difference, deterministic.** Records the modder did not touch stay byte-identical to Native. The same input yields the same output on every machine.
 3. **Save-game safety.** Slot numbers for object fields (for example `var agent.stamina`) are locked in `slots.lock`. The file only grows; the number of a deleted field is not reused. Since A0 (2026-12-02) fields start above the kit's own slot ranges (`kit-meta/slot_bases.toml`), registers come from Native-free pools (`kit-meta/registers.toml`) and lists live on the hidden troop `trp_uwstore`; lock format 2 is ROADMAP B1.4. Since C1.4 `slots.lock` also has a `[modules]` table (file path to engine-name part, so a module keeps its script and global names); `uw rename module <old> <new>` moves a file together with its entry.

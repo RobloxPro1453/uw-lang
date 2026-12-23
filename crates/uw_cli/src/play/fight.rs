@@ -124,6 +124,9 @@ impl Play {
             fights: false,
         });
         self.listen();
+        if let Some(name) = self.world.names.get("mission_templates").and_then(|names| names.get(mission)).cloned() {
+            self.did(&name);
+        }
         let vm = self.vm();
         vm.agents.clear();
         vm.agent_states.clear();
@@ -342,7 +345,7 @@ impl Play {
             if trigger.delay > 0.0 {
                 self.fight_mut().clocks[at].due = Some(now + trigger.delay);
             } else {
-                self.run(&trigger.name, &trigger.consequence);
+                self.does(&trigger.name, &trigger.consequence);
             }
         }
         self.now.vm.trigger_result
@@ -357,7 +360,7 @@ impl Play {
             if let Some(due) = clock.due {
                 if due <= now {
                     self.fight_mut().clocks[at].due = None;
-                    self.run(&trigger.name, &trigger.consequence);
+                    self.does(&trigger.name, &trigger.consequence);
                 }
                 continue;
             }
@@ -372,7 +375,7 @@ impl Play {
                 if trigger.delay > 0.0 {
                     self.fight_mut().clocks[at].due = Some(now + trigger.delay);
                 } else {
-                    self.run(&trigger.name, &trigger.consequence);
+                    self.does(&trigger.name, &trigger.consequence);
                 }
             }
         }
@@ -595,6 +598,9 @@ impl Play {
                 }
             }
             self.sides();
+            self.over_the_scene();
+            let there = self.now.vm.agents.len() as u64;
+            self.toil(500 + there * there / 4);
             let now = self.fight_mut().ms;
             if self.now.vm.v09.mission_finished && self.fight_mut().ends.is_none() {
                 self.fight_mut().ends = Some(now + self.now.vm.v09.finish_mission_delay.unwrap_or(0).max(0) * 1000);
@@ -607,9 +613,18 @@ impl Play {
         false
     }
 
+    /// A `hud` or another screen of the mod that a mission opened lives as long as the scene does.
+    fn over_the_scene(&mut self) {
+        let Some(id) = self.now.vm.current_presentation.filter(|id| self.now.vm.presentations.contains_key(id)) else { return };
+        let name = self.drawn_name(id);
+        self.did(&name);
+        self.run_with(&name, |vm| vm.presentation_frame(FRAME).map(|()| true));
+    }
+
     /// The mission ended by itself.
     fn over_fight(&mut self) {
         let Screen::Scene { menu, .. } = self.now.screen.clone() else { return };
+        self.vm().close_presentation();
         let line = self.standing();
         self.say(line);
         self.clear_fight();
@@ -652,6 +667,7 @@ impl Play {
         if self.now.fight.is_none() {
             return;
         }
+        self.vm().close_presentation();
         self.sides();
         let vm = self.vm();
         let player = vm.v09.players.get(&0).map_or(-1, |player| player.agent_id);

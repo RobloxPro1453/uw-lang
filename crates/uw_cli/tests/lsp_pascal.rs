@@ -251,7 +251,14 @@ fn what_can_stand_here(editor: &mut Editor) {
     assert_eq!((&days["textEdit"]["newText"], &days["detail"]), (&json!("days := ${1:10};"), &json!("how long there is time for it")));
     editor.offers(&card("quest FindIt"), "group := |", &["AllQuests"]);
     editor.offers(&card("menu Gate"), "|", &["option", "text", "on open"]);
-    editor.offers(&card("screen Ledger"), "|", &["label", "button", "list"]);
+    editor.offers(&card("screen Ledger"), "|", &["label", "button", "heading", "column"]);
+    for (typed, wanted) in [("li|", "list"), ("ro|", "row"), ("pa|", "page"), ("pa|", "panel"), ("on o|", "open")] {
+        editor.offers(&card("screen Ledger"), typed, &[wanted]);
+    }
+    let on = |line: &str| card("screen Ledger").replace("  // here", &format!("  {line}"));
+    editor.offers(&on("page 'One'\n  begin\n    column\n    begin\n      // here\n    end;\n  end;"), "pan|", &["panel"]);
+    editor.offers(&on("list place in towns // here"), "|", &["by", "empty"]);
+    editor.offers(&on("list place in towns do\n  begin\n    label 'A' // here\n  end;"), "un|", &["under"]);
     editor.offers(&card("talk start"), "|", &["say", "reply", "when"]);
     editor.offers(&card("mission Raid"), "|", &["every", "every frame"]);
     editor.offers(&card("mission Raid"), "on after|", &["afterMissionStart"]);
@@ -423,6 +430,10 @@ var
 screen Book;
 begin
   label 'Read.' at (50, 600);
+  panel
+  begin
+    label 'More.';
+  end;
 end;
 
 every 7 days do
@@ -448,13 +459,13 @@ begin
 end;
 ";
     assert_eq!(editor.write("words.uw", text), []);
-    for (mark, wanted) in [("scr|een Book", "A page of your own"), ("ev|ery 7", "again and again"), ("home: To|wn", "a place on the map"), ("la|bel", "Words on a screen"), ("motto: te|xt", "Words between"), ("go|to questions", "What people say")] {
+    for (mark, wanted) in [("scr|een Book", "A page of your own"), ("ev|ery 7", "again and again"), ("home: To|wn", "a place on the map"), ("la|bel", "Words on a screen"), ("pan|el", "A frame behind"), ("motto: te|xt", "Words between"), ("go|to questions", "What people say")] {
         let told = editor.at("hover", "words.uw", text, mark, json!({}))["result"]["contents"]["value"].clone();
         let told = told.as_str().unwrap_or_else(|| panic!("nothing is said of {mark}"));
         assert!(told.contains(wanted), "{mark}: {told}");
     }
     let found = editor.at("definition", "words.uw", text, "goto quest|ions", json!({}))["result"].clone();
-    assert_eq!(found[0]["range"]["start"]["line"], 21, "{found}");
+    assert_eq!(found[0]["range"]["start"]["line"], 25, "{found}");
     let named = editor.at("rename", "words.uw", text, "goto quest|ions", json!({ "newName": "again" }))["result"]["changes"].clone();
     assert_eq!(named.as_object().and_then(|all| all.values().next()).and_then(Value::as_array).map(Vec::len), Some(2), "{named}");
     // everything that is offered is said in English

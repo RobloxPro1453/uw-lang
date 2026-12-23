@@ -325,6 +325,50 @@ end;
 
 Aynı anda en çok iki liste görünebilir. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
 
+Uzun yazı, çevresine bir çerçeve ve yazılacak bir kutu:
+
+```uw
+var
+  watchword: text := 'Pay your debts.';
+  daring: integer := 30;
+
+function Advice: text;
+begin
+  if daring > 60 then
+    return 'Ride out at dawn.';
+  return 'Stay behind the walls.';
+end;
+
+screen Creed;
+begin
+  background := CbUiMain;
+
+  panel width 600
+  begin
+    heading 'What you live by';
+    label 'A lord is remembered for his words as much as for his deeds. Write down yours, and say how daring you are.' width 540;
+    edit watchword;
+    slider daring from 0 to 100;
+    label Advice;
+    label 'It is said of you: {watchword}' width 540 height 60;
+  end;
+
+  button 'Done' do
+    close;
+end;
+```
+
+- `panel begin … end;` içindekilerin arkasına çerçeve çizer; yer kadar ya da `width 600` enindedir, `color silver` zeminidir.
+- `heading` daha büyük bir `label`dır.
+- `label '…' width 540` alt satırdan devam eder. `height 60` ile boyu bundan fazla olmaz, uzun yazı kayar.
+- `edit watchword;` oyuncuya modun bir `text` değişkenini, `edit Player.name;` bir adı yazdırır. Ekran açıldığında ne varsa
+  onu gösterir.
+- `background := …;` her şeyin arkasındaki resimdir. `LoadWindow` (bir şey demezsen) ve `CbUiMain` bütün ekran içindir;
+  ötekiler kendi boylarında çizilir.
+
+Açık ekrandaki her şey değişkenlerini kendiliğinden izler: yazı, renk, ipucu, yer, resim. Resim değişince ekran baştan
+kurulur, içindeki liste başa döner. Yalnız `choice`un yazıları değişemez; o da söylenir.
+
 ## Yeni şeyler
 
 ```uw
@@ -544,6 +588,30 @@ expect text "The whole of Suno"
 | `expect text "…"`, `expect no text "…"` | ekranda ne yazdı |
 | `expect option "…"`, `expect no option "…"` | ne seçilebiliyor |
 | `expect menu = Ad` | neredesin |
+
+Sonra robot kendi başına oynar. Her seçimi yapar, her konuşmaya cevap verir, ekranlarındaki her şeyi kullanır,
+görevlerinde sordukları tuşlarla dövüşür, işlerini başlatıp bitirir, günleri geçirir. En sonunda sayar:
+
+```
+  mill.uw: line 48
+    what happens every 24 hours: something is divided by zero
+    to see it, in `uw play`:
+      menu camp
+      2   # Borrow 100 denars.
+      wait 1 days
+
+What you wrote, and how much of it the robot reached:
+  options          3 of 4
+  quests           3 of 3
+  timers           1 of 1
+
+Yours, but not reached (nothing led there, or its condition never held), so nothing is known of it:
+  mill.uw: line 32: option NeverThere 'Nobody sees this.' when owed = 7 do
+```
+
+"Reached" o kodun çalıştığını söyler, istediğini yaptığını değil: onu yalnız `expect` satırları gösterir. Robotun
+ulaşamadığı yere sen bir `.play` dosyasıyla ulaşabilirsin. Her seferinde aynı biçimde oynar; `uw test --longer 3` üç kat
+uzun oynatır.
 
 `uw test`in *Not verified* altında saydıkları oyunun dışında bir şey yapmaz: onlara oyunun içinde bak.
 

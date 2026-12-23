@@ -8,6 +8,8 @@
 # what    what happens; `{0}` is the name in the modder's code
 # instead what to write
 #
+# fewest  for "value-missing": what works with fewer values than its signature has
+#
 # None of this was tried in the running game here: `sure` says where it comes from.
 
 [[trap]]
@@ -251,3 +253,36 @@ sure = "native"
 source = "menus custom_battle_end, lost_tavern_duel, town"
 what = "the game's own menus ask about the fighters of the battle that just ended"
 instead = ""
+
+[[trap]]
+id = "value-missing"
+level = "error"
+sure = "always"
+source = "the signatures of header_operations.py; `fewest`: counted over the kit's module files and 120 files of released mods, the habit of many (`jump_to_scene` 2752 times with one value), not a slip"
+what = "a value is missing: this takes {0}"
+instead = "write the missing ones between the `( )`"
+
+[trap.fewest]
+add_visitors_to_current_scene = 3
+agent_deliver_damage_to_agent = 2
+agent_get_ammo = 2
+agent_set_attack_action = 2
+agent_set_scripted_destination = 2
+agent_set_scripted_destination_no_attack = 2
+change_screen_equip_other = 0
+create_slider_overlay = 2
+cur_tableau_add_point_light = 4
+cur_tableau_add_sun_light = 4
+dialog_box = 1
+finish_mission = 0
+jump_to_scene = 1
+mission_cam_set_mode = 1
+multiplayer_find_spawn_point = 3
+particle_system_emit = 2
+party_upgrade_with_xp = 2
+player_set_gold = 2
+spawn_horse = 1
+spawn_item = 1
+team_set_order_listener = 2
+tutorial_box = 1
+tutorial_message = 1

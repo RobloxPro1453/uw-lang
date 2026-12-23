@@ -39,6 +39,7 @@ impl Play {
         let Some(id) = self.now.vm.current_presentation else { return };
         let world = Rc::clone(&self.world);
         let name = world.names.get("presentations").and_then(|names| names.get(id as usize)).cloned().unwrap_or_default();
+        self.did(&name);
         let hears = self.now.vm.presentations.get(&id).is_some_and(|triggers| !triggers.on_event_state_change.is_empty());
         let mut parts = Vec::new();
         let mut said = |all: Vec<&Overlay>, play: &Play| {
@@ -47,6 +48,10 @@ impl Play {
             let (mut lines, mut line) = (Vec::new(), String::new());
             let mut up = None;
             for one in all {
+                // the frame and the ground of a panel are no pictures of anything
+                if one.kind == "mesh" && play.world.names.get("meshes").and_then(|names| names.get(one.mesh as usize)).is_some_and(|name| name.ends_with("white_plane")) {
+                    continue;
+                }
                 let text = play.shown(&one.text).replace('\n', "\n   ");
                 let what = match one.kind.as_str() {
                     "check_box" => if one.value == 1 { "[x]" } else { "[ ]" }.to_owned(),
@@ -119,7 +124,7 @@ impl Play {
         }
     }
 
-    fn drawn_name(&self, id: i64) -> String {
+    pub(super) fn drawn_name(&self, id: i64) -> String {
         self.world.names.get("presentations").and_then(|names| names.get(id as usize)).cloned().unwrap_or_default()
     }
 

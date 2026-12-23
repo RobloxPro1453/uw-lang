@@ -79,7 +79,7 @@ pub fn base_mode(dir: &Path) -> Result<BaseMode, String> {
 }
 
 /// One table's mixed-load tally.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TableReport {
     /// Locked records read from the folder (dumped subset).
     pub dumped: usize,
@@ -91,7 +91,7 @@ pub struct TableReport {
 
 /// What one mixed load did, per table and in total; `changed` is the record-level diff
 /// against Native (the G6 check: with one menu dumped and edited, only that menu differs).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MixedReport {
     /// True when `base = "native"` selected the filling loader.
     pub mixed: bool,
@@ -124,7 +124,7 @@ impl MixedReport {
 }
 
 /// One record that differs from (or is not in) Native, by table position.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChangedRecord {
     pub table: String,
     /// The atlas id at that index; `None` for an appended new record (it has no atlas entry).

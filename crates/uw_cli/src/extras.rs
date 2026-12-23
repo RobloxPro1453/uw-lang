@@ -93,8 +93,18 @@ fn read(dir: &Path) -> Result<Extras, String> {
     Ok(Sources::open(dir, &files).extras.clone())
 }
 
+/// What the project in this folder was last kept with ([`crate::kept`]), when it was taken from there.
+static KEPT: std::sync::Mutex<Option<(PathBuf, Extras)>> = std::sync::Mutex::new(None);
+
+pub fn remember(kept: Option<(PathBuf, Extras)>) {
+    *KEPT.lock().unwrap_or_else(|last| last.into_inner()) = kept;
+}
+
 /// [`read`], from what the build has just checked when nothing else was read since.
-fn checked(dir: &Path) -> Result<Extras, String> {
+pub fn checked(dir: &Path) -> Result<Extras, String> {
+    if let Some((_, extras)) = KEPT.lock().unwrap_or_else(|last| last.into_inner()).as_ref().filter(|(of, _)| of == dir) {
+        return Ok(extras.clone());
+    }
     let mut files = Vec::new();
     crate::readable::uw_files(dir, &mut files)?;
     Sources::last(dir, &files).map_or_else(|| read(dir), |sources| Ok(sources.extras.clone()))

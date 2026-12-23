@@ -11,11 +11,34 @@ use super::read::is_temp;
 use super::{Arg, Native, Op, REG0, REGISTERS};
 
 /// A text register (`s4`), a number register (`reg4`) or a position register (`pos4`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(into = "i64", from = "i64")]
 pub enum Reg {
     Text(i64),
     Number(i64),
     Position(i64),
+}
+
+/// One number for each, as thousands of them are kept.
+impl From<Reg> for i64 {
+    fn from(reg: Reg) -> i64 {
+        match reg {
+            Reg::Text(n) => n * 3,
+            Reg::Number(n) => n * 3 + 1,
+            Reg::Position(n) => n * 3 + 2,
+        }
+    }
+}
+
+impl From<i64> for Reg {
+    fn from(kept: i64) -> Reg {
+        let n = kept.div_euclid(3);
+        match kept.rem_euclid(3) {
+            0 => Reg::Text(n),
+            1 => Reg::Number(n),
+            _ => Reg::Position(n),
+        }
+    }
 }
 
 /// Where the values of `{…}` go: registers no Native text of one line reaches for together with them.
@@ -481,6 +504,7 @@ fn passes(native: &Native, setter: &Op, reg: Reg, op: &Op) -> bool {
 /// Which registers Native's blocks count on.
 #[derive(Debug, Default)]
 #[cfg_attr(test, derive(PartialEq))]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Registers {
     /// script -> what it reads that it did not set itself
     needs: HashMap<String, HashSet<Reg>>,

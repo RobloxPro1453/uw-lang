@@ -19,7 +19,7 @@ const FROM: i64 = 1000;
 const NEAR: i64 = 300;
 
 /// One field, or list, and its place.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Kept {
     /// `party`, or [`MOD`]
     pub of: String,

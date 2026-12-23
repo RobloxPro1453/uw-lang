@@ -29,10 +29,12 @@ use uw_sim::host::{takes_string, Host, PartyTemplate};
 use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
 
 pub mod balance;
+mod blocks;
 mod drawn;
 mod fight;
 mod map;
 pub mod robot;
+mod tour;
 
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
 
@@ -212,6 +214,10 @@ struct Log {
     said: BTreeSet<usize>,
     /// Choices of menus that were made: `mnu_camp option rest`.
     picked: BTreeSet<String>,
+    /// Triggers that ran to their end, scenes entered and screens shown.
+    did: BTreeSet<String>,
+    /// How much was done: operations run, and what other work is worth in them.
+    work: u64,
 }
 
 fn text(value: Option<&Json>) -> String {
@@ -806,6 +812,7 @@ impl Play {
         };
         let steps = self.now.vm.steps;
         if let Some(log) = &mut self.log {
+            log.work += steps as u64 + 50;
             match log.records.get_mut(record) {
                 Some(most) => *most = steps.max(*most),
                 None => drop(log.records.insert(record.to_owned(), steps)),
@@ -813,6 +820,26 @@ impl Play {
         }
         self.news();
         held
+    }
+
+    /// Runs what a trigger does. One that was stopped by a condition at its beginning did nothing.
+    fn does(&mut self, trigger: &str, ops: &Block) {
+        if self.run(trigger, ops) {
+            self.did(trigger);
+        }
+    }
+
+    fn did(&mut self, what: &str) {
+        if let Some(log) = self.log.as_mut().filter(|log| !log.did.contains(what)) {
+            log.did.insert(what.to_owned());
+        }
+    }
+
+    /// Work that is no operation of a script, for who counts it.
+    fn toil(&mut self, work: u64) {
+        if let Some(log) = &mut self.log {
+            log.work += work;
+        }
     }
 
     /// A line of talk was said.
@@ -980,6 +1007,7 @@ impl Play {
         };
         self.listen();
         self.now.screen = Screen::Menu { id, options: Vec::new() };
+        self.did(&menu.name);
         self.run(&menu.name, &menu.opening);
         if !self.follow(None, false, depth) {
             self.show_menu();
@@ -1162,7 +1190,7 @@ impl Play {
         self.vm().v09.main_hero_fallen_flag = outcome == "lose";
         for trigger in mission.and_then(|id| world.missions.get(id)).into_iter().flat_map(|m| &m.triggers) {
             if trigger.condition.iter().any(|op| waits_for.contains(&op.name.as_str()) && !op.neg) && self.run(&trigger.name, &trigger.condition) {
-                self.run(&trigger.name, &trigger.consequence);
+                self.does(&trigger.name, &trigger.consequence);
             }
         }
         self.vm().v09.main_hero_fallen_flag = false;
@@ -1274,7 +1302,7 @@ impl Play {
 
     fn fire(&mut self, name: &str, ops: &Block) {
         self.listen();
-        self.run(name, ops);
+        self.does(name, ops);
         self.follow(None, true, 0);
     }
 
@@ -1304,7 +1332,7 @@ impl Play {
         self.listen();
         // ti_on_party_encounter (header_triggers.py)
         for trigger in world.triggers.iter().filter(|t| t.check == -6.0) {
-            self.run(&trigger.name, &trigger.consequence);
+            self.does(&trigger.name, &trigger.consequence);
         }
         // "called from the game engine whenever player party encounters another party" (module_scripts.py)
         self.call("game_event_party_encounter", &[party, -1]);
@@ -1334,7 +1362,7 @@ impl Play {
         if let Some(n) = word.strip_prefix("reg").and_then(|n| n.parse::<usize>().ok()).filter(|n| *n < 128) {
             return Ok(self.now.vm.regs[n]);
         }
-        let tables = ["troops", "parties", "factions", "quests", "items", "menus", "scenes", "strings", "party_templates", "skills"];
+        let tables = ["troops", "parties", "factions", "quests", "items", "menus", "scenes", "strings", "party_templates", "skills", "presentations"];
         self.world.find(word, &tables).map(|(_, id)| id)
     }
 
@@ -1891,36 +1919,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(parsed)
 }
 
-/// What the tables were made from: every project file's path, size and time, the atlas and this program.
-fn stamp(dir: &Path, atlas: Option<&Path>) -> Option<String> {
-    use std::hash::{Hash, Hasher};
-    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                if entry.file_name() != "target" {
-                    walk(&entry.path(), found)?;
-                }
-            } else {
-                found.push(entry.path());
-            }
-        }
-        Ok(())
-    }
-    let mut files = Vec::new();
-    walk(dir, &mut files).ok()?;
-    files.sort();
-    files.push(atlas?.to_owned());
-    files.push(std::env::current_exe().ok()?);
-    let mut hash = std::hash::DefaultHasher::new();
-    for file in files {
-        let about = std::fs::metadata(&file).ok()?;
-        (file, about.len(), about.modified().ok()?).hash(&mut hash);
-    }
-    Some(format!("{:016x}", hash.finish()))
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
 struct Tables {
     records: BTreeMap<String, Vec<Json>>,
     /// Where each record is written.
@@ -1932,18 +1930,7 @@ struct Tables {
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
 fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String> {
     use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
-    let atlas_file = atlas.clone().or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from)).or_else(crate::find_atlas);
     let (atlas, schemas) = project_atlas(dir, atlas)?;
-    // Reading a whole module takes far longer than playing it, so the tables of an unchanged project are kept.
-    let kept = dir.join("target").join("uw-play").join("tables.json");
-    let stamp = stamp(dir, atlas_file.as_deref());
-    if let (Some(stamp), Ok(text)) = (&stamp, std::fs::read_to_string(&kept))
-        && let Some((first, rest)) = text.split_once('\n')
-        && first == stamp
-        && let Ok(tables) = serde_json::from_str(rest)
-    {
-        return Ok((atlas, tables));
-    }
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
     let (mut records, owners, _, lords, report) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
@@ -1951,12 +1938,7 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
-    let tables = Tables { records, places: report.places, vars: report.vars };
-    // only a speed-up: a folder that cannot be written to is no reason to stop
-    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&tables)) {
-        let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
-    }
-    Ok((atlas, tables))
+    Ok((atlas, Tables { records, places: report.places, vars: report.vars }))
 }
 
 /// A game that has just begun.
@@ -1995,21 +1977,32 @@ fn cmd_here(args: &[String]) -> ExitCode {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
+    uw_atlas::pace::mark("the tables are final");
     let mut theirs = Theirs { records: robot::Mine::of(&atlas, &records).records, old: BTreeSet::new(), missed: BTreeSet::new() };
     if theirs.records.contains("script_game_start") {
         // what the game's own part of it does wrong, it does without the mod too
-        let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
-        let game = begin(world, vm, true).now.vm.host;
-        if let Some(game) = game {
-            theirs.missed = game.unmodelled.values().chain(game.recorded.values()).flatten().cloned().collect();
-            theirs.old = game.problems.into_iter().map(|p| (p.record, p.message)).collect();
+        let (place, name) = (crate::kept::of_the_game(&args.dir), format!("begun-{}.json", args.seed));
+        if let Some((missed, old)) = place.as_ref().and_then(|place| place.last(&name)) {
+            (theirs.missed, theirs.old) = (missed, old);
+        } else {
+            let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
+            if let Some(game) = begin(world, vm, true).now.vm.host {
+                theirs.missed = game.unmodelled.values().chain(game.recorded.values()).flatten().cloned().collect();
+                theirs.old = game.problems.into_iter().map(|p| (p.record, p.message)).collect();
+            }
+            if let Some(place) = place {
+                place.keep(&name, &(&theirs.missed, &theirs.old));
+            }
         }
     }
+    uw_atlas::pace::mark("what the game does by itself is known");
     let (mut world, vm) = load(atlas, &records, args.seed, args.strict);
     world.vars = vars;
+    uw_atlas::pace::mark("the world is there");
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
     let mut play = begin_for(Some(theirs), world, vm, false);
+    uw_atlas::pace::mark("the game has begun");
     println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
 
     let typed = script.is_none() && std::io::stdin().is_terminal();

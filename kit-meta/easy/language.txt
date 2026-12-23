@@ -28,14 +28,20 @@ text, string | Words between `'`. `{ }` inside shows a value. `var motto: text;`
 message | Shows a line at the lower left: `message('Hello.');`, `message('Look out!', red);`.
 screen | A page of your own with labels, buttons and lists: `screen Ledger; begin … end;`, opened with `Ledger.start;`. 1000 wide, 750 high, (0, 0) at the lower left.
 hud | Written like a `screen`, and stays while you play; `when` behind a part says when it is seen.
-label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`.
+label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`. With `width 400` they go on in the next line, with `height 100` too they scroll.
 button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.
 slider, number, checkbox, choice | They change a variable: `slider share from 0 to 100;`, `number bid from 1 to 50;`, `checkbox loud 'Noise';`, `choice pick of 'Low', 'High';` (0 is the first).
 bar | A bar that fills: `bar stamina from 0 to 100;`. It follows the variable by itself.
 list | One row of a screen for each thing, and it scrolls: `list place in towns where … at (50, 100) size (900, 400) do begin … end;`. `by place.prosperity` sorts it, `empty 'None.'` is shown when it has no rows, `under 'Town'` behind a part is its heading.
 row, column | Parts of a screen side by side: `row begin … end;` for single ones, `column width 300 begin … end;` for more under one another.
 page | One of several pages of a screen, with a tab to open it: `page 'Towns' begin … end;`.
-edit | The player types a name: `edit Player.name;`. The game keeps what is typed only as the name of a thing.
+image, portrait | A picture on a screen: `image PicCamp at (100, 300) size 0.5;`. `portrait Player;` is somebody's face.
+panel | A frame behind a group of parts of a screen: `panel width 500 color silver begin … end;`.
+heading | Larger words on a screen: `heading 'Your notes';`.
+by | Sorts a `list` on a screen, the highest first: `list place in towns by place.prosperity do …`.
+under | The heading over a part of the rows of a `list`: `label '{place.name}' under 'Town';`.
+empty | What a `list` on a screen shows when it has no rows: `list place in towns where … empty 'None.' do …`.
+edit | The player writes: `edit motto;` into a `text` of the mod, `edit Player.name;` into a name.
 talk, say, reply, goto | What people say. `talk start;` with `when game.conversationTroop = …`, then `say '…';` and the answers `reply '…' do …;`.
 quest | A task in the player's book: `quest FindTheRing; begin … end;`.
 mission | A 3D scene and its rules: who stands where, what happens in it. `extend mission LeadCharge;` adds to the battles.

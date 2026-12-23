@@ -2006,7 +2006,10 @@ impl<'n, 'a> Block<'n, 'a> {
         // so is what a thing can do: `BankBook.start;`
         if let Expr::Dot(..) = expr {
             let called = Expr::Call(Box::new(expr.clone()), Vec::new());
-            return self.run(&called).map_err(|why| if why.starts_with("say whose") { why } else { "this line does nothing: a call needs `()`".to_owned() });
+            return self.run(&called).map_err(|why| match why {
+                why if why.starts_with("say whose") || why.contains("` has no `.") || why.starts_with("this line does nothing") => why,
+                _ => "this line does nothing: a call needs `()`".to_owned(),
+            });
         }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());
@@ -2055,6 +2058,13 @@ impl<'n, 'a> Block<'n, 'a> {
                 let Member::Word(found) = self.member(kind.as_deref(), word, Role::Run, args.len())? else {
                     return Err(format!("`.{word}` is not something to do"));
                 };
+                // `Player.gold;`: gold is a value of a troop, and only another kind of thing has an action of that name
+                if let (Some(_), Some(kind)) = (&self.native.marks, kind.as_deref())
+                    && found.subject != kind
+                    && [Role::Get, Role::Set].iter().any(|role| self.member_there(Some(kind), word, *role, 0).is_ok_and(|member| !matches!(member, Member::Word(other) if other.subject != kind)))
+                {
+                    return Err(format!("this line does nothing: `.{}` is a value; give it one with `:=`", crate::pascal::camel(word, false)));
+                }
                 let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
                 self.emit(found, None, Some(target), None, given)
             }

@@ -10,6 +10,9 @@ end;
 
 var
   notedTowns: integer;
+  poorTowns: integer;
+  poorBelow: integer := 40;
+  ledgerNote: text := 'Nothing yet.';
 
 extend menu Camp;
 begin
@@ -65,6 +68,31 @@ begin
     end;
   end;
 
+  page 'Your notes'
+  begin
+    column width 600
+    begin
+      panel
+      begin
+        heading 'A note to yourself';
+        edit ledgerNote;
+        label 'You wrote: {ledgerNote}' width 500 height 80;
+      end;
+      panel color silver
+      begin
+        heading 'The poor';
+        slider poorBelow from 0 to 100 do
+          CountTowns;
+        label 'Towns with less wealth than {poorBelow}: {poorTowns}';
+      end;
+    end;
+    column
+    begin
+      portrait Player;
+      label '{Player.name}';
+    end;
+  end;
+
   button 'Done' at (850, 40) do
     close;
   label 'Noted: {notedTowns}' at (120, 50);
@@ -73,6 +101,7 @@ end;
 procedure CountTowns;
 begin
   notedTowns := 0;
+  poorTowns := 0;
   for realm in npcKingdoms do
     realm.townsHeld := 0;
   for town in towns do
@@ -80,5 +109,7 @@ begin
     inc(town.faction.townsHeld);
     if town.noted then
       inc(notedTowns);
+    if town.prosperity < poorBelow then
+      inc(poorTowns);
   end;
 end;

@@ -105,13 +105,15 @@ pub(super) fn order_records(
     let mut dumped = 0usize;
     let mut filled = 0usize;
     let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut called: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, record) in table_records.iter().enumerate() {
+        called.entry(&record.id).or_default().push(i);
+    }
     for id in lock_ids {
         let occurrence = *seen.get(id).unwrap_or(&0);
         seen.insert(id.clone(), occurrence + 1);
         let wanted = expected.get(id).and_then(|values| values.get(occurrence));
-        let candidates: Vec<usize> = (0..table_records.len())
-            .filter(|&i| !used[i] && table_records[i].id == *id)
-            .collect();
+        let candidates: Vec<usize> = called.get(id.as_str()).into_iter().flatten().copied().filter(|&i| !used[i]).collect();
         if candidates.is_empty() {
             match policy {
                 MissingLocked::Refuse => errors.push(format!(

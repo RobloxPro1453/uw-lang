@@ -398,6 +398,9 @@ pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
 
 /// Takes the line that begins with `head` out of a record, blanking it.
 fn take_line(record: &mut String, head: &str) -> Option<(String, usize)> {
+    if !record.contains(head) {
+        return None;
+    }
     let mut taken: Option<(String, usize)> = None;
     let mut kept = String::with_capacity(record.len());
     let mut depth = 0i32;
@@ -427,7 +430,7 @@ pub(crate) fn take_lord(record: &mut String) -> Option<(String, usize)> {
 }
 
 /// One project-only `lord` line (T-116): the lord who holds a center at game start.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LordLine {
     /// Full party id (`p_town_6`).
     pub party: String,
@@ -440,7 +443,7 @@ pub struct LordLine {
 }
 
 /// One project-only `name_<code> "…"` line (T-113): the record's text in one language.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LanguageName {
     /// The atlas table the record belongs to (`parties`).
     pub table: String,
@@ -457,6 +460,9 @@ pub struct LanguageName {
 /// a schema field, is left in place so the schema parser reports it instead of it vanishing silently.
 /// Each taken line is blanked, so the record's own line numbers still point at the file.
 pub(crate) fn take_names(record: &mut String, schema: &Schema) -> Vec<(String, String)> {
+    if !record.contains("name_") {
+        return Vec::new();
+    }
     let mut taken = Vec::new();
     let mut kept = String::with_capacity(record.len());
     let mut depth = 0i32;
