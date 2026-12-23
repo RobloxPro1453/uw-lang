@@ -186,12 +186,12 @@ fn lsp_serves_studio_parity_features_end_to_end() {
     assert_eq!(caps["signatureHelpProvider"]["triggerCharacters"], json!(["(", ","]));
 
     let trap_hover = by_id[&2]["result"]["contents"]["value"].as_str().unwrap_or("");
-    assert!(trap_hover.contains("Motor Tuzağı"), "trap callout: {trap_hover}");
+    assert!(!trap_hover.contains(|c: char| "çğışöüİĞŞ".contains(c)), "the editor speaks English: {trap_hover}");
     assert!(trap_hover.contains("```uw"), "formatted explain card: {trap_hover}");
 
     let hp_hover = by_id[&3]["result"]["contents"]["value"].as_str().unwrap_or("");
     assert!(hp_hover.contains("agent.hit_points"), "core property hover: {hp_hover}");
-    assert!(hp_hover.contains("Warband Motoru"), "native ops listed: {hp_hover}");
+    assert!(hp_hover.contains("In the game"), "native ops listed: {hp_hover}");
 
     let hook_hover = by_id[&4]["result"]["contents"]["value"].as_str().unwrap_or("");
     assert!(

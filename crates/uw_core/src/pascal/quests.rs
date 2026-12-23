@@ -15,6 +15,28 @@ use super::Things;
 
 /// The line of the made text that tells [`Things`] of the quest.
 pub(super) const LIVES: &str = "//{quest} ";
+/// What stands in a quest of the modder's own: the word, what it is, and how an editor writes it.
+pub const HOLDS: [(&str, &str, &str); 10] = [
+    ("name", "what the quest book calls it", "name := '$0';"),
+    ("description", "what the quest book says of it", "description := '$0';"),
+    ("days", "how long there is time for it", "days := ${1:10};"),
+    ("reward", "denars for finishing it", "reward := ${1:200};"),
+    ("experience", "experience for finishing it", "experience := ${1:50};"),
+    ("giver", "who gives it, when `start` does not say", "giver := ${1:KingHarlaus};"),
+    ("on start", "when it begins", "on start do\n  $0"),
+    ("on finish", "when it is done, however that came", "on finish do\n  $0"),
+    ("on fail", "when it failed or its days are over", "on fail do\n  $0"),
+    ("every", "again and again while it runs", "every ${1:1 day} do\n  $0"),
+];
+/// What stands behind the dot of such a quest.
+pub const DOES: [(&str, &str, &str); 6] = [
+    ("start", "writes it into the quest book; who gives it may stand between brackets", "start"),
+    ("finish", "ends it and pays the reward", "finish"),
+    ("fail", "ends it without the reward", "fail"),
+    ("note", "a line in the quest book; `note(2, '…')` is a second one, up to 4", "note('$0')"),
+    ("active", "is it in the quest book now?", "active"),
+    ("daysLeft", "the days that are left for it", "daysLeft"),
+];
 const EVENTS: [&str; 3] = ["start", "finish", "fail"];
 /// The game's own words for what is shown in a quest's text begin here; Native uses these for its quests.
 const FIRST_TEXT: usize = 13;
@@ -124,15 +146,15 @@ fn read(text: &str, pieces: &[Piece], begin: usize, end: usize, quest: &mut Ques
             };
             let value = one_line(text, &pieces[n + 2..past]).trim_end_matches(';').to_owned();
             match field.as_str() {
-                "name" | "description" | "days" | "reward" | "experience" | "giver" => {
-                    let number = matches!(field.as_str(), "days" | "reward" | "experience");
+                field if HOLDS.iter().any(|(word, ..)| *word == field) => {
+                    let number = matches!(field, "days" | "reward" | "experience");
                     if number && value.starts_with(['\'', '"']) {
                         return wrong(line, format!("`{field}` is a number: `{field} := 10;`"));
                     }
                     if field == "days" && value.parse::<i64>().is_ok_and(|days| days < 1) {
                         return wrong(line, "a quest lasts at least one day; leave `days` out when there is no hurry");
                     }
-                    if let Some((_, before)) = quest.fields.insert(field.clone(), (value, line)) {
+                    if let Some((_, before)) = quest.fields.insert(field.to_owned(), (value, line)) {
                         return wrong(line, format!("`{field}` is said twice, in line {before} too"));
                     }
                 }
@@ -500,6 +522,37 @@ mod tests {
         // the game's own stay as they are, and so does everything when nobody knows them
         let theirs = "quest DeliverMessage;\nbegin\n  name := 'Deliver Message to {s13}';\nend;\n";
         assert_eq!(lay(Path::new("a.uw"), theirs, &game()).unwrap(), (theirs.to_owned(), Vec::new()));
+    }
+
+    #[test]
+    fn what_an_editor_writes_is_a_quest() {
+        // `${1:10}` as `10`, `$0` as something to do or a text
+        let plain = |snippet: &str| {
+            let mut out = snippet.replace("'$0'", "'A'").replace("$0", "Look;");
+            while let Some(open) = out.find("${") {
+                let close = open + out[open..].find('}').unwrap();
+                let said = out[open..close].split_once(':').unwrap().1.to_owned();
+                out.replace_range(open..=close, &said);
+            }
+            out
+        };
+        let whole: String = HOLDS.iter().map(|(_, _, snippet)| format!("  {}\n", plain(snippet))).collect();
+        let made = quest(&whole).unwrap();
+        for line in ["Letter.expirationDays := 10;", "inc(Player.gold, 200);", "Player.addXp(50);", "procedure LetterQuestOnFail;", "every 1 day when Letter.active do"] {
+            assert!(made.text.contains(line), "{line}\n{}", made.text);
+        }
+        let mut things = Things::default();
+        things.add_pascal(&made.text, &str::to_owned);
+        for (word, _, snippet) in DOES {
+            let tokens = ["Letter", ".", word].map(|said| (1, if said == "." { Token::Sign(".") } else { Token::Word(said.to_owned()) })).to_vec();
+            if word != "note" {
+                let said = said(tokens, &things).unwrap();
+                assert!(matches!(&said[0].1, Token::Word(head) if head.starts_with("Letter")), "{word}: {said:?}");
+                assert_eq!(said.len() == 3 && said[2].1 == Token::Word(word.to_owned()), word == "active", "{word}: {said:?}");
+            } else {
+                assert!(said(tokens, &things).is_err() && snippet.starts_with("note('"));
+            }
+        }
     }
 
     #[test]

@@ -276,7 +276,7 @@ class LspClient {
     const code = error && (error.code || (error.cause && error.cause.code));
     cleanup();
     if (code === 'ENOENT' || code === 'EACCES') {
-      console.log(`skipped: uw bulunamadı ("${bin}") — LSP uçtan uca testi atlandı.`);
+      console.log(`skipped: uw not found ("${bin}") — LSP uçtan uca testi atlandı.`);
       process.exit(0);
     }
     console.error('FAIL ' + ((error && error.stack) || error));

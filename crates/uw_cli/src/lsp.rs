@@ -1078,7 +1078,7 @@ fn import_completion_candidates(
                 out.entry(label.clone()).or_insert(CompletionCandidate {
                     label,
                     kind: 19, // Folder
-                    detail: "klasör".to_owned(),
+                    detail: "folder".to_owned(),
                 });
             }
         }
@@ -1103,7 +1103,7 @@ fn import_completion_candidates(
             out.entry(label.clone()).or_insert(CompletionCandidate {
                 label,
                 kind: 9, // Module
-                detail: "standart kütüphane".to_owned(),
+                detail: "standard library".to_owned(),
             });
         }
     }
@@ -2254,9 +2254,9 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         }
         if let Some((module, function)) = catalog::std_function(&canonical) {
             let doc = if function.doc.is_empty() {
-                format!("*Standart Kütüphane · `std.{}`*", module.name)
+                format!("*Standard library · `std.{}`*", module.name)
             } else {
-                format!("{}\n\n*Standart Kütüphane · `std.{}`*", function.doc, module.name)
+                format!("{}\n\n*Standard library · `std.{}`*", function.doc, module.name)
             };
             return intel::signature_help_json(
                 &function.signature,
@@ -2323,7 +2323,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             .display()
             .to_string()
             .replace('\\', "/");
-        let location = format!("Tanım: {shown}:{}", sym.sel_start_line + 1);
+        let location = format!("Defined in {shown}:{}", sym.sel_start_line + 1);
         if doc.is_empty() {
             doc = location;
         } else {
@@ -2645,7 +2645,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             .and_then(|d| d.get("uri"))
             .and_then(Value::as_str)
         else {
-            return RenameOutcome::Rejected("Yeniden adlandırma: belge bulunamadı.".to_owned());
+            return RenameOutcome::Rejected("Not renamed: the file is not known.".to_owned());
         };
         let position = params.get("position").cloned().unwrap_or(Value::Null);
         let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -2657,7 +2657,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 Ok(t) => t,
                 Err(_) => {
                     return RenameOutcome::Rejected(
-                        "Yeniden adlandırma: belge okunamadı.".to_owned(),
+                        "Not renamed: the file cannot be read.".to_owned(),
                     );
                 }
             },
@@ -2667,25 +2667,25 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         let new_name = params.get("newName").and_then(Value::as_str).unwrap_or("");
         if !is_valid_uw_ident(new_name) {
             return RenameOutcome::Rejected(format!(
-                "Yeniden adlandırma reddedildi: '{new_name}' geçerli bir UW adı değil."
+                "Not renamed: '{new_name}' is no name in UW."
             ));
         }
         let Some((target_path, _target_uri, sym, ident)) =
             self.locate_top_level_symbol(&path, &text, line, character, &folder)
         else {
             return RenameOutcome::Rejected(
-                "Yeniden adlandırma reddedildi: imlecin altında üst düzey bir ad yok.".to_owned(),
+                "Not renamed: there is no name of the whole mod here.".to_owned(),
             );
         };
         if !symbol_is_renamable(&sym) {
             return RenameOutcome::Rejected(
-                "Yeniden adlandırma reddedildi: bu öğe yeniden adlandırılabilir bir üst düzey ad değil."
+                "Not renamed: this has no name of its own that can change."
                     .to_owned(),
             );
         }
         if !ident.starts_with('_') && new_name.starts_with('_') {
             return RenameOutcome::Rejected(format!(
-                "Yeniden adlandırma reddedildi: genel ad '{ident}' özel ('_' önekli) bir adla değiştirilemez."
+                "Not renamed: other files use '{ident}', and a name that begins with '_' is known only in its own file."
             ));
         }
         if new_name != ident {
@@ -2699,20 +2699,20 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             });
             if conflict {
                 return RenameOutcome::Rejected(format!(
-                    "Yeniden adlandırma reddedildi: '{new_name}' bu dosyada zaten tanımlı."
+                    "Not renamed: this file has a '{new_name}' already."
                 ));
             }
             let target_bindings = import_bindings(&folder, &target_content);
             if target_bindings.contains_key(new_name) {
                 return RenameOutcome::Rejected(format!(
-                    "Yeniden adlandırma reddedildi: '{new_name}' bu dosyada bir içe aktarma adıyla çakışıyor."
+                    "Not renamed: this file imports something as '{new_name}'."
                 ));
             }
         }
         let occurrences = self.collect_symbol_occurrences(&target_path, &sym, &ident, &folder);
         if occurrences.is_empty() {
             return RenameOutcome::Rejected(
-                "Yeniden adlandırma reddedildi: değiştirilecek kullanım bulunamadı.".to_owned(),
+                "Not renamed: it is used nowhere.".to_owned(),
             );
         }
         let mut changes: BTreeMap<String, Vec<Value>> = BTreeMap::new();
@@ -2730,7 +2730,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             changes_obj.insert(occ_uri, Value::Array(edits));
         }
         let warning = format!(
-            "'{ident}' → '{new_name}' yeniden adlandırıldı. Oyuna giden adlar değişir; kayıtlı oyunlarda bu adın değeri sıfırlanabilir."
+            "'{ident}' is now '{new_name}'. The game knows it by the new name, so a saved game may lose its value."
         );
         RenameOutcome::Edit(json!({ "changes": Value::Object(changes_obj) }), warning)
     }
@@ -4269,8 +4269,8 @@ mod tests {
         };
         match fragment {
             "pla" => vec![cand("praven", 6, "Praven")],
-            "player.g" => vec![cand("player.gold", 5, "altın")],
-            "" => vec![cand("fn", 14, "kendi komutunuzu tanımlar")],
+            "player.g" => vec![cand("player.gold", 5, "denars")],
+            "" => vec![cand("fn", 14, "makes a command of your own")],
             _ => Vec::new(),
         }
     }
@@ -4770,7 +4770,7 @@ mod tests {
             by_id[&3]
         );
         let std_hover = by_id[&4]["result"]["contents"]["value"].as_str().unwrap_or("");
-        assert!(std_hover.contains("Standart Kütüphane Modülü"), "{}", by_id[&4]);
+        assert!(std_hover.contains("Standard library module"), "{}", by_id[&4]);
         assert!(std_hover.contains("import std.math"), "{}", by_id[&4]);
     }
 
@@ -5093,7 +5093,7 @@ mod tests {
         assert_eq!(warning["params"]["type"], 2);
         let message = warning["params"]["message"].as_str().unwrap();
         assert!(
-            message.contains("kayıtlı oyunlarda bu adın değeri sıfırlanabilir"),
+            message.contains("a saved game may lose its value"),
             "the saved-game warning is shown: {message}"
         );
     }
@@ -5204,31 +5204,31 @@ mod tests {
         let record = "new party.harbor like town_1 {\n  name = \"Harbor\"\n}\n";
         let md = hover_markdown(&dir, "main.uw", record, 1, 4).expect("record field hover");
         assert!(md.contains("party.name: text"), "{md}");
-        assert!(md.contains("**Kayıt:** `party` · `parties`"), "{md}");
+        assert!(md.contains("**Record:** `party` · `parties`"), "{md}");
         assert!(md.contains("module_parties.py"), "{md}");
 
         let local = "fn f(a: number) {\n  let local_thing = a\n  return local_thing\n}\n";
         let md = hover_markdown(&dir, "main.uw", local, 2, 12).expect("local hover");
         assert!(md.contains("let local_thing = a"), "{md}");
-        assert!(md.contains("Yerel değişken (`let`)"), "{md}");
+        assert!(md.contains("Variable, only here (`let`)"), "{md}");
         let md = hover_markdown(&dir, "main.uw", local, 1, 20).expect("parameter hover");
-        assert!(md.contains("(parametre) a: number"), "{md}");
+        assert!(md.contains("(parameter) a: number"), "{md}");
 
         let keyword_text = "let x = 1\nvar y: number = 2\n";
         let md = hover_markdown(&dir, "main.uw", keyword_text, 0, 1).expect("keyword hover");
-        assert!(md.contains("Dil Anahtar Kelimesi · UW v1"), "{md}");
-        assert!(md.contains("**Rol:** `decl`"), "{md}");
+        assert!(md.contains("A word of UW"), "{md}");
+        assert!(md.contains("**Role:** `decl`"), "{md}");
         let md = hover_markdown(&dir, "main.uw", keyword_text, 1, 9).expect("type hover");
-        assert!(md.contains("Yerleşik Tür · UW v1"), "{md}");
+        assert!(md.contains("A kind of UW's own"), "{md}");
 
         // std function through an `as` alias, and a std module card.
         let std_text = "import std.math as m\nlet x = m.clamp(1, 2, 3)\n";
         let md = hover_markdown(&dir, "main.uw", std_text, 1, 12).expect("std fn hover");
         assert!(md.contains("fn math.clamp(x: number, lo: number, hi: number) -> number"), "{md}");
-        assert!(md.contains("Standart Kütüphane · `std.math`"), "{md}");
+        assert!(md.contains("Standard library · `std.math`"), "{md}");
         let module_text = "let m = std.math\n";
         let md = hover_markdown(&dir, "main.uw", module_text, 0, 12).expect("std module hover");
-        assert!(md.contains("Standart Kütüphane Modülü"), "{md}");
+        assert!(md.contains("Standard library module"), "{md}");
         assert!(md.contains("import std.math"), "{md}");
 
         // Imported workspace symbol with its leading `//` doc comment and location.
@@ -5236,7 +5236,7 @@ mod tests {
         let md = hover_markdown(&dir, "main.uw", main_text, 3, 15).expect("imported symbol hover");
         assert!(md.contains("fn buy_goods(q: number) -> number"), "{md}");
         assert!(md.contains("Buys goods from a trader."), "{md}");
-        assert!(md.contains("**Tür:** Fonksiyon"), "{md}");
+        assert!(md.contains("**Kind:** function"), "{md}");
         assert!(md.contains("features/trading.uw:2"), "{md}");
         // Same-file declaration hover too.
         let md = hover_markdown(&dir, "main.uw", main_text, 1, 4).expect("declaration hover");
@@ -5519,19 +5519,19 @@ mod tests {
 
         let op = by_id[&3]["result"]["contents"]["value"].as_str().unwrap_or("");
         assert!(op.contains("call_script"), "{op}");
-        assert!(op.contains("script_id") || op.contains("Parametreler"), "kit params: {op}");
+        assert!(op.contains("script_id") || op.contains("Takes"), "kit params: {op}");
         assert!(op.contains("```uw"), "{op}");
 
         let hook = by_id[&4]["result"]["contents"]["value"].as_str().unwrap_or("");
         assert!(hook.contains("game_get_troop_wage") || hook.contains("game.get_troop_wage"), "{hook}");
-        assert!(hook.contains("Kit") || hook.contains("Kanallar") || hook.contains("Motor"), "{hook}");
+        assert!(hook.contains("The game gives it") || hook.contains("What the game's files say"), "{hook}");
 
         assert!(by_id[&5]["result"].is_null(), "local variable has no Native hover: {}", by_id[&5]);
         let on_param = by_id[&6]["result"]["contents"]["value"].as_str().unwrap_or("");
-        assert!(on_param.contains("kanca parametresi"), "hook param card: {on_param}");
+        assert!(on_param.contains("value of the event"), "hook param card: {on_param}");
         assert!(on_param.contains("param1"), "hook param index: {on_param}");
         let override_param = by_id[&7]["result"]["contents"]["value"].as_str().unwrap_or("");
-        assert!(override_param.contains("kanca parametresi"), "override header param card: {override_param}");
+        assert!(override_param.contains("value of the event"), "override header param card: {override_param}");
         assert!(override_param.contains("param1") || override_param.contains("asker"), "{override_param}");
     }
 

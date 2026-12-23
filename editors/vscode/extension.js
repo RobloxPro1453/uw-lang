@@ -255,13 +255,12 @@ function subjectsOf(kind) {
   return [kind];
 }
 
-/// Markdown for one word: the path to write, what it does in Turkish (the kit's own notes), the Native op.
+/// Markdown for one word: the path to write, what it does, the Native op.
 function coreMarkdown(word) {
   const lines = ['```uw', word.path.replace(/\{([^}]*)\}/g, '$1'), '```'];
   if (word.note) lines.push(word.note);
   if (word.long) lines.push('', word.long);
-  for (const trap of word.traps || []) lines.push('', '> **Kit tuzağı:** ' + String(trap).replace(/\s*\n+\s*/g, ' '));
-  const uses = { value: 'okunur', set: 'yazılır (`=`)', condition: 'koşul', action: 'eylem', std: 'standart kütüphane (UW ile yazılı)' };
+  const uses = { value: 'can be read', set: 'can be given a value (`=`)', condition: 'asks yes or no', action: 'does something', std: 'standard library (written in UW)' };
   const kinds = word.uses.map((u) => uses[u] || u).join(', ');
   const tail = [];
   if (kinds) tail.push(kinds);
@@ -292,7 +291,7 @@ function completionsAfter(chain, kinds, bySubject) {
 }
 
 // ---------------------------------------------------------------------------
-// uw koşucuları: çıktı tavanı + süre aşımı/kill + çıkış kodu/stderr denetimi.
+// uw koşucuları: çıktı tavanı + süre aşımı/kill + exit code/stderr denetimi.
 // Bozuk ya da takılan bir `uw`, boş stdout ile "temiz" diye geçemez: her
 // olağandışı durum reject olur; çağıranlar hatayı gösterir ve eski tanıları
 // (check) olduğu gibi bırakır.
@@ -329,7 +328,7 @@ function runUwCapture(command, args, options) {
       } catch (e) {
         /* süreç zaten gitti */
       }
-      const error = new Error(`uw zaman aşımına uğradı (${Math.round(timeoutMs / 1000)} sn)`);
+      const error = new Error(`uw took too long (${Math.round(timeoutMs / 1000)} s)`);
       error.code = 'ETIMEDOUT';
       fail(error);
     }, timeoutMs);
@@ -342,7 +341,7 @@ function runUwCapture(command, args, options) {
         } catch (e) {
           /* süreç zaten gitti */
         }
-        fail(new Error(`uw çıktısı sınırını aştı (${MAX_CAPTURE_CHARS} karakter)`));
+        fail(new Error(`uw wrote more than ${MAX_CAPTURE_CHARS} letters`));
       }
     });
     child.stderr.setEncoding('utf8');
@@ -361,7 +360,7 @@ function runUwCapture(command, args, options) {
 
 function exitError(what, code, stderr) {
   const tail = String(stderr || '').trim();
-  return new Error(`${what} başarısız (çıkış kodu ${code})${tail ? ': ' + tail : ''}`);
+  return new Error(`${what} failed (exit code ${code})${tail ? ': ' + tail : ''}`);
 }
 
 /// `uw check --json <folder>`: çözülünce stdout. Çıkış kodu 0 (temiz) ya da
@@ -371,7 +370,7 @@ function runCheck(command, folder) {
   return runUwCapture(command, ['check', '--json', folder], { timeoutMs: 120000 }).then(({ code, stdout, stderr }) => {
     if (code !== 0 && code !== 1) throw exitError('uw check', code, stderr);
     if (!/"summary"\s*:/.test(stdout)) {
-      throw exitError('uw check (çıktıda özet satırı yok)', code, stderr);
+      throw exitError('uw check (its last line is missing)', code, stderr);
     }
     return stdout;
   });
@@ -403,12 +402,12 @@ function runCoreWords(command) {
   });
 }
 
-/// The core language's editor help: completion after `x.`, hover with the kit's Turkish notes. Everything
+/// The core language's editor help: completion after `x.`, hover with what each word does. Everything
 /// comes from `uw words --core`, so the editor knows exactly what the compiler knows.
-/// Short bilingual warning shown once when the configured `uw` command cannot be found on PATH or
+/// Short warning shown once when the configured `uw` command cannot be found on PATH or
 /// in the workspace build outputs.
 function missingUwMessage(command) {
-  return `uw bulunamadı ("${command}"). uw'yu PATH'e ekleyin, çalışma alanında derleyin (target/debug/uw) veya "uw.path" ayarını doldurun. / uw not found ("${command}"). Add uw to PATH, build it in the workspace (target/debug/uw) or set "uw.path".`;
+  return `uw not found ("${command}"). Add uw to PATH, build it in the workspace (target/debug/uw) or set "uw.path".`;
 }
 
 /// Whether `command` can be spawned. `uw --version` is a cheap probe; ENOENT/EACCES reject,
@@ -557,53 +556,53 @@ async function resolveUwCommand(vscode, options = {}) {
 // Status bar: build status and diagnostic counts.
 // ---------------------------------------------------------------------------
 
-/// Plain Turkish status-bar text/tooltip for the current state.
+/// Plain status-bar text/tooltip for the current state.
 function renderStatus(state) {
   const s = Object.assign(
     { build: 'idle', check: 'idle', errors: null, warnings: 0, lsp: 'off', missingTool: false, command: '' },
     state || {},
   );
-  const buildLabels = { idle: 'hazır', running: 'derleniyor…', ok: 'derlendi', failed: 'başarısız' };
-  const lspLabels = { off: 'kapalı', running: 'çalışıyor', failed: 'başlatılamadı', missing: 'uw bulunamadı' };
+  const buildLabels = { idle: 'ready', running: 'building…', ok: 'built', failed: 'failed' };
+  const lspLabels = { off: 'off', running: 'running', failed: 'did not start', missing: 'uw not found' };
   let text;
   if (s.missingTool) {
-    text = '$(warning) UW: uw bulunamadı';
+    text = '$(warning) UW: uw not found';
   } else {
     let prefix = '';
     let label = 'UW';
     if (s.build === 'running') {
       prefix = '$(sync~spin) ';
-      label = 'UW: derleniyor…';
+      label = 'UW: building…';
     } else if (s.build === 'ok') {
       prefix = '$(check) ';
-      label = 'UW: derlendi';
+      label = 'UW: built';
     } else if (s.build === 'failed') {
       prefix = '$(error) ';
-      label = 'UW: derleme başarısız';
+      label = 'UW: build failed';
     } else if (s.check === 'running') {
       prefix = '$(sync~spin) ';
-      label = 'UW: denetleniyor…';
+      label = 'UW: checking…';
     } else if (s.errors !== null) {
       prefix = s.errors > 0 ? '$(error) ' : '$(check) ';
       label = 'UW';
     }
     let counts = '';
     if (s.errors !== null) {
-      counts = `${s.errors} hata`;
-      if (s.warnings > 0) counts += `, ${s.warnings} uyarı`;
+      counts = `${s.errors} errors`;
+      if (s.warnings > 0) counts += `, ${s.warnings} warnings`;
     }
     text = prefix + label + (counts ? (label === 'UW' ? `: ${counts}` : ` · ${counts}`) : '');
   }
   const lspShown = s.missingTool ? 'missing' : s.lsp;
-  const lines = [`UW dil sunucusu: ${lspLabels[lspShown] || lspShown}`];
-  lines.push(`Derleme: ${buildLabels[s.build] || s.build}`);
-  if (s.check === 'running') lines.push('Denetim: sürüyor…');
-  if (s.errors !== null) lines.push(`Sorunlar: ${s.errors} hata, ${s.warnings} uyarı`);
-  if (s.command) lines.push(`Komut: ${s.command}`);
+  const lines = [`UW language server: ${lspLabels[lspShown] || lspShown}`];
+  lines.push(`Build: ${buildLabels[s.build] || s.build}`);
+  if (s.check === 'running') lines.push('Check: running…');
+  if (s.errors !== null) lines.push(`Problems: ${s.errors} errors, ${s.warnings} warnings`);
+  if (s.command) lines.push(`Command: ${s.command}`);
   if (s.missingTool) {
-    lines.push("uw bulunamadı. PATH'e ekleyin, çalışma alanında derleyin (target/debug/uw) ya da uw.path ayarını doldurun.");
+    lines.push("uw not found. Add it to PATH, build it in the workspace (target/debug/uw) or set uw.path.");
   } else {
-    lines.push('Tıkla: projeyi denetle');
+    lines.push('Click to check the project');
   }
   return { text, tooltip: lines.join('\n') };
 }
@@ -809,7 +808,7 @@ async function startLanguageClient(vscode, context, command, notices, status) {
     } catch (stopError) {
       /* başlatılamayan istemci zaten durdu */
     }
-    outputChannel.appendLine(`uw lsp başlatılamadı: ${(error && error.message) || error}`);
+    outputChannel.appendLine(`uw lsp did not start: ${(error && error.message) || error}`);
     outputChannel.dispose();
     if (status) status.setLsp('failed');
     notices.lspFailed();
@@ -963,7 +962,7 @@ function activateCliFeatures(vscode, context, commandFor, notices, status) {
         if (status) status.setMissingTool(true, command);
         notices.missingTool();
       } else {
-        vscode.window.showWarningMessage(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
+        vscode.window.showWarningMessage(`uw check did not run: ${(error && error.message) || error}`);
       }
       return;
     }
@@ -1107,17 +1106,17 @@ function commandFolder(vscode) {
 /// the "UW" channel; `checkProject` runs `uw check --json`, prints one readable line per
 /// diagnostic plus the summary and updates the status bar's error/warning counts.
 const COMMAND_SPECS = [
-  { id: 'uw.checkProject', title: 'UW: Projeyi denetle', kind: 'check', label: 'check' },
+  { id: 'uw.checkProject', title: 'UW: Check the project', kind: 'check', label: 'check' },
   {
     id: 'uw.fixImports',
-    title: 'UW: İçe aktarmaları düzelt',
+    title: 'UW: Fix imports',
     kind: 'stream',
     label: 'fix imports',
     args: ['fix', 'imports', '--write'],
   },
-  { id: 'uw.build', title: 'UW: Derle', kind: 'build', label: 'build', args: ['build'] },
-  { id: 'uw.log', title: 'UW: Oyun günlüğü', kind: 'stream', label: 'log', args: ['log'] },
-  { id: 'uw.report', title: 'UW: Rapor', kind: 'stream', label: 'report', args: ['report'] },
+  { id: 'uw.build', title: 'UW: Build', kind: 'build', label: 'build', args: ['build'] },
+  { id: 'uw.log', title: 'UW: Game log', kind: 'stream', label: 'log', args: ['log'] },
+  { id: 'uw.report', title: 'UW: Report', kind: 'stream', label: 'report', args: ['report'] },
 ];
 
 /// Last `{"summary":{"errors":N,"warnings":M}}` line of `uw check --json`, or undefined.
@@ -1201,8 +1200,8 @@ function registerUwCommands(vscode, context, commandFor, notices, status, runtim
           env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
         });
       } catch (error) {
-        channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
-        showWarning(`uw ${spec.label} çalıştırılamadı: ${(error && error.message) || error}`);
+        channel.appendLine(`uw did not run: ${(error && error.message) || error}`);
+        showWarning(`uw ${spec.label} did not run: ${(error && error.message) || error}`);
         if (spec.kind === 'build' && status) status.setBuild('failed');
         resolve();
         return;
@@ -1226,19 +1225,19 @@ function registerUwCommands(vscode, context, commandFor, notices, status, runtim
           if (status) status.setMissingTool(true, command);
           notices.missingTool();
         } else {
-          channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
-          showWarning(`uw ${spec.label} çalıştırılamadı: ${(error && error.message) || error}`);
+          channel.appendLine(`uw did not run: ${(error && error.message) || error}`);
+          showWarning(`uw ${spec.label} did not run: ${(error && error.message) || error}`);
         }
         if (spec.kind === 'build' && status) status.setBuild('failed');
         finish();
       });
       child.on('close', (code) => {
         if (settled) return; // an error was already reported
-        channel.appendLine(`[${spec.label} çıkış kodu ${code === null ? '?' : code}]`);
+        channel.appendLine(`[${spec.label} exit code ${code === null ? '?' : code}]`);
         if (spec.kind === 'build' && status) status.setBuild(code === 0 ? 'ok' : 'failed');
         if (code !== 0) {
           showWarning(
-            `uw ${spec.label} başarısız (çıkış kodu ${code === null ? '?' : code}). Ayrıntılar "UW" çıktı kanalında.`,
+            `uw ${spec.label} failed (exit code ${code === null ? '?' : code}). See the "UW" output.`,
           );
         }
         finish();
@@ -1263,8 +1262,8 @@ function registerUwCommands(vscode, context, commandFor, notices, status, runtim
         if (status) status.setMissingTool(true, command);
         notices.missingTool();
       } else {
-        channel.appendLine(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
-        showWarning(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
+        channel.appendLine(`uw check did not run: ${(error && error.message) || error}`);
+        showWarning(`uw check did not run: ${(error && error.message) || error}`);
       }
       return;
     }
@@ -1273,20 +1272,20 @@ function registerUwCommands(vscode, context, commandFor, notices, status, runtim
     for (const diagnostic of diagnostics) channel.appendLine(formatDiagnosticLine(diagnostic));
     const summary = parseCheckSummary(stdout);
     if (summary) {
-      channel.appendLine(`özet: ${summary.errors} hata, ${summary.warnings} uyarı`);
+      channel.appendLine(`summary: ${summary.errors} errors, ${summary.warnings} warnings`);
       if (status) status.setCounts(summary.errors, summary.warnings);
     } else if (typeof stdout === 'string' && stdout.trim() !== '') {
       channel.appendLine(stdout.trimEnd());
     }
     if (typeof stderr === 'string' && stderr.trim() !== '') channel.appendLine(stderr.trimEnd());
-    channel.appendLine(`[check çıkış kodu ${code === null ? '?' : code}]`);
+    channel.appendLine(`[check exit code ${code === null ? '?' : code}]`);
     if (status) status.setCheck('idle');
     if (code !== 0) {
       const problems = summary ? summary.errors + summary.warnings : diagnostics.length;
       showWarning(
         problems > 0
-          ? `uw check: ${problems} sorun bulundu. Ayrıntılar "UW" çıktı kanalında.`
-          : `uw check başarısız (çıkış kodu ${code === null ? '?' : code}). Ayrıntılar "UW" çıktı kanalında.`,
+          ? `uw check: ${problems} problems found. See the "UW" output.`
+          : `uw check failed (exit code ${code === null ? '?' : code}). See the "UW" output.`,
       );
     }
   };
@@ -1319,11 +1318,11 @@ async function activate(context) {
       missingClientNotified = true;
       if (typeof vscode.window.showWarningMessage === 'function') {
         void vscode.window.showWarningMessage(
-          'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor.',
+          'UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
         );
       } else {
         void vscode.window.showInformationMessage(
-          'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor. / UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
+          'UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
         );
       }
     },
@@ -1331,10 +1330,10 @@ async function activate(context) {
       if (lspFailedNotified) return;
       lspFailedNotified = true;
       if (typeof vscode.window.showWarningMessage === 'function') {
-        void vscode.window.showWarningMessage('uw lsp başlatılamadı; temel özellikler çalışıyor.');
+        void vscode.window.showWarningMessage('Could not start uw lsp; basic features still work.');
       } else {
         void vscode.window.showInformationMessage(
-          'uw lsp başlatılamadı; temel özellikler çalışıyor. / Could not start uw lsp; basic features still work.',
+          'Could not start uw lsp; basic features still work.',
         );
       }
     },

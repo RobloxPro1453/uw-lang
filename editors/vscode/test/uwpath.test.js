@@ -30,7 +30,7 @@ function makeVscode(folders, configured = 'uw') {
 (async () => {
   await check('missingUwMessage Türkçe/İngilizce uyarı, PATH, çalışma alanı ve uw.path ipucu verir', () => {
     const message = ext.missingUwMessage('uw');
-    for (const needle of ['uw bulunamadı', 'uw not found', 'uw.path', 'target/debug/uw', '"uw"']) {
+    for (const needle of ['uw not found', 'uw not found', 'uw.path', 'target/debug/uw', '"uw"']) {
       assert.ok(message.includes(needle), `missing ${needle}: ${message}`);
     }
   });

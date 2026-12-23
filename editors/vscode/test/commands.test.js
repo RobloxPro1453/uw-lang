@@ -24,11 +24,11 @@ async function check(name, fn) {
 }
 
 const EXPECTED = [
-  { command: 'uw.checkProject', title: 'UW: Projeyi denetle' },
-  { command: 'uw.fixImports', title: 'UW: İçe aktarmaları düzelt' },
-  { command: 'uw.build', title: 'UW: Derle' },
-  { command: 'uw.log', title: 'UW: Oyun günlüğü' },
-  { command: 'uw.report', title: 'UW: Rapor' },
+  { command: 'uw.checkProject', title: 'UW: Check the project' },
+  { command: 'uw.fixImports', title: 'UW: Fix imports' },
+  { command: 'uw.build', title: 'UW: Build' },
+  { command: 'uw.log', title: 'UW: Game log' },
+  { command: 'uw.report', title: 'UW: Report' },
 ];
 
 function fakeChild() {
@@ -179,7 +179,7 @@ function runtimeWithSpawn(exitCode, onSpawn) {
     for (const entry of env.registered) await entry.handler();
     assert.strictEqual(env.notices.missing, 5, 'every missing-uw command goes through the single notice guard');
     assert.strictEqual(env.status.state.missingTool, true);
-    assert.strictEqual(env.status.text(), '$(warning) UW: uw bulunamadı');
+    assert.strictEqual(env.status.text(), '$(warning) UW: uw not found');
     assert.ok(env.status.item.tooltip.includes('uw.path'), 'tooltip explains uw.path');
     assert.ok(env.context.subscriptions.length >= 6, 'channel, commands and status item should be disposed');
   });
@@ -210,9 +210,9 @@ function runtimeWithSpawn(exitCode, onSpawn) {
     assert.strictEqual(calls[0].options.env.UW_NO_SELF_UPDATE, '1');
     assert.ok(env.channel.text().includes(`> build: uw build ${folder}`), 'command line in channel');
     assert.ok(env.channel.text().includes('satır 1'), 'stdout streamed to channel');
-    assert.ok(env.channel.text().includes('[build çıkış kodu 0]'), 'exit code in channel');
+    assert.ok(env.channel.text().includes('[build exit code 0]'), 'exit code in channel');
     assert.strictEqual(env.status.state.build, 'ok');
-    assert.strictEqual(env.status.text(), '$(check) UW: derlendi');
+    assert.strictEqual(env.status.text(), '$(check) UW: built');
     assert.deepStrictEqual(env.warnings, [], 'success must not warn');
   });
 
@@ -223,10 +223,10 @@ function runtimeWithSpawn(exitCode, onSpawn) {
     ext.registerUwCommands(env.vscode, env.context, () => 'uw', env.notices, env.status, runtime);
     await env.registered.find((entry) => entry.id === 'uw.build').handler();
     assert.strictEqual(env.status.state.build, 'failed');
-    assert.strictEqual(env.status.text(), '$(error) UW: derleme başarısız');
-    assert.ok(env.channel.text().includes('[build çıkış kodu 2]'));
+    assert.strictEqual(env.status.text(), '$(error) UW: build failed');
+    assert.ok(env.channel.text().includes('[build exit code 2]'));
     assert.strictEqual(env.warnings.length, 1);
-    assert.ok(env.warnings[0].includes('başarısız'));
+    assert.ok(env.warnings[0].includes('failed'));
     assert.ok(env.warnings[0].includes('"UW"'));
   });
 
@@ -244,7 +244,7 @@ function runtimeWithSpawn(exitCode, onSpawn) {
       assert.strictEqual(calls.length, 1, `${id} spawn count`);
       assert.strictEqual(calls[0].command, 'uw');
       assert.deepStrictEqual(calls[0].args, args, `${id} args`);
-      assert.ok(env.channel.text().includes('[' + args[0] + (id === 'uw.fixImports' ? ' imports' : '') + ' çıkış kodu 0]'), `${id} exit line`);
+      assert.ok(env.channel.text().includes('[' + args[0] + (id === 'uw.fixImports' ? ' imports' : '') + ' exit code 0]'), `${id} exit line`);
       assert.deepStrictEqual(env.warnings, [], `${id} must not warn on exit 0`);
     }
   });
@@ -298,14 +298,14 @@ function runtimeWithSpawn(exitCode, onSpawn) {
     assert.ok(text.includes(`> check: uw check --json ${folder}`), 'command line');
     assert.ok(text.includes(`${mainFile}:2:12: error [E0302]: boom fix it`), 'formatted error line: ' + text);
     assert.ok(text.includes(`${mainFile}:5:1: warning [W1]: hmm`), 'formatted warning line');
-    assert.ok(text.includes('özet: 1 hata, 1 uyarı'), 'summary line');
-    assert.ok(text.includes('[check çıkış kodu 1]'), 'exit code line');
+    assert.ok(text.includes('summary: 1 errors, 1 warnings'), 'summary line');
+    assert.ok(text.includes('[check exit code 1]'), 'exit code line');
     assert.strictEqual(env.status.state.check, 'idle');
     assert.strictEqual(env.status.state.errors, 1);
     assert.strictEqual(env.status.state.warnings, 1);
-    assert.strictEqual(env.status.text(), '$(error) UW: 1 hata, 1 uyarı');
+    assert.strictEqual(env.status.text(), '$(error) UW: 1 errors, 1 warnings');
     assert.strictEqual(env.warnings.length, 1);
-    assert.ok(env.warnings[0].includes('2 sorun bulundu'), env.warnings[0]);
+    assert.ok(env.warnings[0].includes('2 problems found'), env.warnings[0]);
   });
 
   await check('uw check temiz: 0 hata/0 uyarı, uyarı yok', async () => {
@@ -318,10 +318,10 @@ function runtimeWithSpawn(exitCode, onSpawn) {
     };
     ext.registerUwCommands(env.vscode, env.context, () => 'uw', env.notices, env.status, runtime);
     await env.registered.find((entry) => entry.id === 'uw.checkProject').handler();
-    assert.ok(env.channel.text().includes('özet: 0 hata, 0 uyarı'));
+    assert.ok(env.channel.text().includes('summary: 0 errors, 0 warnings'));
     assert.strictEqual(env.status.state.errors, 0);
     assert.strictEqual(env.status.state.warnings, 0);
-    assert.strictEqual(env.status.text(), '$(check) UW: 0 hata');
+    assert.strictEqual(env.status.text(), '$(check) UW: 0 errors');
     assert.deepStrictEqual(env.warnings, []);
   });
 
@@ -332,14 +332,14 @@ function runtimeWithSpawn(exitCode, onSpawn) {
       commandExists: async () => true,
       fileExists: () => false,
       capture: async () => {
-        throw new Error('uw zaman aşımına uğradı (120 sn)');
+        throw new Error('uw took too long (120 s)');
       },
     };
     ext.registerUwCommands(env.vscode, env.context, () => 'uw', env.notices, env.status, runtime);
     await env.registered.find((entry) => entry.id === 'uw.checkProject').handler();
-    assert.ok(env.channel.text().includes('uw check çalıştırılamadı: uw zaman aşımına uğradı (120 sn)'));
+    assert.ok(env.channel.text().includes('uw check did not run: uw took too long (120 s)'));
     assert.strictEqual(env.warnings.length, 1);
-    assert.ok(env.warnings[0].includes('uw check çalıştırılamadı'));
+    assert.ok(env.warnings[0].includes('uw check did not run'));
     assert.strictEqual(env.status.state.check, 'idle');
   });
 
