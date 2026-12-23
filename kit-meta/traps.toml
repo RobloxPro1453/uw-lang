@@ -36,6 +36,7 @@ instead = "put the call inside an `if` that stops being true"
 
 [[trap]]
 id = "gold-to-player-party"
+thing = "p_main_party"
 level = "warning"
 sure = "kit"
 source = "header_operations.py:463 (party_id should be different from 0)"
