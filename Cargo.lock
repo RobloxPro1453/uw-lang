@@ -1308,6 +1308,7 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
+ "sha2",
  "uw_atlas",
  "uw_check",
  "uw_core",

@@ -1175,7 +1175,25 @@ pub fn load_records_with_owners_names_and_lords(
     atlas: &uw_atlas::Atlas,
     schemas: &[Schema],
 ) -> Result<ReadRecords, LoadFailure> {
-    read_records(dir, atlas, schemas).map_err(|failure| match failure {
+    let before = uw_decomp::project::is_second_text(dir).then(|| crate::kept::Before::of(dir, atlas, schemas)).flatten();
+    uw_atlas::pace::mark("what the project is made of is known");
+    if let Some(found) = before.as_ref().and_then(|before| before.last(dir, atlas)) {
+        found.notes.iter().for_each(|note| eprintln!("  {note}"));
+        crate::extras::remember(Some((dir.to_owned(), found.extras)));
+        uw_atlas::pace::mark("the records are as they were");
+        return Ok(found.read);
+    }
+    crate::extras::remember(None);
+    let read = read_records(dir, atlas, schemas, before.as_ref()).map(|(read, notes)| {
+        // said every time: a file deleted by mistake must not go unnoticed
+        notes.iter().for_each(|note| eprintln!("  {note}"));
+        if let Some((before, extras)) = before.zip(crate::extras::checked(dir).ok()) {
+            before.keep(dir, atlas, &read, extras, notes);
+            uw_atlas::pace::mark("the records are kept");
+        }
+        read
+    });
+    read.map_err(|failure| match failure {
         LoadFailure::Records(errors) if uw_decomp::project::source::is_pascal(dir) => {
             let mut files = Vec::new();
             let _ = crate::readable::uw_files(dir, &mut files);
@@ -1191,9 +1209,11 @@ use uw_decomp::project::sal_b17_mixed::MixedReport;
 pub type ReadRecords =
     (BTreeMap<String, Vec<Json>>, BTreeMap<String, String>, Vec<uw_decomp::project::LanguageName>, Vec<uw_decomp::project::LordLine>, uw_decomp::project::sal_b17_mixed::MixedReport);
 
-fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Result<ReadRecords, LoadFailure> {
+/// The records, and what is to be said of them each time.
+fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema], before: Option<&crate::kept::Before>) -> Result<(ReadRecords, Vec<String>), LoadFailure> {
     if uw_decomp::project::is_second_text(dir) {
-        let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
+        let mut reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
+        reader.keep_in(before.map(|before| before.game(dir)));
         let load = || uw_decomp::project::sal_b17_mixed::load_mixed_warning(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text), &mut || reader.take_warnings());
         let mut loaded = load();
         uw_atlas::pace::mark("the records are read");
@@ -1206,14 +1226,8 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
                 loaded.report.vars = reader.vars();
-                // said every time: a file deleted by mistake must not go unnoticed
-                for gone in &loaded.removed {
-                    eprintln!("  {}", gone.note());
-                }
-                for note in uw_decomp::project::unwatched(atlas, &loaded.records) {
-                    eprintln!("  {note}");
-                }
-                (loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report)
+                let notes = loaded.removed.iter().map(|gone| gone.note().to_string()).chain(uw_decomp::project::unwatched(atlas, &loaded.records)).collect();
+                ((loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report), notes)
             })
             .map_err(LoadFailure::Records);
     }
@@ -1224,7 +1238,7 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
     // Mixed mode (SAL-B17): `base = "native"` in `uw.toml` fills undumped locked records from
     // the atlas at their locked places; every other mode delegates to the full load unchanged.
     uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut parse)
-        .map(|loaded| (loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report))
+        .map(|loaded| ((loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report), Vec::new()))
         .map_err(LoadFailure::Records)
 }
 

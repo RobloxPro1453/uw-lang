@@ -1020,7 +1020,7 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
     if !walk.late.is_empty() {
         return walk;
     }
-    // only a speed-up, as in [`project`]
+    // only a speed-up: a folder that cannot be written to is no reason to stop
     if let (Some(folder), Ok(text)) = (kept.parent(), serde_json::to_string(&walk)) {
         let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{text}")));
     }
