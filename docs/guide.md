@@ -585,6 +585,30 @@ expect text "The whole of Suno"
 | `expect option "…"`, `expect no option "…"` | what can be picked |
 | `expect menu = Name` | where you are |
 
+Then the robot plays by itself. It makes every choice, answers every talk, uses everything on your screens, fights your
+missions with the keys they ask about, begins and ends your quests, and lets days pass. Last it counts:
+
+```
+  mill.uw: line 48
+    what happens every 24 hours: something is divided by zero
+    to see it, in `uw play`:
+      menu camp
+      2   # Borrow 100 denars.
+      wait 1 days
+
+What you wrote, and how much of it the robot reached:
+  options          3 of 4
+  quests           3 of 3
+  timers           1 of 1
+
+Yours, but not reached (nothing led there, or its condition never held), so nothing is known of it:
+  mill.uw: line 32: option NeverThere 'Nobody sees this.' when owed = 7 do
+```
+
+Reached means that it ran, not that it does what you want: only `expect` lines tell that. What the robot does not reach
+you can reach for it with a `.play` file. It plays the same way every time; `uw test --longer 3` lets it play three
+times as much.
+
 What `uw test` lists under *Not verified* has no effect outside the game: look at that in the game itself.
 
 ## Whole examples

@@ -150,8 +150,9 @@ const USAGE: &str = "usage:
       play the mod's menus, conversations, scripts and days in the terminal, without the game;
       type help inside; --script (or piped input) runs a list of commands, and a failed `expect`
       makes the exit code 1; --strict stops at the first problem
-  uw test [folder] [--days <n>] [--steps <n>] [--seed <n>] [--all]
-      a robot plays the mod: it makes every choice it finds in menus and conversations and lets days pass,
+  uw test [folder] [--days <n>] [--steps <n>] [--longer <n>] [--seed <n>] [--all]
+      a robot plays the mod: it makes every choice it finds in menus, conversations and screens, fights your
+      missions, begins and ends your quests and lets days pass; it says which of your blocks it did not reach,
       then names what broke, the file and line, and the shortest way to see it yourself; what the game does
       without the mod is left out (--all shows it); *.play files of the project run first as your own tests
   uw add [<piece> | <folder> | <git address>[#<folder in it>]] [--to <folder>] [--mod <folder>]

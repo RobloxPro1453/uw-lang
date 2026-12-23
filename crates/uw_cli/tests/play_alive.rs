@@ -59,6 +59,81 @@ begin
 end;
 "#;
 
+const COURT: &str = r#"// The same yard with more to it: J raises the shield as long as it is held, K frightens the nearest man, L calls for
+// more, and who wants to leave is asked.
+
+var
+  shieldUp: boolean;
+  coward: Agent;
+  scared: boolean;
+  farBefore: integer;
+  ranAway: boolean;
+
+function FarFromMe(who: Agent): integer;
+begin
+  pos1 := who.position;
+  pos2 := game.playerAgentNo.position;
+  return pos1.distanceTo(pos2);
+end;
+
+extend menu Camp;
+begin
+  option GoToTheCourt 'Go to the court.' do
+  begin
+    arenaScene := Praven.arena;
+    arenaScene.modifyVisitors();
+    game.resetVisitors();
+    game.visitor(0, Player);
+    game.visitors(16, ArenaTrainingFighter_1, 2);
+    mission.jump := mission.courtFight;
+    arenaScene.jump();
+    screen.mission();
+  end;
+end;
+
+mission CourtFight;
+begin
+  flags := [arenaFight];
+  missionType := -1;
+  description := 'The court.';
+
+  spawn 0 [visitorSource, team_0] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+  spawn 16 [visitorSource, team_1] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+
+  every frame do
+    if key.j.isDown then
+      shieldUp := true
+    else
+      shieldUp := false;
+
+  every frame when key.k.clicked do
+  begin
+    for one in agents where one.isHuman and one <> game.playerAgentNo do
+      coward := one;
+    farBefore := FarFromMe(coward);
+    coward.startRunningAway;
+    scared := true;
+  end;
+
+  every 1 second when scared do
+    if FarFromMe(coward) > farBefore + 100 then
+      ranAway := true;
+
+  every frame when key.l.clicked do
+    Mission(1).entryAddReinforcements(2);
+
+  on tabPressed do
+    dialog.ask('Leave the court?');
+
+  on questionAnswered do
+  begin
+    require trigger.param_1 = 0;
+    message('You leave the court.');
+    mission.finish();
+  end;
+end;
+"#;
+
 const AMBUSH: &str = r#"// Robbers on the road, many enough for a caravan and for a player alone.
 
 var
@@ -108,6 +183,7 @@ fn modum() -> Option<&'static (PathBuf, PathBuf)> {
             assert!(ok, "{args:?}: {text}");
         }
         std::fs::write(root.join("modum/yard.uw"), YARD).expect("write");
+        std::fs::write(root.join("modum/court.uw"), COURT).expect("write");
         std::fs::write(root.join("modum/ambush.uw"), AMBUSH).expect("write");
         let (ok, text) = uw(&root, &atlas, &["check", "modum"]);
         assert!(ok, "{text}");
@@ -233,4 +309,43 @@ expect menu = camp
 ";
     let Some(shown) = plays("yard.play", script) else { return };
     assert!(shown.contains("By a rough model"), "{shown}");
+}
+
+#[test]
+fn a_held_key_a_fleeing_man_more_men_and_a_question_are_tried() {
+    let script = "menu Camp
+pick \"Go to the court.\"
+hold j
+wait 2 seconds
+expect $shieldUp = 1
+release j
+expect $shieldUp = 0
+expect enemies = 2
+press l
+wait 1 seconds
+expect enemies = 4
+press k
+expect $ranAway = 0
+wait 5 seconds
+expect $ranAway = 1
+press tab
+expect text \"Leave the court?\"
+answer no
+expect enemies = 4
+expect no text \"You leave the court.\"
+press tab
+answer yes
+expect text \"You leave the court.\"
+expect menu = camp
+";
+    plays("court.play", script);
+}
+
+#[test]
+fn a_battle_of_the_game_brings_in_those_who_wait() {
+    // thirty-nine robbers, of whom twelve are there at first
+    let mut script = "run AmbushMe\ngo $robbers\n1\nmenu simple_encounter\n1\nexpect enemies = 12\n".to_owned();
+    script += &"hit enemy 200\n".repeat(11);
+    script += "expect enemies = 1\nwait 15 seconds\nexpect enemies > 1\n";
+    plays("battle.play", &script);
 }
