@@ -520,7 +520,7 @@ fn editor_json() -> ExitCode {
         "kinds": kinds,
         "text_keywords": text_keywords,
         "record_kinds": record_kinds,
-        "pascal_keywords": uw_core::pascal::RESERVED.iter().copied().chain(["array", "break", "card", "case", "downto", "exit", "extend", "hud", "record", "repeat", "until", "while"]).collect::<Vec<_>>(),
+        "pascal_keywords": uw_core::pascal::RESERVED.iter().copied().chain(["array", "break", "card", "case", "downto", "exit", "extend", "hud", "record", "repeat", "type", "until", "while"]).collect::<Vec<_>>(),
         "pascal_kinds": pascal_kinds,
         "constants": constants,
         "constant_details": constant_details,

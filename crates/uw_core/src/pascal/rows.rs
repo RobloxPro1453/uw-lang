@@ -68,6 +68,7 @@ impl Cards {
                     self.lists.insert(snake(name), List { file: file.to_path_buf(), line, items });
                 }
                 n = end + 1;
+                n += usize::from(pieces.get(n).and_then(word).is_some_and(|word| word.eq_ignore_ascii_case("const")));
             }
         }
     }

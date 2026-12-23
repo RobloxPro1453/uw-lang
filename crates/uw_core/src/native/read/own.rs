@@ -274,13 +274,8 @@ impl<'n> Block<'n, '_> {
         }))
     }
 
-    /// `; you can give it one: …`, when nothing of that name is there.
-    pub(super) fn give_it(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> String {
-        let Some(kind) = kind.filter(|kind| given == 0 && role != Role::Run && self.native.atlas.speaks() && space_of_kind(kind).is_some()) else { return String::new() };
-        if let Some(near) = uw_nearest(word, self.native.own_fields(Some(kind)).map(|field| field.name.as_str())) {
-            return format!("; did you mean your own `.{}`?", camel(near, false));
-        }
-        // the words people try first
+    /// What the word people try first is called here.
+    fn first_tried(kind: &str, word: &str) -> Option<String> {
         let other = match (kind, word) {
             ("item", "price" | "cost") => Some("value"),
             ("item", "weight") => Some("kilos"),
@@ -288,19 +283,31 @@ impl<'n> Block<'n, '_> {
             ("item", "armor" | "armour") => Some("bodyArmor`, `headArmor` and `legArmor"),
             ("troop", "items" | "equipment" | "gear") => Some("inventory"),
             ("troop", "talk" | "speak" | "conversation" | "start_conversation" | "start_talk") => {
-                return "; to talk on the map it is `Ymira.startMapConversation`, in a fight or a scene `mission.startConversation(Ymira)`".to_owned();
+                return Some("; to talk on the map it is `Ymira.startMapConversation`, in a fight or a scene `mission.startConversation(Ymira)`".to_owned());
             }
-            ("party", "scene") => return "; a village's fields are its `exterior`, the streets of a town its `center`".to_owned(),
+            ("presentation" | "mission_template" | "mission", "open" | "show" | "run" | "begin") => return Some("; it is opened with `.start`".to_owned()),
+            ("menu", "open" | "show" | "start" | "run") => return Some("; it is opened with `.jump`".to_owned()),
+            ("faction", "set_relation" | "relation_with") => return Some("; how two of them stand is set with `game.relation(Swadia, Nords, -50)`".to_owned()),
+            ("party", "scene") => return Some("; a village's fields are its `exterior`, the streets of a town its `center`".to_owned()),
             ("party", "nearest_town" | "closest_town" | "nearest_center" | "closest_center" | "nearest_village") => {
-                return "; the nearest town, castle or village is `GetClosestCenter(MainParty)`".to_owned();
+                return Some("; the nearest town, castle or village is `GetClosestCenter(MainParty)`".to_owned());
             }
-            ("party", "prisoners" | "prisoner_count") => return "; how many it has is `numPrisoners`, and `PartyRemoveAllPrisoners(…)` lets them all go".to_owned(),
-            ("party", "count" | "troop_count" | "men") => return "; how many are in it is `size`".to_owned(),
+            ("party", "prisoners" | "prisoner_count") => return Some("; how many it has is `numPrisoners`, and `PartyRemoveAllPrisoners(…)` lets them all go".to_owned()),
+            ("party", "count" | "troop_count" | "men") => return Some("; how many are in it is `size`".to_owned()),
             ("troop", "upgrade" | "upgrades" | "upgrade1" | "upgrade2" | "upgrades_to") => Some("upgrade_1` and `upgrade_2"),
             _ => None,
         };
-        if let Some(other) = other {
-            return format!("; on its card it is `{other}`");
+        other.map(|other| format!("; on its card it is `{other}`"))
+    }
+
+    /// `; you can give it one: …`, when nothing of that name is there.
+    pub(super) fn give_it(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> String {
+        if let Some(tried) = kind.filter(|_| self.native.atlas.speaks()).and_then(|kind| Self::first_tried(kind, word)) {
+            return tried;
+        }
+        let Some(kind) = kind.filter(|kind| given == 0 && role != Role::Run && self.native.atlas.speaks() && space_of_kind(kind).is_some()) else { return String::new() };
+        if let Some(near) = uw_nearest(word, self.native.own_fields(Some(kind)).map(|field| field.name.as_str())) {
+            return format!("; did you mean your own `.{}`?", camel(near, false));
         }
         // `Player.honor` is `playerHonor`
         let of_the_player = format!("player_{word}");

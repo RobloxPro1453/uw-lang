@@ -109,6 +109,29 @@ begin
 end;
 ```
 
+When a number stands for one of a few things, give them names with `type`:
+
+```uw
+type Sky = (Clear, Rainy, HeavyStorm);
+
+var
+  sky: Sky := Clear;
+
+every 24 hours do
+begin
+  sky := Random(Sky);
+  case sky of
+    Clear: message('A fine day.', green);
+    HeavyStorm: inc(MainParty.morale, -2);
+  end;
+  message('{Sky[sky]} today.');
+end;
+```
+
+They count from 0. `Sky[sky]` is the name as a text (`Heavy storm`), `Sky.count` how many there are, `Random(Sky)` one of
+them, and `for each in Sky do` goes over them all. Fields and parameters may be of the kind too. A name the game has already, as
+`Rain`, is refused.
+
 Give the things of the game fields of your own with `record`:
 
 ```uw

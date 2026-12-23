@@ -345,8 +345,13 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
             text.as_ref().is_ok_and(|text| text.contains(&wish.name) && text.lines().any(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)))
         });
         let Some(place) = place else {
+            let names: Vec<String> = texts.iter().filter_map(|(_, text)| text.as_ref().ok()).flat_map(|text| text.lines()).filter_map(head).filter(|(kind, _)| *kind == wish.kind).map(|(_, name)| name).collect();
+            let shown = |name: &str| format!("`{}`", pascal::camel(name, true));
+            let near: Vec<String> = uw_atlas::near::near(&wish.name, names.iter().map(String::as_str)).iter().take(3).map(|name| shown(name)).collect();
+            let near = if near.is_empty() { String::new() } else { format!("; did you mean {}?", near.join(" or ")) };
+            let kind = pascal::camel(if matches!(wish.kind.as_str(), "fn" | "script") { "procedure" } else { super::kind_said(&wish.kind) }, false);
             let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
-            own.1 = Err(made.said(format!("{}: line {}: there is no {} called `{}` to extend", wish.file.display(), wish.line - 1, wish.kind, wish.name)));
+            own.1 = Err(made.said(format!("{}: line {}: there is no {kind} called {} to extend{near}", wish.file.display(), wish.line - 1, shown(&wish.name))));
             return;
         };
         let file = texts[place].0.clone();
@@ -710,6 +715,6 @@ mod tests {
         let (_, own, _) = run(two, "extend fn wage {\n    result = 5\n}\n");
         assert_eq!(own, "own.uw: line 2: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in camp.uw");
         let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");
-        assert_eq!(own, "own.uw: line 2: there is no menu called `kamp` to extend");
+        assert_eq!(own, "own.uw: line 2: there is no menu called `Kamp` to extend; did you mean `Camp`?");
     }
 }

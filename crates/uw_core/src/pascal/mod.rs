@@ -13,6 +13,7 @@ pub mod quests;
 mod read;
 mod rows;
 pub mod hints;
+pub mod types;
 pub mod screens;
 mod token;
 mod write;
@@ -69,6 +70,11 @@ fn rank(kind: &str) -> usize {
 }
 
 impl Things {
+    /// What the game or the mod has under this name: `troop`, `sound` …
+    pub fn kind_of(&self, name: &str) -> Option<&str> {
+        self.kinds.get(name).map(String::as_str)
+    }
+
     pub fn add(&mut self, kind: &str, name: &str) {
         let known = self.kinds.entry(name.to_owned()).or_insert_with(|| kind.to_owned());
         if (rank(kind), kind) < (rank(known), known.as_str()) {
@@ -126,7 +132,7 @@ impl Things {
                 if matches!(kind.as_str(), "function" | "const") && behind {
                     self.functions.insert(snake(name));
                 }
-                if !matches!(kind.as_str(), "procedure" | "function" | "const" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var") && behind {
+                if !matches!(kind.as_str(), "procedure" | "function" | "const" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var" | "type") && behind {
                     self.add(&meant(&kind), &snake(name));
                 }
             }

@@ -112,6 +112,7 @@ module.exports = grammar({
     [$._name, $.pascal_vars],
     [$.pascal_vars],
     [$.pascal_consts],
+    [$.pascal_types],
     [$._name],
     [$._pascal_one, $.dotted_name, $.function_call],
     [$._pascal_type, $.type_expression],
@@ -204,6 +205,7 @@ module.exports = grammar({
       $.pascal_procedure,
       $.pascal_vars,
       $.pascal_consts,
+      $.pascal_types,
       $.pascal_record,
       $.pascal_card,
       $.pascal_event,
@@ -325,6 +327,10 @@ module.exports = grammar({
     pascal_consts: $ => prec.dynamic(-1, seq(kw($, 'const'), repeat1($.pascal_const))),
     pascal_const: $ => prec.right(seq(field('name', $._name), op($, '='), field('value', $._pascal_value))),
 
+    // `type Sky = (Clear, Rainy);` and what follows it: `Money = integer;`
+    pascal_types: $ => prec.dynamic(-1, seq(kw($, 'type'), repeat1($.pascal_type))),
+    pascal_type: $ => prec.right(seq(field('name', $._name), op($, '='), field('value', choice(alias($._native_parens, $.native_list), $._name)))),
+
     // `record Town; savings: integer; end;`
     pascal_record: $ => seq(field('kind', kw($, 'record')), field('name', $._name), repeat($.pascal_var), kw($, 'end')),
 
@@ -343,6 +349,7 @@ module.exports = grammar({
       kw($, 'talk'),
       field('name', $._name),
       optional($._pascal_head),
+      optional($.pascal_vars),
       field('body', $.pascal_block),
     )),
 

@@ -148,3 +148,30 @@ end;
           (number)
           (number)))
       (identifier))))
+
+==================
+Kinds of your own
+==================
+
+type Sky = (Clear, Rainy);
+
+type
+  Money = integer;
+
+---
+
+(source_file
+  (pascal_types
+    (identifier)
+    (pascal_type
+      (identifier)
+      (operator)
+      (native_list
+        (identifier)
+        (identifier))))
+  (pascal_types
+    (identifier)
+    (pascal_type
+      (identifier)
+      (operator)
+      (identifier))))

@@ -75,7 +75,8 @@
     "menu" "migrate" "mod" "ms" "new" "of" "on" "once"
     "option" "otherwise" "override" "procedure" "rearm" "record" "repeat" "reply"
     "require" "return" "say" "screen" "start" "talk" "then" "to"
-    "ui" "until" "var" "wait" "when" "where" "while" "with"
+    "type" "ui" "until" "var" "wait" "when" "where" "while"
+    "with"
   ))
 
 ; A name that starts big: a thing of the game (`Praven`), a constant (`MAX_SPEED`).
@@ -99,6 +100,7 @@
 (pascal_procedure name: (identifier) @function)
 (pascal_card name: (identifier) @function)
 (pascal_record name: (identifier) @type)
+(pascal_type name: (identifier) @type)
 (pascal_card body: (pascal_block (pascal_field name: (identifier) @property)))
 (native_record body: (pascal_block (pascal_field name: (identifier) @property)))
 (pascal_game body: (pascal_block (pascal_field name: (identifier) @property)))

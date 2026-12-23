@@ -1,0 +1,19 @@
+# A workshop is bought, earns by the week, pays and grows.
+set gold 1000
+go praven
+pick "Buy a workshop here"
+expect gold = 500
+pick "Visit your workshop"
+expect text "level 1"
+expect text "Trade is Steady"
+expect no option "Take the money"
+wait 7 days
+go praven
+pick "Visit your workshop"
+pick "Take the money"
+expect gold > 600
+expect no option "Take the money"
+set gold 1000
+pick "Enlarge it"
+expect gold = 600
+expect text "level 2"

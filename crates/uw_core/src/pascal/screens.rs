@@ -293,7 +293,7 @@ impl Reader<'_> {
             if depth == 0 && !dotted && self.n > from && (self.list && told == "by" || matches!(told.as_str(), "empty" | "under") && text_next) {
                 break;
             }
-            if depth == 0 && !dotted && (has(&SAYS, &told) || matches!(told.as_str(), "do" | "of")) {
+            if depth == 0 && !dotted && (has(&SAYS, &told) || matches!(told.as_str(), "do" | "of") || self.n > from && matches!(told.as_str(), "min" | "max") && !is(self.pieces.get(self.n + 1), "(")) {
                 break;
             }
             self.n += 1;
@@ -397,8 +397,8 @@ impl Reader<'_> {
                 }
                 "color" => part.color = Some(self.value("color")?),
                 "tip" => part.tip = Some(self.value("tip")?),
-                "from" => part.from = Some(self.value("from")?),
-                "to" => part.to = Some(self.value("to")?),
+                "from" | "min" => part.from = Some(self.value("from")?),
+                "to" | "max" => part.to = Some(self.value("to")?),
                 "width" => part.width = Some(self.value("width")?),
                 "height" => part.height = Some(self.value("height")?),
                 "left" => part.left = true,
@@ -636,6 +636,12 @@ impl Reader<'_> {
                 }
                 self.n += 2;
                 out.every.push((many, self.does()?));
+            } else if matches!(said.as_str(), "title" | "caption" | "text" | "name") && is(self.pieces.get(self.n + 1), ":=") {
+                // `title := 'The pedlar';` is a heading
+                self.n += 2;
+                let what = self.text_of("title := 'The pedlar';")?;
+                self.sign(";");
+                items.push(Item::Part(self.whole(Part { kind: "heading".into(), what, line, ..Part::default() })?));
             } else if is(self.pieces.get(self.n + 1), ":=") {
                 let field = self.word();
                 self.n += 2;
@@ -1764,6 +1770,13 @@ mod tests {
         let places: Vec<&str> = made.text.lines().filter(|line| line.contains(".position")).collect();
         assert_eq!(places, ["Ui(uiThing).position := (500, 660);", "Ui(uiThing).position := (500, 596);", "Ui(uiThing).position := (100, 300);", "Ui(uiThing).position := (100, 268);"]);
         assert!(made.text.contains("Ui(uiThing).size := (2000, 2000);"));
+    }
+
+    #[test]
+    fn a_title_is_a_heading_and_a_bar_may_say_max() {
+        let made = |title: &str, bar: &str| one(&format!("screen Book;\nbegin\n  {title}\n  {bar}\nend;\n"));
+        assert_eq!(made("title := 'A';", "bar Player.gold min 5 max 100;"), made("heading 'A';", "bar Player.gold from 5 to 100;"));
+        assert_eq!(made("heading 'A';", "bar Player.gold to max(5, 9);"), made("heading 'A';", "bar Player.gold max max(5, 9);"));
     }
 
     #[test]

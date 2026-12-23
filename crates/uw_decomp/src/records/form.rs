@@ -133,6 +133,7 @@ pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
         ("troops", "plural_name", name),
         ("troops", "face_code", Some(Value::Int("0".into()))),
         ("quests", "description", Some(Value::Str(String::new()))),
+        ("factions", "coherence", Some(Value::Float("0.5".into()))),
         ("factions", "ranks", Some(Value::List(Vec::new()))),
         ("map_icons", "sound", Some(Value::Int("0".into()))),
         ("presentations", "background_mesh", Some(Value::Int("0".into()))),

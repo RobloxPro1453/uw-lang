@@ -104,6 +104,7 @@ uw build              # make the mod and put it in the game's Modules folder
 | [`hunt`](pieces/hunt/hunt.uw) | hunting from the camp, once a day |
 | [`investor`](pieces/investor/investor.uw) | shares in the shops of every town, on a screen of their own |
 | [`smith`](pieces/smith/smith.uw) | a smith who forges you a sword while the days go by |
+| [`workshop`](pieces/workshop/workshop.uw) | a workshop in any town that earns by the week and can grow |
 | [`rumours`](pieces/rumours/rumours.uw) | a tavern keeper who sells rumours of where the lords are |
 | [`spy`](pieces/spy/spy.uw) | a spy who names the weakest lord of each kingdom |
 | [`trainer`](pieces/trainer/trainer.uw) | lessons in riding and power strike |

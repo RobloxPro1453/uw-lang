@@ -25,6 +25,7 @@ uw test                                  # plays the tests the pieces bring
 | [investor](investor/investor.uw) | shares in the shops of every town, on a screen of their own | `screen`: a list that scrolls, links, a check box |
 | [ledger](ledger/ledger.uw) | the towns of Calradia, the richest first, and who holds them | `screen`: pages with tabs, columns, panels, sorted lists with headings, words to write, a slider |
 | [smith](smith/smith.uw) | a smith who forges you a sword while the days go by | an item of your own (`item … like …`), a variable that begins with `none`, `every 24 hours when` |
+| [workshop](workshop/workshop.uw) | a workshop in any town that earns by the week and can grow | a kind of your own (`type`), fields on every town, work done by the week |
 | [rumours](rumours/rumours.uw) | a tavern keeper who sells rumours of where the lords are | adding to one of the game's own talks, a variable a talk remembers, one of a list at random |
 | [spy](spy/spy.uw) | a spy who names the weakest lord of each kingdom | a function that looks through a list for the best one |
 

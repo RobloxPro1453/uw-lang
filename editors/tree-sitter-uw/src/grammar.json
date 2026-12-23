@@ -983,6 +983,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "pascal_types"
+        },
+        {
+          "type": "SYMBOL",
           "name": "pascal_record"
         },
         {
@@ -2270,6 +2274,79 @@
         ]
       }
     },
+    "pascal_types": {
+      "type": "PREC_DYNAMIC",
+      "value": -1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": "type"
+            },
+            "named": true,
+            "value": "identifier"
+          },
+          {
+            "type": "REPEAT1",
+            "content": {
+              "type": "SYMBOL",
+              "name": "pascal_type"
+            }
+          }
+        ]
+      }
+    },
+    "pascal_type": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_name"
+            }
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": "="
+            },
+            "named": true,
+            "value": "operator"
+          },
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_native_parens"
+                  },
+                  "named": true,
+                  "value": "native_list"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_name"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
     "pascal_record": {
       "type": "SEQ",
       "members": [
@@ -2470,6 +2547,18 @@
               {
                 "type": "SYMBOL",
                 "name": "_pascal_head"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "pascal_vars"
               },
               {
                 "type": "BLANK"
@@ -8547,6 +8636,9 @@
     ],
     [
       "pascal_consts"
+    ],
+    [
+      "pascal_types"
     ],
     [
       "_name"

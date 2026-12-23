@@ -31,6 +31,8 @@ pub struct Sources {
     pub extended: Extended,
     /// its own kinds of card
     pub cards: Cards,
+    /// kinds of the mod's own: `type Sky = (Clear, Storm);`
+    pub types: pascal::types::Types,
     /// what the modder gives the things of the game, and the mod's own lists
     pub fields: Vec<pascal::fields::Told>,
     /// what stands in two files
@@ -41,7 +43,7 @@ pub struct Sources {
 pub fn taken(word: &str) -> bool {
     super::kind_meant(word) != word
         || super::KINDS.iter().any(|(kit, _)| *kit == word)
-        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "extend" | "card" | "record" | "screen" | "hud" | "var" | "game" | "begin" | "end")
+        || matches!(word, "procedure" | "function" | "talk" | "on" | "every" | "const" | "type" | "extend" | "card" | "record" | "screen" | "hud" | "var" | "game" | "begin" | "end")
         || super::cards::kind(word).is_some()
         || super::cards::RECORDS.contains(&word)
 }
@@ -81,8 +83,13 @@ impl Sources {
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), fields: Vec::new(), twice: Vec::new() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), types: Default::default(), fields: Vec::new(), twice: Vec::new() };
         }
+        let mut types = pascal::types::Types::default();
+        let mut things = Things::default();
+        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
+        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| types.learn(file, &text, &taken).and_then(|()| types.clash(file, &things)).map(|()| text).map_err(|e| format!("{}: {e}", file.display()))))).collect();
+        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.map(|text| types.plain(&text)))).collect();
         let mut fields = Vec::new();
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| {
             let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -95,8 +102,6 @@ impl Sources {
             pascal::fields::add(&mut fields, told);
             Ok(text)
         }))).collect();
-        let mut things = Things::default();
-        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
         let mut cards = Cards::of_game(&things);
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
         let mut made: Vec<(usize, Made)> = Vec::new();
@@ -163,7 +168,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, fields, twice }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, types, fields, twice }
     }
 
     /// The text of one of the files it was opened with.

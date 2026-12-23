@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- **New: a kind of your own.** `type Sky = (Clear, Rainy, HeavyStorm);` gives names to numbers: `sky: Sky := Clear;`, `case sky of`, `Random(Sky)`, `Sky.count`, `for each in Sky do`, and `{Sky[sky]}` shows `Heavy storm`. Editors know the names too.
+- New piece: `uw add workshop`, a workshop in any town that earns by the week and can grow.
+- A `screen` takes `title := 'X';`, and a `bar` takes `min` and `max` as well as `from` and `to`.
+- A new `faction` no longer asks for `coherence`.
+- `extend procedure` of something the game does not have names the nearest ones; `.open` of a screen, `.setRelation` of a kingdom and a wrong word on a card say what to write.
 - **New: `towns.count`, `towns[2]` and `Random(towns)`** for all the game has in a row (towns, castles, lords …), and the same for a list of your own: `const songs = ['…', '…'];`, `Random(songs)`, `songs[0]`.
 - **New: a talk remembers.** `var lord: Troop := …;` in a talk is still known in its next line: `say 'They say {lord.name} is near.'`.
 - A variable may stand where it is needed: `var n: integer := 5;` or `var n := 5;` between other lines, and `for var i := 1 to 3 do`.

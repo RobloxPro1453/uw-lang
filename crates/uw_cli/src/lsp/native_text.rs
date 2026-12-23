@@ -50,6 +50,8 @@ struct Opened {
     things: Option<Things>,
     /// the kinds of card the project has of its own
     cards: Cards,
+    /// the kinds of the mod's own
+    types: pascal::types::Types,
     /// what every file says, an open one as it stands in the editor
     index: Index,
     /// the files that say something else by now than when the project was read, and what they named then
@@ -100,7 +102,7 @@ impl Opened {
         });
         let mut wrong: Vec<String> = wrong.into_iter().map(|error| sources.extended.said(error)).collect();
         wrong.extend(sources.twice.iter().cloned());
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), cards: sources.cards.clone(), index, changed: HashMap::new(), read: None };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), cards: sources.cards.clone(), types: sources.types.clone(), index, changed: HashMap::new(), read: None };
         out.read = out.things.clone().zip(out.project.as_ref().ok().map(|project| project.native().added()));
         for file in files.iter().filter(|_| !pascal) {
             let Ok(text) = std::fs::read_to_string(file) else { continue };
@@ -124,7 +126,9 @@ impl Opened {
         if !self.changed.contains_key(&key) {
             self.changed.insert(key.clone(), known.map(|file| file.decls.clone()).unwrap_or_default());
         }
-        self.cards.learn_lists(path, text);
+        // one that is wrong is told of by the check
+        let _ = self.types.learn(path, text, &source::taken);
+        self.cards.learn_lists(path, &self.types.plain(text));
         if !self.index.typed(path, text) {
             return false;
         }
@@ -135,7 +139,7 @@ impl Opened {
         let (Some(things), mut spare) = (&mut self.things, 1_000_000) else { return true };
         for file in self.changed.keys().filter_map(|key| self.index.files.get(key)) {
             things.add_pascal(&file.text, &|kind| kind_meant(kind).to_owned());
-            for one in pascal::fields::learn(&file.path, &file.text).map(|(_, told)| told).unwrap_or_default() {
+            for one in pascal::fields::learn(&file.path, &self.types.plain(&file.text)).map(|(_, told)| told).unwrap_or_default() {
                 // its place in a saved game is given when the mod is built; here any free one does
                 if let Ok(field) = native.field_told(&one)
                     && !native.own_fields(None).chain(native.own_lists()).any(|known| known.name == field.name && known.of == field.of)
@@ -157,6 +161,9 @@ impl Opened {
                     let told = decl.params.iter().filter(|(_, is)| !is.is_empty()).map(|(name, is)| (snake(name), is.clone()));
                     let answer = decl.answer.iter().filter(|is| !matches!(is.as_str(), "integer" | "number" | "boolean" | "text" | "string")).map(|is| ("result".to_owned(), is.clone()));
                     native.set_script_kinds(&script, &told.chain(answer).collect::<Vec<_>>());
+                } else if decl.kind == "const" && !decl.is.is_empty() {
+                    // a name of `type Sky = (Clear, Storm);`
+                    let _ = native.add_constant(&decl.name, &decl.is);
                 } else if decl.kind == "const" {
                     let value = file.text.lines().nth(decl.line).and_then(|line| line.split("//").next()?.split_once('=')).map(|(_, value)| value.trim().trim_end_matches(';'));
                     // one that is wrong is told of where it stands
@@ -168,7 +175,7 @@ impl Opened {
                 }
             }
             // a quest, a screen or a card of the project's own kind is more than its name
-            for text in Opened::stands_for(&self.cards, file, things) {
+            for text in Opened::stands_for(&self.cards, &self.types, file, things) {
                 things.add_pascal(&text, &|kind| kind_meant(kind).to_owned());
                 let code = Code::read(&text);
                 for item in code.items.iter().filter(|item| !item.extend) {
@@ -326,7 +333,7 @@ impl Opened {
 
     /// What the cards of a file stand for, as far as they can be read. A quest or a mission that is not written to its
     /// end yet is one all the same.
-    fn stands_for(cards: &Cards, file: &super::index::File, things: &Things) -> Vec<String> {
+    fn stands_for(cards: &Cards, types: &pascal::types::Types, file: &super::index::File, things: &Things) -> Vec<String> {
         let mut cards = cards.clone();
         cards.forget(&file.path);
         let mut lay = |text: &str| {
@@ -342,7 +349,7 @@ impl Opened {
             texts.extend(cards.answers(&asked, things).into_iter().filter_map(|(_, answer)| Some(answer.ok()?.text)));
             Ok::<_, pascal::Error>(texts)
         };
-        lay(&file.text).unwrap_or_else(|_| {
+        lay(&types.plain(&file.text)).unwrap_or_else(|_| {
             let own = file.decls.iter().filter(|decl| !decl.game).filter_map(|decl| match decl.kind.as_str() {
                 "quest" => Some(format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)),
                 "mission" => Some(format!("mission {0};\nbegin\n  scene := none;\nend;\n", decl.written)),
@@ -360,9 +367,12 @@ impl Opened {
         // the lines a card of the project's own kind stands for, and the line it is written in
         let mut laid: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
         let plain = self.things.clone().map(|mut things| {
+            let mut types = self.types.clone();
+            types.learn(path, text, &source::taken)?;
+            types.clash(path, &things)?;
             let mut cards = self.cards.clone();
             cards.forget(path);
-            let (rest, mut made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(path, &rest))?;
+            let (rest, mut made) = pascal::fields::learn(path, &self.types.plain(text)).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(path, &rest))?;
             cards.count(path, &made);
             let mut asked = pascal::Asked::new();
             let rest = cards.ask(&rest, &mut asked)?;
@@ -393,7 +403,7 @@ impl Opened {
                         if !seen.insert(path_key(file)) {
                             continue;
                         }
-                        let read = || pascal::read_lines(&pascal::fields::learn(file, text).ok()?.0, &things).ok();
+                        let read = || pascal::read_lines(&pascal::fields::learn(file, &self.types.plain(text)).ok()?.0, &things).ok();
                         let Some((plain, lines)) = read() else { continue };
                         wanted.extend(extend::targets(&plain));
                         extended.reads(file, lines);

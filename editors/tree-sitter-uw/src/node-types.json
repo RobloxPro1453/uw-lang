@@ -2876,6 +2876,10 @@
           "named": true
         },
         {
+          "type": "pascal_types",
+          "named": true
+        },
+        {
           "type": "pascal_vars",
           "named": true
         },
@@ -5175,6 +5179,10 @@
         {
           "type": "operator",
           "named": true
+        },
+        {
+          "type": "pascal_vars",
+          "named": true
         }
       ]
     }
@@ -5224,6 +5232,65 @@
       "types": [
         {
           "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_type",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "native_list",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "operator",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "pascal_types",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "pascal_type",
           "named": true
         }
       ]
@@ -6008,6 +6075,10 @@
         },
         {
           "type": "pascal_text",
+          "named": true
+        },
+        {
+          "type": "pascal_types",
           "named": true
         },
         {

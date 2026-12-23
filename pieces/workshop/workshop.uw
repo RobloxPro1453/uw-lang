@@ -1,0 +1,61 @@
+// A workshop in any town. What it makes sells better one week than the next, and a rich town pays more.
+type Market = (Poor, Steady, Good);
+
+record Town;
+  workshop: integer;
+  earned: integer;
+end;
+
+var
+  market: Market := Steady;
+
+function WeeklyProfit(place: Town): integer;
+begin
+  result := place.workshop * 50 + place.prosperity * 2;
+  case market of
+    Poor: result := result div 2;
+    Good: result := result * 2;
+  end;
+end;
+
+extend menu Town;
+begin
+  option 'Buy a workshop here. (500 denars)' when currentTown.workshop = 0 and Player.gold >= 500 do
+  begin
+    dec(Player.gold, 500);
+    currentTown.workshop := 1;
+  end;
+  option 'Visit your workshop.' when currentTown.workshop > 0 do MyWorkshop.jump;
+end;
+
+menu MyWorkshop;
+begin
+  text := 'Your workshop in {currentTown.name}, level {currentTown.workshop}. In the chest: {currentTown.earned} denars. Trade is {Market[market]}: it makes {WeeklyProfit(currentTown)} a week.';
+  option 'Take the money.' when currentTown.earned > 0 do
+  begin
+    inc(Player.gold, currentTown.earned);
+    currentTown.earned := 0;
+    MyWorkshop.jump;
+  end;
+  option 'Enlarge it. ({currentTown.workshop * 400} denars)' when currentTown.workshop < 3 and Player.gold >= currentTown.workshop * 400 do
+  begin
+    dec(Player.gold, currentTown.workshop * 400);
+    inc(currentTown.workshop);
+    MyWorkshop.jump;
+  end;
+  option 'Back.' do Town.jump;
+end;
+
+every 7 days do
+var
+  total: integer := 0;
+begin
+  for place in towns where place.workshop > 0 do
+  begin
+    inc(place.earned, WeeklyProfit(place));
+    inc(total);
+  end;
+  if total > 0 then
+    message('Your workshops made money this week: {total}.');
+  market := Random(Market);
+end;

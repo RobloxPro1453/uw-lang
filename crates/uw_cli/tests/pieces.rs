@@ -287,7 +287,8 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
         ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),
         ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
-        ("type\n  Prey = (Hare, Deer);\n", "names for numbers are"),
+        ("type\n  Prey = (Hare, Rain);\n", "`Rain` is a sound of the game's already"),
+        ("type Trade = (Poor, Good);\n", "`Trade` is a skill of the game's already"),
         ("extend menu Camp;\nbegin\n  option for town in towns 'Go' do\n    Camp.jump;\nend;\n", "a screen can"),
     ] {
         std::fs::write(&mine, wrong).expect("write");

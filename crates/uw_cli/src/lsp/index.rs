@@ -106,6 +106,16 @@ impl File {
                 }
                 continue;
             }
+            // the names of `type Sky = (Clear, Storm);` are constants, counted from 0
+            if item.kind == "type" {
+                let names = (item.from..item.to).filter(|n| !code.word(*n).is_empty() && (code.is(n.wrapping_sub(1), "(") || code.is(n.wrapping_sub(1), ",")));
+                decls.extend(names.scan(0, |n, token| {
+                    let open = code.is(token.wrapping_sub(1), "(");
+                    *n = if open { 0 } else { *n + 1 };
+                    Some(Decl { is: n.to_string(), ..new("const", token) })
+                }));
+                continue;
+            }
             if let Some(name) = item.name.filter(|_| !item.extend) {
                 let one = new(&item.kind, name);
                 let note = Some(above(&code, one.line)).filter(|note| !note.is_empty()).unwrap_or_else(|| behind(&code, one.line));

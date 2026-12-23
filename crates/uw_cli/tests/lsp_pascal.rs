@@ -201,6 +201,7 @@ fn a_mod_is_written_in_an_editor() {
     a_quest_that_was_never_saved(&mut editor);
     a_fight_of_ones_own(&mut editor);
     a_list_and_a_talk_that_remembers(&mut editor);
+    a_kind_of_your_own(&mut editor);
     the_words_of_the_language(&mut editor);
     a_trap_is_a_warning(&mut editor);
     a_save_takes_names_away(&mut editor, &dir);
@@ -385,6 +386,21 @@ fn a_fight_of_ones_own(editor: &mut Editor) {
     editor.write("shore.uw", "");
     editor.write("bridge.uw", "");
     assert_eq!(editor.write("mine.uw", MINE), []);
+}
+
+/// `type Market = (Poor, Steady, Good);` before it is saved: its names are known, also in another file.
+fn a_kind_of_your_own(editor: &mut Editor) {
+    let workshop = include_str!("../../../pieces/workshop/workshop.uw");
+    assert_eq!(editor.write("workshop.uw", workshop), []);
+    let other = format!("{OTHER}\nprocedure Better;\nbegin\n  if market < Good then\n    market := Good;\n  message('{{Market[market]}} of {{Market.count}}');\nend;\n");
+    assert_eq!(editor.write("other.uw", &other), []);
+    let wrong = editor.write("workshop.uw", &workshop.replace("(Poor, Steady, Good)", "(Poor, Steady, Rain)"));
+    assert!(wrong.iter().any(|(line, told)| *line == 2 && told.contains("`Rain` is a sound")), "{wrong:?}");
+    editor.write("workshop.uw", workshop);
+    editor.offers(MINE, "myGoal := Ste|", &["Steady"]);
+    editor.write("other.uw", OTHER);
+    editor.write("workshop.uw", "");
+    editor.write("mine.uw", MINE);
 }
 
 /// What the piece `rumours` is made of is no mistake in an editor either, and a mistake is told where it stands.

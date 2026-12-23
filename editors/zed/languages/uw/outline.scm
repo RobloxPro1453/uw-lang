@@ -92,6 +92,9 @@
 (pascal_var
   name: (identifier) @name) @item
 
+(pascal_type
+  name: (identifier) @name) @item
+
 (pascal_const
   name: (identifier) @name) @item
 

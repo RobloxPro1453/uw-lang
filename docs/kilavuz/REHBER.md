@@ -112,6 +112,29 @@ begin
 end;
 ```
 
+Bir sayı birkaç durumdan birini anlatıyorsa, `type` ile onlara ad ver:
+
+```uw
+type Sky = (Clear, Rainy, HeavyStorm);
+
+var
+  sky: Sky := Clear;
+
+every 24 hours do
+begin
+  sky := Random(Sky);
+  case sky of
+    Clear: message('A fine day.', green);
+    HeavyStorm: inc(MainParty.morale, -2);
+  end;
+  message('{Sky[sky]} today.');
+end;
+```
+
+Sıra 0'dan başlar. `Sky[sky]` adı yazı olarak verir (`Heavy storm`), `Sky.count` kaç tane olduğunu, `Random(Sky)` rastgele
+birini; `for each in Sky do` hepsini dolaşır. Alanlar ve parametreler de bu türden olabilir. Oyunda zaten olan bir ad (`Rain`
+gibi) kabul edilmez.
+
 Oyundaki şeylere `record` ile kendi alanlarını ekle:
 
 ```uw

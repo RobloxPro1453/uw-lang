@@ -21,6 +21,7 @@ reviews:
     - "!assets/**"
     - "!crates/**/tests/fixtures/**"
     - "!**/*.lock"
+    - "!editors/tree-sitter-uw/src/**"
     - "!Module_system 1.171/**"
     - "!site/**"
     - "!_yerel/arsiv/**"

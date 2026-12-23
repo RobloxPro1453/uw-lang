@@ -54,7 +54,7 @@ pub(super) struct World<'w> {
 }
 
 /// The words that begin something in a file, and what comes with them.
-const TOP: [(&str, &str, &str); 12] = [
+const TOP: [(&str, &str, &str); 13] = [
     ("procedure", "something to do, by a name", "procedure ${1:Heal}(${2:who: Troop});\nbegin\n  $0\nend;"),
     ("function", "something to work out and answer", "function ${1:PriceOf}(${2:place: Town}): ${3:integer};\nbegin\n  return $0;\nend;"),
     ("menu", "a text and what can be chosen", "menu ${1:OldMill};\nbegin\n  text := '${2:The wheel has not turned for years.}';\n\n  option '${3:Leave.}' do\n    Town.jump;\nend;"),
@@ -66,6 +66,7 @@ const TOP: [(&str, &str, &str); 12] = [
     ("record", "fields of your own for the things of the game", "record ${1:Town};\n  ${2:savings}: ${3:integer};\nend;"),
     ("var", "what the whole mod shares and the save keeps", "var\n  ${1:daysToGo}: ${2:integer};"),
     ("const", "a number that never changes", "const ${1:rent} = ${2:20};"),
+    ("type", "a kind of your own, with names in place of numbers", "type ${1:Sky} = (${2:Clear, Rainy, Stormy});"),
     ("extend", "add to something the game has", "extend ${1:menu} ${2:Town};\nbegin\n  $0\nend;"),
 ];
 

@@ -498,8 +498,10 @@ impl Cards<'_> {
             for given in card.given.iter().filter(|given| !gives.contains(&given.word) && !partners.contains(&given.word.as_str())) {
                 let mut value = kinds(&given.value);
                 let text = value.starts_with('"').then(|| std::mem::replace(&mut value, "string.no_string".to_owned()));
-                let code = format!("script uw_given() {{\n    {}.{}.{} = {value}\n}}", head(&card.table), card.id, given.word);
-                let mut statements = match parse("script", &code) {
+                let code = |value: &str| format!("script uw_given() {{\n    {}.{}.{} = {value}\n}}", head(&card.table), card.id, given.word);
+                // `weight := 0.1`: that there is no such word matters more than how its value is written
+                let made = parse("script", &code(&value)).map_err(|message| parse("script", &code("1")).err().unwrap_or(message));
+                let mut statements = match made {
                     Ok(record) => crate::items(&record).and_then(|items| crate::items(items.get(1)?)).cloned().unwrap_or_default(),
                     Err(message) => {
                         let message = message.split_once(": ").filter(|(line, _)| line.starts_with("line ")).map_or(message.as_str(), |(_, rest)| rest);
