@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use uw_atlas::Atlas;
 use uw_core::native::words::{self as native, type_meant, Role as Does};
 use uw_core::native::Native;
-use uw_core::pascal::{self, camel, quests, snake, Things};
+use uw_core::pascal::{self, camel, missions, quests, snake, Things};
 use uw_decomp::project::kind_said;
 
 use super::code::{Code, Item, Kind, Part, Role, Token};
@@ -206,9 +206,9 @@ impl World<'_> {
             let list = format!("{head}.");
             out.extend(self.atlas.constants.iter().filter_map(|constant| Some(Offer::new(camel(self.atlas.said(&constant.name).strip_prefix(&list)?, false), CONSTANT, constant.value.to_string(), 2))));
         }
-        // a quest of the modder's own is started and ended by its name
-        if path.last().is_some_and(|quest| self.own_quest(&quest.name)) {
-            out.extend(quests::DOES.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if matches!(*word, "active" | "daysLeft") { FIELD } else { FUNCTION }, *what, 0) }));
+        // a quest or a mission of the modder's own is started and ended by its name
+        if let Some(does) = path.last().and_then(|card| self.own_words(&card.name)) {
+            out.extend(does.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if matches!(*word, "active" | "daysLeft" | "won") { FIELD } else { FUNCTION }, *what, 0) }));
         }
         let meant = kind.map(type_meant);
         let of = if is_head { Some(head.as_str()) } else { meant };
@@ -653,6 +653,7 @@ fn argument<'w>(world: &'w World, here: &Here) -> Option<(&'w Decl, bool, usize)
 /// What a line of a card can begin with.
 fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>) {
     let own = |out: &mut Vec<Offer>, words: &[(&str, &str, &str)]| out.extend(words.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, *what, 0) }));
+    let given = |word: &str| (item.from..item.to).any(|n| code.word(n) == word && code.is(n + 1, ":=") || word.strip_prefix("on ").is_some_and(|event| code.word(n) == "on" && code.word(n + 1) == event));
     match item.kind.as_str() {
         "screen" | "hud" => {
             own(out, &pascal::screens::PARTS);
@@ -669,10 +670,12 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
         "menu" => own(out, &[("option", "something to choose", "option '$1' do\n  $0"), ("on open", "when it opens", "on open do\n  $0"), ("text", "what it says", "text := '$0';")]),
         "card" => world.cards(0, out),
         "quest" if !item.name.is_some_and(|name| world.index.called(&code.word(name)).any(|(_, decl)| decl.game)) => {
-            let given = |word: &str| (item.from..item.to).any(|n| code.word(n) == word && code.is(n + 1, ":=") || word.strip_prefix("on ").is_some_and(|event| code.word(n) == "on" && code.word(n + 1) == event));
             out.extend(quests::HOLDS.iter().filter(|(word, ..)| !given(word)).map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if snippet.contains(":=") { FIELD } else { KEYWORD }, *what, 0) }));
         }
         "mission" => {
+            if !item.name.is_some_and(|name| world.index.called(&code.word(name)).any(|(_, decl)| decl.game)) {
+                out.extend(missions::HOLDS.iter().filter(|(word, ..)| !given(word)).map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if snippet.contains(":=") { FIELD } else { KEYWORD }, *what, 0) }));
+            }
             own(out, &[("every", "again and again in the scene", "every ${1:1 seconds} do\n  $0"), ("every frame", "all the time: for keys", "every frame do\n  $0")]);
             events(world, item, "on ", out);
         }
@@ -705,7 +708,13 @@ fn events(world: &World, item: &Item, before: &str, out: &mut Vec<Offer>) {
     match item.kind.as_str() {
         "menu" | "screen" | "hud" => out.push(one("open".into(), "when it opens")),
         "quest" => out.extend(quests::HOLDS.iter().filter_map(|(word, what, _)| Some(one(word.strip_prefix("on ")?.to_owned(), what)))),
-        _ => out.extend(uw_decomp::records::form::moments(world.atlas).map(|name| one(camel(name, false), "when the game says so"))),
+        kind => {
+            if kind == "mission" {
+                let ends = missions::HOLDS.iter().filter_map(|(word, what, _)| Some(one(word.strip_prefix("on ")?.to_owned(), what)));
+                out.extend(ends.map(|offer| Offer { rank: 0, ..offer }));
+            }
+            out.extend(uw_decomp::records::form::moments(world.atlas).map(|name| one(camel(name, false), "when the game says so")));
+        }
     }
 }
 

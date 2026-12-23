@@ -218,15 +218,15 @@ impl Cards {
     /// The text without the cards of these kinds and without its screens, and what each stands for.
     pub fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
         let (rest, mut screens) = super::screens::lay(file, text)?;
-        let (rest, quests) = super::quests::lay(file, &rest, &self.theirs)?;
-        screens.extend(quests);
+        let (rest, own) = self.lay_own(file, &rest)?;
+        screens.extend(own);
         let (rest, mut made) = self.lay_cards(&rest)?;
         // a kind of card may have a screen of its own
         for one in &mut made {
             let (text, own) = super::screens::lay(&one.from, &one.text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
-            let (text, quests) = super::quests::lay(&one.from, &text, &self.theirs).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
+            let (text, more) = self.lay_own(&one.from, &text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
             one.text = text;
-            screens.extend(own.into_iter().chain(quests).map(|mut screen| {
+            screens.extend(own.into_iter().chain(more).map(|mut screen| {
                 let lines = screen.lines.iter_mut().flatten();
                 lines.for_each(|line| *line = one.line(*line));
                 (screen.used, screen.card) = (one.used, one.card.clone());
@@ -234,6 +234,14 @@ impl Cards {
             }));
         }
         made.extend(screens);
+        Ok((rest, made))
+    }
+
+    /// The quests and missions of the modder's own that say what happens in them.
+    fn lay_own(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
+        let (rest, mut made) = super::quests::lay(file, text, &self.theirs)?;
+        let (rest, missions) = super::missions::lay(file, &rest, &self.theirs)?;
+        made.extend(missions);
         Ok((rest, made))
     }
 

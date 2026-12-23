@@ -272,7 +272,8 @@ pick \"Step into the ring\"
 expect enemies = 2
 expect health of player = 100
 press tab
-expect text \"You cannot leave a fight you asked for.\"
+expect text \"Do you give up?\"
+answer no
 hit enemy 200
 expect enemies = 1
 hit enemy 200
@@ -287,6 +288,13 @@ pick \"Step into the ring\"
 hit player 200
 expect health of player = 0
 wait 10 seconds
+expect text \"You wake on a bench\"
+expect RingFight.won = 0
+pick \"Limp back\"
+pick \"Ask in the arena\"
+pick \"Step into the ring\"
+press tab
+answer yes
 expect text \"You wake on a bench\"
 ";
     let Some(shown) = plays("challenge.play", script) else { return };

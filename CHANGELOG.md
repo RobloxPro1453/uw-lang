@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **New: a fight of your own in ten lines.** `mission BridgeFight;` with `spawn 5 SwadianFootman team 0;`, `on win do` and `on lose do`, in the field the party stands in or at `scene := currentTown.arena;`; `BridgeFight.start` opens it and `BridgeFight.won` remembers how it ended. Places, sides, giving up and the end are looked after. The `challenge` piece is written this way now.
+- `uw play`: `expect playerHonor = 5` and `expect BridgeFight.won = 1` work as you write the names, and `answer` takes `yes` or `no` only.
 - **Fixed: `var best: integer := 7;` inside a procedure lost its 7** without a word. It is the first value now, also in functions, events and `every … do`.
 - **Fixed: `extend function GameGetTroopWage;` changed nothing in the game.** Your lines stood after the answer was handed over; they stand before it now, so wages, prices and limits can be changed in three lines. `result` is the answer whatever the game's own lines call it.
 - `extend function` may say again what the game hands over: `extend function GameGetTroopWage(troopId: Troop);`.

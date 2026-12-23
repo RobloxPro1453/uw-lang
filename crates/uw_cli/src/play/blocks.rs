@@ -284,6 +284,25 @@ impl Texts {
         self.wholes.iter().filter(move |whole| kinds.contains(&whole.kind.as_str()) && whole.name == name)
     }
 
+    /// The `on win do` and `on lose do` of a living mission, with their places.
+    fn ends(&self, name: &str) -> Vec<(&'static str, String)> {
+        let of = |inner: &Inner| ["win", "lose"].into_iter().find(|event| inner.word == "on" && inner.of.eq_ignore_ascii_case(event));
+        self.named(&["mission"], name).flat_map(|whole| whole.times.iter().filter_map(move |inner| Some((of(inner)?, format!("{}: line {}", whole.file, inner.line))))).collect()
+    }
+
+    /// The lines of the triggers the modder wrote in a living mission, of its `all`: the card's own stand first, then
+    /// what every such mission has, then what `extend` adds.
+    fn living_mission(&self, name: &str, all: usize) -> BTreeMap<usize, String> {
+        let lines = |extends: bool| -> Vec<String> {
+            let wholes = self.named(&["mission"], name).filter(|whole| whole.extends == extends);
+            let is_end = |inner: &Inner| inner.word == "on" && ["win", "lose"].iter().any(|event| inner.of.eq_ignore_ascii_case(event));
+            wholes.flat_map(|whole| whole.times.iter().filter(|inner| extends || !is_end(inner)).map(|inner| format!("{}: line {}", whole.file, inner.line))).collect()
+        };
+        let (first, added) = (lines(false), lines(true));
+        let from = all.saturating_sub(added.len());
+        first.into_iter().enumerate().chain(added.into_iter().enumerate().map(|(n, line)| (from + n, line))).collect()
+    }
+
     /// The lines of the `all` triggers of a mission, or of only the `own` ones: whichever the text counts as many of.
     fn mission(&self, name: &str, all: &[usize], own: &[usize]) -> BTreeMap<usize, String> {
         let lines = |extends: Option<bool>| -> Vec<String> {
@@ -361,6 +380,11 @@ pub(super) fn lives(records: &BTreeSet<String>, quest: &str) -> bool {
     records.contains(&format!("script_{quest}_quest_begun"))
 }
 
+/// Whether a mission is one of the modder's that lives (`uw_core::pascal::missions`).
+fn mission_lives(records: &BTreeSet<String>, mission: &str) -> bool {
+    records.contains(&format!("mt_{mission}")) && records.contains(&format!("script_{mission}_mission_start"))
+}
+
 /// All there is, and what of it `with` reached.
 pub(super) fn blocks(names: &Names, mine: &Mine, texts: &Texts, with: &Walk) -> Vec<Block> {
     let (atlas, records) = (names.atlas, &names.tables.records);
@@ -402,9 +426,15 @@ pub(super) fn blocks(names: &Names, mine: &Mine, texts: &Texts, with: &Walk) -> 
         let id = mission.trim_start_matches("mt_");
         let Some(record) = records.get("mission_templates").into_iter().flatten().find(|record| identifier(&name_of(record)) == id) else { continue };
         let all = triggers(record, 5);
-        let lines = texts.mission(id, &(0..all.len()).collect::<Vec<_>>(), &own);
         let began = with.did.contains(&mission);
-        for at in own {
+        let living = mission_lives(&mine.records, id);
+        let lines = if living { texts.living_mission(id, all.len()) } else { texts.mission(id, &(0..all.len()).collect::<Vec<_>>(), &own) };
+        for (event, place) in texts.ends(id).into_iter().filter(|_| living) {
+            let why = if began { "" } else { "this scene or fight was never entered" };
+            put(4, format!("{}, on {event}", uw_core::pascal::camel(id, true)), Some(place), with.ran.contains(&format!("script_{id}_mission_on_{event}")), why);
+        }
+        // Tab and the end of a living one are not the modder's
+        for at in own.into_iter().filter(|at| !living || lines.contains_key(at)) {
             let check = float(items(all[at]).and_then(|fields| fields.first()));
             let known = check >= 0.0 || MOMENTS.contains(&(check as i64));
             let why = if !known { "the simulator has no such moment" } else if began { "" } else { "this scene or fight was never entered" };
@@ -444,7 +474,8 @@ pub(super) fn blocks(names: &Names, mine: &Mine, texts: &Texts, with: &Walk) -> 
 
     // what a living quest adds to the game's own three is not the modder's
     let living = quests.iter().any(|quest| lives(&mine.records, quest));
-    let made = |script: &str| quests.iter().any(|quest| script.strip_prefix(quest).is_some_and(|rest| rest.starts_with("_quest_"))) || (living && matches!(script, "start_quest" | "end_quest" | "fail_quest"));
+    let mission = |script: &str| script.match_indices("_mission_").any(|(at, _)| mission_lives(&mine.records, &script[..at]));
+    let made = |script: &str| mission(script) || quests.iter().any(|quest| script.strip_prefix(quest).is_some_and(|rest| rest.starts_with("_quest_"))) || (living && matches!(script, "start_quest" | "end_quest" | "fail_quest"));
     for script in mine.records.iter().filter_map(|record| record.strip_prefix("script_")).filter(|script| !made(script)) {
         let full = format!("script_{script}");
         put(7, names.call(&full), names.place(&full), with.ran.contains(&full), "");

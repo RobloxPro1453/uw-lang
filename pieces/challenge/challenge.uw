@@ -5,7 +5,6 @@ const firstPurse = 100;
 var
   fightsWon: integer;
   foes: integer := 2;
-  fightWon: boolean;
 
 extend menu Town;
 begin
@@ -23,18 +22,7 @@ begin
   text := 'The master of the ring looks at you. "You against {foes} men. {Purse} denars if you are the last one standing." You have won {fightsWon} fights.';
 
   option TakeTheFight 'Step into the ring.' do
-  begin
-    fightWon := false;
-    arenaScene := currentTown.arena;
-    arenaScene.modifyVisitors();
-    game.resetVisitors();
-    game.visitor(0, Player);
-    game.visitors(16, ArenaTrainingFighter_1, foes);
-    mission.jump := mission.ringFight;
-    arenaScene.jump();
-    ChallengeOver.jump;                   // where you are when the fight is over
-    screen.mission();
-  end;
+    RingFight.start;
 
   option LeaveTheRing 'Not today.' do
     Town.jump;
@@ -42,28 +30,22 @@ end;
 
 mission RingFight;
 begin
-  flags := [arenaFight];
-  missionType := -1;
-  description := 'You against the men of the ring.';
+  scene := currentTown.arena;
 
-  spawn 0 [visitorSource, team_0] outfit [overrideAll] ai [startAlarmed] items [practiceSword, practiceShield, arenaTunicBlue];
-  spawn 16 [visitorSource, team_1] outfit [overrideAll] ai [startAlarmed] items [practiceSword, arenaTunicRed];
+  spawn Player items [practiceSword, practiceShield, arenaTunicBlue];
+  spawn ArenaTrainingFighter_1 count foes items [practiceSword, arenaTunicRed];
 
-  on tabPressed do
-    message('You cannot leave a fight you asked for.');
-
-  every 1 second delay 3 once when game.mainHeroFallen or game.numActiveTeamsLe(1) do
-  begin
-    fightWon := not game.mainHeroFallen;
-    mission.finish();
-  end;
+  on win do
+    ChallengeOver.jump;                   // where you are when the fight is over
+  on lose do
+    ChallengeOver.jump;
 end;
 
 menu ChallengeOver;
 begin
-  text := '{fightWon ? "The crowd shouts your name." : "You wake on a bench with a bucket of water in your face."}';
+  text := '{RingFight.won ? "The crowd shouts your name." : "You wake on a bench with a bucket of water in your face."}';
 
-  option TakeThePurse 'Take your {Purse} denars.' when fightWon do
+  option TakeThePurse 'Take your {Purse} denars.' when RingFight.won do
   begin
     inc(Player.gold, Purse);
     inc(fightsWon);
@@ -71,6 +53,6 @@ begin
     Town.jump;
   end;
 
-  option LimpAway 'Limp back to the town.' when not fightWon do
+  option LimpAway 'Limp back to the town.' when not RingFight.won do
     Town.jump;
 end;

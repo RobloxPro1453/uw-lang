@@ -381,8 +381,8 @@ impl World<'_> {
             }
             Target::Word(kind, name) => {
                 let kind = kind.as_deref();
-                if let Some((word, what, _)) = uw_core::pascal::quests::DOES.iter().find(|(word, ..)| snake(word) == *name && self.is_own_quest(code, token)) {
-                    return shown(format!("Quest.{word}"), vec![(*what).to_owned()]);
+                if let Some((card, (word, what, _))) = self.behind_own(code, token).and_then(|(card, does)| Some((card, does.iter().find(|(word, ..)| snake(word) == *name)?))) {
+                    return shown(format!("{card}.{word}"), vec![(*what).to_owned()]);
                 }
                 let words: Vec<_> = self.native.words().all().filter(|word| word.word == *name && kind.is_none_or(|kind| word.subject == kind)).collect();
                 if let Some(run) = words.iter().find(|word| word.role == Does::Run).or(words.first()) {
@@ -410,15 +410,21 @@ impl World<'_> {
         }
     }
 
-    /// Does this word stand behind a quest of the modder's own?
-    fn is_own_quest(&self, code: &Code, word: Token) -> bool {
+    /// The words of the quest or the mission of the modder's own that this word stands behind.
+    fn behind_own(&self, code: &Code, word: Token) -> Option<(&'static str, &'static [(&'static str, &'static str, &'static str)])> {
         let before: Vec<Token> = names(code, |_| true).find(|name| name.token == word).map(|name| name.at.map_or(name.before, |n| code.tokens[..n].to_vec())).unwrap_or_default();
-        let path = before.len().checked_sub(1).and_then(|dot| Code::path(&before, &code.text, dot));
-        path.is_some_and(|path| path.last().is_some_and(|quest| self.own_quest(&quest.name)))
+        let path = Code::path(&before, &code.text, before.len().checked_sub(1)?)?;
+        let does = self.own_words(&path.last()?.name)?;
+        Some((if does.len() == uw_core::pascal::missions::DOES.len() { "Mission" } else { "Quest" }, does))
     }
 
-    pub(super) fn own_quest(&self, name: &str) -> bool {
-        self.index.called(name).any(|(_, decl)| decl.kind == "quest" && !decl.game)
+    /// What stands behind the dot of a quest or a mission of the modder's own.
+    pub(super) fn own_words(&self, name: &str) -> Option<&'static [(&'static str, &'static str, &'static str)]> {
+        self.index.called(name).filter(|(_, decl)| !decl.game).find_map(|(_, decl)| match decl.kind.as_str() {
+            "quest" => Some(&uw_core::pascal::quests::DOES[..]),
+            "mission" => Some(&uw_core::pascal::missions::DOES[..]),
+            _ => None,
+        })
     }
 
     /// The call around the cursor, and which of its values is being written.

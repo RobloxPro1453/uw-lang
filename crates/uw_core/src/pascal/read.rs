@@ -75,7 +75,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         rest = &rest[len..];
     }
     super::hints::foreign(&out)?;
-    super::quests::said(out, things)
+    super::missions::said(super::quests::said(out, things)?, things)
 }
 
 /// The text as the plain form holds it: a `"` stands behind a `\`.
@@ -772,7 +772,7 @@ pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     // a function that answers with a text is asked without `()` too, like one that answers with a number
     let called = things.functions.contains(&snake(inside)) && things.texts.contains_key(&snake(inside));
     let tokens = value_tokens(&if called { format!("{inside}()") } else { inside.to_owned() })?;
-    let tokens = super::quests::said(tokens.into_iter().map(|token| (1, token)).collect(), things).ok()?.into_iter().map(|(_, token)| token).collect::<Vec<_>>();
+    let tokens = super::quests::said(tokens.into_iter().map(|token| (1, token)).collect(), things).and_then(|tokens| super::missions::said(tokens, things)).ok()?.into_iter().map(|(_, token)| token).collect::<Vec<_>>();
     let code = Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(&tokens, 1).ok()?;
     Some(super::plain::tokens(&code))
 }

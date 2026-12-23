@@ -43,7 +43,7 @@ const FIRST_TEXT: usize = 13;
 const MOST_TEXTS: usize = 6;
 
 /// Lines of the modder's file, each with its number.
-type Lines = Vec<(String, usize)>;
+pub(super) type Lines = Vec<(String, usize)>;
 
 #[derive(Default)]
 struct Quest {
@@ -57,16 +57,16 @@ struct Quest {
     every: Vec<(String, Option<String>, Lines, usize)>,
 }
 
-fn low(piece: Option<&Piece>) -> String {
+pub(super) fn low(piece: Option<&Piece>) -> String {
     piece.and_then(word).map(str::to_ascii_lowercase).unwrap_or_default()
 }
 
-fn wrong<T>(line: usize, message: impl Into<String>) -> Result<T, Error> {
+pub(super) fn wrong<T>(line: usize, message: impl Into<String>) -> Result<T, Error> {
     Err(Error { line, message: message.into() })
 }
 
 /// The piece behind the statement that begins at `n`, its `;` too. `var` may stand before its `begin`.
-fn statement_end(pieces: &[Piece], mut n: usize, last: usize) -> usize {
+pub(super) fn statement_end(pieces: &[Piece], mut n: usize, last: usize) -> usize {
     if low(pieces.get(n)) == "var" {
         while n < last && low(pieces.get(n)) != "begin" {
             n += 1;
@@ -88,12 +88,12 @@ fn statement_end(pieces: &[Piece], mut n: usize, last: usize) -> usize {
 }
 
 /// The text of some pieces, line by line.
-fn lines(text: &str, pieces: &[Piece]) -> Lines {
+pub(super) fn lines(text: &str, pieces: &[Piece]) -> Lines {
     let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else { return Vec::new() };
     text[first.at.start..last.at.end].lines().enumerate().map(|(n, line)| (line.to_owned(), first.line + n)).collect()
 }
 
-fn one_line(text: &str, pieces: &[Piece]) -> String {
+pub(super) fn one_line(text: &str, pieces: &[Piece]) -> String {
     let mut out = String::new();
     for (n, piece) in pieces.iter().enumerate() {
         if n > 0 && pieces[n - 1].at.end < piece.at.start {
@@ -208,14 +208,23 @@ fn text_with(text: &str, out: &mut Vec<String>) -> String {
     new + rest
 }
 
-struct Out {
+pub(super) struct Out {
     text: String,
     lines: Vec<usize>,
-    at: usize,
+    /// the modder's line that what is put now comes from
+    pub(super) at: usize,
 }
 
 impl Out {
-    fn put(&mut self, line: impl AsRef<str>) {
+    pub(super) fn new(at: usize) -> Self {
+        Out { text: String::new(), lines: Vec::new(), at }
+    }
+
+    pub(super) fn done(self) -> (String, Vec<usize>) {
+        (self.text, self.lines)
+    }
+
+    pub(super) fn put(&mut self, line: impl AsRef<str>) {
         for line in line.as_ref().lines() {
             self.text.push_str(line);
             self.text.push('\n');
@@ -223,7 +232,7 @@ impl Out {
         }
     }
 
-    fn says(&mut self, lines: &Lines) {
+    pub(super) fn says(&mut self, lines: &Lines) {
         let at = self.at;
         for (n, (line, from)) in lines.iter().enumerate() {
             self.at = *from;
@@ -233,7 +242,7 @@ impl Out {
     }
 
     /// `procedure …; begin … end;`, or with the modder's own `var` before `begin`.
-    fn does(&mut self, head: &str, lines: &Lines) {
+    pub(super) fn does(&mut self, head: &str, lines: &Lines) {
         self.put(head);
         let own = lines.first().is_some_and(|(line, _)| {
             let first = line.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
@@ -268,7 +277,7 @@ impl Quest {
         if shown.len() > MOST_TEXTS {
             return wrong(self.at("description"), format!("the name and the description of a quest can show {MOST_TEXTS} values together; here are {}", shown.len()));
         }
-        let mut out = Out { text: String::new(), lines: Vec::new(), at: self.line };
+        let mut out = Out::new(self.line);
         out.put(format!("{LIVES}{}", snake(name)));
         out.put(&self.head);
         out.put("begin");
@@ -367,7 +376,7 @@ impl Quest {
             let more = when.as_ref().map(|when| format!(" and ({when})")).unwrap_or_default();
             out.does(&format!("{every} when {name}.active{more} do"), lines);
         }
-        Ok((out.text, out.lines))
+        Ok(out.done())
     }
 }
 

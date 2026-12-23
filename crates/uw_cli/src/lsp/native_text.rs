@@ -323,15 +323,19 @@ impl Opened {
         out
     }
 
-    /// What the cards of a file stand for, as far as they can be read. A quest that is not written to its end yet is
-    /// one all the same.
+    /// What the cards of a file stand for, as far as they can be read. A quest or a mission that is not written to its
+    /// end yet is one all the same.
     fn stands_for(cards: &Cards, file: &super::index::File) -> Vec<String> {
         let mut cards = cards.clone();
         cards.forget(&file.path);
         let mut lay = |text: &str| cards.learn(&file.path, text, &source::taken).and_then(|rest| cards.lay(&file.path, &rest)).map(|(_, made)| made.into_iter().map(|one| one.text).collect::<Vec<_>>());
         lay(&file.text).unwrap_or_else(|_| {
-            let quests = file.decls.iter().filter(|decl| decl.kind == "quest" && !decl.game);
-            quests.filter_map(|decl| lay(&format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)).ok()).flatten().collect()
+            let own = file.decls.iter().filter(|decl| !decl.game).filter_map(|decl| match decl.kind.as_str() {
+                "quest" => Some(format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)),
+                "mission" => Some(format!("mission {0};\nbegin\n  scene := none;\nend;\n", decl.written)),
+                _ => None,
+            });
+            own.filter_map(|card| lay(&card).ok()).flatten().collect()
         })
     }
 

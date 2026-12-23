@@ -608,6 +608,53 @@ orders are open and comes back after them.
 
 The game keeps its own use of a key you ask about: Shift looks closer and R turns the camera, so choose another.
 
+## A fight of your own
+
+```uw
+var
+  raiders: integer := 4;
+
+mission BridgeFight;
+begin
+  spawn Player;
+  spawn 5 SwadianFootman team 0;          // on your side
+  spawn SeaRaider count raiders items [swordMedievalA, leatherJerkin];
+
+  on win do
+  begin
+    inc(Player.gold, 100);
+    inc(raiders, 2);
+  end;
+
+  on lose do
+    message('They left you for dead.');
+end;
+
+extend menu Camp;
+begin
+  option 'Hold the bridge.' do
+    BridgeFight.start;
+
+  option 'Tell of the bridge.' when BridgeFight.won do
+    message('The next time there will be {raiders} of them.');
+end;
+```
+
+It happens in the field your party stands in: snow in the north, sand in the desert. `scene := currentTown.arena;`, or
+the name of a scene, takes it somewhere else.
+
+`spawn` says who is there. The player is on team 0 and everybody else on team 1, against you, unless `team` says
+otherwise. Everyone comes as they are; with `items` they wear and carry only those. How many goes in front when it is a
+plain number, and behind `count` when it is worked out. They stand where the game's own battles and duels stand; `at 5` names
+another entry point of the scene, and each `spawn` needs its own. Not every scene has the same points, so look at yours
+in the game once.
+
+You win when no enemy stands any more and lose when you fall, or when you press Tab and give up. `BridgeFight.win;` and
+`BridgeFight.lose;` end it yourself, for example in `every 60 seconds once do`. Then the menu you came from is open
+again; `on win do Reward.jump;` leads to another. With nobody against you it is a scene to walk in, and Tab leaves it.
+
+The keys and moments of the chapter before work here too.
+
 ## Trying it
 
 A file that ends in `.play` is a test. `uw test` runs all of them, and then lets a robot loose in your mod.

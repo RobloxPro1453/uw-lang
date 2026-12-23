@@ -15,7 +15,7 @@ uw test                                  # plays the tests the pieces bring
 | [bank](bank/bank.uw) | savings in every town, with interest | a field of your own on every town (`record`), a menu, `every 7 days` |
 | [trainer](trainer/trainer.uw) | lessons in riding and power strike | a function that works out a price, `inc(Player.riding)` |
 | [caravan](caravan/caravan.uw) | a caravan of your own that trades between the towns | a party on the map: its template, where it rides, what it says |
-| [challenge](challenge/challenge.uw) | fights in the arena for a growing purse | a `mission`, how it ends, the menu after it |
+| [challenge](challenge/challenge.uw) | fights in the arena for a growing purse | a `mission` of your own: `spawn`, `on win do`, the menu after it |
 | [companion](companion/companion.uw) | a companion of your own with a wish of her own | a new hero, a talk that comes back to its questions, a small `quest` |
 | [courier](courier/courier.uw) | letters to carry between towns, against the clock | a `quest` with `days`, `reward` and `on fail do`, variables of the whole mod (`var`), `relation(...)` |
 | [ferry](ferry/ferry.uw) | ships between towns by the sea | a list (`const ports = [...]`), `in`, a procedure with a town as its value |

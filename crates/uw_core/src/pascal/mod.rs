@@ -7,6 +7,7 @@
 mod cards;
 pub mod fields;
 mod loops;
+pub mod missions;
 mod plain;
 pub mod quests;
 mod read;
@@ -54,6 +55,8 @@ pub struct Things {
     texts: HashMap<String, String>,
     /// the modder's own quests (see `quests.rs`)
     quests: std::collections::HashSet<String>,
+    /// the modder's own missions (see `missions.rs`)
+    missions: std::collections::HashSet<String>,
     /// the functions and the constants, by name
     functions: std::collections::HashSet<String>,
 }
@@ -113,10 +116,12 @@ impl Things {
             }
         }
         self.quests.extend(text.lines().filter_map(|line| line.strip_prefix(quests::LIVES)).map(str::to_owned));
+        self.missions.extend(text.lines().filter_map(|line| line.strip_prefix(missions::LIVES)).map(str::to_owned));
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
-                let behind = line[kind.len()..].starts_with(' ');
+                // `questFrom := KingHarlaus;` tells of nothing
+                let behind = line[kind.len()..].starts_with(' ') && !line[kind.len()..].trim_start().starts_with(":=");
                 let kind = snake(kind);
                 if matches!(kind.as_str(), "function" | "const") && behind {
                     self.functions.insert(snake(name));

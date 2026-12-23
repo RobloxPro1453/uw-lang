@@ -809,7 +809,11 @@ impl Play {
             }
             "answer" => {
                 // the first answer of a question box is 0
-                let answer = i64::from(!what.eq_ignore_ascii_case("yes"));
+                let answer = match what.to_ascii_lowercase().as_str() {
+                    "yes" => 0,
+                    "no" => 1,
+                    _ => return Err("say `answer yes` or `answer no`".to_owned()),
+                };
                 self.event(-8.0, &[answer]);
                 self.pass(FRAME);
             }

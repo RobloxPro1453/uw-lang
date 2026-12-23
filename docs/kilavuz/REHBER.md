@@ -613,6 +613,54 @@ kapanınca geri gelir.
 
 Oyun, sorduğun tuşu kendi işi için de kullanmaya devam eder: Shift yakınlaştırır, R kamerayı çevirir; başka tuş seç.
 
+## Kendi savaşın
+
+```uw
+var
+  raiders: integer := 4;
+
+mission BridgeFight;
+begin
+  spawn Player;
+  spawn 5 SwadianFootman team 0;          // on your side
+  spawn SeaRaider count raiders items [swordMedievalA, leatherJerkin];
+
+  on win do
+  begin
+    inc(Player.gold, 100);
+    inc(raiders, 2);
+  end;
+
+  on lose do
+    message('They left you for dead.');
+end;
+
+extend menu Camp;
+begin
+  option 'Hold the bridge.' do
+    BridgeFight.start;
+
+  option 'Tell of the bridge.' when BridgeFight.won do
+    message('The next time there will be {raiders} of them.');
+end;
+```
+
+Savaş, birliğinin durduğu arazide geçer: kuzeyde karda, çölde kumda. `scene := currentTown.arena;` ya da bir sahnenin adı
+onu başka yere taşır.
+
+`spawn` orada kimin olduğunu söyler. Oyuncu 0. takımdadır; `team` ile başka bir şey söylemezsen geri kalan herkes 1.
+takımda, yani sana karşıdır. Herkes kendi eşyasıyla gelir; `items` yazarsan yalnız onları giyer ve taşır. Sayı düz bir
+sayıysa öne, hesaplanıyorsa `count` sözcüğünün arkasına yazılır. Oyunun kendi savaş ve düellolarındaki yerlerde dururlar; `at 5`
+sahnenin başka bir giriş noktasını seçer ve her `spawn` kendi yerini ister. Her sahnede aynı noktalar yoktur, kendi
+sahnene oyunda bir kez bak.
+
+Ayakta düşman kalmayınca kazanırsın; düşersen ya da Tab'a basıp vazgeçersen kaybedersin. `BridgeFight.win;` ve
+`BridgeFight.lose;` savaşı kendin bitirmen içindir, örneğin `every 60 seconds once do` içinde. Sonra geldiğin menü yeniden
+açılır; `on win do Reward.jump;` başka bir menüye götürür. Karşında kimse yoksa orası gezilecek bir sahnedir, Tab ile
+çıkılır.
+
+Önceki bölümdeki tuşlar ve anlar burada da çalışır.
+
 ## Denemek
 
 Sonu `.play` olan dosya bir denemedir. `uw test` hepsini çalıştırır, sonra modun içine bir robot salar.

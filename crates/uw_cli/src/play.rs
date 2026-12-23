@@ -1439,7 +1439,7 @@ impl Play {
         if let Some(global) = self.global_name(thing) {
             return Ok(vm.global(&global));
         }
-        self.operand(thing).map_err(|_| format!("I don't know '{thing}'; a global is written $name"))
+        self.operand(thing).map_err(|_| format!("I don't know '{thing}'; `uw play` asks for a variable by its name, and `help` lists the rest"))
     }
 
     /// One of the mod's own variables, as the mod writes it (`letterTo`) or as a global (`$letter_to`).
@@ -1466,7 +1466,16 @@ impl Play {
             return Some(word.to_owned());
         }
         let dollar = format!("${word}");
-        self.now.vm.globals.contains_key(&dollar).then_some(dollar)
+        if self.now.vm.globals.contains_key(&dollar) {
+            return Some(dollar);
+        }
+        // `playerHonor`, and `HonourDuel.won` of a mission of the modder's own
+        let name = uw_core::pascal::snake(word);
+        if let Some(mission) = name.strip_suffix(".won") {
+            let won = format!("${mission}_mission_won");
+            return self.now.vm.globals.contains_key(&won).then_some(won);
+        }
+        self.world.atlas.global(&name).map(|global| format!("${global}"))
     }
 
     /// A party by its number, or by a global that holds it: one that came into being has no name of its own.

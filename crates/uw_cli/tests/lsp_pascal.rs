@@ -199,6 +199,7 @@ fn a_mod_is_written_in_an_editor() {
     another_name(&mut editor, &dir);
     several_mistakes_at_once(&mut editor);
     a_quest_that_was_never_saved(&mut editor);
+    a_fight_of_ones_own(&mut editor);
     the_words_of_the_language(&mut editor);
     a_trap_is_a_warning(&mut editor);
     a_save_takes_names_away(&mut editor, &dir);
@@ -250,6 +251,8 @@ fn what_can_stand_here(editor: &mut Editor) {
     let days = editor.offered(&card("quest FindIt"), "day|").remove(0);
     assert_eq!((&days["textEdit"]["newText"], &days["detail"]), (&json!("days := ${1:10};"), &json!("how long there is time for it")));
     editor.offers(&card("quest FindIt"), "group := |", &["AllQuests"]);
+    editor.offers(&card("mission Bridge"), "|", &["scene", "spawn", "on win", "on lose", "every"]);
+    editor.offers(&card("mission Bridge"), "on |", &["win", "lose", "afterMissionStart"]);
     editor.offers(&card("menu Gate"), "|", &["option", "text", "on open"]);
     editor.offers(&card("screen Ledger"), "|", &["label", "button", "heading", "column"]);
     for (typed, wanted) in [("li|", "list"), ("ro|", "row"), ("pa|", "page"), ("pa|", "panel"), ("on o|", "open")] {
@@ -365,6 +368,22 @@ end;
         assert_eq!(left.len(), lines.len() - 1, "`{title}`: {left:#?}");
     }
     assert_eq!(editor.write("wrong.uw", ""), []);
+}
+
+/// A fight of the modder's own: what stands in it, and what stands behind its name.
+fn a_fight_of_ones_own(editor: &mut Editor) {
+    let fight = "mission Bridge;\nbegin\n  scene := RandomScenePlain;\n  spawn 3 SeaRaider;\n  // here\n  on lose do\n    message('Lost.');\nend;\n";
+    let asks = "menu Shore;\nbegin\n  text := 'The shore.';\n\n  option 'Fight.' do\n    Bridge.start;\n\n  option 'Tell.' when Bridge.won do\n    OldMill.jump;\nend;\n";
+    assert_eq!((editor.write("bridge.uw", fight), editor.write("shore.uw", asks)), (vec![], vec![]));
+    let told = editor.at("hover", "shore.uw", asks, "Bridge.wo|n", json!({}))["result"]["contents"]["value"].clone();
+    assert!(told.as_str().is_some_and(|told| told.contains("Mission.won") && told.contains("won the last time")), "{told}");
+    editor.offers(MINE, "Bridge.|", &["start", "win", "lose", "won"]);
+    // one that is only half written is a fight all the same
+    assert!(!editor.write("bridge.uw", &fight.replace("spawn 3 SeaRaider;", "spawn foes SeaRaider;")).is_empty());
+    assert_eq!(editor.write("shore.uw", &format!("{asks}\n")), []);
+    editor.write("shore.uw", "");
+    editor.write("bridge.uw", "");
+    assert_eq!(editor.write("mine.uw", MINE), []);
 }
 
 /// A quest, a menu and a screen that stand only in the editor are there for the other files.
