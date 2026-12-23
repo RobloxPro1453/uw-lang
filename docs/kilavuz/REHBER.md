@@ -325,6 +325,50 @@ end;
 
 Aynı anda en çok iki liste görünebilir. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
 
+Uzun yazı, çevresine bir çerçeve ve yazılacak bir kutu:
+
+```uw
+var
+  watchword: text := 'Pay your debts.';
+  daring: integer := 30;
+
+function Advice: text;
+begin
+  if daring > 60 then
+    return 'Ride out at dawn.';
+  return 'Stay behind the walls.';
+end;
+
+screen Creed;
+begin
+  background := CbUiMain;
+
+  panel width 600
+  begin
+    heading 'What you live by';
+    label 'A lord is remembered for his words as much as for his deeds. Write down yours, and say how daring you are.' width 540;
+    edit watchword;
+    slider daring from 0 to 100;
+    label Advice;
+    label 'It is said of you: {watchword}' width 540 height 60;
+  end;
+
+  button 'Done' do
+    close;
+end;
+```
+
+- `panel begin … end;` içindekilerin arkasına çerçeve çizer; yer kadar ya da `width 600` enindedir, `color silver` zeminidir.
+- `heading` daha büyük bir `label`dır.
+- `label '…' width 540` alt satırdan devam eder. `height 60` ile boyu bundan fazla olmaz, uzun yazı kayar.
+- `edit watchword;` oyuncuya modun bir `text` değişkenini, `edit Player.name;` bir adı yazdırır. Ekran açıldığında ne varsa
+  onu gösterir.
+- `background := …;` her şeyin arkasındaki resimdir. `LoadWindow` (bir şey demezsen) ve `CbUiMain` bütün ekran içindir;
+  ötekiler kendi boylarında çizilir.
+
+Açık ekrandaki her şey değişkenlerini kendiliğinden izler: yazı, renk, ipucu, yer, resim. Resim değişince ekran baştan
+kurulur, içindeki liste başa döner. Yalnız `choice`un yazıları değişemez; o da söylenir.
+
 ## Yeni şeyler
 
 ```uw

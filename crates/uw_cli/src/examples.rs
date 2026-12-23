@@ -244,6 +244,10 @@ mod tests {
     #[test]
     fn uws_own_words_are_explained() {
         assert!(language("screen").unwrap().contains("Ledger"));
+        use uw_core::pascal::screens::{BLOCKS, LISTS, PARTS};
+        for (word, ..) in PARTS.iter().chain(&BLOCKS).chain(&LISTS) {
+            assert!(language(word).is_some(), "language.txt says nothing of `{word}`");
+        }
         assert!(language("Troop").unwrap().contains("As a type"));
         assert!(language("troop").unwrap().contains("A kind of soldier"));
         assert!(language("currenttown").unwrap().starts_with("currentTown\n"));

@@ -47,6 +47,10 @@ impl Play {
             let (mut lines, mut line) = (Vec::new(), String::new());
             let mut up = None;
             for one in all {
+                // the frame and the ground of a panel are no pictures of anything
+                if one.kind == "mesh" && play.world.names.get("meshes").and_then(|names| names.get(one.mesh as usize)).is_some_and(|name| name.ends_with("white_plane")) {
+                    continue;
+                }
                 let text = play.shown(&one.text).replace('\n', "\n   ");
                 let what = match one.kind.as_str() {
                     "check_box" => if one.value == 1 { "[x]" } else { "[ ]" }.to_owned(),

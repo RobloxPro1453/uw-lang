@@ -10,6 +10,8 @@ var
   wins: integer := 3;
   lucky: boolean;
   tries: integer := 2 * 2;
+  shade: integer := 255;
+  mapPicture: Mesh := PicTown1;
 
 function Prize: integer;
 begin
@@ -42,14 +44,25 @@ begin
     Votes.start;
 end;
 
+function Verdict: text;
+begin
+  return 'Votes so far: {tries}';
+end;
+
 screen Votes;
 begin
+  label Verdict at (200, 700) color shade tip 'Now {tries}';
+  checkbox lucky 'Lucky with {tries}' at (tries, 640);
+  image mapPicture at (700, 640) size 0.2;
   list town in towns by town.votes at (50, 100) size (900, 500) do
   begin
     label '{town.name}' at 0;
     link 'Vote' at 400 do
     begin
       inc(town.votes);
+      inc(tries);
+      inc(shade, 10);
+      mapPicture := PicCamp;
       message('One more for {town.name}: {town.votes}.');
     end;
   end;
@@ -66,10 +79,12 @@ camp
 pick \"Count the votes\"
 pick \"Suno: Vote\"
 expect text \"One more for Suno: 1.\"
-1
+expect text \"Votes so far: 44\"
+expect text \"Lucky with 44\"
+2
 expect text \"One more for Suno: 2.\"
 pick \"Praven: Vote\"
-2
+3
 expect text \"One more for Praven: 2.\"
 ";
 

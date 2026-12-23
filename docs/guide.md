@@ -320,6 +320,50 @@ end;
 
 At most two lists can be seen at once. What leaves the screen or stands on a list is told with its line.
 
+Words, a frame around them, and something to write:
+
+```uw
+var
+  watchword: text := 'Pay your debts.';
+  daring: integer := 30;
+
+function Advice: text;
+begin
+  if daring > 60 then
+    return 'Ride out at dawn.';
+  return 'Stay behind the walls.';
+end;
+
+screen Creed;
+begin
+  background := CbUiMain;
+
+  panel width 600
+  begin
+    heading 'What you live by';
+    label 'A lord is remembered for his words as much as for his deeds. Write down yours, and say how daring you are.' width 540;
+    edit watchword;
+    slider daring from 0 to 100;
+    label Advice;
+    label 'It is said of you: {watchword}' width 540 height 60;
+  end;
+
+  button 'Done' do
+    close;
+end;
+```
+
+- `panel begin … end;` draws a frame behind what is in it, as wide as there is room or `width 600`; `color silver` is its ground.
+- `heading` is a larger `label`.
+- `label '…' width 540` goes on in the next line. With `height 60` it is no higher than that, and longer words scroll.
+- `edit watchword;` lets the player write into a `text` of the mod, `edit Player.name;` into a name. It shows what was there
+  when the screen opened.
+- `background := …;` is the picture behind everything. `LoadWindow` (when you say nothing) and `CbUiMain` are made for
+  whole screens; others are drawn as large as they are.
+
+What stands on an open screen follows your variables by itself: words, colours, tips, places, pictures. A changed picture
+builds the screen anew, so a list on it goes back to its top. Only the texts of a `choice` cannot change, and that is told.
+
 ## New things
 
 ```uw

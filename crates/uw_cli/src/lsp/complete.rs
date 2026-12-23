@@ -404,6 +404,7 @@ fn block(code: &Code, item: &Item, before: &[Token]) -> Block {
                     None if item.is_code() => Block::Code,
                     None => Block::Card,
                     Some(Block::Card) if screen && first == "list" => Block::Row,
+                    Some(Block::Card) if screen && pascal::screens::BLOCKS.iter().any(|(word, ..)| *word == first) => Block::Card,
                     _ => Block::Code,
                 };
                 open.push(next);
@@ -574,7 +575,9 @@ fn offers(world: &World, here: &Here, start: usize, out: &mut Vec<Offer>) {
         }
         if is_screen {
             world.values(here, None, out);
-            out.extend(pascal::screens::SAID.map(|word| Offer::new(word, KEYWORD, "of a part of a screen", 0)));
+            let list = code.word(from) == "list";
+            let more = pascal::screens::LISTS.iter().filter(|(word, ..)| if *word == "under" { place == Block::Row } else { list });
+            out.extend(pascal::screens::SAYS.iter().chain(more).map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, *what, 0) }));
             if low(1) == "color" {
                 out.extend(pascal::screens::COLORS.map(|(name, _)| Offer::new(name, CONSTANT, "a colour", 0)));
             }
@@ -649,27 +652,10 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
     let own = |out: &mut Vec<Offer>, words: &[(&str, &str, &str)]| out.extend(words.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, *what, 0) }));
     match item.kind.as_str() {
         "screen" | "hud" => {
-            own(out, &[
-                ("label", "words on it", "label '$1';"),
-                ("button", "something to click", "button '$1' do\n  $0"),
-                ("link", "words to click", "link '$1' do\n  $0"),
-                ("image", "a picture", "image $1 at (${2:500}, ${3:400});"),
-                ("portrait", "somebody's face", "portrait ${1:Player};"),
-                ("slider", "a number to pull", "slider $1 from 0 to ${2:100};"),
-                ("number", "a number to write", "number $1 from 0 to ${2:100};"),
-                ("bar", "how full something is", "bar $1 from 0 to ${2:100};"),
-                ("checkbox", "yes or no", "checkbox $1 '$2';"),
-                ("choice", "one of several", "choice $1 of '$2', '$3';"),
-                ("edit", "words to write", "edit ${1:Player}.name;"),
-            ]);
+            own(out, &pascal::screens::PARTS);
             if !row {
-                own(out, &[
-                    ("list", "a row for each", "list ${1:place} in ${2:towns} do\nbegin\n  label '{${1:place}.name\\}';\nend;"),
-                    ("on open", "when it opens", "on open do\n  $0"),
-                    ("every", "again and again", "every ${1:2} seconds do\n  $0"),
-                    ("background", "the picture behind it", "background := $0;"),
-                    ("escape", "does the Escape key close it", "escape := ${1:false};"),
-                ]);
+                own(out, &pascal::screens::BLOCKS);
+                own(out, &pascal::screens::MORE);
             }
             return;
         }

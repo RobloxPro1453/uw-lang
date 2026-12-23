@@ -14,12 +14,62 @@ use super::token::{camel, snake, Error, Token};
 
 /// The words a screen begins with.
 pub(super) const HEADS: [&str; 2] = ["screen", "hud"];
-/// What can be on one, for the editor and for what is said when a word is not one of them.
-pub const PARTS: [&str; 11] = ["label", "button", "link", "image", "portrait", "slider", "number", "bar", "checkbox", "choice", "edit"];
+/// A word, what it is, and how an editor writes it.
+type Said = (&'static str, &'static str, &'static str);
+/// What can be on one. The compiler knows the words of a screen from these lists, and so does the editor.
+pub const PARTS: [Said; 12] = [
+    ("label", "words on it; with `width` they go on in the next line", "label '$1';"),
+    ("heading", "larger words over what follows", "heading '$1';"),
+    ("button", "something to click", "button '$1' do\n  $0"),
+    ("link", "words to click", "link '$1' do\n  $0"),
+    ("image", "a picture", "image $1 at (${2:500}, ${3:400});"),
+    ("portrait", "somebody's face", "portrait ${1:Player};"),
+    ("slider", "a number to pull", "slider $1 from 0 to ${2:100};"),
+    ("number", "a number to write", "number $1 from 0 to ${2:100};"),
+    ("bar", "how full something is", "bar $1 from 0 to ${2:100};"),
+    ("checkbox", "yes or no", "checkbox $1 '$2';"),
+    ("choice", "one of several", "choice $1 of '$2', '$3';"),
+    ("edit", "words to write: into a `text` of the mod or somebody's name", "edit ${1:Player.name};"),
+];
 /// What holds several parts.
-pub const BLOCKS: [&str; 3] = ["row", "column", "page"];
+pub const BLOCKS: [Said; 4] = [
+    ("row", "single parts side by side", "row\nbegin\n  $0\nend;"),
+    ("column", "columns one after another stand side by side", "column\nbegin\n  $0\nend;"),
+    ("page", "a page with a tab to open it", "page '$1'\nbegin\n  $0\nend;"),
+    ("panel", "a frame behind what is in it", "panel\nbegin\n  $0\nend;"),
+];
+/// What else stands on a screen, but not in a row of a list.
+pub const MORE: [Said; 5] = [
+    ("list", "a row for each", "list ${1:place} in ${2:towns} do\nbegin\n  label '{${1:place}.name\\}';\nend;"),
+    ("on open", "when it opens", "on open do\n  $0"),
+    ("every", "again and again", "every ${1:2} seconds do\n  $0"),
+    ("background", "the picture behind it", "background := $0;"),
+    ("escape", "does the Escape key close it", "escape := ${1:false};"),
+];
 /// What can be said behind a part.
-pub const SAID: [&str; 10] = ["at", "size", "color", "tip", "left", "width", "height", "when", "from", "to"];
+pub const SAYS: [Said; 10] = [
+    ("at", "where it stands, from the left and from the bottom", "at ($1, $2)"),
+    ("size", "how large: 1 is as usual; of a list its width and height", "size $1"),
+    ("color", "a colour by its name", "color $1"),
+    ("tip", "what is said when the mouse is over it", "tip '$1'"),
+    ("left", "begins at the left edge instead of the middle", "left"),
+    ("width", "how wide words, a column or a panel may be", "width ${1:400}"),
+    ("height", "how high words that scroll or one row of a list are", "height ${1:120}"),
+    ("when", "it is there only while this is so", "when $1"),
+    ("from", "the least it can be", "from ${1:0}"),
+    ("to", "the most it can be", "to ${1:100}"),
+];
+/// What only a list says, and the heading over a part of its rows.
+pub const LISTS: [Said; 3] = [
+    ("by", "sorts the list, the highest first", "by $1"),
+    ("empty", "what stands there when it has no rows", "empty '$1'"),
+    ("under", "the heading over this part of the rows", "under '$1'"),
+];
+
+fn has(words: &[Said], said: &str) -> bool {
+    words.iter().any(|(word, ..)| *word == said)
+}
+
 pub const COLORS: [(&str, u32); 14] = [
     ("black", 0x00_0000),
     ("white", 0xFF_FFFF),
@@ -45,6 +95,16 @@ const MIDDLE: i64 = 500;
 const EDGE: i64 = 40;
 const WIDE: i64 = 920;
 const GAP: i64 = 20;
+/// About how wide a letter is and how high a line of words that go on in the next one.
+/// Only for the height when none is said.
+const LETTER: i64 = 9;
+const LINE: i64 = 26;
+/// The free edge inside a panel, and how thick its frame is.
+const INSET: i64 = 15;
+const FRAME: i64 = 2;
+/// Every unit of the white plane's size is this wide and high on the screen, in thousandths (Native draws the bars of
+/// `multiplayer_stats_chart` with it).
+const PLANE: i64 = 50;
 /// How high a list in a column is when nothing is said, and the line of its headings.
 const LIST: i64 = 300;
 const HEADINGS: i64 = 34;
@@ -90,6 +150,8 @@ enum Item {
     Row(Vec<Part>),
     /// columns that follow one another stand side by side
     Columns(Vec<Column>),
+    /// a frame behind parts
+    Panel(Column, Option<String>),
     /// pages that follow one another have tabs
     Pages(Vec<(usize, String, Vec<Item>)>),
 }
@@ -231,7 +293,7 @@ impl Reader<'_> {
             if depth == 0 && !dotted && self.n > from && (self.list && told == "by" || matches!(told.as_str(), "empty" | "under") && text_next) {
                 break;
             }
-            if depth == 0 && !dotted && (SAID.contains(&told.as_str()) || matches!(told.as_str(), "do" | "of")) {
+            if depth == 0 && !dotted && (has(&SAYS, &told) || matches!(told.as_str(), "do" | "of")) {
                 break;
             }
             self.n += 1;
@@ -369,10 +431,14 @@ impl Reader<'_> {
                         if self.sign(";") {
                             continue;
                         }
-                        if !PARTS.contains(&self.word().as_str()) {
+                        if !has(&PARTS, &self.word()) {
                             return self.wrong(format!("a row can hold {}", parts_there()));
                         }
-                        row.push(self.part(true)?);
+                        let one = self.part(true)?;
+                        if one.wraps() {
+                            return Err(Error { line: one.line, message: "in a row of a list words stand on one line, without `width`".into() });
+                        }
+                        row.push(one);
                     }
                     (self.end, self.n) = (end, past);
                     if row.is_empty() {
@@ -407,7 +473,23 @@ impl Reader<'_> {
         }
     }
 
-    fn whole(&self, part: Part) -> Result<Part, Error> {
+    fn whole(&self, mut part: Part) -> Result<Part, Error> {
+        if part.kind == "heading" {
+            part.kind = "label".into();
+            part.size.get_or_insert_with(|| ("1.5".into(), "1.5".into()));
+        }
+        let missing = |message: String| Err(Error { line: part.line, message });
+        let plain = |said: &Option<String>| said.as_ref().is_none_or(|said| said.parse::<i64>().is_ok_and(|said| said > 0));
+        if part.kind == "label" && (part.width.is_some() || part.height.is_some()) {
+            if part.width.is_none() {
+                return missing("say how wide these words may be too: `label '…' width 400 height 120;`".into());
+            }
+            if !plain(&part.width) || !plain(&part.height) {
+                return missing("how wide and how high words may be are plain numbers: `label '…' width 400 height 120;`".into());
+            }
+        } else if part.width.is_some() || part.height.is_some() && part.kind != "list" {
+            return missing(format!("a `{}` has no `width` or `height`; it can have a `size`", part.kind));
+        }
         let missing = |message: String| Err(Error { line: part.line, message });
         match part.kind.as_str() {
             "button" | "link" if part.does.is_none() => missing(format!("what happens when the {} is clicked is missing: `{} {} do …;`", part.kind, part.kind, part.what)),
@@ -415,14 +497,15 @@ impl Reader<'_> {
             "choice" if part.also.is_empty() => missing(format!("what there is to choose is missing: `choice {} of 'Slow', 'Fast';`", part.what)),
             "list" if part.row.is_none() => missing(format!("what a row shows is missing: `list {} do begin … end;`", part.what)),
             "label" | "bar" if part.does.is_some() => missing(format!("a `{}` cannot be clicked; use `link` or `button`", part.kind)),
-            "edit" if !part.what.ends_with(".name") => missing(format!("the game keeps a written text only as the name of something: `edit Player.name;`, not `{}`", part.what)),
+            "choice" if part.also.iter().any(|one| one.contains('{')) => missing("the game cannot change what there is to choose while the screen is open, so these texts hold no `{ }`; a `link` for each can".into()),
+            "edit" if part.what.contains(['.', '(', '[']) && !part.what.ends_with(".name") => missing(format!("a written text is kept in a `text` of the mod or as the name of something: `edit motto;` or `edit Player.name;`, not `{}`", part.what)),
             _ => Ok(part),
         }
     }
 
     /// Whether something that is seen begins here.
     fn stands(&self, said: &str) -> bool {
-        PARTS.contains(&said) || said == "list" || BLOCKS.contains(&said) && !is(self.pieces.get(self.n + 1), ":=")
+        has(&PARTS, said) || said == "list" || has(&BLOCKS, said) && !is(self.pieces.get(self.n + 1), ":=")
     }
 
     /// A part, or a block of them, put behind the ones there are.
@@ -441,9 +524,10 @@ impl Reader<'_> {
                 }
                 items.push(Item::Row(parts));
             }
-            "column" => {
+            "column" | "panel" => {
                 self.n += 1;
                 let mut column = Column { line, wide: None, left: false, items: Vec::new() };
+                let mut color = None;
                 while self.word() != "begin" {
                     match self.word().as_str() {
                         "left" => {
@@ -453,15 +537,24 @@ impl Reader<'_> {
                         "width" => {
                             self.n += 1;
                             let wide = self.pieces.get(self.n).map(|_| self.slice(self.n, self.n + 1)).and_then(|wide| wide.parse::<i64>().ok());
-                            let Some(wide) = wide.filter(|wide| *wide > GAP) else { return self.wrong("how wide a column is is a plain number: `column width 300`") };
+                            let Some(wide) = wide.filter(|wide| *wide > 2 * INSET) else { return self.wrong(format!("how wide a {said} is is a plain number: `{said} width 300`")) };
                             self.n += 1;
                             column.wide = Some(wide);
+                        }
+                        "color" if said == "panel" => {
+                            self.n += 1;
+                            let from = self.n;
+                            while self.n < self.end && !matches!(self.word().as_str(), "begin" | "left" | "width") && !is(self.pieces.get(self.n), ";") {
+                                self.n += 1;
+                            }
+                            color = Some(self.slice(from, self.n)).filter(|color| !color.is_empty());
                         }
                         _ => break,
                     }
                 }
-                column.items = self.block("column", false)?;
+                column.items = self.block(&said, said == "panel")?;
                 match items.last_mut() {
+                    _ if said == "panel" => items.push(Item::Panel(column, color)),
                     Some(Item::Columns(columns)) => columns.push(column),
                     _ => items.push(Item::Columns(vec![column])),
                 }
@@ -485,7 +578,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// What stands between `begin` and `end;` of a `row`, a `column` or a `page`.
+    /// What stands between `begin` and `end;` of a `row`, a `column`, a `page` or a `panel`.
     fn block(&mut self, of: &str, columns: bool) -> Result<Vec<Item>, Error> {
         self.sign(";");
         let begin = self.n;
@@ -557,7 +650,7 @@ impl Reader<'_> {
                 }
             } else {
                 let there = self.slice(self.n, self.n + 1);
-                return self.wrong(format!("`{there}` cannot stand on a screen; there can be {}, `list`, `row`, `column`, `page`, `on open do` and `every 2 seconds do`", parts_there()));
+                return self.wrong(format!("`{there}` cannot stand on a screen; there can be {}, `list`, `row`, `column`, `page`, `panel`, `on open do` and `every 2 seconds do`", parts_there()));
             }
         }
         let left = over;
@@ -578,6 +671,40 @@ impl Screen {
         for item in items {
             match item {
                 Item::Part(part) if part.kind == "list" && area.flows && part.at.is_none() => self.stand_list(part, area)?,
+                Item::Part(mut part) if part.wraps() => {
+                    let (wide, high) = part.space();
+                    match &part.at {
+                        Some((across, up)) => {
+                            area.x = across.clone().unwrap_or_else(|| area.x.clone());
+                            area.y = up.clone().unwrap_or_else(|| area.y.clone());
+                            part.place = (area.x.clone(), area.y.clone());
+                        }
+                        None => {
+                            area.y = plus(&area.y, if area.under.is_some() { -6 } else { 28 } - high);
+                            let x = if area.left || part.left { area.x.clone() } else { plus(&area.x, -wide / 2) };
+                            part.place = (x, area.y.clone());
+                        }
+                    }
+                    area.under = Some(0);
+                    part.page = area.page;
+                    self.parts.push(part);
+                }
+                Item::Panel(panel, color) => {
+                    let line = panel.line;
+                    let wide = panel.wide.unwrap_or(area.wide).min(area.wide);
+                    let from = if panel.left || area.left { area.from } else { area.from + (area.wide - wide) / 2 };
+                    let top = height(&area.y, line)? + if area.under.is_some() { -8 } else { 36 };
+                    let (inner, left) = (wide - 2 * INSET, panel.left || area.left);
+                    let x = from + INSET + if left { 0 } else { inner / 2 };
+                    let mut inside = Area { from: from + INSET, wide: inner, x: x.to_string(), y: (top - 10).to_string(), left, under: Some(0), flows: true, page: area.page };
+                    let first = self.parts.len();
+                    self.stand(panel.items, &mut inside)?;
+                    let bottom = height(&inside.y, line)? - INSET;
+                    // it is made before what stands on it, or it would cover that
+                    self.parts.insert(first, Part { kind: "panel".into(), line, color, place: (from.to_string(), bottom.to_string()), size: Some((wide.to_string(), (top - bottom).to_string())), page: area.page, ..Part::default() });
+                    area.y = bottom.to_string();
+                    area.under = Some(10);
+                }
                 Item::Part(mut part) => {
                     if let Some((across, up)) = &part.at {
                         if let Some(across) = across {
@@ -717,6 +844,12 @@ impl Screen {
             let own = part.at.is_some();
             let (x, y) = (number(&part.place.0), number(&part.place.1));
             let (kind, line) = (&part.kind, part.line);
+            if part.wraps() {
+                let (wide, high) = part.space();
+                if x.is_some_and(|x| x < 0 || x + wide > 1000) || y.is_some_and(|y| y + high > 750) {
+                    return Err(Error { line, message: format!("these words, {wide} wide and {high} high, go off the screen, which is 1000 wide and 750 high") });
+                }
+            }
             if let Some(y) = y.filter(|y| !(0..=750).contains(y)) {
                 return Err(Error { line, message: if own || y > 750 { format!("this `{kind}` stands at a height of {y}, off the screen, which goes from 0 (bottom) to 750 (top)") } else { format!("there is no room left for this `{kind}`: it would stand below the screen; put what is there side by side with `column begin … end;`, or the rows in a `list`") } });
             }
@@ -740,6 +873,9 @@ impl Screen {
                 continue;
             }
             let (Some(x), Some(y), None) = (x, y, &part.when) else { continue };
+            if kind == "panel" {
+                continue;
+            }
             for list in lists.iter().filter(|list| together(part, list)) {
                 if field(list).is_some_and(|(a, b, w, h)| (a..a + w).contains(&x) && (b..b + h).contains(&y)) {
                     return Err(Error { line, message: format!("this `{kind}` stands on the list in line {}, at ({x}, {y})", list.line) });
@@ -761,16 +897,32 @@ fn height(y: &str, line: usize) -> Result<i64, Error> {
     y.parse().map_err(|_| Error { line, message: format!("what stands here goes under something at the height `{y}`, which is not a plain number") })
 }
 
+/// Counts a picture in: when the count is another one later, one of them has changed.
+fn sees(out: &mut Out, count: &str, what: &str) {
+    out.put(format!("uiPicture := {what};"));
+    out.put(format!("{count} := ({count} * 31 + uiPicture) mod 1000003;"));
+}
+
 fn sum(a: &str, b: &str) -> String {
     b.parse().map_or_else(|_| format!("{a} + {b}"), |b| plus(a, b))
 }
 
 fn parts_there() -> String {
-    PARTS.iter().map(|part| format!("`{part}`")).collect::<Vec<_>>().join(", ")
+    PARTS.iter().map(|(part, ..)| format!("`{part}`")).collect::<Vec<_>>().join(", ")
 }
 
 fn said_there() -> String {
-    SAID.iter().map(|said| format!("`{said}`")).collect::<Vec<_>>().join(", ")
+    SAYS.iter().map(|(said, ..)| format!("`{said}`")).collect::<Vec<_>>().join(", ")
+}
+
+/// Whether it can be something else later: no plain number.
+fn moves(value: &str) -> bool {
+    value.trim().parse::<f64>().is_err()
+}
+
+/// The same of a text: a function, or one with a value in it.
+fn tells(text: &str) -> bool {
+    !text.starts_with('\'') || text.contains('{')
 }
 
 /// A number the game counts in thousandths: `0.5` is `500`.
@@ -797,7 +949,105 @@ fn color(value: &str) -> String {
 impl Part {
     /// How many overlays it takes.
     fn takes(&self) -> usize {
-        1 + usize::from(self.kind == "checkbox")
+        match self.kind.as_str() {
+            "checkbox" => 2,
+            "panel" => 5,
+            _ => 1,
+        }
+    }
+
+    /// Words that go on in the next line.
+    fn wraps(&self) -> bool {
+        self.kind == "label" && self.width.is_some()
+    }
+
+    /// How wide and high they may be; what does not fit scrolls.
+    fn space(&self) -> (i64, i64) {
+        let number = |said: &Option<String>| said.as_deref().and_then(|said| said.parse::<i64>().ok());
+        let wide = number(&self.width).unwrap_or(400);
+        let size = self.size.as_ref().and_then(|(_, size)| size.parse::<f64>().ok()).unwrap_or(1.0);
+        let fit = ((wide as f64 / (LETTER as f64 * size)) as usize).max(1);
+        // what stands between curly brackets is about as long as a name
+        let mut long = String::new();
+        let mut open = false;
+        for c in self.what.trim_matches('\'').chars() {
+            match c {
+                '{' => {
+                    open = true;
+                    long.push_str("0123456789");
+                }
+                '}' => open = false,
+                _ if !open => long.push(c),
+                _ => {}
+            }
+        }
+        let lines: usize = if self.what.starts_with('\'') { long.split('^').map(|line| line.chars().count().div_ceil(fit).max(1)).sum() } else { 4 };
+        (wide, number(&self.height).unwrap_or((lines as f64 * LINE as f64 * size).ceil() as i64 + 4))
+    }
+
+    /// The things it is a picture of can be others later, and the game has no word for that: the screen is made anew.
+    fn pictures(&self) -> bool {
+        matches!(self.kind.as_str(), "image" | "portrait")
+    }
+
+    fn told_color(&self) -> Option<String> {
+        self.color.as_deref().map(color)
+    }
+
+    /// Says again what may have become something else since it was made: everything that is no plain number or text.
+    fn follows(&self, out: &mut Out, place: Option<(&str, &str)>) {
+        let turns = |value: &String| !value.starts_with("0x") && !value.starts_with('$') && moves(value);
+        let size = self.size.as_ref().filter(|(wide, high)| self.sized() && (moves(wide) || moves(high)));
+        let color = self.told_color().filter(turns);
+        if let Some(color) = &color {
+            out.put(format!("Ui(uiThing).color := {color};"));
+        }
+        if let Some((wide, high)) = size {
+            out.put(format!("Ui(uiThing).size := ({}, {});", milli(wide), milli(high)));
+        }
+        if let Some(tip) = self.tip.as_ref().filter(|tip| tells(tip)) {
+            out.put(format!("Ui(uiThing).tooltip := {tip};"));
+        }
+        let place = place.filter(|(x, y)| moves(x) || moves(y));
+        let shift = self.shift(self.left);
+        if let Some((x, y)) = place {
+            out.put(format!("Ui(uiThing).position := ({}, {y});", plus(x, shift)));
+        }
+        if self.kind == "checkbox" {
+            out.put("uiThing += 1;");
+            if tells(&self.also[0]) {
+                out.put(format!("Ui(uiThing).text := {};", self.also[0]));
+            }
+            if let Some(color) = &color {
+                out.put(format!("Ui(uiThing).color := {color};"));
+            }
+            if let Some((x, y)) = place {
+                out.put(format!("Ui(uiThing).position := ({}, {y});", plus(x, shift + 30)));
+            }
+            self.seen(out);
+        }
+    }
+
+    /// Whether what is said behind it changes the size of what is made.
+    fn sized(&self) -> bool {
+        !matches!(self.kind.as_str(), "button" | "number" | "edit" | "panel")
+    }
+
+    /// The frame and what is behind the words: planes, as Native draws its bars.
+    fn make_panel(&self, out: &mut Out) {
+        let number = |said: &str| said.parse::<i64>().unwrap_or(0);
+        let (wide, high) = self.area();
+        let (x, y, wide, high) = (number(&self.place.0), number(&self.place.1), number(&wide), number(&high));
+        let ground = self.told_color().unwrap_or_else(|| color("white"));
+        let edge = color("brown");
+        let edges = [(x, y, wide, FRAME), (x, y + high - FRAME, wide, FRAME), (x, y, FRAME, high), (x + wide - FRAME, y, FRAME, high)];
+        for (n, (x, y, wide, high)) in std::iter::once((x, y, wide, high)).chain(edges).enumerate() {
+            out.put("uiThing := ui.mesh(WhitePlane);");
+            out.put(format!("Ui(uiThing).color := {};", if n == 0 { &ground } else { &edge }));
+            out.put(format!("Ui(uiThing).alpha := {};", if n == 0 { "0x60" } else { "0xD0" }));
+            out.put(format!("Ui(uiThing).position := ({x}, {y});"));
+            out.put(format!("Ui(uiThing).size := ({}, {});", wide * PLANE, high * PLANE));
+        }
     }
 
     /// How much of the column it fills.
@@ -816,10 +1066,14 @@ impl Part {
         self.size.clone().unwrap_or_else(|| ("700".into(), "350".into()))
     }
 
+    /// What stands in one of its rows.
+    fn rows(&self) -> impl Iterator<Item = &Part> {
+        self.row.iter().flat_map(|(_, row)| row)
+    }
+
     /// From one row of the list to the next.
     fn step(&self) -> String {
-        let rows = self.row.iter().flat_map(|(_, row)| row);
-        self.height.clone().unwrap_or_else(|| rows.map(Part::tall).max().unwrap_or(32).max(32).to_string())
+        self.height.clone().unwrap_or_else(|| self.rows().map(Part::tall).max().unwrap_or(32).max(32).to_string())
     }
 
     /// In a row: how high it stands.
@@ -854,16 +1108,24 @@ impl Part {
     fn lives(&self) -> bool {
         self.when.is_some()
             || match self.kind.as_str() {
-                "label" | "button" | "link" => self.what.contains('{'),
+                "label" | "button" | "link" => tells(&self.what),
                 "slider" | "number" | "bar" | "choice" | "checkbox" => true,
                 _ => false,
             }
+            || self.told_color().is_some_and(|color| !color.starts_with("0x") && !color.starts_with('$') && moves(&color))
+            || self.tip.as_ref().is_some_and(|tip| tells(tip))
+            || self.sized() && self.size.as_ref().is_some_and(|(wide, high)| moves(wide) || moves(high))
+            || moves(&self.place.0) && !self.place.0.is_empty()
+            || moves(&self.place.1) && !self.place.1.is_empty()
     }
 
     /// Makes it: `uiThing` is its number afterwards, also when it takes two.
     fn make(&self, out: &mut Out, own: &str, (x, y): (&str, &str), left: bool) {
         out.at = self.line;
-        let style = if left { "" } else { ", textStyle.centerJustify" };
+        if self.kind == "panel" {
+            return self.make_panel(out);
+        }
+        let style = if self.wraps() { ", textStyle.scrollable" } else if left { "" } else { ", textStyle.centerJustify" };
         let (from, to) = (self.from.as_deref().unwrap_or("0"), self.to.as_deref().unwrap_or("0"));
         let made = match self.kind.as_str() {
             "label" => format!("ui.text({}{style})", self.what),
@@ -880,11 +1142,18 @@ impl Part {
             _ => "ui.checkBox(CheckboxOff, CheckboxOn)".to_owned(),
         };
         let shift = self.shift(left);
+        if self.pictures() {
+            sees(out, "uiSeen", &self.what);
+        }
         out.put(format!("uiThing := {made};"));
         out.put(format!("Ui(uiThing).position := ({}, {y});", plus(x, shift)));
         let small = (self.kind == "portrait").then(|| ("0.35".to_owned(), "0.35".to_owned()));
-        if let Some((wide, high)) = self.size.as_ref().or(small.as_ref()).filter(|_| !matches!(self.kind.as_str(), "button" | "number" | "edit")) {
+        if let Some((wide, high)) = self.size.as_ref().or(small.as_ref()).filter(|_| self.sized()) {
             out.put(format!("Ui(uiThing).size := ({}, {});", milli(wide), milli(high)));
+        }
+        if self.wraps() {
+            let (wide, high) = self.space();
+            out.put(format!("Ui(uiThing).areaSize := ({wide}, {high});"));
         }
         if let Some(value) = &self.color {
             out.put(format!("Ui(uiThing).color := {};", color(value)));
@@ -934,7 +1203,7 @@ impl Part {
     /// Shows what it has to show now; `uiThing` is its number. `again`: it was there already.
     fn shows(&self, out: &mut Out, again: bool) {
         match self.kind.as_str() {
-            "label" | "button" | "link" if again && self.what.contains('{') => out.put(format!("Ui(uiThing).text := {};", self.what)),
+            "label" | "button" | "link" if again && tells(&self.what) => out.put(format!("Ui(uiThing).text := {};", self.what)),
             "slider" | "number" | "bar" | "choice" => {
                 let fixed = |end: &Option<String>| end.as_deref().is_none_or(|end| end.parse::<i64>().is_ok());
                 if again && !(fixed(&self.from) && fixed(&self.to)) && self.kind != "choice" {
@@ -960,6 +1229,8 @@ impl Part {
         match self.kind.as_str() {
             "slider" | "number" | "choice" => out.put(format!("{} := uiValue;", self.what)),
             "checkbox" => out.put(format!("if uiValue = 1 then {0} := true else {0} := false;", self.what)),
+            // said like this, the compiler refuses a variable that holds a number
+            "edit" if !self.what.contains('.') => out.put(format!("{} := '{{s0}}';", self.what)),
             "edit" => {
                 out.put("uiWords := text.storeString(s0);");
                 out.put(format!("{} := uiWords;", self.what));
@@ -1067,7 +1338,7 @@ impl Screen {
 
     /// Whether it starts itself again: when a list grows, or another page is chosen.
     fn again(&self) -> bool {
-        self.pages > 0 || self.parts.iter().any(|part| part.kind == "list")
+        self.pages > 0 || self.pictures() || self.parts.iter().any(|part| part.kind == "list")
     }
 
     fn load(&self, out: &mut Out, own: &str, groups: &[Group]) {
@@ -1093,12 +1364,15 @@ impl Screen {
         out.put(format!("{own}Next := 0;"));
         (0..self.every.len()).for_each(|n| out.put(format!("{own}Every{n} := 0;")));
         out.put("game.fixedPointMultiplier := 1000;");
+        if self.pictures() {
+            out.put("uiSeen := 0;");
+        }
         for group in groups {
             group.shown(out, own, |out| {
                 for (n, part) in group.plain.iter().enumerate() {
                     part.make(out, own, (&part.place.0, &part.place.1), part.left);
                     if n == 0 {
-                        out.put(if part.takes() == 1 { format!("{} := uiThing;", group.first) } else { format!("{} := uiThing - 1;", group.first) });
+                        out.put(if part.takes() == 1 { format!("{} := uiThing;", group.first) } else { format!("{} := uiThing - {};", group.first, part.takes() - 1) });
                     }
                 }
                 group.lists.iter().for_each(|(name, order, part)| self.load_list(out, own, name, order, part));
@@ -1106,7 +1380,14 @@ impl Screen {
             });
         }
         out.at = self.line;
+        if self.pictures() {
+            out.put(format!("{own}Seen := uiSeen;"));
+        }
         out.put("end;");
+    }
+
+    fn pictures(&self) -> bool {
+        self.parts.iter().any(|part| part.pictures() || part.rows().any(Part::pictures))
     }
 
     fn load_list(&self, out: &mut Out, own: &str, name: &str, order: &str, part: &Part) {
@@ -1149,6 +1430,7 @@ impl Screen {
             out.put("begin");
             out.put(format!("uiThing := ui.text({empty});"));
             out.put(format!("Ui(uiThing).position := ({x}, {});", plus(&sum(y, &high), -32)));
+            out.put(format!("{name}Empty := uiThing;"));
             out.put("end;");
         }
     }
@@ -1195,18 +1477,21 @@ impl Screen {
             out.put(format!("if uiNow >= {own}Next then"));
             out.put("begin");
             out.put(format!("{own}Next := uiNow + {FRESH};"));
-            for group in groups.iter().filter(|group| !group.lists.is_empty() || group.plain.iter().any(|part| part.lives())) {
+            if self.pictures() {
+                out.put("uiSeen := 0;");
+            }
+            for group in groups.iter().filter(|group| !group.lists.is_empty() || group.plain.iter().any(|part| part.lives() || part.pictures())) {
                 group.shown(out, own, |out| {
                     let mut place = 0;
                     for part in &group.plain {
+                        out.at = part.line;
+                        if part.pictures() {
+                            sees(out, "uiSeen", &part.what);
+                        }
                         if part.lives() {
-                            out.at = part.line;
                             out.put(format!("uiThing := {} + {place};", group.first));
                             part.shows(out, true);
-                            if part.kind == "checkbox" && part.when.is_some() {
-                                out.put("uiThing += 1;");
-                                part.seen(out);
-                            }
+                            part.follows(out, Some((&part.place.0, &part.place.1)));
                         }
                         place += part.takes();
                     }
@@ -1220,6 +1505,9 @@ impl Screen {
                 out.put(format!("{own}Page := {own}Turn - 1;"));
                 out.put(format!("{own}Again := 1;"));
                 out.put("end;");
+            }
+            if self.pictures() {
+                out.put(format!("if uiSeen <> {own}Seen then {own}Again := 1;"));
             }
             if self.again() {
                 out.put(format!("if {own}Again = 1 then"));
@@ -1237,9 +1525,19 @@ impl Screen {
         let Some((each, row)) = &part.row else { return };
         let takes: usize = row.iter().map(Part::takes).sum();
         out.at = part.line;
+        let (wide, high) = part.area();
+        let tall = part.step();
+        let (x, y) = &part.place;
+        if [x, y, &wide, &high].into_iter().any(|one| moves(one)) {
+            out.put(format!("uiThing := {name}List;"));
+            out.put(format!("Ui(uiThing).position := ({x}, {y});"));
+            out.put(format!("Ui(uiThing).areaSize := ({wide}, {high});"));
+        }
+        // rows that stand by a value go with it
+        let turns = moves(&tall) || moves(&high) || row.iter().any(|one| one.at.as_ref().is_some_and(|(x, y)| [x, y].into_iter().flatten().any(|one| moves(one))));
         out.put("uiRow := 0;");
-        if part.by.is_some() {
-            out.put("uiMoved := 0;");
+        if part.by.is_some() || turns {
+            out.put(format!("uiMoved := {};", i32::from(turns)));
         }
         self.each(out, each, part, |out| {
             out.put(format!("if uiRow < {name}Rows then"));
@@ -1254,10 +1552,14 @@ impl Screen {
             }
             let mut place = 1;
             for one in row {
+                out.at = one.line;
+                if one.pictures() {
+                    sees(out, "uiSeen", &one.what);
+                }
                 if one.lives() {
-                    out.at = one.line;
                     out.put(format!("uiThing := {name}List + uiRow * {takes} + {place};"));
                     one.shows(out, true);
+                    one.follows(out, None);
                 }
                 place += one.takes();
             }
@@ -1266,17 +1568,31 @@ impl Screen {
             out.put("uiRow += 1;");
         });
         out.put(format!("if uiRow <> {name}Rows then {own}Again := 1;"));
-        if part.by.is_some() {
+        if let Some(empty) = &part.empty {
+            let words = tells(empty);
+            if words || moves(x) || moves(y) || moves(&high) {
+                out.put(format!("if {name}Rows = 0 and uiRow = 0 then"));
+                out.put("begin");
+                out.put(format!("uiThing := {name}Empty;"));
+                if words {
+                    out.put(format!("Ui(uiThing).text := {empty};"));
+                }
+                out.put(format!("Ui(uiThing).position := ({x}, {});", plus(&sum(y, &high), -32)));
+                out.put("end;");
+            }
+        }
+        if part.by.is_some() || turns {
             // the rows change places, and the list stays where it was scrolled to
-            let (wide, high) = part.area();
-            let tall = part.step();
             out.put(format!("if uiMoved = 1 and uiRow = {name}Rows then"));
             out.put("begin");
             out.put("uiRows := uiRow;");
             out.put(format!("uiTop := Max(uiRows * {tall}, {high}) - {tall};"));
+            out.put("uiHigh := uiTop;");
             out.put("uiRow := 0;");
             self.each(out, each, part, |out| {
-                part.ranks(out, order);
+                if part.by.is_some() {
+                    part.ranks(out, order);
+                }
                 let mut place = 1;
                 for (n, one) in row.iter().enumerate() {
                     let x = plus(&one.across(n, row.len(), &wide), one.shift(true));
@@ -1285,6 +1601,9 @@ impl Screen {
                         out.put(format!("Ui(uiThing).position := ({}, {});", plus(&x, more), one.up()));
                     }
                     place += one.takes();
+                }
+                if part.by.is_none() {
+                    out.put(format!("uiHigh -= {tall};"));
                 }
                 out.put("uiRow += 1;");
             });
@@ -1450,6 +1769,36 @@ mod tests {
     }
 
     #[test]
+    fn everything_that_can_change_is_said_again() {
+        let made = one("screen Book;\nbegin\n  label Motto tip '{Player.gold}' color shade at (100, high);\n  checkbox open 'Open {Player.gold}' at (100, 200);\n  image picture at (300, 300);\n  label 'still' at (600, 300);\nend;\n");
+        let run = &made.text[made.text.find("on PresentationRun").unwrap()..];
+        for wanted in ["Ui(uiThing).text := Motto;", "Ui(uiThing).tooltip := '{Player.gold}';", "Ui(uiThing).color := shade;", "Ui(uiThing).position := (100, high);", "Ui(uiThing).text := 'Open {Player.gold}';", "if uiSeen <> global.bookSeen then global.bookAgain := 1;"] {
+            assert!(run.contains(wanted), "{wanted}: {run}");
+        }
+        assert!(!run.contains("still") && !run.contains("(600, 300)"), "{run}");
+        assert_eq!(made.lines.unwrap().len(), made.text.lines().count());
+    }
+
+    #[test]
+    fn a_panel_lies_behind_what_is_on_it() {
+        let made = one("screen Book;\nbegin\n  heading 'Book';\n  panel width 400\n  begin\n    label 'Many words' width 200 height 100;\n    button 'Done' do\n      close;\n  end;\nend;\n");
+        let at = |text: &str| made.text.find(text).unwrap_or_else(|| panic!("{text}: {}", made.text));
+        assert!(at("ui.mesh(WhitePlane)") < at("ui.text('Many words', textStyle.scrollable)"));
+        // 652 high at the top, 10 to the words, 6 over them, 100 of them, a button, the edge
+        assert!(made.text.contains("Ui(uiThing).position := (400, 536);\nUi(uiThing).areaSize := (200, 100);"), "{}", made.text);
+        assert!(made.text.contains("Ui(uiThing).position := (300, 471);\nUi(uiThing).size := (20000, 9050);"), "{}", made.text);
+        let made = one("screen Book;\nbegin\n  panel\n  begin\n    label 'A';\n  end;\nend;\n");
+        assert!(made.text.contains("global.bookFirst := uiThing - 4;"), "{}", made.text);
+    }
+
+    #[test]
+    fn what_stands_on_a_panel_is_found_by_its_place() {
+        let made = one("screen Book;\nbegin\n  heading 'Book';\n  panel\n  begin\n    label 'A';\n    button 'Done' do\n      close;\n  end;\nend;\n");
+        // a heading, five planes and the words stand before the button
+        assert!(made.text.contains("if uiObject = global.bookFirst + 7 then"), "{}", made.text);
+    }
+
+    #[test]
     fn a_sorted_list_keeps_its_values() {
         let text = "screen Book;\nbegin\n  list town in towns by town.prosperity empty 'None.' at (100, 100) size (600, 400) do\n    begin\n    label '{town.name}' under 'Town';\n  end;\nend;\n";
         let made = one(text);
@@ -1479,6 +1828,9 @@ mod tests {
         assert!(error("screen Book;\nbegin\n  label 'A' at (1200, 100);\nend;\n").contains("stands at 1200"));
         assert!(error(&format!("screen Book;\nbegin\n{}end;\n", "  label 'A';\n".repeat(30))).contains("there is no room left"));
         assert!(error("screen Book;\nbegin\n  label 'A' at (100, 300);\n  label 'B' at (100, 300);\nend;\n").starts_with("line 4: this `label` stands exactly on the one in line 3"));
-        assert!(error("screen Book;\nbegin\n  edit much;\nend;\n").contains("`edit Player.name;`"));
+        assert!(error("screen Book;\nbegin\n  edit much.gold;\nend;\n").contains("`edit Player.name;`"));
+        assert!(error("screen Book;\nbegin\n  label 'A' width 300 at (900, 100);\nend;\n").contains("go off the screen"));
+        assert!(error("screen Book;\nbegin\n  button 'A' width 300 do\n    close;\nend;\n").contains("a `button` has no `width`"));
+        assert!(error("screen Book;\nbegin\n  choice pick of 'A', '{Player.name}';\nend;\n").starts_with("line 3: the game cannot change what there is to choose"));
     }
 }
