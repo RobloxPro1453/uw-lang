@@ -34,6 +34,11 @@ pub(super) struct Code {
 const INDENT: &str = "    ";
 /// A line longer than this is broken where its list allows it.
 const WIDE: usize = 110;
+/// The moments of a mission or a thing the game knows, as they stand behind `on`: `after_mission_start`.
+pub fn moments(atlas: &Atlas) -> impl Iterator<Item = &str> {
+    atlas.constants.iter().filter_map(|constant| constant.name.strip_prefix("ti_")).filter(|name| *name != "once").map(|name| name.strip_prefix("on_").unwrap_or(name))
+}
+
 /// `ti_once`: a trigger with this re-arm time runs once.
 const ONCE: &str = "100000000";
 
@@ -1096,8 +1101,7 @@ impl<'t> Parser<'t, '_> {
             match constant {
                 Some(constant) => from_json(&constant.value),
                 None => {
-                    let known = atlas.constants.iter().filter_map(|constant| constant.name.strip_prefix("ti_")).map(|name| name.strip_prefix("on_").unwrap_or(name));
-                    let near: Vec<String> = uw_atlas::near::near(&name, known).iter().map(|name| format!("`on {name}`")).collect();
+                    let near: Vec<String> = uw_atlas::near::near(&name, moments(atlas)).iter().map(|name| format!("`on {name}`")).collect();
                     let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };
                     return Err(format!("line {line}: the game has no moment called `{name}`{near}"));
                 }

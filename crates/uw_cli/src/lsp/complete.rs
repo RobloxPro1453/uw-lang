@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use uw_atlas::Atlas;
 use uw_core::native::words::{self as native, type_meant, Role as Does};
 use uw_core::native::Native;
-use uw_core::pascal::{self, camel, snake, Things};
+use uw_core::pascal::{self, camel, quests, snake, Things};
 use uw_decomp::project::kind_said;
 
 use super::code::{Code, Item, Kind, Part, Role, Token};
@@ -87,6 +87,13 @@ const DOES: [(&str, &str); 14] = [
 ];
 
 const ASKS: [&str; 11] = ["and", "or", "not", "div", "mod", "in", "true", "false", "none", "min", "max"];
+
+/// What the words of [`DOES`] and the others do is said where `uw explain` has it from.
+fn told(offer: &mut Offer) {
+    if offer.kind == KEYWORD && offer.note.is_empty() {
+        offer.note = super::nav::language(&offer.label).unwrap_or_default();
+    }
+}
 
 /// What stands in a talk.
 const TALKS: [(&str, &str); 5] = [("say", "say '$1';"), ("reply", "reply '$1' do\n  $0"), ("when", "when $0;"), ("goto", "goto $0;"), ("close", "close;")];
@@ -197,6 +204,10 @@ impl World<'_> {
             // `occupation.kingdomHero`: what the kit numbers
             let list = format!("{head}.");
             out.extend(self.atlas.constants.iter().filter_map(|constant| Some(Offer::new(camel(self.atlas.said(&constant.name).strip_prefix(&list)?, false), CONSTANT, constant.value.to_string(), 2))));
+        }
+        // a quest of the modder's own is started and ended by its name
+        if path.last().is_some_and(|quest| self.own_quest(&quest.name)) {
+            out.extend(quests::DOES.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if matches!(*word, "active" | "daysLeft") { FIELD } else { FUNCTION }, *what, 0) }));
         }
         let meant = kind.map(type_meant);
         let of = if is_head { Some(head.as_str()) } else { meant };
@@ -462,7 +473,9 @@ pub(super) fn at(world: &World, code: &Code, offset: usize) -> (usize, Vec<Offer
     let mut seen = HashSet::new();
     out.retain(|(_, offer)| seen.insert(offer.label.clone()));
     out.truncate(300);
-    (start, out.into_iter().map(|(_, offer)| offer).collect())
+    let mut out: Vec<Offer> = out.into_iter().map(|(_, offer)| offer).collect();
+    out.iter_mut().for_each(told);
+    (start, out)
 }
 
 fn offers(world: &World, here: &Here, start: usize, out: &mut Vec<Offer>) {
@@ -517,8 +530,9 @@ fn offers(world: &World, here: &Here, start: usize, out: &mut Vec<Offer>) {
         return world.kinds(out);
     }
     if low(1) == "goto" {
+        out.extend(item.vars.iter().filter(|var| var.role == Role::Point).map(|var| Offer::new(code.said(var.token), VALUE, "a place in this talk", 0)));
         let talks = world.index.files.values().flat_map(|file| &file.decls).filter(|decl| decl.kind == "talk");
-        out.extend(talks.map(|decl| Offer::new(decl.written.clone(), VALUE, "talk", u8::from(decl.game))));
+        out.extend(talks.map(|decl| Offer::new(decl.written.clone(), VALUE, "talk", 1)));
         return;
     }
     if (said(1) == ":" || low(1) == "of" && low(2) == "]") && (place == Block::Head || matches!(item.kind.as_str(), "record" | "var")) {
@@ -551,6 +565,9 @@ fn offers(world: &World, here: &Here, start: usize, out: &mut Vec<Offer>) {
     if place == Block::Card || place == Block::Row {
         if begins {
             return card(world, item, code, place == Block::Row, out);
+        }
+        if low(1) == "on" && item.kind != "talk" {
+            return events(world, item, "", out);
         }
         if let Some(gives) = gives.filter(|_| !is_screen) {
             return given(world, item, &code.word(gives - 1), here, out);
@@ -662,6 +679,14 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
         }
         "menu" => own(out, &[("option", "something to choose", "option '$1' do\n  $0"), ("on open", "when it opens", "on open do\n  $0"), ("text", "what it says", "text := '$0';")]),
         "card" => world.cards(0, out),
+        "quest" if !item.name.is_some_and(|name| world.index.called(&code.word(name)).any(|(_, decl)| decl.game)) => {
+            let given = |word: &str| (item.from..item.to).any(|n| code.word(n) == word && code.is(n + 1, ":=") || word.strip_prefix("on ").is_some_and(|event| code.word(n) == "on" && code.word(n + 1) == event));
+            out.extend(quests::HOLDS.iter().filter(|(word, ..)| !given(word)).map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if snippet.contains(":=") { FIELD } else { KEYWORD }, *what, 0) }));
+        }
+        "mission" => {
+            own(out, &[("every", "again and again in the scene", "every ${1:1 seconds} do\n  $0"), ("every frame", "all the time: for keys", "every frame do\n  $0")]);
+            events(world, item, "on ", out);
+        }
         _ => {}
     }
     if let Some((_, own)) = world.index.own().find(|(_, decl)| decl.kind == "card" && decl.name == item.kind) {
@@ -682,6 +707,16 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
             out.push(Offer { snippet: Some("group := $0;".into()), ..Offer::new("group", FIELD, "the game's group it belongs to", 2) });
         }
         out.push(Offer { snippet: Some("after := $0;".into()), ..Offer::new("after", FIELD, "the one it stands right behind", 2) });
+    }
+}
+
+/// What can stand behind `on` in this card.
+fn events(world: &World, item: &Item, before: &str, out: &mut Vec<Offer>) {
+    let one = |event: String, what: &str| Offer { snippet: Some(format!("{before}{event} do\n  $0")), ..Offer::new(format!("{before}{event}"), KEYWORD, what, 1) };
+    match item.kind.as_str() {
+        "menu" | "screen" | "hud" => out.push(one("open".into(), "when it opens")),
+        "quest" => out.extend(quests::HOLDS.iter().filter_map(|(word, what, _)| Some(one(word.strip_prefix("on ")?.to_owned(), what)))),
+        _ => out.extend(uw_decomp::records::form::moments(world.atlas).map(|name| one(camel(name, false), "when the game says so"))),
     }
 }
 

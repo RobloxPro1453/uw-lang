@@ -24,7 +24,7 @@ const headerLine = /^\/\* UW VS Code extension: bundled vscode-languageclient (\
 
 (async () => {
   const vendor = fs.readFileSync(path.join(ROOT, 'vendor', 'languageclient.js'), 'utf8');
-  const firstLine = vendor.split('\n', 1)[0];
+  const firstLine = vendor.split(/\r?\n/, 1)[0];
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const notices = fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8');
   const buildScript = await import(pathToFileURL(path.join(ROOT, 'build-vendor.mjs')).href);

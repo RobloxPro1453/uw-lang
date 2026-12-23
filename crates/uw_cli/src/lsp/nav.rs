@@ -1,7 +1,9 @@
 //! From a name in a Pascal file to what it stands for, and back to every place it is used: definition, references,
 //! rename, hover, the values of a call. A name whose meaning is not certain is never renamed.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use serde_json::{json, Value};
 use uw_core::native::words::{self as native, type_meant, Role as Does};
@@ -111,6 +113,9 @@ impl World<'_> {
                 };
             }
             if sign(1).eq_ignore_ascii_case("goto") {
+                if item.vars.iter().any(|var| var.role == Role::Point && var.name == word) {
+                    return Some(Target::Local(code.tokens[item.from].start, word));
+                }
                 return Some(Target::Talk(word));
             }
             // the name of a field of a card, and of a part of a value: `level := 5`, `(strength: 7)`
@@ -335,7 +340,25 @@ impl World<'_> {
         }
     }
 
+    /// What stands here; a word of the language is told as `uw explain` tells it.
     pub fn hover(&self, code: &Code, offset: usize, folder: &Path) -> Option<Value> {
+        let name = names(code, |_| true).find(|name| name.token.start <= offset && offset <= name.token.end)?;
+        let before: &[Token] = name.at.map_or(&name.before, |n| &code.tokens[..n]);
+        let said = |back: usize| before.len().checked_sub(back).map_or("", |n| &code.text[before[n].start..before[n].end]);
+        // `place: Town;`, `array[1..5] of Town;`, `record Town;`: the kind, not the menu or whatever is called that
+        let head = code.item_at(name.token.end).is_some_and(|item| matches!(item.kind.as_str(), "var" | "record") || item.is_code());
+        let kind = head && (said(1) == ":" || said(1).eq_ignore_ascii_case("record") || said(1).eq_ignore_ascii_case("of") && said(2) == "]");
+        let word = || {
+            if said(1) == "." {
+                return None;
+            }
+            let text = language(&code.text[name.token.start..name.token.end])?;
+            Some(json!({ "contents": { "kind": "markdown", "value": text }, "range": range(code, name.token) }))
+        };
+        if kind { word().or_else(|| self.named(code, offset, folder)) } else { self.named(code, offset, folder).or_else(word) }
+    }
+
+    fn named(&self, code: &Code, offset: usize, folder: &Path) -> Option<Value> {
         let (target, token) = self.target(code, offset)?;
         let shown = |head: String, more: Vec<String>| {
             let text = std::iter::once(format!("```uw\n{head}\n```")).chain(more.into_iter().filter(|line| !line.is_empty())).collect::<Vec<_>>().join("\n\n");
@@ -350,6 +373,7 @@ impl World<'_> {
                 let is = self.kind_at(code, code.tokens[var.token].end, &path).unwrap_or_default();
                 let what = match var.role {
                     Role::Param => "given to this procedure",
+                    Role::Point => "a place in this talk; `goto` comes back to it",
                     _ => "known only here",
                 };
                 let list = if var.list { "list of " } else { "" };
@@ -357,6 +381,9 @@ impl World<'_> {
             }
             Target::Word(kind, name) => {
                 let kind = kind.as_deref();
+                if let Some((word, what, _)) = uw_core::pascal::quests::DOES.iter().find(|(word, ..)| snake(word) == *name && self.is_own_quest(code, token)) {
+                    return shown(format!("Quest.{word}"), vec![(*what).to_owned()]);
+                }
                 let words: Vec<_> = self.native.words().all().filter(|word| word.word == *name && kind.is_none_or(|kind| word.subject == kind)).collect();
                 if let Some(run) = words.iter().find(|word| word.role == Does::Run).or(words.first()) {
                     let given: Vec<String> = run.given().map(|name| camel(name, false)).collect();
@@ -381,6 +408,17 @@ impl World<'_> {
                 shown(head, vec![decl.note.clone(), place(file, decl)])
             }
         }
+    }
+
+    /// Does this word stand behind a quest of the modder's own?
+    fn is_own_quest(&self, code: &Code, word: Token) -> bool {
+        let before: Vec<Token> = names(code, |_| true).find(|name| name.token == word).map(|name| name.at.map_or(name.before, |n| code.tokens[..n].to_vec())).unwrap_or_default();
+        let path = before.len().checked_sub(1).and_then(|dot| Code::path(&before, &code.text, dot));
+        path.is_some_and(|path| path.last().is_some_and(|quest| self.own_quest(&quest.name)))
+    }
+
+    pub(super) fn own_quest(&self, name: &str) -> bool {
+        self.index.called(name).any(|(_, decl)| decl.kind == "quest" && !decl.game)
     }
 
     /// The call around the cursor, and which of its values is being written.
@@ -433,6 +471,21 @@ impl World<'_> {
         }
         Some(json!({ "signatures": [signature], "activeSignature": 0, "activeParameter": nth }))
     }
+}
+
+/// What a word of UW itself is, with an example. An editor asks for the same few again and again.
+pub(super) fn language(word: &str) -> Option<String> {
+    static KNOWN: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let mut known = KNOWN.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner);
+    let told = known.entry(word.to_owned()).or_insert_with(|| {
+        let told = crate::examples::language(word)?;
+        let (names, rest) = told.split_once("\n  ")?;
+        let (what, example) = rest.split_once('\n').unwrap_or((rest, ""));
+        let example = example.trim();
+        let example = if example.is_empty() { String::new() } else { format!("\n\n```uw\n{example}\n```") };
+        Some(format!("```uw\n{names}\n```\n\n{what}{example}"))
+    });
+    told.clone()
 }
 
 /// Does the text hold these letters, whatever its capitals and `_`?

@@ -275,7 +275,11 @@ pub(super) fn item_around(code: &Code, line: usize) -> Option<(usize, usize)> {
 pub(super) fn statement(code: &Code, line: usize) -> Option<(usize, usize, Vec<String>)> {
     let on: Vec<usize> = (0..code.tokens.len()).filter(|n| code.tokens[*n].line == line).collect();
     let (first, last) = (*on.first()?, *on.last()?);
-    let whole = code.begins(first) && first > 0 && code.is(last, ";") && !on[..on.len() - 1].iter().any(|n| code.is(*n, ";"));
+    // the first word of a file begins no statement
+    if first == 0 {
+        return None;
+    }
+    let whole = code.begins(first) && code.is(last, ";") && !on[..on.len() - 1].iter().any(|n| code.is(*n, ";"));
     // the one statement of an `if` cannot go
     let alone = !(code.is(first - 1, ";") || code.word(first - 1) == "begin");
     let opens = on.iter().any(|n| matches!(code.word(*n).as_str(), "begin" | "end" | "do" | "then" | "else" | "until" | "case" | "of" | "var"));

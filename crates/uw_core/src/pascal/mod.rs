@@ -8,7 +8,7 @@ mod cards;
 pub mod fields;
 mod loops;
 mod plain;
-mod quests;
+pub mod quests;
 mod read;
 mod rows;
 pub mod hints;

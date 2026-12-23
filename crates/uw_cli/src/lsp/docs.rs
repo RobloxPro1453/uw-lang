@@ -1,8 +1,8 @@
 //! Markdown hover cards and small source-inspection helpers for the LSP.
 //!
 //! The prose in these cards is either the compiler/kit's own text (`uw explain`, the std sources'
-//! own comments, `kit-meta/anlam` notes and traps, record schema types/sources) or short fixed UI
-//! labels; no word list or explanation is copied into the server.
+//! own comments, record schema types/sources) or short fixed UI labels; no word list or explanation
+//! is copied into the server. The notes of `kit-meta/anlam` are Turkish and are not shown.
 
 use super::catalog::{CoreWord, KeywordInfo, RecordField, RecordSchemaInfo, StdFn, StdModule};
 
@@ -14,10 +14,10 @@ pub(super) fn code_block(body: &str) -> String {
 fn translate_uses(raw: &str) -> String {
     raw.split(',')
         .map(|part| match part.trim().to_ascii_lowercase().as_str() {
-            "value" => "Okuma".to_owned(),
-            "set" => "Yazma".to_owned(),
-            "action" => "Eylem".to_owned(),
-            "condition" => "Koşul".to_owned(),
+            "value" => "can be read".to_owned(),
+            "set" => "can be given a value".to_owned(),
+            "action" => "does something".to_owned(),
+            "condition" => "asks yes or no".to_owned(),
             other => {
                 let _ = other;
                 part.trim().to_owned()
@@ -44,9 +44,12 @@ fn explain_kv(line: &str) -> Option<(String, String)> {
 }
 
 /// Formats the plain `uw explain` text into the structured Markdown card Studio shows: a signature
-/// block, the kit's own description lines, metadata rows, and a prominent trap callout for every
-/// tooltip. Unknown/non-exact answers (match lists) stay plain text.
+/// block, the kit's own description lines, metadata rows, and what each operation
+/// does. Unknown/non-exact answers (match lists) stay plain text.
 pub(super) fn format_explain_markdown(raw: &str) -> String {
+    // these lines are the Turkish notes of `kit-meta/anlam`
+    let theirs = |line: &str| explain_kv(line).is_some_and(|(key, _)| matches!(key.as_str(), "tr" | "kit" | "kit long" | "kit note" | "trap" | "trap fix"));
+    let raw = raw.lines().filter(|line| !theirs(line)).collect::<Vec<_>>().join("\n");
     let trimmed = raw.trim();
     let lines: Vec<&str> = trimmed.lines().collect();
     if lines.is_empty() {
@@ -56,16 +59,18 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
     if header.contains("is not an exact name") {
         return trimmed.to_owned();
     }
+    // only its name was left: what the operation of that name does is known without the game's files
+    if lines.len() == 1 {
+        let note = uw_core::lower::kit::op_note(header).map(|note| format!("\n\n{note}")).unwrap_or_default();
+        return format!("{}{note}", code_block(header));
+    }
     let mut what = String::new();
-    let mut tr_name = String::new();
     let mut uses = String::new();
     let mut unit = String::new();
     let mut native_ops = String::new();
     let mut defined = String::new();
     let mut used_by = String::new();
     let mut descriptions: Vec<String> = Vec::new();
-    let mut traps: Vec<String> = Vec::new();
-    let mut trap_fixes: Vec<String> = Vec::new();
     let mut top_refs: Vec<String> = Vec::new();
     let mut structured = false;
 
@@ -78,10 +83,6 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
             match key.as_str() {
                 "what" => {
                     what = value;
-                    structured = true;
-                }
-                "tr" => {
-                    tr_name = value;
                     structured = true;
                 }
                 "uses" => {
@@ -108,15 +109,8 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
                     used_by = value;
                     structured = true;
                 }
-                "trap" => {
-                    traps.push(value);
-                    structured = true;
-                }
-                "trap fix" => {
-                    trap_fixes.push(value);
-                    structured = true;
-                }
-                "kit note" | "kit" | "kit long" | "note" => {
+                // `kit note (troop_get_xp)`: what that operation does
+                key if key == "note" || key.starts_with("kit note (") => {
                     let cleaned = value
                         .strip_prefix("(operation)")
                         .map(str::trim)
@@ -152,16 +146,11 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
 
     let kind_tag = what.replace(" (kit vocabulary)", "");
     let kind_tag = kind_tag.trim();
-    let comment = if !tr_name.is_empty() {
-        tr_name.as_str()
-    } else {
-        kind_tag
-    };
     let mut blocks: Vec<String> = Vec::new();
     let mut sig = header.to_owned();
-    if !comment.is_empty() {
+    if !kind_tag.is_empty() {
         sig.push_str("  // ");
-        sig.push_str(comment);
+        sig.push_str(kind_tag);
     }
     blocks.push(code_block(&sig));
 
@@ -171,10 +160,10 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
 
     let mut meta: Vec<String> = Vec::new();
     if !uses.is_empty() {
-        meta.push(format!("**Erişim:** {}", translate_uses(&uses)));
+        meta.push(format!("**Use:** {}", translate_uses(&uses)));
     }
     if !unit.is_empty() {
-        meta.push(format!("**Tür / Birim:** `{unit}`"));
+        meta.push(format!("**Kind:** `{unit}`"));
     }
     if !native_ops.is_empty() {
         let ops = native_ops
@@ -182,10 +171,10 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
             .map(|s| format!("`{}`", s.trim()))
             .collect::<Vec<_>>()
             .join(", ");
-        meta.push(format!("**Warband Motoru:** {ops}"));
+        meta.push(format!("**In the game:** {ops}"));
     }
     if !defined.is_empty() {
-        meta.push(format!("**Native Tanım:** `{defined}`"));
+        meta.push(format!("**Defined in Native:** `{defined}`"));
     }
     if !used_by.is_empty() {
         let refs = if top_refs.is_empty() {
@@ -193,25 +182,12 @@ pub(super) fn format_explain_markdown(raw: &str) -> String {
         } else {
             format!(" ({})", top_refs.join(", "))
         };
-        meta.push(format!("**Kullanım:** {used_by}{refs}"));
+        meta.push(format!("**Used in:** {used_by}{refs}"));
     }
     if !meta.is_empty() {
         blocks.push(meta.join("  \n"));
     }
 
-    if !traps.is_empty() {
-        let mut callouts: Vec<String> = Vec::new();
-        for (index, trap) in traps.iter().enumerate() {
-            let mut line = format!("> **⚠ Motor Tuzağı:** {trap}");
-            if let Some(fix) = trap_fixes.get(index)
-                && !fix.is_empty()
-            {
-                line.push_str(&format!("\n> **Çözüm:** {fix}"));
-            }
-            callouts.push(line);
-        }
-        blocks.push(callouts.join("\n\n"));
-    }
     blocks.join("\n\n")
 }
 
@@ -228,12 +204,12 @@ pub(super) fn std_fn_markdown(module: &str, function: &StdFn) -> String {
             .map(|p| format!("- `{p}`"))
             .collect::<Vec<_>>()
             .join("\n");
-        blocks.push(format!("**Parametreler**\n{params}"));
+        blocks.push(format!("**Takes**\n{params}"));
     }
     if !function.ret.is_empty() {
-        blocks.push(format!("**Dönüş:** `{}`", function.ret));
+        blocks.push(format!("**Answers:** `{}`", function.ret));
     }
-    blocks.push(format!("*Standart Kütüphane · `std.{module}`*"));
+    blocks.push(format!("*Standard library · `std.{module}`*"));
     blocks.join("\n\n")
 }
 
@@ -244,12 +220,12 @@ pub(super) fn std_module_markdown(module: &StdModule) -> String {
         blocks.push(module.summary.clone());
     }
     blocks.push(format!(
-        "**Standart Kütüphane Modülü** — `std.{}`",
+        "**Standard library module** — `std.{}`",
         module.name
     ));
-    blocks.push(format!("**İçerik:** {}", module.items.join(", ")));
+    blocks.push(format!("**Holds:** {}", module.items.join(", ")));
     blocks.push(format!(
-        "*Kullanım: `import std.{}` ardından `{}.<fonksiyon>(...)`*",
+        "*Write `import std.{}`, then `{}.<function>(...)`*",
         module.name, module.name
     ));
     blocks.join("\n\n")
@@ -258,24 +234,24 @@ pub(super) fn std_module_markdown(module: &StdModule) -> String {
 pub(super) fn keyword_markdown(keyword: &KeywordInfo) -> String {
     let is_type = keyword.is_type();
     let status_label = match keyword.status.as_str() {
-        "legacy_short" => "kısa yazım",
-        "context" => "bağlam kelimesi",
-        _ => "çekirdek",
+        "legacy_short" => "short form",
+        "context" => "only in its place",
+        _ => "always",
     };
     let header = if is_type {
-        format!("type {}  // rol: {} · {}", keyword.name, keyword.role, status_label)
+        format!("type {}  // {} · {}", keyword.name, keyword.role, status_label)
     } else {
-        format!("{}  // rol: {} · {}", keyword.name, keyword.role, status_label)
+        format!("{}  // {} · {}", keyword.name, keyword.role, status_label)
     };
     let footer = if is_type {
-        "*Yerleşik Tür · UW v1*"
+        "*A kind of UW's own*"
     } else {
-        "*Dil Anahtar Kelimesi · UW v1*"
+        "*A word of UW*"
     };
     [
         code_block(&header),
-        format!("**Rol:** `{}`", keyword.role),
-        format!("**Durum:** `{}`", status_label),
+        format!("**Role:** `{}`", keyword.role),
+        format!("**Known:** `{}`", status_label),
         footer.to_owned(),
     ]
     .join("\n\n")
@@ -292,7 +268,7 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
     }
     let mut meta: Vec<String> = Vec::new();
     if !word.uses.is_empty() {
-        meta.push(format!("**Erişim:** {}", translate_uses(&word.uses.join(", "))));
+        meta.push(format!("**Use:** {}", translate_uses(&word.uses.join(", "))));
     }
     if let Some(unit) = &word.unit {
         let mut shown = unit.clone();
@@ -302,9 +278,9 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
             shown.push_str(" / ");
             shown.push_str(set_unit);
         }
-        meta.push(format!("**Tür / Birim:** `{shown}`"));
+        meta.push(format!("**Kind:** `{shown}`"));
     } else if let Some(set_unit) = &word.set_unit {
-        meta.push(format!("**Tür / Birim:** `{set_unit}`"));
+        meta.push(format!("**Kind:** `{set_unit}`"));
     }
     if !word.natives.is_empty() {
         let ops = word
@@ -313,9 +289,9 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
             .map(|n| format!("`{n}`"))
             .collect::<Vec<_>>()
             .join(", ");
-        meta.push(format!("**Warband Motoru:** {ops}"));
+        meta.push(format!("**In the game:** {ops}"));
     } else if !word.native.is_empty() {
-        meta.push(format!("**Warband Motoru:** `{}`", word.native));
+        meta.push(format!("**In the game:** `{}`", word.native));
     }
     if !word.outputs.is_empty() {
         let outputs = word
@@ -332,10 +308,10 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        meta.push(format!("**Çıktılar:** {outputs}"));
+        meta.push(format!("**Gives:** {outputs}"));
     }
     if !word.channels.is_empty() {
-        meta.push(format!("**Kanallar:** {}", word.channels.join(", ")));
+        meta.push(format!("**Values in:** {}", word.channels.join(", ")));
     }
     if !word.param_units.is_empty() {
         let pairs: Vec<String> = word
@@ -352,16 +328,16 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
             })
             .collect();
         if !pairs.is_empty() {
-            meta.push(format!("**Parametreler:** {}", pairs.join(", ")));
+            meta.push(format!("**Takes:** {}", pairs.join(", ")));
         }
     }
     if word.vector {
-        meta.push("**Vektör:** evet".to_owned());
+        meta.push("**Vector:** yes".to_owned());
     }
     if !meta.is_empty() {
         blocks.push(meta.join("  \n"));
     }
-    let source = if word.kit { "kit sözlüğü" } else { "dil / standart kütüphane" };
+    let source = if word.kit { "a word of the game" } else { "the language or its library" };
     if !word.subject.is_empty() && !word.name.is_empty() {
         blocks.push(format!(
             "*`{}.{}` · {source} · `uw words --core`*",
@@ -370,32 +346,23 @@ pub(super) fn core_word_markdown(word: &CoreWord) -> String {
     } else {
         blocks.push(format!("*{source} · `uw words --core`*"));
     }
-    if !word.traps.is_empty() {
-        let callouts = word
-            .traps
-            .iter()
-            .map(|t| format!("> **⚠ Motor Tuzağı:** {t}"))
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        blocks.push(callouts);
-    }
     blocks.join("\n\n")
 }
 
 pub(super) fn record_field_markdown(schema: &RecordSchemaInfo, field: &RecordField) -> String {
     let mut blocks: Vec<String> = Vec::new();
     blocks.push(code_block(&format!("{}.{}: {}", schema.kind, field.name, field.ty)));
-    blocks.push(format!("**Kayıt:** `{}` · `{}`", schema.kind, schema.table));
+    blocks.push(format!("**Record:** `{}` · `{}`", schema.kind, schema.table));
     let mut meta: Vec<String> = Vec::new();
     if !field.source.is_empty() {
-        meta.push(format!("**Kaynak:** `{}`", field.source));
+        meta.push(format!("**From:** `{}`", field.source));
     }
     if let Some(parent) = &field.parent {
-        let mut packed = format!("`{parent}` alanının dilimi");
+        let mut packed = format!("part of `{parent}`");
         if let (Some(shift), Some(width)) = (field.shift, field.width) {
             packed.push_str(&format!(" (bit {shift}..{})", shift + width));
         }
-        meta.push(format!("**Paket:** {packed}"));
+        meta.push(format!("**Packed:** {packed}"));
     }
     if !field.enum_prefixes.is_empty() {
         let prefixes = field
@@ -404,18 +371,18 @@ pub(super) fn record_field_markdown(schema: &RecordSchemaInfo, field: &RecordFie
             .map(|p| format!("`{p}*`"))
             .collect::<Vec<_>>()
             .join(", ");
-        meta.push(format!("**Sabit grupları:** {prefixes}"));
+        meta.push(format!("**Constants:** {prefixes}"));
     }
     if let Some(zero) = &field.zero {
-        meta.push(format!("**Sıfır değeri:** `{zero}`"));
+        meta.push(format!("**Nothing is:** `{zero}`"));
     }
     if field.optional {
-        meta.push("**İsteğe bağlı:** evet (son alanlar yazılmayabilir)".to_owned());
+        meta.push("**May be left out:** yes (it stands at the end)".to_owned());
     }
     if !meta.is_empty() {
         blocks.push(meta.join("  \n"));
     }
-    blocks.push("*Kayıt Şeması · `kit-meta/records`*".to_owned());
+    blocks.push("*A field of a record*".to_owned());
     blocks.join("\n\n")
 }
 
@@ -454,15 +421,15 @@ pub(super) fn leading_doc_comment(lines: &[&str], decl_line0: usize) -> Option<S
 
 fn symbol_kind_label(kind: u32) -> &'static str {
     match kind {
-        12 => "Fonksiyon",
-        14 => "Sabit",
-        13 => "Kalıcı Değişken",
-        5 => "Veri Sınıfı",
-        24 => "Olay / Dinleyici",
-        23 => "Kayıt / Menü",
-        6 => "Method / Seçenek / Override",
-        8 => "Alan",
-        _ => "Sembol",
+        12 => "function",
+        14 => "constant",
+        13 => "variable the save keeps",
+        5 => "class",
+        24 => "event",
+        23 => "record or menu",
+        6 => "method, option or override",
+        8 => "field",
+        _ => "name",
     }
 }
 
@@ -483,9 +450,9 @@ pub(super) fn symbol_markdown(
         blocks.push(doc);
     }
     let mut meta: Vec<String> = Vec::new();
-    meta.push(format!("**Tür:** {}", symbol_kind_label(sym.kind)));
+    meta.push(format!("**Kind:** {}", symbol_kind_label(sym.kind)));
     if !sym.detail.is_empty() && sym.detail.as_str() != source {
-        meta.push(format!("**Ayrıntı:** `{}`", sym.detail.replace('`', "'")));
+        meta.push(format!("**More:** `{}`", sym.detail.replace('`', "'")));
     }
     let shown = target
         .strip_prefix(folder)
@@ -493,7 +460,7 @@ pub(super) fn symbol_markdown(
         .display()
         .to_string()
         .replace('\\', "/");
-    meta.push(format!("**Tanım:** `{shown}:{}`", sym.sel_start_line + 1));
+    meta.push(format!("**Defined in:** `{shown}:{}`", sym.sel_start_line + 1));
     blocks.push(meta.join("  \n"));
     blocks.join("\n\n")
 }
@@ -576,14 +543,14 @@ pub(super) fn local_binding_hover(text: &str, line: usize, word: &str) -> Option
                         .map(|s| s.trim().split(':').next().unwrap_or("").trim())
                     {
                         if name == word {
-                            return Some(local_card(trimmed, "Yerel değişken (`let`)", ln + 1));
+                            return Some(local_card(trimmed, "Variable, only here (`let`)", ln + 1));
                         }
                     }
                 }
             } else if let Some((name, _)) = ident_at(after, 0)
                 && name == word
             {
-                return Some(local_card(trimmed, "Yerel değişken (`let`)", ln + 1));
+                return Some(local_card(trimmed, "Variable, only here (`let`)", ln + 1));
             }
         }
         // `for name in ...`
@@ -596,7 +563,7 @@ pub(super) fn local_binding_hover(text: &str, line: usize, word: &str) -> Option
                     Some(at) => trimmed[..at].trim(),
                     None => trimmed,
                 };
-                return Some(local_card(decl, "Döngü değişkeni (`for`)", ln + 1));
+                return Some(local_card(decl, "Variable of the loop (`for`)", ln + 1));
             }
         }
         // Function / event / listener headers.
@@ -617,9 +584,9 @@ pub(super) fn local_binding_hover(text: &str, line: usize, word: &str) -> Option
             for param in &params {
                 if param_name(param) == word {
                     let (decl, label) = match kind {
-                        "fn" => (format!("(parametre) {param}"), "Fonksiyon parametresi"),
-                        "event" => (format!("(olay değeri) {param}"), "Olay parametresi (`event`)"),
-                        _ => (format!("(olay değeri) {param}"), "Olay parametresi (`on`)"),
+                        "fn" => (format!("(parameter) {param}"), "Given to this function"),
+                        "event" => (format!("(value of the event) {param}"), "Value of the event (`event`)"),
+                        _ => (format!("(value of the event) {param}"), "Value of the event (`on`)"),
                     };
                     return Some(local_card(&decl, label, ln + 1));
                 }
@@ -636,7 +603,7 @@ pub(super) fn local_binding_hover(text: &str, line: usize, word: &str) -> Option
 
 fn local_card(decl: &str, kind: &str, line_number: usize) -> String {
     format!(
-        "{}\n\n**{}**  ·  Satır `{}`",
+        "{}\n\n**{}**  ·  line `{}`",
         code_block(decl),
         kind,
         line_number
@@ -648,14 +615,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn explain_text_becomes_blocks_with_trap_callout() {
-        let raw = "menus #0  ·  \"Camp\"\n  tr:       \"Kamp\"\n  what:     menu (menus #0)\n  defined:  module_game_menus.py:20\n  used by:  2 places (3 mentions)\n    menu_start  jump_to_menu  \"Hi\"\n  kit:      (operation) Opens the menu.\n  trap:     tuzak-1 #2: set_relation is a trap\n";
+    fn explain_text_becomes_blocks_without_the_turkish_notes() {
+        let raw = "menus #0  ·  \"Camp\"\n  tr:       \"Kamp\"\n  what:     menu (menus #0)\n  defined:  module_game_menus.py:20\n  used by:  2 places (3 mentions)\n    menu_start  jump_to_menu  \"Hi\"\n  kit note (jump_to_menu): Opens the menu.\n  kit:      (operation) Menüyü açar.\n  trap:     tuzak-1 #2: set_relation is a trap\n";
         let md = format_explain_markdown(raw);
         assert!(md.contains("```uw\nmenus #0  ·  \"Camp\""), "{md}");
-        assert!(!md.contains("**Erişim:**"));
-        assert!(md.contains("**Native Tanım:** `module_game_menus.py:20`"), "{md}");
-        assert!(md.contains("**Kullanım:** 2 places (3 mentions) (`menu_start`)"), "{md}");
-        assert!(md.contains("> **⚠ Motor Tuzağı:** tuzak-1 #2: set_relation is a trap"), "{md}");
+        assert!(!md.contains("**Use:**"));
+        assert!(md.contains("**Defined in Native:** `module_game_menus.py:20`"), "{md}");
+        assert!(md.contains("**Used in:** 2 places (3 mentions) (`menu_start`)"), "{md}");
+        assert!(!md.contains("tuzak") && !md.contains("Kamp") && !md.contains("Menüyü"), "{md}");
         assert!(md.contains("Opens the menu."), "{md}");
     }
 
@@ -670,13 +637,13 @@ mod tests {
         let text = "fn greet(name: text, times: number) -> text {\n  let total = 1\n  for item in 0..3 {\n    let msg = name\n    return msg\n  }\n}\non quest_done(q: number) {\n  let x = q\n}\n";
         let md = local_binding_hover(text, 3, "msg").expect("let binding");
         assert!(md.contains("let msg = name"), "{md}");
-        assert!(md.contains("Yerel değişken (`let`)"), "{md}");
+        assert!(md.contains("Variable, only here (`let`)"), "{md}");
         let md = local_binding_hover(text, 2, "item").expect("for binding");
         assert!(md.contains("for item in 0..3"), "{md}");
         let md = local_binding_hover(text, 4, "name").expect("fn parameter");
-        assert!(md.contains("(parametre) name: text"), "{md}");
+        assert!(md.contains("(parameter) name: text"), "{md}");
         let md = local_binding_hover(text, 8, "q").expect("on parameter");
-        assert!(md.contains("(olay değeri) q: number"), "{md}");
+        assert!(md.contains("(value of the event) q: number"), "{md}");
     }
 
     #[test]

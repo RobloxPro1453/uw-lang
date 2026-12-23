@@ -1,7 +1,7 @@
 'use strict';
 
 // T-104: `node editors/vscode/test/words.test.js`. Çerçeve yok (npm paketi gerekmez): kontroller
-// burada toplanır, biri bile düşerse çıkış kodu 1 olur.
+// burada toplanır, biri bile düşerse exit code 1 olur.
 
 const assert = require('assert');
 const path = require('path');

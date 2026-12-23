@@ -31,6 +31,8 @@ pub(super) enum Role {
     Own,
     /// of a `record`
     Field,
+    /// `questions:` in a talk, which a `goto` goes back to
+    Point,
 }
 
 #[derive(Debug, Clone)]
@@ -255,6 +257,9 @@ impl Code {
                 while n < to {
                     n = self.variable(n, to, &mut item.vars);
                 }
+                if item.kind == "talk" {
+                    self.points(from, to, &mut item.vars);
+                }
             }
         }
         item
@@ -289,6 +294,23 @@ impl Code {
     /// Does a statement begin with this word?
     pub fn begins(&self, n: usize) -> bool {
         n == 0 || self.is(n - 1, ";") || self.is(n - 1, ":") || matches!(self.word(n - 1).as_str(), "begin" | "do" | "then" | "else" | "repeat")
+    }
+
+    fn points(&self, from: usize, to: usize, vars: &mut Vec<Var>) {
+        // in a `case` it is one of the numbers
+        let mut open: Vec<bool> = Vec::new();
+        for n in from..to {
+            match self.word(n).as_str() {
+                "begin" => open.push(false),
+                "case" => open.push(true),
+                "end" => drop(open.pop()),
+                "" => {}
+                word if self.is(n + 1, ":") && self.begins(n) && open.last() == Some(&false) => {
+                    vars.push(Var { name: word.to_owned(), token: n, is: String::new(), list: false, role: Role::Point, value: None });
+                }
+                _ => {}
+            }
+        }
     }
 
     /// `a, b: Town; stock: array[1..5] of integer;`: the token behind the last one.

@@ -198,6 +198,9 @@ fn a_mod_is_written_in_an_editor() {
     from_a_name_to_what_it_means(&mut editor);
     another_name(&mut editor, &dir);
     several_mistakes_at_once(&mut editor);
+    a_quest_that_was_never_saved(&mut editor);
+    the_words_of_the_language(&mut editor);
+    a_trap_is_a_warning(&mut editor);
     a_save_takes_names_away(&mut editor, &dir);
 
     editor.ask("shutdown", json!({}));
@@ -242,11 +245,18 @@ fn what_can_stand_here(editor: &mut Editor) {
     assert_eq!(reward["textEdit"]["newText"], "reward($0)");
     // what a card, a menu, a screen and a talk hold
     let card = |head: &str| MINE.replace("procedure Meet", &format!("{head};\nbegin\n  // here\nend;\n\nprocedure Meet"));
-    editor.offers(&card("quest FindIt"), "|", &["description", "group"]);
+    editor.offers(&card("quest FindIt"), "|", &["name", "days", "reward", "experience", "giver", "on start", "on finish", "on fail", "every"]);
+    editor.offers(&card("quest FindIt"), "on |", &["start", "finish", "fail"]);
+    let days = editor.offered(&card("quest FindIt"), "day|").remove(0);
+    assert_eq!((&days["textEdit"]["newText"], &days["detail"]), (&json!("days := ${1:10};"), &json!("how long there is time for it")));
     editor.offers(&card("quest FindIt"), "group := |", &["AllQuests"]);
     editor.offers(&card("menu Gate"), "|", &["option", "text", "on open"]);
     editor.offers(&card("screen Ledger"), "|", &["label", "button", "list"]);
     editor.offers(&card("talk start"), "|", &["say", "reply", "when"]);
+    editor.offers(&card("mission Raid"), "|", &["every", "every frame"]);
+    editor.offers(&card("mission Raid"), "on after|", &["afterMissionStart"]);
+    editor.offers(&MINE.replace("cost: integer", "cost: // here").replace("  // here\nend;", "end;"), "te|", &["text"]);
+    editor.offers(&card("talk start").replace("  // here", "  when game.conversationTroop = KingHarlaus;\n  say 'Yes?';\n\n  questions:\n  reply 'Again.' do\n    // here"), "goto |", &["questions"]);
     assert_eq!(editor.write("mine.uw", MINE), []);
 }
 
@@ -348,6 +358,137 @@ end;
         assert_eq!(left.len(), lines.len() - 1, "`{title}`: {left:#?}");
     }
     assert_eq!(editor.write("wrong.uw", ""), []);
+}
+
+/// A quest, a menu and a screen that stand only in the editor are there for the other files.
+fn a_quest_that_was_never_saved(editor: &mut Editor) {
+    let quest = "quest FindIt;
+begin
+  name := 'Find it';
+  days := 10;
+  reward := 200;
+
+  on finish do
+    message('Well done.');
+end;
+";
+    let asks = "menu Lane;
+begin
+  text := 'A lane. {FindIt.daysLeft} days are left.';
+
+  option 'Look for it.' when not FindIt.active do
+  begin
+    FindIt.start(KingHarlaus);
+    FindIt.note('It was lost here.');
+  end;
+
+  option 'Here it is.' when FindIt.active do
+    FindIt.finish;
+
+  option 'Give up.' do
+  begin
+    FindIt.fail;
+    OldMill.jump;
+  end;
+
+  option 'Read.' do
+    Ledger.start;
+end;
+";
+    assert_eq!(editor.write("lane.uw", quest.replace("  name := 'Find it';", "").as_str()).len(), 1);
+    editor.write("lane.uw", "");
+    assert_eq!(editor.write("quest.uw", quest), []);
+    assert_eq!(editor.write("lane.uw", asks), []);
+    let told = editor.at("hover", "lane.uw", asks, "FindIt.days|Left", json!({}))["result"]["contents"]["value"].clone();
+    assert!(told.as_str().is_some_and(|told| told.contains("the days that are left")), "{told}");
+    editor.offers(MINE, "FindIt.|", &["start", "finish", "fail", "note", "active", "daysLeft"]);
+    // while it is being written it is a quest all the same
+    let other = uri(&editor.dir.join("lane.uw"));
+    assert!(!editor.write("quest.uw", &quest.replace("days := 10;", "days := 'ten';\n  every")).is_empty());
+    let whole = json!({ "textDocument": { "uri": other }, "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 99, "character": 0 } }, "context": { "diagnostics": [] } });
+    assert_eq!(editor.ask("textDocument/codeAction", whole)["result"], json!([]));
+    assert_eq!(editor.write("lane.uw", &format!("{asks}\n")), []);
+    // and when it is gone, it is
+    editor.write("quest.uw", "");
+    assert!(!editor.write("lane.uw", asks).is_empty());
+    assert_eq!((editor.write("lane.uw", ""), editor.write("mine.uw", MINE)), (vec![], vec![]));
+}
+
+fn the_words_of_the_language(editor: &mut Editor) {
+    let text = "// a way through it
+var
+  motto: text;
+  home: Town;
+
+screen Book;
+begin
+  label 'Read.' at (50, 600);
+end;
+
+every 7 days do
+begin
+  motto := 'Pay your debts.';
+  home := Praven;
+end;
+
+talk start;
+begin
+  when game.conversationTroop = KingHarlaus;
+  say 'Yes?';
+
+  questions:
+  reply 'Again.' do
+  begin
+    say 'Again, then.';
+    goto questions;
+  end;
+
+  reply 'Nothing.' do
+    close;
+end;
+";
+    assert_eq!(editor.write("words.uw", text), []);
+    for (mark, wanted) in [("scr|een Book", "A page of your own"), ("ev|ery 7", "again and again"), ("home: To|wn", "a place on the map"), ("la|bel", "Words on a screen"), ("motto: te|xt", "Words between"), ("go|to questions", "What people say")] {
+        let told = editor.at("hover", "words.uw", text, mark, json!({}))["result"]["contents"]["value"].clone();
+        let told = told.as_str().unwrap_or_else(|| panic!("nothing is said of {mark}"));
+        assert!(told.contains(wanted), "{mark}: {told}");
+    }
+    let found = editor.at("definition", "words.uw", text, "goto quest|ions", json!({}))["result"].clone();
+    assert_eq!(found[0]["range"]["start"]["line"], 21, "{found}");
+    let named = editor.at("rename", "words.uw", text, "goto quest|ions", json!({ "newName": "again" }))["result"]["changes"].clone();
+    assert_eq!(named.as_object().and_then(|all| all.values().next()).and_then(Value::as_array).map(Vec::len), Some(2), "{named}");
+    // everything that is offered is said in English
+    let turkish = |c: char| "çğışöüÇĞİŞÖÜ".contains(c);
+    for typed in ["|", "Player.|", "troop.|", "scr|"] {
+        let shown = Value::from(editor.offered(MINE, typed)).to_string();
+        assert!(!shown.contains(turkish), "`{typed}`: {}", &shown[shown.find(turkish).unwrap_or(0).saturating_sub(80)..][..100]);
+    }
+    assert_eq!((editor.write("words.uw", ""), editor.write("mine.uw", MINE)), (vec![], vec![]));
+}
+
+fn a_trap_is_a_warning(editor: &mut Editor) {
+    let text = "procedure Look;
+begin
+  message('A trap.');
+end;
+
+menu Stuck;
+begin
+  text := 'Nothing leads out of here.';
+
+  option 'Wait.' do
+    message('You wait.');
+end;
+";
+    editor.type_in("stuck.uw", text);
+    let version = editor.version;
+    let told = editor.wait(&|message| message["method"] == "textDocument/publishDiagnostics" && message["params"]["version"] == version)["params"]["diagnostics"].clone();
+    assert_eq!((told.as_array().map(Vec::len), &told[0]["severity"]), (Some(1), &json!(2)), "{told}");
+    assert!(told[0]["range"]["start"]["line"].as_u64().is_some_and(|line| (5..10).contains(&line)), "{told}");
+    // a mistake elsewhere takes nothing away from it, and lines left out for that make no new ones
+    let told = editor.write("stuck.uw", &text.replace("    message('You wait.');", "    Stuk.jump;"));
+    assert_eq!(told.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [11], "{told:?}");
+    assert_eq!(editor.write("stuck.uw", ""), []);
 }
 
 fn a_save_takes_names_away(editor: &mut Editor, dir: &Path) {

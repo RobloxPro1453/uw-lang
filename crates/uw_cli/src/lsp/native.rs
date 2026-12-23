@@ -1,8 +1,7 @@
 //! Kit documentation hover and "Override Native" code actions for the LSP.
 //!
 //! Everything here is read from data the compiler and the kit already carry: the atlas
-//! (`crate::load_named_in`), `uw explain`/`kit-meta/anlam` (through `crate::explain` and
-//! [`crate::anlam`]), `kit-meta/easy/op-meanings.txt` and `kit-meta/easy/ops.json` (through
+//! (`crate::load_named_in`), `uw explain` (through `crate::explain`), `kit-meta/easy/op-meanings.txt` and `kit-meta/easy/ops.json` (through
 //! `uw_core::lower::kit`), `kit-meta/hooks.toml` / `kit-meta/engine_hooks.toml`
 //! (`uw_core::lower::kit::engine_hooks`) and `kit-meta/anlam/kancalar/game.json` (embedded
 //! below, parsed once). The `uw view` summary is the real `uw view` renderer
@@ -143,7 +142,7 @@ impl NativeDocs {
             if base.is_none() && looks_native(&token) {
                 if let Some(suggestion) = native_suggestion(&ctx, &token) {
                     return Some(format!(
-                        "**Native adı bulunamadı:** `{}` — did you mean `{}`?",
+                        "**The game has nothing called** `{}`; did you mean `{}`?",
                         escape_inline(&token),
                         escape_inline(&suggestion)
                     ));
@@ -157,7 +156,7 @@ impl NativeDocs {
                 .iter()
                 .map(|hit| format!("`{}`", escape_inline(&hit_label(&ctx, hit))))
                 .collect();
-            blocks.push(format!("**Eşleşmeler ({}):** {}", hits.len(), names.join(", ")));
+            blocks.push(format!("**{} things have this name:** {}", hits.len(), names.join(", ")));
         }
         let hit = &hits[0];
         match hit {
@@ -202,7 +201,7 @@ impl NativeDocs {
                         blocks.push(summary);
                     }
                     blocks.push(format!(
-                        "**İpucu:** belirli bir satırı ezmek için `dialog.{state}[n]` yazın (0..{})",
+                        "**One line of it:** `dialog.{state}[n]`, n from 0 to {}",
                         count.saturating_sub(1)
                     ));
                 }
@@ -212,7 +211,7 @@ impl NativeDocs {
                 blocks.push(docs::code_block(&key));
                 if let Some(entry) = entry_at(&ctx.model.atlas, "menus", *menu_index) {
                     if let Some(text_value) = menu_option_text(entry, option) {
-                        blocks.push(format!("**Metin:** {text_value:?}"));
+                        blocks.push(format!("**Text:** {text_value:?}"));
                     }
                     let source = entry_source(&ctx.model.atlas, "menus", *menu_index);
                     if let Some(summary) =
@@ -404,7 +403,7 @@ impl NativeDocs {
         }?;
         let mut header = format!("**uw view:** `uw view {}`", escape_inline(target));
         if let Some(source) = source {
-            header.push_str(&format!(" · **Kaynak:** `{}`", escape_inline(source)));
+            header.push_str(&format!(" · **From:** `{}`", escape_inline(source)));
         }
         Some(format!("{header}\n\n{summary}"))
     }
@@ -1011,16 +1010,13 @@ fn cached_kit_ops() -> &'static [uw_core::lower::kit::KitOp] {
 
 fn op_kit_docs(name: &str) -> Option<String> {
     let mut blocks: Vec<String> = Vec::new();
-    let mut described = false;
     if let Some(note) = uw_core::lower::kit::op_note(name) {
-        blocks.push(format!("**Kit belgesi:** {note}"));
-        described = true;
+        blocks.push(note.to_owned());
     }
     if let Some(op) = cached_kit_ops().iter().find(|op| op.native == name) {
-        described = true;
         let mut meta: Vec<String> = Vec::new();
         if !op.easy.is_empty() && op.easy != name {
-            meta.push(format!("**UW kolay yazım:** `{}`", escape_inline(&op.easy)));
+            meta.push(format!("**In UW:** `{}`", escape_inline(&op.easy)));
         }
         if !op.params.is_empty() {
             let params: Vec<String> = op
@@ -1029,36 +1025,19 @@ fn op_kit_docs(name: &str) -> Option<String> {
                 .map(|param| {
                     let optional = op.doc.contains(&format!("[{param}]"));
                     if optional {
-                        format!("`{param}` (isteğe bağlı)")
+                        format!("`{param}` (may be left out)")
                     } else {
                         format!("`{param}`")
                     }
                 })
                 .collect();
-            meta.push(format!("**Parametreler:** {}", params.join(", ")));
+            meta.push(format!("**Takes:** {}", params.join(", ")));
         }
         if !op.kind.is_empty() {
-            meta.push(format!("**Tür:** `{}`", escape_inline(&op.kind)));
+            meta.push(format!("**Kind:** `{}`", escape_inline(&op.kind)));
         }
         if !meta.is_empty() {
             blocks.push(meta.join("  \n"));
-        }
-    }
-    let section = crate::anlam::get().section(&[name], true);
-    for line in section.lines() {
-        let trimmed = line.trim();
-        if let Some(note) = trimmed.strip_prefix("kit note:") {
-            blocks.push(format!("**Kit notu:** {}", clean_line(note)));
-            described = true;
-        } else if let Some(fix) = trimmed.strip_prefix("trap fix:") {
-            blocks.push(format!("**Çözüm:** {}", clean_line(fix)));
-            described = true;
-        } else if let Some(kind_short) = trimmed.strip_prefix("kit:") {
-            // Only add a short meaning if the ops.json text above was absent.
-            if !described {
-                blocks.push(format!("**Kit belgesi:** {}", clean_line(kind_short)));
-                described = true;
-            }
         }
     }
     if blocks.is_empty() {
@@ -1068,12 +1047,14 @@ fn op_kit_docs(name: &str) -> Option<String> {
     }
 }
 
-static HOOK_META_JSON: &str = include_str!("../../../../kit-meta/anlam/kancalar/game.json");
-
-fn hook_meta(script: &str) -> Option<&'static Value> {
+/// What the game gives the script when it calls it: `(store_script_param_1, party)`.
+fn hook_values(script: &str) -> Vec<(&'static str, &'static str)> {
     static META: OnceLock<Value> = OnceLock::new();
-    let value = META.get_or_init(|| serde_json::from_str(HOOK_META_JSON).unwrap_or(Value::Null));
-    value.get(script)
+    // its notes are Turkish and are not shown
+    let meta = META.get_or_init(|| serde_json::from_str(include_str!("../../../../kit-meta/anlam/kancalar/game.json")).unwrap_or(Value::Null));
+    let values = meta.get(script).and_then(|meta| meta.get("motor_verir")).and_then(Value::as_array);
+    let said = |value: &'static Value, key: &str| value.get(key).and_then(Value::as_str).unwrap_or("");
+    values.into_iter().flatten().map(|value| (said(value, "kanal"), said(value, "tur"))).collect()
 }
 
 fn hook_param_channel_label(channel: &str) -> String {
@@ -1085,71 +1066,34 @@ fn hook_param_channel_label(channel: &str) -> String {
 
 fn hook_docs(script: &str) -> Option<String> {
     let hook = uw_core::lower::kit::engine_hook(script);
-    let meta = hook_meta(script);
-    if hook.is_none() && meta.is_none() {
-        return None;
-    }
+    let values = hook_values(script);
     let mut blocks: Vec<String> = Vec::new();
-    if let Some(meta) = meta {
-        if let Some(when) = meta.get("ne_zaman").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-            blocks.push(format!("**Kit belgesi — ne zaman:** {}", clean_line(when)));
+    if !values.is_empty() {
+        let mut lines = vec!["**The game gives it:**".to_owned()];
+        for (channel, kind) in values {
+            let kind = if kind.is_empty() { String::new() } else { format!(": `{kind}`") };
+            lines.push(format!("- `{}`{kind}", hook_param_channel_label(channel)));
         }
-        if let Some(params) = meta.get("motor_verir").and_then(Value::as_array)
-            && !params.is_empty()
-        {
-            let mut lines = vec!["**Motorun verdiği parametreler:**".to_owned()];
-            for param in params {
-                let label = hook_param_channel_label(param.get("kanal").and_then(Value::as_str).unwrap_or(""));
-                let ad = param.get("ad").and_then(Value::as_str).unwrap_or("");
-                let tur = param.get("tur").and_then(Value::as_str).unwrap_or("");
-                let suffix = if tur.is_empty() { String::new() } else { format!(" (`{tur}`)") };
-                lines.push(format!("- `{label}` — {}{suffix}", clean_line(ad)));
-            }
-            blocks.push(lines.join("\n"));
-        }
-        if let Some(outputs) = meta.get("motor_bekler").and_then(Value::as_array)
-            && !outputs.is_empty()
-        {
-            let mut lines = vec!["**Motorun beklediği:**".to_owned()];
-            for output in outputs {
-                let channel = output.get("kanal").and_then(Value::as_str).unwrap_or("");
-                let meaning = output.get("anlam").and_then(Value::as_str).unwrap_or("");
-                lines.push(format!("- `{channel}` — {}", clean_line(meaning)));
-            }
-            blocks.push(lines.join("\n"));
-        }
-        if let Some(does) = meta.get("native_ne_yapar").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-            blocks.push(format!("**Native ne yapar:** {}", clean_line(does)));
-        }
-        if let Some(evidence) = meta.get("kanit").and_then(Value::as_array) {
-            let refs: Vec<String> = evidence
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|line| format!("`{}`", escape_inline(line)))
-                .collect();
-            if !refs.is_empty() {
-                blocks.push(format!("**Kanıt:** {}", refs.join(", ")));
-            }
-        }
+        blocks.push(lines.join("\n"));
     }
     if let Some(hook) = hook {
         if !hook.comment.is_empty() {
             blocks.push(format!(
-                "**Kit yorumu (`kit-meta/hooks.toml`):**\n\n{}",
+                "**What the game's files say:**\n\n{}",
                 fence_block("text", &hook.comment.join("\n"))
             ));
         }
         let channels = if hook.channels.is_empty() {
-            "(yok)".to_owned()
+            "nothing".to_owned()
         } else {
             hook.channels.iter().map(|channel| format!("`{channel}`")).collect::<Vec<_>>().join(", ")
         };
-        blocks.push(format!("**Kanallar:** {channels}"));
+        blocks.push(format!("**Values in:** {channels}"));
         let source = match hook.source {
             uw_core::lower::kit::HookSource::Kit => "kit-meta/hooks.toml",
             uw_core::lower::kit::HookSource::EngineOnly => "kit-meta/engine_hooks.toml (engine-only)",
         };
-        blocks.push(format!("**Kaynak:** `{source}`"));
+        blocks.push(format!("**From:** `{source}`"));
     }
     if blocks.is_empty() {
         None
@@ -1160,24 +1104,21 @@ fn hook_docs(script: &str) -> Option<String> {
 
 fn hook_param_markdown(script: &str, index: usize, written: &str) -> Option<String> {
     let hook = uw_core::lower::kit::engine_hook(script);
-    let meta = hook_meta(script);
-    let param = meta.and_then(|meta| meta.get("motor_verir")).and_then(Value::as_array).and_then(|params| params.get(index));
+    let param = hook_values(script).get(index).copied();
     if hook.is_none() && param.is_none() {
         return None;
     }
-    let tur = param.and_then(|param| param.get("tur")).and_then(Value::as_str).unwrap_or("");
-    let decl = if tur.is_empty() {
-        format!("(kanca parametresi) {written}")
+    let kind = param.map_or("", |(_, kind)| kind);
+    let decl = if kind.is_empty() {
+        format!("(value of the event) {written}")
     } else {
-        format!("(kanca parametresi) {written}: {tur}")
+        format!("(value of the event) {written}: {kind}")
     };
     let mut blocks = vec![docs::code_block(&decl)];
-    if let Some(param) = param {
-        let channel = param.get("kanal").and_then(Value::as_str).unwrap_or("");
-        let label = hook_param_channel_label(channel);
-        let ad = param.get("ad").and_then(Value::as_str).unwrap_or("");
-        blocks.push(format!("**Kanca parametresi `{label}`:** {}", clean_line(ad)));
-    } else if let Some(hook) = hook {
+    if let Some((channel, _)) = param {
+        blocks.push(format!("`{}`", hook_param_channel_label(channel)));
+    }
+    if let Some(hook) = hook {
         let key = format!("param{}", index + 1);
         let arg_key = format!("arg{}", index + 1);
         let line = hook.comment.iter().find(|line| {
@@ -1185,10 +1126,10 @@ fn hook_param_markdown(script: &str, index: usize, written: &str) -> Option<Stri
             lower.contains(&key) || lower.contains(&arg_key)
         });
         if let Some(line) = line {
-            blocks.push(format!("**Kit yorumu:** {}", clean_line(line)));
+            blocks.push(format!("**What the game's files say:** {}", clean_line(line)));
         }
     }
-    blocks.push(format!("**Kanca:** `script.{script}`"));
+    blocks.push(format!("**Called by the game:** `script.{script}`"));
     Some(blocks.join("\n\n"))
 }
 
@@ -1856,10 +1797,10 @@ mod tests {
     #[test]
     fn kit_docs_come_from_the_embedded_kit_files() {
         let op = op_kit_docs("troop_add_item").expect("op docs");
-        assert!(op.contains("bayrak") || op.contains("envanter") || op.contains("eşya") || op.contains("Kit belgesi"), "{op}");
-        assert!(op.contains("troop_id") || op.contains("Parametreler"), "{op}");
+        assert!(op.starts_with(uw_core::lower::kit::op_note("troop_add_item").expect("a note")), "{op}");
+        assert!(op.contains("**Takes:** `troop_id`"), "{op}");
         let hook = hook_docs("game_get_troop_wage").expect("hook docs");
-        assert!(hook.contains("motor") || hook.contains("Kanallar"), "{hook}");
+        assert!(hook.contains("**The game gives it:**"), "{hook}");
         assert!(hook.contains("script_get") || hook.contains("game_get_troop_wage") || hook.contains("module_scripts.py"), "{hook}");
         let param = hook_param_markdown("game_get_troop_wage", 0, "troop").expect("param docs");
         assert!(param.contains("param1"), "{param}");
