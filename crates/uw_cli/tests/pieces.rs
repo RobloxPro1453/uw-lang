@@ -107,6 +107,14 @@ fn what_the_guide_shows_builds_and_plays() {
     std::fs::write(root.join("modum/asks.uw"), "procedure Same;\nbegin\n  s5 := Praven.name;\n  if s5 = 'Praven' then\n    message('same');\nend;\n").expect("write");
     let (ok, text) = uw(&["check", "modum"]);
     assert!(!ok && text.contains("two texts cannot be compared"), "{text}");
+    // `.jump` is a menu's and a scene's: nobody may guess
+    let ring = |kind: &str| format!("procedure Ringing;\nvar\n  ring: {kind};\nbegin\n  ring := currentTown.arena;\n  ring.jump;\nend;\n");
+    std::fs::write(root.join("modum/asks.uw"), ring("integer")).expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(!ok && text.contains("line 6: say whose `.jump` this is"), "{text}");
+    std::fs::write(root.join("modum/asks.uw"), ring("Scene")).expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(ok, "{text}");
     std::fs::remove_file(root.join("modum/asks.uw")).expect("remove");
     // the mod README.md begins with
     let readme = include_str!("../../../README.md").replace("\r\n", "\n");

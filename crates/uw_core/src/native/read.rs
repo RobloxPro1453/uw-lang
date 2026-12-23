@@ -983,6 +983,15 @@ impl<'n, 'a> Block<'n, 'a> {
         let words = &self.native.words;
         let exact = self.native.atlas.constant(word).is_some();
         let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given) };
+        if let (Ok(_), None, Role::Run, Some(_)) = (&found, kind, role, &self.native.marks) {
+            // `place.jump()` of nobody knows what would be taken for a menu's
+            let whose = words.whose(word);
+            if whose.len() > 1 {
+                let word = crate::pascal::camel(word, false);
+                let said: Vec<String> = whose.iter().map(|kind| format!("`{}(…).{word}`", crate::pascal::camel(kind, false))).collect();
+                return Err(Some(format!("say whose `.{word}` this is: {}, or tell what the variable holds: `var x: {};`", said.join(" or "), crate::pascal::camel(whose[whose.len() - 1], true))));
+            }
+        }
         if let Ok(word) = found {
             // a slot of this very kind of thing comes before another kind's word (`faction.leader`, not `team.leader`)
             let slot = (given == 0 && matches!(role, Role::Get | Role::Set)).then(|| words.slot(kind, &word.word)).flatten();
@@ -1997,7 +2006,7 @@ impl<'n, 'a> Block<'n, 'a> {
         // so is what a thing can do: `BankBook.start;`
         if let Expr::Dot(..) = expr {
             let called = Expr::Call(Box::new(expr.clone()), Vec::new());
-            return self.run(&called).map_err(|_| "this line does nothing: a call needs `()`".to_owned());
+            return self.run(&called).map_err(|why| if why.starts_with("say whose") { why } else { "this line does nothing: a call needs `()`".to_owned() });
         }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());

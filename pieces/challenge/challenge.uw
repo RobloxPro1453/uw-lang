@@ -25,13 +25,13 @@ begin
   option TakeTheFight 'Step into the ring.' do
   begin
     fightWon := false;
-    ring := currentTown.arena;
-    ring.modifyVisitors();
+    arenaScene := currentTown.arena;
+    arenaScene.modifyVisitors();
     game.resetVisitors();
     game.visitor(0, Player);
     game.visitors(16, ArenaTrainingFighter_1, foes);
     mission.jump := mission.ringFight;
-    ring.jump();
+    arenaScene.jump();
     ChallengeOver.jump;                   // where you are when the fight is over
     screen.mission();
   end;

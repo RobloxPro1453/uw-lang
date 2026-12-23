@@ -1,5 +1,7 @@
 # A caravan is bought, earns on its way and gives its purse to its owner.
 set gold 2000
+# no robbers this time: they are tried by leaving this out
+peace on
 go praven
 pick "Fit out a caravan"
 expect gold = 500

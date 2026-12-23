@@ -324,6 +324,15 @@ impl Words {
         }
     }
 
+    /// The kinds that have an action of this name, when it is not the same for all: `.jump` of a menu and of a scene.
+    pub fn whose(&self, word: &str) -> Vec<&str> {
+        let fits: Vec<&Word> = self.by_word.get(word).into_iter().flatten().filter(|w| w.role == Role::Run && w.has_object()).collect();
+        let mut kinds: Vec<&str> = fits.iter().map(|w| w.subject.as_str()).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        if fits.windows(2).all(|two| two[0].op == two[1].op) { Vec::new() } else { kinds }
+    }
+
     /// Nothing is called `.word`: what comes near it, or everything there is when that is little.
     pub fn no_such(&self, kind: Option<&str>, word: &str) -> String {
         let own = |found: &&Word| found.has_object() && found.word != "slot" && kind.is_none_or(|kind| kind == found.subject);
@@ -479,6 +488,7 @@ pub fn kind_of_name(name: &str) -> Option<&'static str> {
         "instance" => "prop",
         "player" => "player",
         "scene" => "scene",
+        "menu" => "menu",
         "team" => "team",
         _ => return None,
     })

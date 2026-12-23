@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- **New: the editor knows your mod.** After a dot, in a card and inside `{…}` it offers your own procedures, fields, menus and quests first, from unsaved files too.
+- Go to definition, find references, rename, hover, signature help and symbol search work across files; rename refuses the game's names and what a saved game keeps.
+- The editor shows several mistakes at once, with fixes: did-you-mean, `:=`, a missing `;`, `then` or `end;`, or making the missing procedure, menu or screen. Opening a project is about four times faster.
+- **New: `uw play` is alive.** Parties hunt, flee and fight; `ride`, `peace on|off`. A mission is fought through with keys, seconds and hit points (a rough model, and it says so).
+- `uw test`: `--seconds`, progress, what was not reached, and what rests on a rough model. `pick` finds a button by the start of its line.
+- **Fixed: `place.jump` of a variable whose kind is not known was taken for a menu's**, a scene's too. It is an error now that says what to write.
 - **New: traps are told before the game finds them.** `uw check` and `uw build` warn about code the engine punishes (gold given to the player's party, messages left off, fighters asked about on the map) and refuse what can never work, such as dividing by 0 or removing a town.
 - A build that breaks old saves says which record did it, on which line, and how to keep the saves.
 - `uw new --from A --with B` keeps both mods' own scripts, items and variables apart, and tells every place where they meet.

@@ -137,7 +137,7 @@ fn a_text_says_what_it_can_and_the_rest_is_an_error(dir: &Path, atlas: &str) {
     let (ok, text) = check(&quest("costs {ownPrice * 2}, {sir/madam}"));
     assert!(ok, "{text}");
     let (ok, text) = check(&quest("costs {Player.gold}"));
-    assert!(!ok && text.contains("no code runs before this text"), "{text}");
+    assert!(ok, "a quest of the modder's own works its text out when it starts: {text}");
     std::fs::remove_file(&own).expect("remove");
 }
 

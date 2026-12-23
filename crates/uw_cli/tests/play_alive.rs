@@ -1,0 +1,236 @@
+//! `uw play` without the game: parties that hunt each other and the player, and missions that are played through, not
+//! only won or lost. What is held here is that the mod's own code runs as it should; how a fight or a chase goes is a
+//! rough model of `uw play`, and says nothing about the game. Runs where the game's atlas is.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+const YARD: &str = r#"// A yard to try a mission in: F heals, the wounds close by themselves, every man down counts.
+
+var
+  menDown: integer;
+  breaths: integer;
+
+extend menu Camp;
+begin
+  option GoToTheYard 'Go to the yard.' do
+  begin
+    menDown := 0;
+    breaths := 0;
+    arenaScene := Praven.arena;
+    arenaScene.modifyVisitors();
+    game.resetVisitors();
+    game.visitor(0, Player);
+    game.visitors(16, ArenaTrainingFighter_1, 2);
+    mission.jump := mission.yardFight;
+    arenaScene.jump();
+    screen.mission();
+  end;
+end;
+
+mission YardFight;
+begin
+  flags := [arenaFight];
+  missionType := -1;
+  description := 'The yard.';
+
+  spawn 0 [visitorSource, team_0] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+  spawn 16 [visitorSource, team_1] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+
+  every frame when key.f.clicked do
+  begin
+    me := game.playerAgentNo;
+    me.hitPoints := 100;
+    message('You catch your breath.');
+  end;
+
+  every 2 seconds do
+    inc(breaths);
+
+  on AgentKilledOrWounded(dead, killer) do
+  begin
+    if killer = game.playerAgentNo then
+      inc(menDown);
+  end;
+
+  every 1 second delay 2 once when game.numActiveTeamsLe(1) do
+    mission.finish();
+end;
+"#;
+
+const AMBUSH: &str = r#"// Robbers on the road, many enough for a caravan and for a player alone.
+
+var
+  robbers: Party;
+
+partyTemplate RoadRobbers;
+begin
+  name := 'Road Robbers';
+  partyFlags := (icon: iconAxeman);
+  faction := Outlaws;
+  personality := (courage: 9; aggressiveness: 9);
+  stacks := [(Looter, 40, 40)];
+end;
+
+procedure Ambush(prey: Party);
+begin
+  game.spawnRadius := 2;
+  prey.spawnAround(RoadRobbers);
+  robbers := result;
+end;
+
+procedure AmbushTheCaravan;
+begin
+  Ambush(myCaravan);
+end;
+
+procedure AmbushMe;
+begin
+  Ambush(MainParty);
+end;
+"#;
+
+/// One mod for all of these: the caravan and the challenge that come with UW, and the two above.
+fn modum() -> Option<&'static (PathBuf, PathBuf)> {
+    static MOD: OnceLock<Option<(PathBuf, PathBuf)>> = OnceLock::new();
+    MOD.get_or_init(|| {
+        let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/uw-staging/atlas.json");
+        if !atlas.is_file() {
+            eprintln!("skipped: no atlas at {}", atlas.display());
+            return None;
+        }
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("play_alive");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("folder");
+        for args in [&["new", "modum"][..], &["add", "caravan", "--mod", "modum"], &["add", "challenge", "--mod", "modum"]] {
+            let (ok, text) = uw(&root, &atlas, args);
+            assert!(ok, "{args:?}: {text}");
+        }
+        std::fs::write(root.join("modum/yard.uw"), YARD).expect("write");
+        std::fs::write(root.join("modum/ambush.uw"), AMBUSH).expect("write");
+        let (ok, text) = uw(&root, &atlas, &["check", "modum"]);
+        assert!(ok, "{text}");
+        Some((root, atlas))
+    })
+    .as_ref()
+}
+
+fn uw(root: &Path, atlas: &Path, args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_uw")).args(args).env("UW_ATLAS", atlas).current_dir(root).output().expect("uw runs");
+    (out.status.success(), format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+/// Plays `script`, whose expectations have to hold; what was shown, without the time it took to load.
+fn plays(name: &str, script: &str) -> Option<String> {
+    let (root, atlas) = modum()?;
+    std::fs::write(root.join(name), script).expect("write");
+    let (ok, text) = uw(root, atlas, &["play", "modum", "--script", name]);
+    assert!(ok, "{name}:\n{text}");
+    Some(text.lines().filter(|line| !line.starts_with("Loaded") && !line.starts_with("New game")).collect::<Vec<_>>().join("\n"))
+}
+
+#[test]
+fn a_caravan_is_chased_and_taken_on_the_road() {
+    let script = "set gold 2000
+go praven
+pick \"Fit out a caravan\"
+leave
+wait 5 hours
+expect $onTheRoad = 1
+run AmbushTheCaravan
+wait 4 days
+expect $onTheRoad = 0
+expect text \"Word comes that your caravan was taken\"
+";
+    let Some(first) = plays("caravan.play", script) else { return };
+    // the same seed, the same game
+    let again = plays("caravan_again.play", script);
+    assert_eq!(Some(first), again);
+}
+
+#[test]
+fn in_peace_nobody_hunts() {
+    let script = "peace on\nset gold 2000\ngo praven\npick \"Fit out a caravan\"\nleave\nwait 5 hours\nrun AmbushTheCaravan\nwait 4 days\nexpect $onTheRoad = 1\n";
+    let _ = plays("peace.play", script);
+}
+
+#[test]
+fn robbers_catch_the_player_on_the_road_and_not_in_a_town() {
+    let town = "go praven\nleave\nrun AmbushMe\nwait 5 hours\nexpect no text \"catches up with you\"\n";
+    if plays("in_town.play", town).is_none() {
+        return;
+    }
+    let road = "set gold 2000
+go praven
+pick \"Fit out a caravan\"
+leave
+wait 5 hours
+go $myCaravan
+leave
+run AmbushMe
+wait 5 hours
+expect text \"Road Robbers catches up with you\"
+";
+    let shown = plays("on_the_road.play", road).expect("the atlas is there");
+    assert!(shown.contains("(stopped after"), "{shown}");
+}
+
+#[test]
+fn the_fight_of_the_challenge_is_fought() {
+    let script = "set gold 100
+go praven
+pick \"Ask in the arena\"
+pick \"Step into the ring\"
+expect enemies = 2
+expect health of player = 100
+press tab
+expect text \"You cannot leave a fight you asked for.\"
+hit enemy 200
+expect enemies = 1
+hit enemy 200
+expect enemies = 0
+expect kills = 2
+fight
+expect text \"The crowd shouts your name.\"
+pick \"Take your 100 denars.\"
+expect gold = 200
+pick \"Ask in the arena\"
+pick \"Step into the ring\"
+hit player 200
+expect health of player = 0
+wait 10 seconds
+expect text \"You wake on a bench\"
+";
+    let Some(shown) = plays("challenge.play", script) else { return };
+    // the scene of the arena, and not a menu that happens to have its number
+    assert!(shown.contains("_arena (mt_ring_fight)"), "{shown}");
+    // blows of the model, until one side is down
+    let fought = plays("fought.play", "go praven\npick \"Ask in the arena\"\npick \"Step into the ring\"\nfight\nexpect menu = challenge_over\n").expect("the atlas is there");
+    assert!(fought.contains(" is down, by "), "{fought}");
+}
+
+#[test]
+fn a_key_a_clock_and_hit_points_of_a_mission_are_tried() {
+    let script = "menu Camp
+pick \"Go to the yard.\"
+expect enemies = 2
+hit player 25
+expect health of player < 40
+press f
+expect health of player = 100
+expect text \"You catch your breath.\"
+wait 5 seconds
+expect $breaths >= 2
+expect $breaths <= 3
+hit enemy 200
+expect enemies = 1
+expect $menDown = 1
+hit enemy 200
+wait 4 seconds
+expect text \"by its own triggers\"
+expect menu = camp
+";
+    let Some(shown) = plays("yard.play", script) else { return };
+    assert!(shown.contains("By a rough model"), "{shown}");
+}

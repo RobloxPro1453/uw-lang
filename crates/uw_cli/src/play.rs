@@ -4,8 +4,8 @@
 //! `script_game_start` runs, and the player walks through menus, conversations and days with typed commands.
 //! Nothing here knows a mechanic of any mod: only what the engine itself does with the tables.
 //!
-//! What the terminal cannot do is said, not hidden: 3D scenes are answered with `win` / `lose` / `leave`,
-//! parties ride straight to where they were sent, but nobody chases or fights, and `problems` lists every operation the simulator does not carry out.
+//! What the terminal cannot do is said, not hidden: 3D scenes are answered with `win` / `lose` / `leave` or played
+//! through as the rough model of `fight.rs`, parties ride straight to where they were sent, but nobody chases or fights, and `problems` lists every operation the simulator does not carry out.
 //!
 //! Assumptions about the engine (the kit does not settle them):
 //! - a simple trigger first fires one interval after the start; a trigger with interval 0 (every frame in the
@@ -29,6 +29,8 @@ use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
 
 pub mod balance;
 mod drawn;
+mod fight;
+mod map;
 pub mod robot;
 
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
@@ -36,8 +38,11 @@ const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--s
 const HELP: &str = "\
 menus    menu <name>, camp, <number> or pick \"words of it\" picks an option, look shows it again
 people   talk <troop or party> [from <state>], bye (inside a talk)
-map      go <party>, see <party> (a new party has no name: its number, or a global that holds it), wait <n> hours|days
-scenes   win, lose, leave (when a scene or battle starts)
+map      go <party> (at once), ride <party> (hour by hour, and others may catch you on the way),
+         peace on|off (whether parties hunt their enemies), see <party> (a new party has no name: its number, or a global that holds it), wait <n> hours|days
+scenes   win, lose, leave (when a scene or battle starts), or play it through as a rough model:
+         fight [5 seconds] (you strike too), wait 5 seconds (you stand still), press f, hold left shift [2 seconds],
+         release left shift, press tab, answer yes|no, hit enemy 40, hit player 30
 screens  1 clicks what has that number, put 2 40 gives it a value, wait 3 seconds, leave (as the Escape key)
 look     see gold | $global | <troop> | <party> | <faction> | <quest>, find <word>
 change   set gold|$global <n>, run <script> [numbers or names], do <operation> [arguments]
@@ -46,6 +51,8 @@ test     expect <thing> <op> <value>   (= != < > <= >=)
          things: gold, gold of X, $global, reg0, hours, day, relation A and B, troops X, item X,
          size of <party>, skill <name> of X, slot <n> of X, problems,
          quest X (0 not taken, 1 active, 2 succeeded, 3 failed)
+         in a scene: health of player (percent), hitpoints of X, speed of X, team of X, enemies, allies, kills,
+         agents of <troop>, seconds; X is player, enemy, ally, a troop or an agent's number
          a line that begins with # is a note
 other    problems, problems all, save, load, quit";
 
@@ -98,6 +105,9 @@ struct Trigger {
 }
 
 struct Mission {
+    /// `mtf_*`
+    flags: i64,
+    entries: Vec<fight::Entry>,
     triggers: Vec<Trigger>,
 }
 
@@ -160,6 +170,9 @@ struct State {
     rest: i64,
     /// The open menu as it was shown: showing it runs its conditions, which may change what it says.
     face: Rc<str>,
+    /// The scene that is open, when it is played through and not only won or lost.
+    fight: Option<fight::Fight>,
+    road: map::Road,
 }
 
 struct Play {
@@ -491,6 +504,7 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
             name: text(f.get(1)),
             flags: int(f.get(2)),
             faction: loader.reference(f.get(4), "fac_"),
+            personality: int(f.get(5)),
             stacks: stacks.collect(),
         };
         Arc::make_mut(&mut host.templates).insert(id, template);
@@ -508,6 +522,12 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
         state.icon = flags & 0xff;
         state.template_id = loader.reference(f.get(4), "pt_");
         state.faction = loader.reference(f.get(5), "fac_");
+        (state.courage, state.aggressiveness) = (int(f.get(6)) & 0xf, int(f.get(6)) >> 4 & 0xf);
+        let (behavior, object) = (int(f.get(7)), loader.reference(f.get(8), "p_"));
+        if behavior != 0 && flags & 0x400 == 0 {
+            let at = f.get(9).and_then(items).map(|at| position(float(at.first()), float(at.get(1)))).unwrap_or_default();
+            vm.set_party_ai(id, uw_sim::PartyAi { behavior, object, target_position: at, ..Default::default() });
+        }
         if let Some(at) = f.get(9).and_then(items) {
             vm.set_party_position(id, position(float(at.first()), float(at.get(1))));
         }
@@ -573,7 +593,8 @@ fn load(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, seed: i64, strict: 
         let name = format!("mt_{}", text(f.first()));
         let list = f.get(5).and_then(items).unwrap_or(&empty).iter().filter_map(items).enumerate();
         let triggers = list.map(|(i, t)| loader.trigger(format!("{name} trigger {i}"), t)).collect();
-        missions.push(Mission { triggers });
+        let entries = f.get(4).and_then(items).unwrap_or(&empty).iter().filter_map(items).map(|entry| fight::Entry::read(entry, &loader)).collect();
+        missions.push(Mission { flags: int(f.get(1)), entries, triggers });
     }
     for (id, f) in rows("presentations") {
         let mut drawn = uw_sim::PresentationTriggers::default();
@@ -689,6 +710,12 @@ impl World {
     }
 }
 
+/// The first of some names, and how many more there are.
+fn few(names: &[&str]) -> String {
+    let more = if names.len() > 6 { format!(" and {} more", names.len() - 6) } else { String::new() };
+    names.iter().take(6).copied().collect::<Vec<_>>().join(", ") + &more
+}
+
 fn number(word: &str) -> Option<i64> {
     word.replace('_', "").parse().ok()
 }
@@ -697,7 +724,7 @@ impl Play {
     fn new(world: World, vm: Vm) -> Self {
         let first = |t: &Trigger| if t.check < 0.0 { f64::INFINITY } else { t.check };
         let clocks = world.triggers.iter().map(|t| Clock { next: first(t), due: None }).collect();
-        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0, face: Rc::from("") };
+        let now = State { vm, clocks, screen: Screen::Map, seen: Seen::default(), rest: 0, face: Rc::from(""), fight: None, road: map::Road::default() };
         let mut play = Play { world: Rc::new(world), now, saved: None, heard: String::new(), quiet: false, stopped: None, log: None, theirs: None, patience: i64::MAX };
         play.now.seen.members = play.members();
         play
@@ -916,7 +943,8 @@ impl Play {
         if scene {
             let place = place.map_or_else(|| "a scene".to_owned(), |id| self.world.name_at("scenes", id));
             let what = mission.map_or_else(String::new, |id| format!(" ({})", self.world.name_at("mission_templates", id)));
-            self.say(format!("A 3D scene starts: {place}{what}. Say win, lose or leave."));
+            self.say(format!("A 3D scene starts: {place}{what}. Play it (fight, wait 5 seconds, press f), or say win, lose or leave."));
+            self.now.fight = None;
             self.now.screen = Screen::Scene { mission: mission.and_then(|id| usize::try_from(id).ok()), menu: menu.or(back) };
             return true;
         }
@@ -1119,6 +1147,7 @@ impl Play {
             return Err(format!("no scene is open, so there is nothing to {outcome}"));
         };
         let world = Rc::clone(&self.world);
+        self.cut_short(outcome);
         self.listen();
         let waits_for = match outcome {
             // when one team is left the fight is over, whoever won it
@@ -1133,9 +1162,16 @@ impl Play {
             }
         }
         self.vm().v09.main_hero_fallen_flag = false;
+        self.clear_fight();
+        self.scene_ends(outcome, menu);
+        Ok(())
+    }
+
+    /// Back to where the scene was opened from, or to where its triggers asked to go.
+    fn scene_ends(&mut self, how: &str, menu: Option<usize>) {
         self.vm().mission_screen = false;
         self.vm().jump_mission_template = None;
-        self.say(format!("(the scene ends: {outcome})"));
+        self.say(format!("(the scene ends: {how})"));
         self.now.screen = Screen::Map;
         if !self.follow(menu, false, 0) {
             match menu {
@@ -1144,7 +1180,6 @@ impl Play {
             }
         }
         self.rest();
-        Ok(())
     }
 
     /// Lets the hours of a `rest_for_hours` pass once the player is on the map.
@@ -1175,61 +1210,17 @@ impl Play {
         self.say(line);
     }
 
-    /// Moves every party an hour's ride toward where it was sent, as the crow flies: the game's roads, rivers and
-    /// speeds are not here, only that who is sent somewhere gets there.
-    fn ride(&mut self) {
-        // `ai_bhvr_*` and `pf_is_static` (header_parties.py)
-        const TO_PARTY: [i64; 5] = [1, 3, 4, 10, 11];
-        const PATROL: i64 = 2;
-        const TO_POINT: [i64; 2] = [6, 9];
-        const STATIC: i64 = 0x400;
-        /// Map units; a middling party's speed.
-        const HOUR: f64 = 5.0;
-        let vm = &self.now.vm;
-        let hours = vm.current_hours;
-        let mut moves = Vec::new();
-        for (&party, ai) in &vm.party_ai {
-            let state = vm.party_states.get(&party);
-            if party == 0 || !vm.parties.contains(&party) || vm.party_attached_to.get(&party).is_some_and(|to| *to >= 0) || state.is_some_and(|state| state.flags & STATIC != 0) {
-                continue;
-            }
-            let (goal, town) = if TO_PARTY.contains(&ai.behavior) && vm.parties.contains(&ai.object) {
-                let there = vm.party_states.get(&ai.object).is_some_and(|state| state.flags & STATIC != 0);
-                (vm.party_position(ai.object), there.then_some(ai.object))
-            } else if ai.behavior == PATROL {
-                // round and round, a sixth of the circle at a time
-                let angle = ((party * 7 + hours / 4) % 6) as f64 * std::f64::consts::FRAC_PI_3;
-                let far = ai.patrol_radius_km.clamp(0, 100) as f64 * 1e6;
-                let at = ai.target_position;
-                (Pos { x_um: at.x_um + (angle.cos() * far) as i64, y_um: at.y_um + (angle.sin() * far) as i64, ..at }, None)
-            } else if TO_POINT.contains(&ai.behavior) {
-                (ai.target_position, None)
-            } else {
-                continue;
-            };
-            let at = vm.party_position(party);
-            let (x, y) = ((goal.x_um - at.x_um) as f64, (goal.y_um - at.y_um) as f64);
-            let left = x.hypot(y);
-            let part = if left <= HOUR * 1e6 { 1.0 } else { HOUR * 1e6 / left };
-            let next = Pos { x_um: at.x_um + (x * part) as i64, y_um: at.y_um + (y * part) as i64, ..at };
-            let town = if part >= 1.0 { town.unwrap_or(-1) } else { -1 };
-            if next != at || state.is_none_or(|state| state.cur_town != town) {
-                moves.push((party, next, town));
-            }
-        }
-        for (party, at, town) in moves {
-            let vm = self.vm();
-            vm.set_party_position(party, at);
-            vm.party_state_mut(party).cur_town = town;
-            for with in vm.party_attachments.get(&party).cloned().unwrap_or_default() {
-                vm.set_party_position(with, at);
-            }
-        }
-    }
-
     /// Fires every map trigger due in the hour that just passed.
     fn hour(&mut self) {
-        self.ride();
+        if let Some(party) = self.ride() {
+            let name = self.now.vm.party_names.get(&party).cloned().unwrap_or_default();
+            self.say(format!("{name} catches up with you."));
+            self.meet(party, true);
+            if !matches!(self.now.screen, Screen::Map) {
+                return;
+            }
+        }
+        self.battles();
         let world = Rc::clone(&self.world);
         let now = self.now.vm.current_hours as f64;
         for (index, trigger) in world.triggers.iter().enumerate() {
@@ -1274,9 +1265,19 @@ impl Play {
         let place = self.now.vm.party_position(party);
         let name = self.now.vm.party_names.get(&party).cloned().unwrap_or_default();
         self.say(format!("You reach {name} (travel takes no time here)."));
+        self.vm().set_party_position(0, place);
+        self.stand(party);
+        self.meet(party, false);
+    }
+
+    /// The player and a party meet; `attacked`: it came for them.
+    fn meet(&mut self, party: i64, attacked: bool) {
         let world = Rc::clone(&self.world);
+        if !attacked {
+            self.stand(party);
+        }
         let vm = self.vm();
-        vm.set_party_position(0, place);
+        vm.v09.encountered_party_attacker = attacked;
         vm.v09.encountered_party = party;
         vm.v09.encountered_party2 = -1;
         vm.v09.encounter_active = true;
@@ -1331,6 +1332,9 @@ impl Play {
         }
         let (word, rest) = thing.split_once(' ').unwrap_or((thing, ""));
         let rest = rest.trim().trim_start_matches("of ");
+        if let Some(found) = self.of_fight(word, rest) {
+            return found;
+        }
         match (word, rest) {
             ("gold", "") => return Ok(gold(0)),
             ("gold", who) => return Ok(gold(world.find(who, &["troops"])?.1)),
@@ -1515,6 +1519,9 @@ impl Play {
         let at = words.iter().position(|w| ["=", "==", "is", "!=", "<", ">", "<=", ">="].contains(w));
         let at = at.ok_or("say: expect <thing> = <value>")?;
         let (thing, right) = (words[..at].join(" "), words[at + 1..].join(" "));
+        if matches!(self.now.screen, Screen::Scene { .. }) && Play::asks_fight(words[0]) && self.var(words[0]).is_none() {
+            self.enter()?;
+        }
         let left = self.value(&thing)?;
         let value = match thing.as_str() {
             "menu" if right == "none" => -1,
@@ -1534,7 +1541,26 @@ impl Play {
     }
 
     /// The number of the shown option whose text contains `wanted`.
+    /// The number of the option that says `wanted`.
     fn option(&self, wanted: &str) -> Result<usize, String> {
+        let (texts, fits) = self.options_with(wanted);
+        fits.first().map(|at| at + 1).ok_or_else(|| {
+            format!("no option says \"{wanted}\"; there is: {}", if texts.is_empty() { "nothing to choose".to_owned() } else { texts.join(" | ") })
+        })
+    }
+
+    /// As [`Play::option`], but on a screen of the mod, where every line of a list may say the same, only when one fits.
+    fn the_option(&self, wanted: &str) -> Result<usize, String> {
+        let (texts, fits) = self.options_with(wanted);
+        if matches!(self.now.screen, Screen::Drawn { .. }) && fits.len() > 1 {
+            let there: Vec<String> = fits.iter().map(|at| format!("{}. {}", at + 1, texts[*at])).collect();
+            return Err(format!("\"{wanted}\" fits {} things; say more of the one you mean, or its number: {}", fits.len(), there.join(" | ")));
+        }
+        self.option(wanted)
+    }
+
+    /// What can be chosen, and which of it `wanted` fits best: the whole text first, then a part of it.
+    fn options_with(&self, wanted: &str) -> (Vec<String>, Vec<usize>) {
         let texts: Vec<String> = match &self.now.screen {
             Screen::Menu { id, options } => options.iter().map(|o| self.shown(&self.world.menus[*id].options[*o].text)).collect(),
             Screen::Talk { options, .. } => options.iter().map(|o| o.2.clone()).collect(),
@@ -1542,9 +1568,23 @@ impl Play {
             _ => Vec::new(),
         };
         let wanted = wanted.to_lowercase();
-        texts.iter().position(|text| text.to_lowercase().contains(&wanted)).map(|at| at + 1).ok_or_else(|| {
-            format!("no option says \"{wanted}\"; there is: {}", if texts.is_empty() { "nothing to choose".to_owned() } else { texts.join(" | ") })
-        })
+        let those = |fits: &dyn Fn(usize) -> bool| (0..texts.len()).filter(|at| fits(*at)).collect::<Vec<_>>();
+        let mut fits = Vec::new();
+        if let Screen::Drawn { parts, .. } = &self.now.screen {
+            fits = those(&|at| parts[at].said.to_lowercase() == wanted || texts[at].to_lowercase() == wanted);
+        }
+        if fits.is_empty() {
+            fits = those(&|at| texts[at].to_lowercase().contains(&wanted));
+        }
+        // `Praven: Upgrade` is the Upgrade in the line that begins with Praven, whatever else that line says
+        if let (true, Screen::Drawn { parts, .. }, Some((row, what))) = (fits.is_empty(), &self.now.screen, wanted.split_once(": ")) {
+            let begins = |of: &str| of.to_lowercase().strip_prefix(row.trim()).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
+            fits = those(&|at| begins(&parts[at].of) && parts[at].said.to_lowercase() == what.trim());
+            if fits.is_empty() {
+                fits = those(&|at| begins(&parts[at].of) && parts[at].said.to_lowercase().contains(what.trim()));
+            }
+        }
+        (texts, fits)
     }
 
     fn is_theirs(&self, record: &str, message: &str) -> bool {
@@ -1557,7 +1597,7 @@ impl Play {
         if !all && self.theirs.is_some() {
             let before = host.problems.len();
             host.problems.retain(|p| self.is_theirs(&p.record, &p.message));
-            for missed in [&mut host.unmodelled, &mut host.recorded] {
+            for missed in [&mut host.unmodelled, &mut host.recorded, &mut host.rough] {
                 missed.values_mut().for_each(|ways| ways.retain(|way| self.theirs.as_ref().is_none_or(|theirs| !theirs.missed.contains(way) && way.iter().any(|record| theirs.records.contains(record)))));
                 missed.retain(|_, ways| !ways.is_empty());
             }
@@ -1570,6 +1610,10 @@ impl Play {
             }
         } else if host.problems.is_empty() && host.unmodelled.is_empty() && host.recorded.is_empty() {
             return self.say("No problems.");
+        }
+        if self.theirs.is_some() && !all && !host.rough.is_empty() {
+            let ops: Vec<&str> = host.rough.keys().map(String::as_str).collect();
+            self.say(format!("By a rough model of the map and of fights, so the game may do it otherwise: {}", few(&ops)));
         }
         if !host.problems.is_empty() {
             self.say("Problems while running:");
@@ -1621,7 +1665,7 @@ impl Play {
                 self.rest();
             }
             "pick" | "choose" | "say" => {
-                let choice = self.option(rest.trim_matches('"'))?;
+                let choice = self.the_option(rest.trim_matches('"'))?;
                 self.pick(choice)?;
             }
             "put" => {
@@ -1639,7 +1683,11 @@ impl Play {
                         self.say(format!(" {}. {text}", n + 1));
                     }
                 }
-                Screen::Scene { .. } => self.say("A 3D scene is open. Say win, lose or leave."),
+                Screen::Scene { .. } => {
+                    self.enter()?;
+                    let line = self.standing();
+                    self.say(line);
+                }
                 Screen::Map => self.say("You are on the map."),
             },
             "talk" => {
@@ -1661,6 +1709,9 @@ impl Play {
                 self.speak("close_window", None, 0);
             }
             "wait" => {
+                if matches!(self.now.screen, Screen::Scene { .. }) && rest.split_whitespace().last().is_some_and(|unit| unit.starts_with("sec")) {
+                    return self.in_scene("wait", rest).map(|()| true);
+                }
                 let mut words = rest.split_whitespace();
                 let amount = words.next().and_then(number).filter(|n| (1..=100_000).contains(n)).ok_or("say: wait 3 days, or wait 5 hours")?;
                 let unit = words.next().unwrap_or("hours");
@@ -1670,6 +1721,7 @@ impl Play {
                 if !matches!(self.now.screen, Screen::Map) {
                     self.say("(you go back to the map first)");
                     self.now.screen = Screen::Map;
+                    self.clear_fight();
                 }
                 self.wait(if unit.starts_with('d') { amount * 24 } else { amount });
             }
@@ -1678,6 +1730,20 @@ impl Play {
                 let id = self.party(place).map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
                 self.go(id);
             }
+            "peace" => {
+                self.now.road.peace = match rest {
+                    "on" | "" => true,
+                    "off" => false,
+                    _ => return Err("say: peace on, or peace off".to_owned()),
+                };
+                self.say(if self.now.road.peace { "Nobody hunts anybody on the map now." } else { "Parties hunt their enemies again." });
+            }
+            "ride" => {
+                let place = rest.trim_start_matches("to ");
+                let id = self.party(place).map_or_else(|| self.world.find(place, &["parties"]).map(|(_, id)| id), Ok)?;
+                self.ride_to(id);
+            }
+            "press" | "hold" | "release" | "fight" | "hit" | "answer" => self.in_scene(&word, rest)?,
             "win" | "lose" => self.finish(&word)?,
             "leave" => match self.now.screen {
                 Screen::Scene { .. } => self.finish("leave")?,
@@ -2112,6 +2178,29 @@ pub(super) mod tests {
         all(&mut play, &["menu hut", "pick book", "expect text \"== BankBook ==\"", "pick pay", "expect gold = 105", "expect text \"Coins: 105\"", "put 3 40", "expect $chosen = 40"]);
         assert!(play.command("put 3 60").unwrap_err().contains("from 0 to 50"));
         all(&mut play, &["pick shut", "expect menu = hut", "pick book", "wait 2 seconds", "leave", "expect menu = hut"]);
+    }
+
+    #[test]
+    fn a_button_is_found_by_the_line_it_stands_in() {
+        let mut play = game(false);
+        let part = |of: &str, said: &str| drawn::Part { id: 0, said: said.to_owned(), of: of.to_owned() };
+        let parts = vec![
+            part("Praven: level 1, iron at 140 denars", "Upgrade (1800)"),
+            part("Praven: level 1, iron at 140 denars", "Switch good"),
+            part("Pravenhold: level 2", "Upgrade (2400)"),
+            part("Suno: level 1, spice at 260 denars", "Upgrade (1800)"),
+            part("", "Done"),
+        ];
+        play.now.screen = Screen::Drawn { parts, back: None };
+        assert_eq!(play.the_option("Praven: Upgrade (1800)"), Ok(1));
+        assert_eq!(play.the_option("suno: upgrade"), Ok(4));
+        assert_eq!(play.the_option("Praven: level 1, iron at 140 denars: Switch good"), Ok(2));
+        assert_eq!(play.the_option("Done"), Ok(5));
+        let message = play.the_option("Upgrade (1800)").unwrap_err();
+        assert!(message.contains("fits 2 things") && message.contains("1. Praven: level 1") && message.contains("4. Suno: level 1"), "{message}");
+        // whether there is one at all is another question
+        assert!(play.option("Upgrade (1800)").is_ok());
+        assert!(play.the_option("Pra: Upgrade").unwrap_err().contains("no option says"));
     }
 
     #[test]

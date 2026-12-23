@@ -726,8 +726,13 @@ fn list_value() -> Value {
         .iter()
         .map(|(label, ops)| json!({"class": label, "count": ops.len(), "ops": ops}))
         .collect();
+    let mut fidelity: std::collections::BTreeMap<&str, Vec<&str>> = std::collections::BTreeMap::new();
+    for op in uw_sim::supported_ops() {
+        fidelity.entry(uw_sim::fidelity::fidelity(op).name()).or_default().push(op);
+    }
     json!({
         "event": "list",
+        "fidelity": fidelity,
         "supported_ops": uw_sim::supported_ops().len(),
         "classified_ops": uw_sim::op_classes().iter().map(|(_, ops)| ops.len()).sum::<usize>(),
         "sim_only_ops": uw_sim::sim_only_ops(),

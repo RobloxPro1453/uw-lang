@@ -44,6 +44,8 @@ pub(crate) struct Op {
     pub this_or_next: bool,
     /// It is in [`host::RECORDED_ONLY`].
     pub recorded_only: bool,
+    /// It works on a rough model.
+    pub rough: bool,
     /// Its first operand outside reg0..reg127.
     pub bad_register: Option<u8>,
     /// Where it takes a string id.
@@ -140,6 +142,7 @@ impl Op {
             known: Known::of(&op.name),
             neg: op.neg,
             this_or_next: op.this_or_next,
+            rough: crate::fidelity::fidelity(&op.name) == crate::fidelity::Fidelity::Rough,
             recorded_only: host::RECORDED_ONLY.contains(&op.name.as_str()),
             bad_register: args.iter().find_map(|arg| match arg {
                 Arg::Reg(r) if *r >= 128 => Some(*r),
