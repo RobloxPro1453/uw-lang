@@ -266,6 +266,60 @@ end;
 `slider`, `number`, `checkbox` and `choice` change the variable they name; `choice` gives 0 for the first. `edit
 Player.name;` lets the player type a name.
 
+Nobody has to count where things stand:
+
+```uw
+screen Atlas;
+begin
+  label 'Calradia' size 2;
+
+  page 'Towns'
+  begin
+    list place in towns by place.prosperity do
+    begin
+      label '{place.name}' at 0 under 'Town';
+      label '{place.prosperity}' at 400 under 'Wealth';
+    end;
+  end;
+
+  page 'Me'
+  begin
+    column width 300
+    begin
+      label 'Purse';
+      label '{Player.gold} denars';
+    end;
+    column
+    begin
+      label 'Towns with nobody in them';
+      list place in towns where place.lord < 0 empty 'There are none.' do
+      begin
+        label '{place.name}';
+      end;
+    end;
+  end;
+
+  row
+  begin
+    button 'Rest' do
+      close;
+    button 'Done' do
+      close;
+  end;
+end;
+```
+
+- `column begin … end;`: columns that follow one another stand side by side and share the width. `width 300` gives one its
+  own width, `left` begins its parts at its left edge.
+- `row begin … end;`: single parts side by side.
+- `page 'Name' begin … end;`: pages that follow one another get tabs. The first is open at the beginning; the chosen one
+  stays while the screen is open.
+- In a column or a page a `list` stands under what is above it, 300 high, or as you say with `size (400, 200)`.
+- `by place.prosperity` puts the highest first; `by 0 - place.prosperity` the lowest. `under 'Town'` is the heading over
+  that part of the rows, and `empty 'There are none.'` is shown when there are no rows.
+
+At most two lists can be seen at once. What leaves the screen or stands on a list is told with its line.
+
 ## New things
 
 ```uw

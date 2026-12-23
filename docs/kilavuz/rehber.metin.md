@@ -80,16 +80,31 @@ boyundadır; (0, 0) sol alttır. `hud` da aynı yazılır, sen oynarken ekranda 
 `number`, `checkbox` ve `choice` adını verdiğin değişkeni değiştirir; `choice`ta ilk seçenek 0'dır. `edit Player.name;`
 oyuncuya bir ad yazdırır.
 
-## Yeni şeyler
+Neyin nerede duracağını saymana gerek yok:
 
 {{12}}
+
+- `column begin … end;`: art arda gelen sütunlar yan yana durur, eni paylaşır. `width 300` birine kendi enini verir,
+  `left` parçalarını sol kenarından başlatır.
+- `row begin … end;`: tek tek parçalar yan yana.
+- `page 'Ad' begin … end;`: art arda gelen sayfaların sekmeleri olur. İlk açılan birincisidir; seçilen sayfa, ekran açık
+  kaldıkça seçili kalır.
+- Sütunda ve sayfada `list` üstündekinin altına yerleşir; boyu 300'dür, `size (400, 200)` ile değişir.
+- `by place.prosperity` en yükseği başa koyar, `by 0 - place.prosperity` en düşüğü. `under 'Town'` satırların o parçasının
+  üstündeki başlıktır; `empty 'There are none.'` hiç satır yokken görünür.
+
+Aynı anda en çok iki liste görünebilir. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
+
+## Yeni şeyler
+
+{{13}}
 
 `like` ötekinin her şeyiyle başlar; yalnız farklı olanı yaz. Başka neler yazılabildiğini görmek için oyunun kendi
 dosyalarından birini aç (`troops/`, `items/`).
 
 ## Görevler
 
-{{13}}
+{{14}}
 
 - `start` görevi görev defterine yazar; ayraçların içinde onu kimin verdiği durur. Kimse vermediyse `FindTheRing.start;`
   yaz ya da görevin içinde `giver := KingHarlaus;` de.
@@ -103,12 +118,12 @@ dosyalarından birini aç (`troops/`, `items/`).
 
 ## Konuşmak
 
-{{14}}
+{{15}}
 
 Konuşma `close` ile ya da söylenecek bir şey kalmayınca biter. Arkasında `:` olan ad, geri dönülecek bir yerdir; `if`
 ne söyleneceğini seçer:
 
-{{15}}
+{{16}}
 
 - `with` kiminle konuşulduğunu söyler: bir asker ya da bir birlik türü (`with partyTemplate.looters`). Kendi tek bir
   birliğin için `when game.encounteredParty = myCaravan;` yaz.
@@ -120,7 +135,7 @@ ne söyleneceğini seçer:
 
 ## Savaşta
 
-{{16}}
+{{17}}
 
 Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `extend` ile ekle.
 
@@ -128,7 +143,7 @@ Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `exte
 
 Sonu `.play` olan dosya bir denemedir. `uw test` hepsini çalıştırır, sonra modun içine bir robot salar.
 
-{{17}}
+{{18}}
 
 | `.play` dosyasında | |
 |---|---|

@@ -32,7 +32,9 @@ label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 colo
 button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.
 slider, number, checkbox, choice | They change a variable: `slider share from 0 to 100;`, `number bid from 1 to 50;`, `checkbox loud 'Noise';`, `choice pick of 'Low', 'High';` (0 is the first).
 bar | A bar that fills: `bar stamina from 0 to 100;`. It follows the variable by itself.
-list | One row of a screen for each thing, and it scrolls: `list place in towns where … at (50, 100) size (900, 400) do begin … end;`.
+list | One row of a screen for each thing, and it scrolls: `list place in towns where … at (50, 100) size (900, 400) do begin … end;`. `by place.prosperity` sorts it, `empty 'None.'` is shown when it has no rows, `under 'Town'` behind a part is its heading.
+row, column | Parts of a screen side by side: `row begin … end;` for single ones, `column width 300 begin … end;` for more under one another.
+page | One of several pages of a screen, with a tab to open it: `page 'Towns' begin … end;`.
 edit | The player types a name: `edit Player.name;`. The game keeps what is typed only as the name of a thing.
 talk, say, reply, goto | What people say. `talk start;` with `when game.conversationTroop = …`, then `say '…';` and the answers `reply '…' do …;`.
 quest | A task in the player's book: `quest FindTheRing; begin … end;`.

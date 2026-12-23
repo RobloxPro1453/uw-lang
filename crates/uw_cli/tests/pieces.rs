@@ -31,6 +31,29 @@ begin
   if IsRich(Player) = true then
     message('Rich: {lucky}');
 end;
+
+record Town;
+  votes: integer;
+end;
+
+extend menu Camp;
+begin
+  option 'Count the votes.' do
+    Votes.start;
+end;
+
+screen Votes;
+begin
+  list town in towns by town.votes at (50, 100) size (900, 500) do
+  begin
+    label '{town.name}' at 0;
+    link 'Vote' at 400 do
+    begin
+      inc(town.votes);
+      message('One more for {town.name}: {town.votes}.');
+    end;
+  end;
+end;
 ";
 const PLAY: &str = "set gold 500
 run TryAll
@@ -39,6 +62,15 @@ expect text \"Yes, truly.\"
 expect no text \"No.\"
 expect text \"Rich: 0\"
 expect $tries = 43
+camp
+pick \"Count the votes\"
+pick \"Suno: Vote\"
+expect text \"One more for Suno: 1.\"
+1
+expect text \"One more for Suno: 2.\"
+pick \"Praven: Vote\"
+2
+expect text \"One more for Praven: 2.\"
 ";
 
 /// What an editor writes for a snippet when nothing is changed in it.

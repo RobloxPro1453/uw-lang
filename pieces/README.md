@@ -22,6 +22,7 @@ uw test                                  # plays the tests the pieces bring
 | [guildjob](guildjob/guildjob.uw) | work for the merchants' guild, better paid the more it trusts you | a `quest` from start to end: giver, days, reward, notes, giving up |
 | [inn](inn/inn.uw) | an inn in every town: rumours, men to hire, a bed | a talk with `if` in it, a function that answers with a text |
 | [investor](investor/investor.uw) | shares in the shops of every town, on a screen of their own | `screen`: a list that scrolls, links, a check box |
+| [ledger](ledger/ledger.uw) | the towns of Calradia, the richest first, and who holds them | `screen`: pages with tabs, columns, sorted lists with headings |
 
 A piece is copied, so it is yours: read it, change it, move the folder where you like. Adding it again from the same
 place brings the new version, unless you changed a line; then nothing is written. A piece that makes something your mod
