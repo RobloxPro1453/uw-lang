@@ -18,6 +18,8 @@ Bütün cepheler `main`'de; çalışan ajan yok, yarım dal yok. Yayının ve bu
 **Oyun denemesi:** sahibi 2026-12-23'te denedi, tam ekranda alt-tab yapınca oyun kapandı, **hiçbir madde denenemedi**. Günlük temiz, çökme kaydı yok;
 olası neden tam ekran kipi (`start_windowed = 0`), kanıtlı değil. Yeniden: başlatıcı → Configure → Video → `Start Windowed`. Adımlar CHECKUP'ın başında.
 
+**Yayın:** `8b51c74d` GitHub'da, yerel testler yeşil. Bulut koşusu 51298289818'in sonucuna BAKILMADI (sahibi hemen kapattırdı): **ilk iş** `gh run view 51298289818 --repo RobloxPro1453/uw-lang`.
+
 **Sıradaki büyük adımlar:** (1) sahibinin denemesi (en büyük borç; menü yazısı tazeleniyor mu, kayıtta kalan yazı, iki listeli ekran); (2) dosya başına önbellek;
 (3) `uw explain`'in uçbirimde Türkçe kalan notları; (4) bir kayıttaki bütün yanlışları birden söylemek.
 
