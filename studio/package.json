@@ -15,7 +15,7 @@
     "@tauri-apps/plugin-opener": "^2.2.0",
     "@xyflow/react": "^12.3.6",
     "cmdk": "^1.0.4",
-    "dockview": "^4.2.0",
+    "dockview": "^8.11.1",
     "dockview-react": "^4.2.0",
     "fabric": "^7.4.0",
     "lucide-react": "^0.469.0",
