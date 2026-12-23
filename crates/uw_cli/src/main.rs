@@ -58,6 +58,7 @@ mod tui;
 mod uw_names;
 mod whereis;
 mod add;
+mod traps;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -128,7 +129,7 @@ const USAGE: &str = "usage:
       start line absent on usage errors; error+done only
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
-      --save-break-ok: accept a KAYIT KIRAR record effect (old saves may break) instead of refusing to install
+      --save-break-ok: accept a change that breaks old saves instead of refusing to install
   uw why \"<error text>\"
       explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
       `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)

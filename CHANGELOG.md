@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **New: traps are told before the game finds them.** `uw check` and `uw build` warn about code the engine punishes (gold given to the player's party, messages left off, fighters asked about on the map) and refuse what can never work, such as dividing by 0 or removing a town.
+- A build that breaks old saves says which record did it, on which line, and how to keep the saves.
+- `uw new --from A --with B` keeps both mods' own scripts, items and variables apart, and tells every place where they meet.
+- Two files that `extend` the same value differently are told, with both places.
 - **New: quests that live.** `days`, `reward`, `on start/finish/fail do`, `every 1 day do`, and `MyQuest.start(giver)`, `.finish`, `.fail`, `.note('…')`, `.daysLeft`, `.active`.
 - **New: talks that come back.** A named point (`questions:` … `goto questions;`), `if … else`, and the first `say … when …;` that holds.
 - New pieces `inn`, `guildjob`, `companion`; `courier` uses the new quest.

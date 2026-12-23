@@ -24,8 +24,10 @@ pub struct Report {
     pub joined: Vec<String>,
     /// places both changed another way: the first one's stands
     pub clashes: Vec<String>,
-    /// slots both had their own use for: the second one's got another number
+    /// slots and variables both had their own use for: the second one's got another number or name
     pub moved: Vec<String>,
+    /// what the modder should know besides: `{1}` and `{2}` stand for the names of the two mods
+    pub notes: Vec<String>,
 }
 
 pub(crate) type Records = BTreeMap<String, Vec<(String, Json)>>;
@@ -35,6 +37,9 @@ pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas
     let mut report = Report::default();
     let [n, a, mut b] = [native, first, second].map(|atlas| named(atlas, schemas));
     apart(&slot_words(first), &n, &a, &mut b, &mut report);
+    let tables = first.tables.iter().filter_map(|(name, table)| Some((table.ref_tag.as_deref()?, name))).collect();
+    own_names(&tables, &n, &a, &mut b, &mut report);
+    let renamed = variables(&native.globals, &second.globals, &n, &a, &mut b, &mut report);
     let mut merged: Records = BTreeMap::new();
     let whole_b = &b;
     for (table, ours) in a {
@@ -58,7 +63,8 @@ pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas
         table.entries = crate::open::entries(table.id_prefix.as_deref(), name, found, &first.tables[name].entries);
     }
     let known: HashSet<&String> = first.globals.iter().collect();
-    out.globals.extend(second.globals.iter().filter(|name| !known.contains(name)).cloned());
+    let theirs = second.globals.iter().map(|name| renamed.get(name).unwrap_or(name));
+    out.globals.extend(theirs.filter(|name| !known.contains(name)).cloned());
     Ok((out.reindexed(), report))
 }
 
@@ -140,6 +146,157 @@ fn apart(words: &HashMap<u64, (String, usize)>, n: &Records, a: &Records, b: &mu
             }
         });
     }
+}
+
+/// Two mods may each have a script `pay`, or an item, of their own: the second one's gets another name, and what
+/// that mod says of it goes along, so that its code never meets the first one's. Not when a record both have alike
+/// speaks of it: then one of the two is an older copy, the first one's stands, and that is said (`keyed_table`).
+fn own_names(tables: &HashMap<&str, &String>, n: &Records, a: &Records, b: &mut Records, report: &mut Report) {
+    type Names = HashMap<(String, String), String>;
+    let low = |rows: &[(String, Json)]| -> HashMap<String, String> { rows.iter().map(|(key, value)| (key.to_lowercase(), said(value))).collect() };
+    let none = Vec::new();
+    let of = |value: &Json| {
+        let mut spoken = Vec::new();
+        speaks_of(value, tables, &mut spoken);
+        spoken.into_iter().collect::<HashSet<_>>()
+    };
+    // what the records both have alike speak of
+    let mut together: HashSet<(String, String)> = HashSet::new();
+    for (table, rows) in a {
+        let theirs: HashMap<String, &Json> = b.get(table).unwrap_or(&none).iter().map(|(key, value)| (key.to_lowercase(), value)).collect();
+        for (key, value) in rows.iter().filter(|(key, _)| !key.is_empty()) {
+            if let Some(other) = theirs.get(&key.to_lowercase())
+                && said(other) == said(value)
+            {
+                together.extend(of(value).intersection(&of(other)).filter(|(at, name)| at != table || *name != key.to_lowercase()).cloned());
+            }
+        }
+    }
+    let mut new: Names = HashMap::new();
+    for (table, rows) in b.iter().filter(|(table, _)| tables.values().any(|known| known == table)) {
+        let (native, ours) = (low(n.get(table).unwrap_or(&none)), low(a.get(table).unwrap_or(&none)));
+        let mut taken: HashSet<String> = ours.keys().cloned().chain(rows.iter().map(|(key, _)| key.to_lowercase())).collect();
+        for (key, value) in rows.iter().filter(|(key, _)| !key.is_empty() && !key.contains('#')) {
+            let known = key.to_lowercase();
+            if native.contains_key(&known) || ours.get(&known).is_none_or(|own| *own == said(value)) || together.contains(&(table.clone(), known.clone())) {
+                continue;
+            }
+            let to = (2..).map(|n| format!("{key}_{n}")).find(|to| !taken.contains(&to.to_lowercase())).expect("there is always a next number");
+            taken.insert(to.to_lowercase());
+            report.moved.push(format!("{} {key} is {to} now", one_of(table)));
+            new.insert((table.clone(), known), to);
+        }
+    }
+    fn say(value: &mut Json, tables: &HashMap<&str, &String>, new: &Names) {
+        match value {
+            Json::String(text) => match text.strip_prefix(POINTS) {
+                Some(said) => {
+                    let part = |part: &str| {
+                        let mut words = part.splitn(3, ',');
+                        let (table, shift, name) = (words.next()?, words.next()?, words.next()?);
+                        Some(format!("{table},{shift},{}", new.get(&(table.to_owned(), name.to_lowercase()))?))
+                    };
+                    let parts: Vec<String> = said.split(';').map(|one| part(one).unwrap_or_else(|| one.to_owned())).collect();
+                    *text = format!("{POINTS}{}", parts.join(";"));
+                }
+                None => {
+                    let to = text.split_once('_').and_then(|(tag, name)| Some(format!("{tag}_{}", new.get(&((*tables.get(tag)?).clone(), name.to_lowercase()))?)));
+                    if let Some(to) = to {
+                        *text = to;
+                    }
+                }
+            },
+            Json::Array(items) => items.iter_mut().for_each(|item| say(item, tables, new)),
+            Json::Object(map) => map.values_mut().for_each(|item| say(item, tables, new)),
+            _ => {}
+        }
+    }
+    if new.is_empty() {
+        return;
+    }
+    for (table, rows) in b.iter_mut() {
+        for (key, value) in rows {
+            if let Some(to) = new.get(&(table.clone(), key.to_lowercase())) {
+                // the record says its own name first
+                if let Some(Json::String(own)) = items_mut(value).and_then(|items| items.first_mut())
+                    && own.eq_ignore_ascii_case(key)
+                {
+                    *own = to.clone();
+                }
+                *key = to.clone();
+            }
+            say(value, tables, &new);
+        }
+    }
+}
+
+/// Two mods may each have a variable called `rank`, for things of their own: the second one's gets another name.
+/// One that a record both brought uses is one variable; that is said. The second one's names and their new ones.
+fn variables(native: &[String], theirs: &[String], n: &Records, a: &Records, b: &mut Records, report: &mut Report) -> HashMap<String, String> {
+    fn each(value: &mut Json, act: &mut dyn FnMut(&mut String)) {
+        match value {
+            Json::String(text) if text.starts_with('$') => act(text),
+            Json::Array(items) => items.iter_mut().for_each(|item| each(item, act)),
+            Json::Object(map) => map.values_mut().for_each(|item| each(item, act)),
+            _ => {}
+        }
+    }
+    let used = |records: &Records, only: &dyn Fn(&str, &str) -> bool| {
+        let mut found: std::collections::BTreeSet<String> = Default::default();
+        for (table, rows) in records {
+            for (_, value) in rows.iter().filter(|(key, _)| only(table, key)) {
+                each(&mut value.clone(), &mut |name| {
+                    found.insert(name[1..].to_owned());
+                });
+            }
+        }
+        found
+    };
+    let keys = |records: &Records| -> HashSet<(String, String)> { records.iter().flat_map(|(table, rows)| rows.iter().map(move |(key, _)| (table.clone(), key.to_lowercase()))).collect() };
+    let (in_n, in_b) = (keys(n), keys(b));
+    let known: HashSet<&String> = native.iter().collect();
+    let (ours, second) = (used(a, &|_, _| true), used(b, &|_, _| true));
+    // lines of talk and map events have no name to know them by
+    let brought = used(a, &|table, key| !key.is_empty() && !in_n.contains(&(table.to_owned(), key.to_lowercase())) && in_b.contains(&(table.to_owned(), key.to_lowercase())));
+    let mut taken: HashSet<String> = ours.iter().chain(&second).chain(native).chain(theirs).cloned().collect();
+    let mut new = HashMap::new();
+    for name in ours.intersection(&second).filter(|name| !known.contains(name)) {
+        if brought.contains(name) {
+            report.notes.push(format!("variable {name}: {{1}} and {{2}} both have it, and something both brought uses it; they share it"));
+            continue;
+        }
+        let to = (2..).map(|n| format!("{name}_{n}")).find(|to| !taken.contains(to)).expect("there is always a next number");
+        taken.insert(to.clone());
+        report.moved.push(format!("variable {name} is {to} now"));
+        new.insert(name.clone(), to);
+    }
+    if !new.is_empty() {
+        for (_, value) in b.values_mut().flatten() {
+            each(value, &mut |name| {
+                if let Some(to) = new.get(&name[1..]) {
+                    *name = format!("${to}");
+                }
+            });
+        }
+    }
+    new
+}
+
+/// `menus` holds each `menu`.
+fn one_of(table: &str) -> &str {
+    if table == "parties" { "party" } else { table.trim_end_matches('s') }
+}
+
+/// The options of a menu that both mods added under one name.
+fn twin_options(n: &Json, a: &Json, b: &Json) -> Vec<String> {
+    let names = |menu: &Json| -> HashSet<String> {
+        let options = items(menu).and_then(|parts| parts.get(5)).and_then(|options| items(options).or_else(|| list(options)));
+        options.into_iter().flatten().filter_map(|option| Some(items(option).or_else(|| list(option))?.first()?.as_str()?.to_owned())).collect()
+    };
+    let (n, a, b) = (names(n), names(a), names(b));
+    let mut both: Vec<String> = a.intersection(&b).filter(|name| !n.contains(*name)).cloned().collect();
+    both.sort();
+    both
 }
 
 /// What a taken record speaks of and the first mod threw away (a scythe, in a world without them) comes too, and
@@ -317,7 +474,11 @@ fn keyed_table(table: &str, n: &[(String, Json)], mut ours: Vec<(String, Json)>,
                     report.taken += 1;
                 } else {
                     let clashes = report.clashes.len();
-                    let label = format!("{} {key}", table.trim_end_matches('s'));
+                    let label = format!("{} {key}", one_of(table));
+                    if table == "menus" {
+                        let twins = twin_options(native, &ours[at].1, theirs);
+                        report.notes.extend(twins.iter().map(|name| format!("{label}: {{1}} and {{2}} both add an option called {name}; look whether both should be in the menu")));
+                    }
                     ours[at].1 = value(native, &ours[at].1, theirs, &label, report);
                     if report.clashes.len() == clashes {
                         report.joined.push(label);
@@ -325,11 +486,14 @@ fn keyed_table(table: &str, n: &[(String, Json)], mut ours: Vec<(String, Json)>,
                 }
             }
             (Some(at), None) if said(&ours[at].1) != said(theirs) => {
-                report.clashes.push(format!("{} {key}: both mods have their own", table.trim_end_matches('s')));
+                report.clashes.push(format!("{} {key}: both mods have their own, and what the second one does with it now meets the first one's", one_of(table)));
             }
             (Some(_), None) => {}
-            // the first one took it out
-            (None, Some(_)) => {}
+            (None, Some(native)) => {
+                if said(native) != said(theirs) {
+                    report.notes.push(format!("{} {key}: {{1}} took it out and {{2}} changes it; it stays out", one_of(table)));
+                }
+            }
             (None, None) => {
                 let place = last.as_ref().and_then(|last| at.get(last)).map_or(ours.len(), |at| at + 1);
                 ours.insert(place, (key.clone(), theirs.clone()));
@@ -340,6 +504,15 @@ fn keyed_table(table: &str, n: &[(String, Json)], mut ours: Vec<(String, Json)>,
         }
         if at.contains_key(&low_key) {
             last = Some(low_key);
+        }
+    }
+    // the other way round it stays, with what the first one did to it
+    let theirs = low(b);
+    for (key, native) in n.iter().filter(|(key, _)| !theirs.contains_key(&key.to_lowercase())) {
+        if let Some(at) = at.get(&key.to_lowercase())
+            && said(&ours[*at].1) != said(native)
+        {
+            report.notes.push(format!("{} {key}: {{2}} took it out and {{1}} changes it; it stays in, as {{1}} has it", one_of(table)));
         }
     }
     ours
@@ -366,14 +539,14 @@ fn listed_table(table: &str, n: &[(String, Json)], a: &[(String, Json)], b: &[(S
         } else if n.len() == a.len() && n.len() == b.len() {
             for ((n, a), b) in n.iter().zip(a).zip(b) {
                 let clashes = report.clashes.len();
-                let label = format!("{} {}", table.trim_end_matches('s'), a.0);
+                let label = format!("{} {}", one_of(table), a.0);
                 out.push((a.0.clone(), value(&n.1, &a.1, &b.1, &label, report)));
                 if report.clashes.len() == clashes {
                     report.joined.push(label);
                 }
             }
         } else {
-            report.clashes.push(format!("{} {}: both mods change these {} lines", table.trim_end_matches('s'), a.first().or(n.first()).map_or("", |row| &row.0), n.len()));
+            report.clashes.push(format!("{} {}: both mods change these {} lines", one_of(table), a.first().or(n.first()).map_or("", |row| &row.0), n.len()));
             out.extend_from_slice(a);
         }
     }
@@ -679,6 +852,73 @@ mod tests {
         let mut report = Report::default();
         apart(&words, &n, &a, &mut b, &mut report);
         assert_eq!((report.moved.len(), report.clashes.len()), (0, 1));
+    }
+
+    fn rows(rows: &[(&str, Json)]) -> Vec<(String, Json)> {
+        rows.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect()
+    }
+
+    #[test]
+    fn a_record_both_made_up_is_two_records() {
+        let of = |list: &[(&str, Json)]| -> Records { BTreeMap::from([("scripts".to_owned(), rows(list))]) };
+        let calls = |name: &str, n: i64| json!([name, { "list": [[1, "script_pay", n]] }]);
+        let pay = |n: i64| json!(["pay", { "list": [[2, n]] }]);
+        let scripts = "scripts".to_owned();
+        let tables = HashMap::from([("script", &scripts)]);
+        let n = of(&[("old", json!(["old", 0]))]);
+        let a = of(&[("old", json!(["old", 0])), ("pay", pay(1)), ("one", calls("one", 1))]);
+        let mut b = of(&[("old", json!(["old", 0])), ("pay", pay(2)), ("two", calls("two", 2))]);
+        let mut report = Report::default();
+        own_names(&tables, &n, &a, &mut b, &mut report);
+        assert_eq!(b["scripts"][1], ("pay_2".to_owned(), json!(["pay_2", { "list": [[2, 2]] }])));
+        assert_eq!(b["scripts"][2].1, json!(["two", { "list": [[1, "script_pay_2", 2]] }]));
+        assert_eq!(report.moved, ["script pay is pay_2 now"]);
+        // a script of the game where each put its own call: two scripts still
+        let town = |n: i64| of(&[("old", json!(["old", { "list": [[1, "script_pay", n]] }])), ("pay", pay(n))]);
+        let (a, mut b) = (town(1), town(2));
+        own_names(&tables, &n, &a, &mut b, &mut Report::default());
+        assert_eq!(b["scripts"][0].1, json!(["old", { "list": [[1, "script_pay_2", 2]] }]));
+        // something both have calls it: it is one script in two versions, and which stands is said
+        let shared = |n: i64| of(&[("old", json!(["old", 0])), ("pay", pay(n)), ("both", calls("both", 7))]);
+        let (a, mut b) = (shared(1), shared(2));
+        let before = b.clone();
+        let mut report = Report::default();
+        own_names(&tables, &n, &a, &mut b, &mut report);
+        assert_eq!((b, report.moved.len()), (before, 0));
+    }
+
+    #[test]
+    fn a_variable_both_made_up_is_two_variables() {
+        let of = |list: &[(&str, Json)]| -> Records { BTreeMap::from([("scripts".to_owned(), rows(list))]) };
+        let old = ("old", json!([[1, "$game", 0]]));
+        let osp = ("osp", json!([[1, "$shared", 0]]));
+        let a = of(&[old.clone(), osp.clone(), ("x", json!([[1, "$rank", 1], [1, "$game", 1]]))]);
+        let mut b = of(&[old.clone(), osp, ("y", json!([[1, "$rank", 9], [1, "$rank_2", 9], [1, "$shared", 9], [1, "$game", 9], [3, "@$rank"]]))]);
+        let mut report = Report::default();
+        let new = variables(&["game".to_owned()], &["rank".to_owned(), "rank_2".to_owned()], &of(&[old]), &a, &mut b, &mut report);
+        assert_eq!(b["scripts"][2].1, json!([[1, "$rank_3", 9], [1, "$rank_2", 9], [1, "$shared", 9], [1, "$game", 9], [3, "@$rank"]]));
+        assert_eq!(new, HashMap::from([("rank".to_owned(), "rank_3".to_owned())]));
+        assert_eq!(report.moved, ["variable rank is rank_3 now"]);
+        assert_eq!(report.notes, ["variable shared: {1} and {2} both have it, and something both brought uses it; they share it"]);
+    }
+
+    #[test]
+    fn what_one_took_out_and_the_other_changed_is_said() {
+        let n = rows(&[("mine", json!(1)), ("theirs", json!(1)), ("same", json!(1))]);
+        let (a, b) = (rows(&[("theirs", json!(5)), ("same", json!(1)), ("new", json!(1))]), rows(&[("mine", json!(5)), ("new", json!(2))]));
+        let mut report = Report::default();
+        assert_eq!(keyed_table("parties", &n, a.clone(), &b, &mut report), a);
+        assert_eq!(report.notes, ["party mine: {1} took it out and {2} changes it; it stays out", "party theirs: {2} took it out and {1} changes it; it stays in, as {1} has it"]);
+        assert_eq!(report.clashes, ["party new: both mods have their own, and what the second one does with it now meets the first one's"]);
+    }
+
+    #[test]
+    fn an_option_both_add_to_a_menu_is_said() {
+        let menu = |options: &[&str]| json!(["town", 0, "Town.", "none", { "list": [] }, options.iter().map(|name| json!([name, { "list": [] }, "Go.", { "list": [] }])).collect::<Vec<_>>()]);
+        let (n, a, b) = (rows(&[("town", menu(&["leave"]))]), rows(&[("town", menu(&["bank", "leave"]))]), rows(&[("town", menu(&["leave", "bank"]))]));
+        let mut report = Report::default();
+        keyed_table("menus", &n, a, &b, &mut report);
+        assert_eq!(report.notes, ["menu town: {1} and {2} both add an option called bank; look whether both should be in the menu"]);
     }
 
     /// Native with a mod put in is that mod. `UW_OPEN` names the mod's folder; without it, or the game, nothing is tried.

@@ -794,6 +794,56 @@ fn sal_e04_ordered_lines(name: &str, text: &str) -> Vec<String> {
     lines.map(str::to_owned).collect()
 }
 
+/// Why the numbers of `table` are not what saved games know, one line for each thing the modder did, and how to
+/// keep the saves. Nothing when every record has the number it had.
+fn order_breaks(table: &str, old: &std::collections::BTreeMap<String, String>, new: &std::collections::BTreeMap<String, String>) -> Vec<String> {
+    let names = |entries: &std::collections::BTreeMap<String, String>| {
+        let mut names: Vec<(usize, String)> = entries.iter().filter_map(|(key, value)| Some((value.parse().ok()?, key.strip_prefix(table)?.strip_prefix('.')?.to_owned()))).collect();
+        names.sort();
+        names.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    let (before, after) = (names(old), names(new));
+    let (was, is): (std::collections::HashSet<&String>, std::collections::HashSet<&String>) = (before.iter().collect(), after.iter().collect());
+    let records = |n: usize| if n == 1 { "1 record".to_owned() } else { format!("{n} records") };
+    let mut out = Vec::new();
+    for (at, name) in before.iter().enumerate().filter(|(_, name)| !is.contains(name)) {
+        let behind = before[at + 1..].iter().filter(|name| is.contains(name)).count();
+        let shift = if behind > 0 { format!(", and the {} after it moved up to fill its place", records(behind)) } else { String::new() };
+        out.push(format!("{table}: `{name}` (number {at}) was taken out or renamed{shift}. Put it back under the same name to keep old saves; it may be empty, as long as it is there"));
+    }
+    for (at, name) in after.iter().enumerate().filter(|(_, name)| !was.contains(name)) {
+        let behind = after[at + 1..].iter().filter(|name| was.contains(name)).count();
+        if behind > 0 {
+            out.push(format!("{table}: new `{name}` stands in the middle, at number {at}, and pushed the {} after it down. Take its `after` or `group` line out, so it goes to the end, to keep old saves", records(behind)));
+        }
+    }
+    // of those that were there and still are, the fewest that have to have moved for the new order
+    let was_at: std::collections::HashMap<&String, usize> = before.iter().enumerate().map(|(at, name)| (name, at)).collect();
+    let stay: Vec<(usize, &String)> = after.iter().enumerate().filter(|(_, name)| was.contains(name)).collect();
+    // the longest run of them whose old numbers still go up: `ends[n]` is where the best run of n + 1 ends
+    let (mut ends, mut back): (Vec<usize>, Vec<Option<usize>>) = (Vec::new(), Vec::new());
+    for (n, (_, name)) in stay.iter().enumerate() {
+        let at = ends.partition_point(|end| was_at[stay[*end].1] < was_at[name]);
+        back.push(at.checked_sub(1).map(|at| ends[at]));
+        if at == ends.len() { ends.push(n) } else { ends[at] = n }
+    }
+    let mut still = std::collections::HashSet::new();
+    let mut next = ends.last().copied();
+    while let Some(n) = next {
+        still.insert(n);
+        next = back[n];
+    }
+    let moved: Vec<&(usize, &String)> = stay.iter().enumerate().filter(|(n, _)| !still.contains(n)).map(|(_, one)| one).collect();
+    if moved.len() > 5 {
+        out.push(format!("{table}: {} changed places, `{}` among them. Put them back in the order they had to keep old saves", records(moved.len()), moved[0].1));
+    } else {
+        out.extend(moved.iter().map(|(at, name)| {
+            format!("{table}: `{name}` moved from number {} to {at}, and the ones between with it. Put it back where it was (without a new `after` or `group` line) to keep old saves", was_at[name])
+        }));
+    }
+    out
+}
+
 /// Compares the lock texts from before the build with the ones after it and classifies the
 /// effect (see the SAL-E04 note above). Pure and deterministic: details come out in sorted
 /// key order, never in filesystem or hash order.
@@ -862,13 +912,7 @@ pub fn sal_e04_record_effect(
                 ORDER_LOCK => {
                     let ((o, _), (n, _)) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
                     for table in SAVED_TABLES {
-                        let number = |value: &String| value.parse::<usize>().unwrap_or(usize::MAX);
-                        let mut moved: Vec<_> = o.iter().filter(|(key, value)| key.starts_with(&format!("{table}.")) && n.get(*key) != Some(value)).collect();
-                        moved.sort_by_key(|(_, value)| number(value));
-                        if let Some((key, value)) = moved.first() {
-                            let now = n.get(*key).map_or("gone".to_owned(), String::to_owned);
-                            effect.breaking.push(format!("{table}: {} records have another number (`{}`: {value} -> {now})", moved.len(), &key[table.len() + 1..]));
-                        }
+                        effect.breaking.extend(order_breaks(table, &o, &n));
                     }
                     added = n.keys().filter(|k| !o.contains_key(*k)).count();
                 }
@@ -924,7 +968,7 @@ pub fn sal_e04_record_effect(
 /// The 3-line record-effect report (human mode): verdict, per-lock counts, consequence.
 pub fn sal_e04_render(effect: &SalE04Effect, save_break_ok: bool) -> String {
     let verdict = match effect.sal_e04_verdict() {
-        "breaking" => "KAYIT KIRAR",
+        "breaking" => "BREAKS OLD SAVES",
         other => other,
     };
     let counts = if effect.locks.is_empty() {
@@ -943,7 +987,10 @@ pub fn sal_e04_render(effect: &SalE04Effect, save_break_ok: bool) -> String {
         "warning" => "old saves stay valid (saved flow copies of bumped gens cancel on load)".to_owned(),
         _ => "old saves stay valid".to_owned(),
     };
-    format!("record effect: {verdict}\n  {counts}\n  {consequence}\n")
+    // each thing that breaks them on a line of its own, the first few of many
+    let shown = effect.breaking.iter().take(10).map(|why| format!("  - {why}\n")).collect::<String>();
+    let more = if effect.breaking.len() > 10 { format!("  - and {} more\n", effect.breaking.len() - 10) } else { String::new() };
+    format!("record effect: {verdict}\n  {counts}\n{shown}{more}  {consequence}\n")
 }
 
 /// The install gate: a breaking record effect is an error unless `--save-break-ok` was given.
@@ -957,7 +1004,7 @@ pub fn sal_e04_gate(effect: &SalE04Effect, save_break_ok: bool) -> Result<(), St
         String::new()
     };
     Err(format!(
-        "KAYIT KIRAR: {}{}; nothing was installed - rerun with --save-break-ok to accept the break (old saves may stop loading)",
+        "this breaks old saves: {}{}; nothing was installed - rerun with --save-break-ok to accept the break (old saves may stop loading)",
         effect.breaking[0], more
     ))
 }
@@ -976,7 +1023,33 @@ pub fn sal_e04_report_and_gate(
     save_break_ok: bool,
     json: bool,
 ) -> Result<(), String> {
-    let effect = sal_e04_record_effect(before, &sal_e04_snapshot(dir));
+    sal_e04_report_placed(dir, before, save_break_ok, json, &|_, _| None)
+}
+
+/// [`sal_e04_report_and_gate`], where `said` knows the file and line a record (its table and name) stands at.
+pub fn sal_e04_report_placed(
+    dir: &Path,
+    before: &[(String, String)],
+    save_break_ok: bool,
+    json: bool,
+    said: &dyn Fn(&str, &str) -> Option<String>,
+) -> Result<(), String> {
+    let mut effect = sal_e04_record_effect(before, &sal_e04_snapshot(dir));
+    let pascal = uw_decomp::project::source::is_pascal(dir);
+    for why in &mut effect.breaking {
+        let at = why.split_once(": ").and_then(|(table, rest)| said(table, rest.split('`').nth(1)?));
+        // a name as the modder writes it
+        if pascal
+            && let Some((before, rest)) = why.split_once('`')
+            && let Some((name, after)) = rest.split_once('`')
+            && SAVED_TABLES.iter().any(|table| before.starts_with(table))
+        {
+            *why = format!("{before}`{}`{after}", uw_core::pascal::camel(name, true));
+        }
+        if let Some(at) = at {
+            *why = format!("{at}: {why}");
+        }
+    }
     if json {
         json_event(serde_json::json!({
             "event": "save_effect",
@@ -1543,6 +1616,32 @@ mod tests {
         install(&out, &modules, "praven_start").unwrap();
         assert!(!dest.join("stale.txt").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Each thing the modder did to the numbers of saved games is said by itself, with what keeps the saves.
+    #[test]
+    fn a_change_of_numbers_says_what_did_it() {
+        let lock = |items: &[&str]| {
+            let names: Vec<String> = items.iter().map(|name| (*name).to_owned()).collect();
+            vec![(ORDER_LOCK.to_owned(), order_lock(&|table| if table == "items" { names.clone() } else { Vec::new() }))]
+        };
+        let breaks = |items: &[&str]| sal_e04_record_effect(&lock(&["bread", "ale", "wine", "salt"]), &lock(items)).breaking;
+        assert!(breaks(&["bread", "ale", "wine", "salt", "oil"]).is_empty(), "at the end nothing moves");
+        assert_eq!(
+            breaks(&["bread", "wine", "salt"]),
+            ["items: `ale` (number 1) was taken out or renamed, and the 2 records after it moved up to fill its place. Put it back under the same name to keep old saves; it may be empty, as long as it is there"]
+        );
+        assert_eq!(
+            breaks(&["bread", "oil", "ale", "wine", "salt"]),
+            ["items: new `oil` stands in the middle, at number 1, and pushed the 3 records after it down. Take its `after` or `group` line out, so it goes to the end, to keep old saves"]
+        );
+        assert_eq!(breaks(&["wine", "bread", "ale", "salt"]), ["items: `wine` moved from number 2 to 0, and the ones between with it. Put it back where it was (without a new `after` or `group` line) to keep old saves"]);
+        assert!(breaks(&["salt", "bread", "ale", "wine"])[0].starts_with("items: `salt` moved from number 3 to 0,"));
+        // two things at once are two lines, and the last one gone moves nothing
+        assert_eq!(breaks(&["oil", "bread", "ale", "wine"]).len(), 2);
+        assert!(breaks(&["bread", "ale", "wine"])[0].contains("`salt` (number 3) was taken out or renamed. Put"));
+        let shown = sal_e04_render(&sal_e04_record_effect(&lock(&["bread", "ale"]), &lock(&["bread"])), false);
+        assert!(shown.starts_with("record effect: BREAKS OLD SAVES\n") && shown.contains("  - items: `ale`"), "{shown}");
     }
 
     #[test]

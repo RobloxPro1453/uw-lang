@@ -1,11 +1,11 @@
 //! SAL-E04 (M4): the record-effect report and the `--save-break-ok` flag.
 //!
 //! A finished build prints exactly three report lines (`record effect: silent|warning|
-//! KAYIT KIRAR`, per-lock counts, consequence) — or, under `--json`, one `save_effect`
+//! BREAKS OLD SAVES`, per-lock counts, consequence) — or, under `--json`, one `save_effect`
 //! event plus the same lines on stderr. A breaking effect (here: a quick-strings lock the
 //! build itself would have to reorder/shrink) is an error by default and blocks the install;
 //! `--save-break-ok` accepts it. The older, stricter core guards stay stricter: a locked
-//! scale change (`KAYIT KIRAR` from the scale lock) errors with or without the flag and
+//! scale change (`BREAKS OLD SAVES` from the scale lock) errors with or without the flag and
 //! leaves `slots.lock` byte-for-byte (the flag does not reach that guard yet).
 //!
 //! The flag-parsing and scale-guard tests need no kit. The end-to-end report tests need the
@@ -120,7 +120,7 @@ fn save_break_ok_flag_is_accepted_before_the_folder() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The core scale guard: a locked scale change is `KAYIT KIRAR` by default — and stays an
+/// The core scale guard: a locked scale change is `BREAKS OLD SAVES` by default — and stays an
 /// error with `--save-break-ok` for now (the flag gates the install, it does not rewrite a
 /// locked scale; see the lane report). Either way `slots.lock` is byte-for-byte untouched.
 #[test]
@@ -207,7 +207,7 @@ fn clean_real_build_reports_silent_record_effect() {
 }
 
 /// A quick-strings lock the build cannot keep verbatim (a line that is not an `id text`
-/// pair, so the kit seed drops it and the saved indices would shift) is `KAYIT KIRAR`:
+/// pair, so the kit seed drops it and the saved indices would shift) is `BREAKS OLD SAVES`:
 /// the build errors by default and installs nothing; with `--save-break-ok` it proceeds
 /// and the report says the break was accepted.
 #[test]
@@ -232,9 +232,9 @@ fn tampered_quick_strings_breaks_by_default_and_the_flag_accepts() {
     tamper(&proj);
     let (code, stdout, stderr) = run_build(&dir, &real_build_args(&proj, &tools, &[]));
     assert_eq!(code, Some(1), "a breaking record effect must error by default:\n{stdout}\n{stderr}");
-    assert!(stdout.contains("record effect: KAYIT KIRAR"), "{stdout}");
+    assert!(stdout.contains("record effect: BREAKS OLD SAVES"), "{stdout}");
     assert!(stdout.contains("install blocked"), "{stdout}");
-    assert!(stderr.contains("KAYIT KIRAR") && stderr.contains("--save-break-ok"), "{stderr}");
+    assert!(stderr.contains("breaks old saves") && stderr.contains("--save-break-ok"), "{stderr}");
     assert!(!stdout.contains("done      output"), "{stdout}");
 
     // The failed build already rewrote the lock clean (the kit ran); tamper again so the
@@ -242,7 +242,7 @@ fn tampered_quick_strings_breaks_by_default_and_the_flag_accepts() {
     tamper(&proj);
     let (code, stdout, stderr) = run_build(&dir, &real_build_args(&proj, &tools, &["--save-break-ok"]));
     assert_eq!(code, Some(0), "with --save-break-ok the build must proceed:\n{stdout}\n{stderr}");
-    assert!(stdout.contains("record effect: KAYIT KIRAR"), "{stdout}");
+    assert!(stdout.contains("record effect: BREAKS OLD SAVES"), "{stdout}");
     assert!(stdout.contains("accepted (--save-break-ok)"), "{stdout}");
     std::fs::remove_dir_all(&dir).ok();
 }

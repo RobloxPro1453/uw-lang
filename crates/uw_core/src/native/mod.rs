@@ -17,6 +17,7 @@ pub mod read;
 pub mod shape;
 pub mod syntax;
 pub mod tidy;
+pub mod traps;
 pub mod words;
 pub mod write;
 
