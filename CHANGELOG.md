@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- **Fixed: `var best: integer := 7;` inside a procedure lost its 7** without a word. It is the first value now, also in functions, events and `every … do`.
+- **Fixed: `extend function GameGetTroopWage;` changed nothing in the game.** Your lines stood after the answer was handed over; they stand before it now, so wages, prices and limits can be changed in three lines. `result` is the answer whatever the game's own lines call it.
+- `extend function` may say again what the game hands over: `extend function GameGetTroopWage(troopId: Troop);`.
+- What an event gives has a kind: after `on agentKilledOrWounded(dead, killer) do`, `dead.troop.name` works at once.
+- **Fixed: `item DragonMail like MailHauberk;` with `swingDamage := 40;`** (a number the other item does not have) was refused with "appears twice".
+- `card Prey(what, meat);` alone is a table of your own: `Prey.count`, `Prey[n].what`. A number in it is a number now; `meat := 1` was taken for a skin.
+- `Random(6)` and `RandomRange(2, 5)` as in Pascal.
+- Mistakes say what to write: `price` on an item is `value`, `weight` is `kilos`, `items` of a troop is `inventory`, `isNight` is `game.isCurrentlyNight`, `template X like Looters` is a `partyTemplate`.
+- A local variable that is read before it has a value is told as such, with what to write.
+- `uw words honor` also finds the game's own variables and functions (`playerHonor`, `ChangePlayerHonor`), and no longer lists words of the older language.
+- The first page of `uw` is in English and begins with making a mod.
+- New pieces: `uw add hunt` (hunting from the camp), `uw add smith` (a sword forged while the days go by) and `uw add spy` (the weakest lord of each kingdom).
 - **Fixed: some of the game's own screens, missions and functions could not be changed.** After an edit, `uw build` could blame a line of the game's that you never touched (the budget report among them) and build nothing. The game's own lines are no longer held against you; yours still are.
 - **New: `hud Breath over LeadCharge;`** keeps a hud on the screen in the battles you name, and brings it back after the orders are closed.
 - `uw check` and `uw build` say when nothing opens a screen, hud, menu or fight of yours.

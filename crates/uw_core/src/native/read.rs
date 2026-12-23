@@ -978,6 +978,10 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Expr::Name(head) = expr {
             let words = &self.native.words;
             if words.is_head(head) && !words.heads.contains_key(head) && !self.is_set(head) && self.native.atlas.global(head).is_none() {
+                if self.native.atlas.global(word).is_some() {
+                    let word = crate::pascal::camel(word, false);
+                    return Err(format!("`{head}` has no `{word}`; it is a variable of the game's own, so `{word}` alone is enough"));
+                }
                 return Err(match uw_nearest(word, words.plain_words(head)) {
                     Some(near) => format!("`{head}` has no `{word}`; did you mean `{head}.{near}`?"),
                     None => format!("`{head}` has no `{word}` that can stand here"),
@@ -1161,8 +1165,15 @@ impl<'n, 'a> Block<'n, 'a> {
             .map(String::as_str)
             .chain(self.native.atlas.globals.iter().map(|name| self.native.atlas.said_global(name)))
             .chain(self.native.atlas.constants.iter().map(|c| self.native.atlas.said(&c.name)));
+        if let Some(kind) = self.told.get(name).map(String::as_str).or_else(|| self.numbers.contains(name).then_some("integer")).filter(|_| self.strict()) {
+            let begin = if kind == "integer" { "0" } else { "none" };
+            let (shown, big) = (crate::pascal::camel(name, false), crate::pascal::camel(kind, kind != "integer"));
+            return Err(format!("`{shown}` has no value yet here; give it one where it is told: `{shown}: {big} := {begin};`"));
+        }
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
+            // `isNight` is `game.isCurrentlyNight`
+            None if let Some(word) = self.of_the_game(name) => format!("nothing is called `{name}` here; did you mean `game.{}`?", crate::pascal::camel(word, false)),
             None if self.strict() => format!("nothing is called `{name}` here: no line above sets it (a variable of the whole mod is told outside, `var {}: integer;`)", crate::pascal::camel(name, false)),
             None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
         })
@@ -1540,6 +1551,14 @@ impl<'n, 'a> Block<'n, 'a> {
             Some(near) => format!("nothing is called `{name}` here, and the player would read `{{{name}}}`; did you mean `{{{near}}}`?"),
             None => format!("nothing is called `{name}` here, and the player would read `{{{name}}}`"),
         }
+    }
+
+    /// The one word of `game.` with all that is said in `name`, when only its `game.` or a part was left out.
+    fn of_the_game(&self, name: &str) -> Option<&str> {
+        let words = || self.native.words.plain_words("game");
+        let parts: Vec<&str> = name.split('_').collect();
+        let mut near = words().filter(|word| parts.len() > 1 && parts.iter().all(|part| word.split('_').any(|other| other == *part)));
+        words().find(|word| *word == name).or_else(|| near.next().filter(|_| near.next().is_none()))
     }
 
     /// Is it a variable told to be a text? It holds the number of one.

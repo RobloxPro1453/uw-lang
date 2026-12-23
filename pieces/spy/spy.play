@@ -1,0 +1,11 @@
+# The spy is paid and names one lord of each kingdom.
+set gold 80
+camp
+pick "Call your spy"
+pick "Pay 50 denars"
+expect gold = 30
+expect text "Kingdom of Swadia: "
+expect text "Khergit Khanate: "
+expect no option "Pay 50 denars"
+pick "Not today"
+expect menu = camp

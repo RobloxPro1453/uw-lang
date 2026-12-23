@@ -573,6 +573,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
     };
     let mut out = String::new();
     if let Some(query) = &query {
+        if !json {
+            // `Player.gold.add` is how the older language says it
+            words.retain(|word| word.kind == "name");
+        }
         let bare = |text: &str| text.to_lowercase().replace(['_', ' '], "");
         let named = words.iter().any(|word| bare(&word.label).contains(&bare(query)));
         // a topic no name has: the names of what it is called here
@@ -596,11 +600,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
             for (name, what) in found.into_iter().filter(|(name, what)| seen.insert(format!("{name}{what}"))).take(MOST_WORDS) {
                 out.push_str(&format!("{name:<44} {what}\n"));
             }
-            words.retain(|word| word.kind != "keyword");
             let more = words.len().saturating_sub(MOST_WORDS);
             words.truncate(MOST_WORDS);
             for word in words.drain(..) {
-                out.push_str(&format!("{:<44} {}\n", uw_core::pascal::camel(&word.label, true), word.detail.trim_start_matches("oyun adı: ")));
+                out.push_str(&format!("{:<44} {}\n", uw_core::pascal::camel(&word.label, true), word.detail.trim_start_matches("game name: ")));
             }
             if more > 0 {
                 out.push_str(&format!("… {more} more names; say more of the name to see fewer\n"));
@@ -640,8 +643,8 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
         let (detail, table, reference) = match atlas.entry_by_id(&name.reference) {
             Some((resolved, entry)) => {
                 let detail = match entry_hint(resolved, entry) {
-                    Some(hint) => format!("oyun adı: {hint} ({})", kind_of(resolved)),
-                    None => format!("oyun adı: {}", kind_of(resolved)),
+                    Some(hint) => format!("game name: {hint} ({})", kind_of(resolved)),
+                    None => format!("game name: {}", kind_of(resolved)),
                 };
                 let reference = entry.id.as_deref().map(|id| {
                     let bare = atlas
@@ -654,7 +657,7 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
                 });
                 (detail, resolved.to_string(), reference)
             }
-            None => (format!("oyun adı: {}", kind_of(&name.table)), name.table.clone(), None),
+            None => (format!("game name: {}", kind_of(&name.table)), name.table.clone(), None),
         };
         push(
             &mut words,
@@ -670,7 +673,7 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
             Word {
                 label: name.clone(),
                 kind: "word",
-                detail: "kendi `fn` kelimeniz".into(),
+                detail: "a word of the standard library".into(),
                 table: None,
                 reference: None,
             },
@@ -682,7 +685,7 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
                 Word {
                     label: field.to_string(),
                     kind: "field",
-                    detail: "nesne alanı (.get/.add/.remove/.set)".into(),
+                    detail: "a field (.get/.add/.remove/.set)".into(),
                     table: None,
                     reference: None,
                 },
@@ -692,9 +695,9 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
 
     for keyword in contract_words().into_iter().filter(|word| word.table == "word") {
         let detail = if keyword.role.is_empty() {
-            "dil anahtar kelimesi".to_owned()
+            "keyword".to_owned()
         } else {
-            format!("dil anahtar kelimesi ({})", keyword.role)
+            format!("keyword ({})", keyword.role)
         };
         push(
             &mut words,
@@ -783,7 +786,7 @@ mod tests {
         let named = Word {
             label: "praven".into(),
             kind: "name",
-            detail: "oyun adı: Praven (party)".into(),
+            detail: "game name: Praven (party)".into(),
             table: Some("parties".into()),
             reference: Some("party.town_6".into()),
         };
@@ -795,7 +798,7 @@ mod tests {
         let word = Word {
             label: "shout".into(),
             kind: "word",
-            detail: "kendi `fn` kelimeniz".into(),
+            detail: "a word of the standard library".into(),
             table: None,
             reference: None,
         };

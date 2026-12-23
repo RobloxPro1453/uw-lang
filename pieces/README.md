@@ -20,9 +20,12 @@ uw test                                  # plays the tests the pieces bring
 | [courier](courier/courier.uw) | letters to carry between towns, against the clock | a `quest` with `days`, `reward` and `on fail do`, variables of the whole mod (`var`), `relation(...)` |
 | [ferry](ferry/ferry.uw) | ships between towns by the sea | a list (`const ports = [...]`), `in`, a procedure with a town as its value |
 | [guildjob](guildjob/guildjob.uw) | work for the merchants' guild, better paid the more it trusts you | a `quest` from start to end: giver, days, reward, notes, giving up |
+| [hunt](hunt/hunt.uw) | hunting from the camp, once a day | a table of your own (`card Prey(what, meat);`), `Prey[n].what`, `Random(100)` |
 | [inn](inn/inn.uw) | an inn in every town: rumours, men to hire, a bed | a talk with `if` in it, a function that answers with a text |
 | [investor](investor/investor.uw) | shares in the shops of every town, on a screen of their own | `screen`: a list that scrolls, links, a check box |
 | [ledger](ledger/ledger.uw) | the towns of Calradia, the richest first, and who holds them | `screen`: pages with tabs, columns, panels, sorted lists with headings, words to write, a slider |
+| [smith](smith/smith.uw) | a smith who forges you a sword while the days go by | an item of your own (`item … like …`), a variable that begins with `none`, `every 24 hours when` |
+| [spy](spy/spy.uw) | a spy who names the weakest lord of each kingdom | a function that looks through a list for the best one |
 
 A piece is copied, so it is yours: read it, change it, move the folder where you like. Adding it again from the same
 place brings the new version, unless you changed a line; then nothing is written. A piece that makes something your mod

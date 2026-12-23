@@ -173,6 +173,130 @@ fn what_the_guide_shows_builds_and_plays() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// First values, what the game works out, and what an event gives.
+const CHANGES: &str = r"
+var
+  begun: integer;
+
+procedure Begins;
+var
+  best, worst: integer := 7;
+  place: Town := Praven;
+begin
+  begun := best + worst;
+  message('In {place.name}.');
+end;
+
+function Doubled(much: integer): integer;
+var
+  times: integer := 2;
+begin
+  result := much * times;
+end;
+
+every 3 hours do
+var
+  step: integer := 3;
+begin
+  inc(begun, step);
+end;
+
+extend function GameGetTroopWage(troopId: Troop);
+var
+  more: integer := 1000;
+begin
+  if troopId = SwadianKnight then
+    result := result + more;
+end;
+
+extend function GameGetUpgradeCost;
+begin
+  result := result * 3 + 1;
+  message('Cost {result}');
+end;
+
+item HeavyMail like MailHauberk;
+begin
+  bodyArmor := 60;
+  swingDamage := 5;
+  kilos := 15;
+end;
+
+card Beast(what, meat);
+
+Beast Hare;
+begin
+  what := 'a hare';
+  meat := 1;
+end;
+
+Beast Bison;
+begin
+  what := 'a bison';
+  meat := 7;
+end;
+
+procedure Beasts;
+var
+  sum: integer := 0;
+  rolled: integer;
+begin
+  for n := 1 to Beast.count do
+    inc(sum, Beast[n].meat);
+  message('Meat {sum}, last {Beast[Beast.count].what}.');
+  for n := 1 to 50 do
+  begin
+    rolled := Random(3);
+    if rolled < 0 or rolled > 2 then
+      message('Never!');
+    rolled := RandomRange(4, 6);
+    if rolled < 4 or rolled > 5 then
+      message('Never!');
+  end;
+end;
+
+extend function GameGetQuestNote;
+begin
+  result := 6;
+end;
+
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    if killer = game.playerAgentNo and dead.troop.isHero then
+      message('{dead.troop.name} has fallen!', red);
+end;
+";
+
+#[test]
+fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
+    let Some((root, uw)) = begin("changes") else { return };
+    let mine = root.join("modum/mine.uw");
+    std::fs::write(&mine, CHANGES).expect("write");
+    std::fs::write(root.join("changes.play"), "run Begins\nexpect $begun = 14\nexpect text \"In Praven.\"\nrun Doubled 21\nexpect reg0 = 42\nrun GameGetTroopWage SwadianKnight 0\nexpect reg0 > 1000\nrun GameGetTroopWage SwadianFootman 0\nexpect reg0 < 1000\nrun GameGetUpgradeCost SwadianKnight\nexpect text \"Cost 481\"\nrun GameGetQuestNote 0 0\nexpect reg0 = 6\nrun Beasts\nexpect text \"Meat 8, last a bison.\"\nexpect no text \"Never!\"\n").expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "changes.play"]);
+    assert!(ok, "{text}");
+    let (ok, text) = uw(&["words", "honor"]);
+    assert!(ok && text.contains("playerHonor ") && text.contains("\nChangePlayerHonor "), "{text}");
+    for (wrong, said) in [
+        ("procedure Where;\nbegin\n  message('{game.currentTown.name}');\nend;\n", "`currentTown` alone is enough"),
+        ("procedure Heal;\nbegin\n  Player.agent.hitPoints += 5;\nend;\n", "the player's is `game.playerAgentNo`"),
+        ("item MyPike like Spear;\nbegin\n  price := 5;\nend;\n", "on its card it is `value`"),
+        ("partyTemplat Foes like Looters;\nbegin\nend;\n", "`partyTemplate Foes like Looters;`"),
+        ("procedure Dark;\nbegin\n  if isNight then\n    message('Dark.');\nend;\n", "did you mean `game.isCurrentlyNight`"),
+        ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
+        ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),
+        ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
+        ("type\n  Prey = (Hare, Deer);\n", "names for numbers are"),
+        ("extend menu Camp;\nbegin\n  option for town in towns 'Go' do\n    Camp.jump;\nend;\n", "a screen can"),
+    ] {
+        std::fs::write(&mine, wrong).expect("write");
+        let (ok, text) = uw(&["check", "modum"]);
+        assert!(!ok && text.contains(said), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Questions that are functions, alone and among others.
 const ASKS: &str = r"
 const

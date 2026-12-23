@@ -146,7 +146,7 @@ pub fn twice(texts: &[(PathBuf, Result<String, String>)]) -> Vec<String> {
             match seen.get(&(kind.to_owned(), name.clone())).copied() {
                 Some(there) if there.0 != at => {
                     let (own, game) = if size <= there.2 { (here, there) } else { (there, here) };
-                    wrong.push(format!("{}: line {}: there is already a {kind} called `{name}`, in {}; to add to it write `extend` in front of the first line", texts[own.0].0.display(), own.1, texts[game.0].0.display()));
+                    wrong.push(format!("{}: line {}: there is already {} called `{name}`, in {}; to add to it write `extend` in front of the first line", texts[own.0].0.display(), own.1, a_kind(kind), texts[game.0].0.display()));
                 }
                 Some(_) => {}
                 None => drop(seen.insert((kind.to_owned(), name), here)),
@@ -220,11 +220,20 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
                 said.into_iter().for_each(|at| grant(own.swap_remove(at), texts, &mut out, &made));
             }
             None => {
+                // `template Raiders like Looters`: that is a `partyTemplate` of the game's
+                let wrong = texts[copy.at].1.as_ref().ok().and_then(|text| like(text.lines().nth(copy.line)?).map(|like| like.other.clone())).and_then(|other| {
+                    let kinds = texts.iter().filter_map(|(_, text)| text.as_ref().ok()).filter(|text| text.contains(&other)).flat_map(|text| text.lines()).filter_map(head);
+                    kinds.filter(|(kind, name)| *name == other && !matches!(*kind, "talk" | "dialog" | "script")).map(|(kind, _)| kind.to_owned()).next()
+                });
                 let (file, text) = &mut texts[copy.at];
                 let line = text.as_ref().ok().and_then(|text| text.lines().nth(copy.line)).unwrap_or_default();
                 let what = like(line).map_or(String::new(), |like| match completes_itself(like.word) {
+                    _ if wrong.as_ref().is_some_and(|kind| kind != super::kind_meant(like.word)) => {
+                        let (kind, big) = (pascal::camel(super::kind_said(wrong.as_deref().unwrap_or_default()), false), |name: &str| pascal::camel(name, true));
+                        format!("`{other}` is {}: `{kind} {} like {other};`", a_kind(&kind), big(&like.name), other = big(&like.other))
+                    }
                     true => format!("a new {} needs no `like`: what it does not say, UW fills in", like.word),
-                    false => format!("there is no {} called `{}` to be like", like.word, like.other),
+                    false => format!("there is no {} called `{}` to be like", pascal::camel(like.word, false), like.other),
                 });
                 *text = Err(out.said(format!("{}: line {}: {what}", file.display(), copy.line + 1)));
             }
@@ -297,6 +306,32 @@ fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usiz
     Some((kind, name))
 }
 
+/// `an item`, `a troop`, `a partyTemplate`.
+fn a_kind(kind: &str) -> String {
+    format!("{} {}", if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }, pascal::camel(super::kind_said(kind), false))
+}
+
+/// What a line answers with: `return a`, or `game.trigger_result = a`, which hands the answer to the game.
+fn answered(line: &str) -> Option<&str> {
+    let line = line.trim();
+    if line == "return" { Some("") } else { line.strip_prefix("return ").or_else(|| line.strip_prefix("game.trigger_result = ")) }
+}
+
+fn is_result(word: &str) -> bool {
+    matches!(word, "result" | "reg0")
+}
+
+/// A line whose `result` is called `given`.
+fn answering(line: &str, given: &str) -> String {
+    let mut out = String::new();
+    for word in line.split_inclusive(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.') {
+        let bare = word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        out.push_str(if is_result(bare) { given } else { bare });
+        out.push_str(&word[bare.len()..]);
+    }
+    out
+}
+
 /// Puts what is said of a thing where that thing stands.
 fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
     {
@@ -336,6 +371,30 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
             if wish.adds && !code && !piece.word.is_empty() {
                 out.gives(&wish, &piece, made);
             }
+            let mut kept = None;
+            // where a function answers last, and with what
+            let ending = there.last().filter(|_| code).map(|last| (from + 1 + last.first, last));
+            let answer = ending.as_ref().and_then(|(first, last)| (*first..from + 1 + last.end).find_map(|at| Some((at, answered(all[at])?))));
+            let nested = answer.is_some_and(|(at, _)| all[at].starts_with("     "));
+            let asked = body.iter().position(|line| code && answering(line, "") != *line);
+            if let (true, Some(line)) = (nested, asked) {
+                let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
+                own.1 = Err(made.said(format!("{}: line {}: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in {}", wish.file.display(), wish.line + line, file.display())));
+                return;
+            }
+            // `result` is the answer, whatever the game's own lines call it
+            let given = answer.map(|(_, given)| given.to_owned()).filter(|given| !nested && asked.is_some() && !given.is_empty() && !is_result(given));
+            let given = match given {
+                Some(name) if !name.starts_with(|c: char| c.is_ascii_digit()) && !matches!(name.as_str(), "true" | "false") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => Some(name),
+                Some(value) => {
+                    // `return 0`: the answer is kept first, so that it can be changed
+                    let (at, _) = answer.expect("it is given there");
+                    let gives = if all[at].trim().starts_with("return") { "    return reg0" } else { "    game.trigger_result = reg0" };
+                    kept = Some((at, format!("    reg0 = {value}"), gives));
+                    None
+                }
+                None => None,
+            };
             let opens = |line: &str| line.trim() == "on open {";
             let says_open = |lines: &[&str], part: &Part| lines[part.first..part.end].iter().position(|line| opens(line)).map(|n| part.first + n);
             let (mut first, mut last) = (piece.first, piece.end);
@@ -352,14 +411,19 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 let makers = |part: &&Part| all[from + 1 + part.first..from + 1 + part.end].iter().any(|line| line.trim_start().starts_with("option ") && line.contains("\"{!}"));
                 let last = options().rfind(|part| !makers(part)).or_else(|| options().next_back());
                 (last.map_or(end, |last| from + 1 + last.first), 0)
-            } else if let Some(last) = there.last().filter(|last| code && all[from + 1 + last.first..from + 1 + last.end].iter().any(|line| line.trim() == "return" || line.trim().starts_with("return "))) {
+            } else if let Some((at, _)) = answer.filter(|(at, _)| !nested || all[*at].trim().starts_with("return")) {
                 // the answer is the last thing a function says
-                (from + 1 + last.first, 0)
+                (if nested { ending.expect("it is in there").0 } else { at + usize::from(kept.is_some()) }, 0)
             } else {
                 (end, 0)
             };
-            let new: Vec<String> = body[first..last].iter().map(|line| (*line).to_owned()).collect();
+            let new: Vec<String> = body[first..last].iter().map(|line| given.as_ref().map_or_else(|| (*line).to_owned(), |given| answering(line, given))).collect();
             let count = new.len();
+            if let Some((at, keeps, gives)) = kept {
+                gives.clone_into(&mut lines[at]);
+                lines.insert(at, keeps);
+                out.moves(&file, at, 1, 0, made.written(&file, at + 1));
+            }
             lines.splice(at..at + instead, new);
             out.moves(&file, at, count, instead, made.written(&wish.file, wish.line + first));
         }
@@ -545,6 +609,7 @@ mod tests {
         let refused = |own: &str| run("troop footman {\n    name \"Footman\"\n}\n", own).1;
         assert_eq!(refused("\ntroop guard like fotman {\n}\n"), "own.uw: line 2: there is no troop called `fotman` to be like");
         assert!(refused("troop guard like guard {\n}\n").contains("no troop called `guard`"));
+        assert_eq!(refused("\ntrop guard like footman {\n}\n"), "own.uw: line 2: `Footman` is a troop: `troop Guard like Footman;`");
         assert!(refused("troop a like b {\n}\n\ntroop b like a {\n}\n").contains("to be like"));
         assert!(refused("town mine like praven {\n}\n").contains("needs no `like`"));
     }
@@ -625,6 +690,19 @@ mod tests {
         assert_eq!(game, "fn pay(who) {\n    a = 1\n    b = 2\n}\n");
         let (game, ..) = run("fn pay(who) {\n    a = 1\n    return a\n}\n", "extend fn pay {\n    b = 2\n}\n");
         assert_eq!(game, "fn pay(who) {\n    a = 1\n    b = 2\n    return a\n}\n");
+        // the game has the answer once it is handed over: what is added stands before that
+        let wage = "fn wage(who) {\n    result = a\n    game.trigger_result = result\n}\n";
+        let (game, ..) = run(wage, "extend fn wage {\n    result *= 2\n}\n");
+        assert_eq!(game, "fn wage(who) {\n    result = a\n    result *= 2\n    game.trigger_result = result\n}\n");
+        let (game, ..) = run(&wage.replace("result = result", "result = shown"), "extend fn wage {\n    result = max(result, who.result)\n}\n");
+        assert!(game.contains("    shown = max(shown, who.result)\n    game.trigger_result = shown\n"), "{game}");
+        let (game, _, extended) = run(&wage.replace("result = result", "result = 0"), "extend fn wage {\n    result = 5\n}\n");
+        assert_eq!(game, "fn wage(who) {\n    result = a\n    reg0 = 0\n    result = 5\n    game.trigger_result = reg0\n}\n");
+        assert_eq!(extended.said("camp.uw: line 4: bad".into()), "own.uw: line 2: bad");
+        let two = "fn wage(who) {\n    if who > 1 {\n        return 1\n    }\n}\n";
+        assert_eq!(run(two, "extend fn wage {\n    a = 1\n}\n").0, "fn wage(who) {\n    a = 1\n    if who > 1 {\n        return 1\n    }\n}\n");
+        let (_, own, _) = run(two, "extend fn wage {\n    result = 5\n}\n");
+        assert_eq!(own, "own.uw: line 2: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in camp.uw");
         let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");
         assert_eq!(own, "own.uw: line 2: there is no menu called `kamp` to extend");
     }

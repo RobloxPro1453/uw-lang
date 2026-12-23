@@ -101,7 +101,10 @@ uw build              # make the mod and put it in the game's Modules folder
 | [`challenge`](pieces/challenge/challenge.uw) | fights in the arena for a growing purse |
 | [`courier`](pieces/courier/courier.uw) | letters to carry between towns, against the clock |
 | [`ferry`](pieces/ferry/ferry.uw) | ships between towns by the sea |
+| [`hunt`](pieces/hunt/hunt.uw) | hunting from the camp, once a day |
 | [`investor`](pieces/investor/investor.uw) | shares in the shops of every town, on a screen of their own |
+| [`smith`](pieces/smith/smith.uw) | a smith who forges you a sword while the days go by |
+| [`spy`](pieces/spy/spy.uw) | a spy who names the weakest lord of each kingdom |
 | [`trainer`](pieces/trainer/trainer.uw) | lessons in riding and power strike |
 
 A folder or the address of a git repository works too: `uw add https://github.com/you/repo#inn`.

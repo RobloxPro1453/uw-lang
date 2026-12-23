@@ -1,0 +1,17 @@
+# A sword is ordered and paid, made while the days go by, and fetched where it was ordered.
+set gold 1000
+go praven
+expect no option "Fetch your sword"
+pick "Order a sword"
+expect gold = 600
+expect text "Come back in 7 days"
+expect no option "Order a sword"
+expect no option "Fetch your sword"
+wait 8 days
+expect text "Your sword is ready in Praven"
+go suno
+expect no option "Fetch your sword"
+go praven
+pick "Fetch your sword"
+expect item forged_sword = 1
+expect option "Order a sword"

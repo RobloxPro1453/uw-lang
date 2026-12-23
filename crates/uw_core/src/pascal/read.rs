@@ -214,7 +214,11 @@ impl Reader<'_> {
             // `extend menu Camp;` is a card's first line behind one more word
             line.tokens.remove(0);
             let kind = line.tokens.first().and_then(|token| if let Token::Word(word) = token { Some(snake(word)) } else { None }).unwrap_or_default();
-            let told = if matches!(kind.as_str(), "procedure" | "function") { self.variables()? } else { Vec::new() };
+            let (mut told, begin) = if matches!(kind.as_str(), "procedure" | "function") { self.variables()? } else { Told::default() };
+            // `extend function PriceOf(place: Town): integer;`: what the game hands over may be said again
+            if matches!(kind.as_str(), "procedure" | "function") && matches!(line.tokens.get(2), Some(Token::Sign("(" | ":"))) {
+                told.splice(0..0, parameters(line.tokens.split_off(2)).1);
+            }
             if self.word().as_deref() != Some("begin") || line.tokens.len() != 2 {
                 return Self::error(at, "what is added to a thing of the game is written like this: `extend menu Camp;`, then `begin … end;`");
             }
@@ -226,7 +230,7 @@ impl Reader<'_> {
             line.tokens.insert(0, Token::Word("extend".into()));
             let mut body = self.block(code, false)?;
             if !told.is_empty() {
-                body.insert(0, Node::Line(Line { at, tokens: told_line(&told), note: None }));
+                body.splice(0..0, std::iter::once(Node::Line(Line { at, tokens: told_line(&told), note: None })).chain(begin));
             }
             self.sign(";");
             return Ok(Node::Block { head: line, body, more: false });
@@ -246,7 +250,7 @@ impl Reader<'_> {
             line.tokens.extend(if kind == "const" { self.code(&value, at)? } else { self.value(&value, at)? });
             return Ok(Node::Line(line));
         }
-        let mut told = self.variables()?;
+        let (mut told, begin) = self.variables()?;
         if self.word().as_deref() != Some("begin") {
             let line = Line { tokens: self.code(&line.tokens, at)?, ..line };
             return Ok(Node::Line(line));
@@ -276,27 +280,36 @@ impl Reader<'_> {
         }
         let mut body = self.block(code, false)?;
         if !told.is_empty() {
-            body.insert(0, Node::Line(Line { at, tokens: told_line(&told), note: None }));
+            body.splice(0..0, std::iter::once(Node::Line(Line { at, tokens: told_line(&told), note: None })).chain(begin));
         }
         self.sign(";");
         Ok(Node::Block { head: line, body, more: false })
     }
 
     /// `var a, b: Troop;` says what a variable is.
-    fn variables(&mut self) -> Result<Vec<(String, String)>, Error> {
-        let mut out = Vec::new();
+    /// What they begin with (`best: integer := 5`) are the first lines of the block.
+    fn variables(&mut self) -> Result<Told, Error> {
+        let (mut out, mut begin) = (Vec::new(), Vec::new());
         if !self.take("var") {
-            return Ok(out);
+            return Ok((out, begin));
         }
         while !matches!(self.word().as_deref(), Some("begin") | None) {
             let at = self.line();
-            let (line, end) = self.words()?;
+            let (mut line, end) = self.words()?;
+            let value = line.tokens.iter().position(|token| *token == Token::Sign(":=")).map(|n| line.tokens.split_off(n));
             if end != End::Semicolon || !line.tokens.contains(&Token::Sign(":")) {
                 return Self::error(at, "a variable is told like this: `var town: Town;`");
             }
-            out.extend(parameters(line.tokens).1);
+            let told = parameters(line.tokens).1;
+            if let Some(value) = value {
+                for (name, _) in &told {
+                    let tokens = [&[Token::Word(name.clone())], &value[..]].concat();
+                    begin.push(Node::Line(Line { at, tokens: self.code(&tokens, at)?, note: None }));
+                }
+            }
+            out.extend(told);
         }
-        Ok(out)
+        Ok((out, begin))
     }
 
     /// `begin … end`
@@ -355,7 +368,7 @@ impl Reader<'_> {
         line.at = at;
         // `every 1 hour do var n: integer; begin … end;`
         let told_at = self.line();
-        let told = if end == End::Do && matches!(first.as_str(), "on" | "every" | "option" | "reply" | "say") { self.variables()? } else { Vec::new() };
+        let (told, begin) = if end == End::Do && matches!(first.as_str(), "on" | "every" | "option" | "reply" | "say") { self.variables()? } else { Told::default() };
         if !told.is_empty() && self.word().as_deref() != Some("begin") {
             return Self::error(told_at, "`begin` is missing after these variables");
         }
@@ -427,7 +440,8 @@ impl Reader<'_> {
         if !told.is_empty() {
             // a `when` stays the first thing said
             let when = matches!(body.first(), Some(Node::Block { head, .. } | Node::Line(head)) if head.tokens.first() == Some(&Token::Word("when".into())));
-            body.insert(usize::from(when), Node::Line(Line { at: told_at, tokens: told_line(&told), note: None }));
+            let when = usize::from(when);
+            body.splice(when..when, std::iter::once(Node::Line(Line { at: told_at, tokens: told_line(&told), note: None })).chain(begin));
         }
         Ok(Node::Block { head: line, body, more })
     }
@@ -648,6 +662,9 @@ fn lower(token: &mut Token) {
         *word = snake(word);
     }
 }
+
+/// What the variables of a block are, and the lines that give them their first value.
+type Told = (Vec<(String, String)>, Vec<Node>);
 
 /// `var town = town, n = integer`
 fn told_line(told: &[(String, String)]) -> Vec<Token> {

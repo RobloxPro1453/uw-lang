@@ -1,0 +1,38 @@
+// A smith in every town who forges a sword for you: it takes days, fewer if you are a good engineer.
+
+const forgePrice = 400;
+
+var
+  forgeTown: Town := none;                // where your sword is being made
+  forgeDays: integer;                     // how long it still takes
+
+item ForgedSword like SwordMedievalA;
+begin
+  name := 'Forged Sword';
+  value := 900;
+end;
+
+extend menu Town;
+begin
+  option OrderSword 'Order a sword from the smith. ({forgePrice} denars)' when forgeTown = none and Player.gold >= forgePrice do
+  begin
+    Player.removeGold(forgePrice);
+    forgeTown := currentTown;
+    forgeDays := Max(2, 7 - Player.engineer);
+    message('"Come back in {forgeDays} days," says the smith.');
+  end;
+
+  option FetchSword 'Fetch your sword from the smith.' when forgeTown = currentTown and forgeDays = 0 do
+  begin
+    Player.addItem(ForgedSword);
+    forgeTown := none;
+    message('It lies well in the hand.');
+  end;
+end;
+
+every 24 hours when forgeDays > 0 do
+begin
+  dec(forgeDays);
+  if forgeDays = 0 then
+    message('Your sword is ready in {forgeTown.name}.', green);
+end;

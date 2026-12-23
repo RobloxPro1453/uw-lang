@@ -155,6 +155,8 @@ begin
 end;
 ```
 
+A variable of a procedure stands before its `begin` and may have its first value there: `var best: integer := 7;`.
+
 `break` leaves a loop, `continue` goes to the next one, `return` ends the procedure. `for n := 1 to 3` takes 1, 2 and 3;
 `for n in 0..3` leaves the last one out: 0, 1, 2.
 
@@ -188,6 +190,26 @@ begin
 end;
 ```
 
+## Changing what the game works out
+
+Prices, wages and limits are functions of the game. `extend` adds lines to one, right before it gives its answer, and
+`result` is that answer:
+
+```uw
+extend function GameGetTroopWage(troopId: Troop);
+begin
+  if troopId = SwadianKnight then
+    result := result * 2;
+end;
+
+extend function GameGetPartyCompanionLimit;
+begin
+  inc(result, 20);
+end;
+```
+
+The functions are in the folder `functions` of the mod. To change the lines the game already has there, edit its file.
+
 ## Time and events
 
 ```uw
@@ -200,6 +222,9 @@ end;
 every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
+
+What an event gives may be named, and what it is comes with it: `on agentKilledOrWounded(dead, killer) do`, then
+`dead.troop.name`.
 
 `game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
 
@@ -381,13 +406,44 @@ item WardenSword like SwordMedievalA;
 begin
   name := 'Warden Sword';
   value := 700;
+  swingDamage := 38;
 end;
-
 ```
 
 `like` begins with everything the other one has; say only what is different. Open one of the game's own files
 (`troops/`, `items/`) to see what else can be said. `faceCode` is the face: take the code of somebody who looks right
 from their file, or turn the game's edit mode on and press Ctrl+E while you make a face. With `faceCode_2` too, each soldier gets a face between the two.
+
+A soldier carries his `inventory`, and becomes what `upgrade_1` and `upgrade_2` say. An item has its `value`, `kilos`,
+`swingDamage`, `bodyArmor`. When a word does not fit, `uw check` says which one does.
+
+A kind of thing the game does not know is a `card`. You say once what each one has:
+
+```uw
+card Omen(says, luck := 0);
+
+Omen Crow;
+begin
+  says := 'A crow looks at you for a long time.';
+end;
+
+Omen Rainbow;
+begin
+  says := 'A rainbow stands over the road.';
+  luck := 5;
+end;
+
+every 9 days do
+var
+  seen: integer;
+begin
+  seen := Random(Omen.count) + 1;
+  message('{Omen[seen].says}');
+  inc(Player.gold, Omen[seen].luck);
+end;
+```
+
+`Omen.count` is how many there are, `Omen[1]` the first. `Random(6)` gives 0 to 5, `RandomRange(2, 5)` gives 2 to 4.
 
 ## Quests
 

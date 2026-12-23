@@ -148,7 +148,8 @@ impl Cards {
         let rows: Vec<(&str, &str)> = self.rows_of(kind).filter_map(|row| Some((row.name.as_str(), field.map_or(Some(row.name.as_str()), |field| row.says.get(field).map(String::as_str))?))).collect();
         let mut types = BTreeMap::new();
         for (name, value) in &rows {
-            let word = value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+            // some things of the game are called by a number: `1` is a skin too
+            let word = !value.starts_with(|c: char| c.is_ascii_digit()) && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
             let of = match (field, value) {
                 (None, _) => camel(meant.own.as_deref().unwrap_or_default(), true),
                 (_, value) if value.starts_with(['\'', '"']) => "text".to_owned(),
@@ -164,7 +165,9 @@ impl Cards {
         let mut types = types.into_iter();
         let (of, one) = types.next().unwrap_or_else(|| ("integer".to_owned(), ""));
         if let Some((other, two)) = types.next() {
-            return Err(format!("{}: line {}: `{}` is a {of} in `{one}` and a {other} in `{two}`; asked by number it must be the same in all", meant.file.display(), meant.line, camel(field.unwrap_or_default(), false)));
+            let a = |of: &str| format!("{} {of}", if of.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) { "an" } else { "a" });
+            let (of, other) = (a(&of), a(&other));
+            return Err(format!("{}: line {}: `{}` is {of} in `{one}` and {other} in `{two}`; asked by number it must be the same in all", meant.file.display(), meant.line, camel(field.unwrap_or_default(), false)));
         }
         let name = called(kind, field);
         let start = match of.as_str() {

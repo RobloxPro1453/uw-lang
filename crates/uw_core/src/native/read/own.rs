@@ -280,6 +280,28 @@ impl<'n> Block<'n, '_> {
         if let Some(near) = uw_nearest(word, self.native.own_fields(Some(kind)).map(|field| field.name.as_str())) {
             return format!("; did you mean your own `.{}`?", camel(near, false));
         }
+        // the words people try first
+        let other = match (kind, word) {
+            ("item", "price" | "cost") => Some("value"),
+            ("item", "weight") => Some("kilos"),
+            ("item", "damage") => Some("swingDamage` and `thrustDamage"),
+            ("item", "armor" | "armour") => Some("bodyArmor`, `headArmor` and `legArmor"),
+            ("troop", "items" | "equipment" | "gear") => Some("inventory"),
+            ("troop", "upgrade" | "upgrades" | "upgrade1" | "upgrade2" | "upgrades_to") => Some("upgrade_1` and `upgrade_2"),
+            _ => None,
+        };
+        if let Some(other) = other {
+            return format!("; on its card it is `{other}`");
+        }
+        // `Player.honor` is `playerHonor`
+        let of_the_player = format!("player_{word}");
+        if kind == "troop" && self.native.atlas.global(&of_the_player).is_some() {
+            return format!("; the player's is `{}`", camel(&of_the_player, false));
+        }
+        // `Player.agent` is `game.playerAgentNo`
+        if kind == "troop" && self.native.words.plain_words("game").any(|other| other == format!("player_{word}_no")) {
+            return format!("; the player's is `game.{}`", camel(&format!("player_{word}_no"), false));
+        }
         format!("; to give it one of your own: `record {}; {}: integer; end;`", camel(kind, true), camel(word, false))
     }
 
@@ -400,6 +422,12 @@ impl<'n> Block<'n, '_> {
                             return Ok(call);
                         }
                         Expr::Dot(object, word.clone())
+                    }
+                    // Pascal's own: `Random(6)` is 0 to 5, `RandomRange(2, 5)` is 2 to 4
+                    Expr::Name(name) if matches!((name.as_str(), args.as_slice()), ("random", [(None, _)]) | ("random_range", [(None, _), (None, _)])) && self.native.script_params(name).is_none() => {
+                        let from = (args.len() == 1).then_some((None, Expr::Int(0)));
+                        let args = from.into_iter().chain(args).collect();
+                        return Ok(Expr::Call(Box::new(Expr::Dot(Box::new(Expr::Name("math".into())), "random_in_range".into())), args));
                     }
                     other => other.clone(),
                 };

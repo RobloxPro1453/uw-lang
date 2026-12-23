@@ -180,6 +180,9 @@ fn not_a_record(record: &str, known: &HashMap<&str, &Schema>) -> String {
             "`{word}` gets its value inside a `fn`, an `every … hours` or an `on …`; a `global.` variable starts at 0, and a number that never changes is `const name = 5`"
         );
     }
+    if matches!(word, "type" | "enum") {
+        return format!("a file has no `{word}`; names for numbers are `const Rabbit = 0;`, and things of a kind of your own, with what each one has, are `card Prey(what, meat);`, then `Prey Deer; begin what := 'a deer'; meat := 3; end;`");
+    }
     // what other languages say
     let meant = match word {
         "function" | "func" | "def" | "script" | "sub" => Some("fn"),

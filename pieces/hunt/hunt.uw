@@ -1,0 +1,57 @@
+// Hunting from the camp, once a day: what you bring home depends on your tracking, your bow arm and your luck.
+
+card Prey(what, meat, hard := 0);          // what there is to hunt; add one of your own below
+
+Prey Rabbit;
+begin
+  what := 'a rabbit';
+  meat := 1;
+end;
+
+Prey Deer;
+begin
+  what := 'a deer';
+  meat := 3;
+  hard := 20;
+end;
+
+Prey Boar;
+begin
+  what := 'a boar';
+  meat := 2;
+  hard := 30;
+end;
+
+var
+  lastHunt: integer := -1;
+
+function Chance(who: Troop): integer;
+begin
+  result := Min(30 + who.tracking * 8 + who.powerDraw * 5, 90);
+end;
+
+procedure Hunt;
+var
+  prey: integer;
+begin
+  lastHunt := game.currentDay;
+  prey := Random(Prey.count) + 1;
+  if Random(100) >= Chance(Player) - Prey[prey].hard then
+  begin
+    message('You come back with nothing.');
+    exit;
+  end;
+  for n := 1 to Prey[prey].meat do
+    Player.addItem(DriedMeat);
+  message('You bring home {Prey[prey].what}.', green);
+  Player.addXp(50 * Prey[prey].meat);
+end;
+
+extend menu Camp;
+begin
+  option GoHunting 'Go hunting.' when lastHunt < game.currentDay and not game.isCurrentlyNight do
+  begin
+    Hunt;
+    Camp.jump;
+  end;
+end;

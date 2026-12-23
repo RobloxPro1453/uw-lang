@@ -21,7 +21,7 @@ const MOST_FILES: usize = 400;
 
 /// The pieces that come with UW: name, what it is, its files.
 type Piece = (&'static str, &'static [(&'static str, &'static str)]);
-const OURS: [Piece; 11] = [
+const OURS: [Piece; 14] = [
     ("bank", &[("bank.uw", include_str!("../../../pieces/bank/bank.uw")), ("bank.play", include_str!("../../../pieces/bank/bank.play"))]),
     ("caravan", &[("caravan.uw", include_str!("../../../pieces/caravan/caravan.uw")), ("caravan.play", include_str!("../../../pieces/caravan/caravan.play"))]),
     ("challenge", &[("challenge.uw", include_str!("../../../pieces/challenge/challenge.uw")), ("challenge.play", include_str!("../../../pieces/challenge/challenge.play"))]),
@@ -29,9 +29,12 @@ const OURS: [Piece; 11] = [
     ("courier", &[("courier.uw", include_str!("../../../pieces/courier/courier.uw")), ("courier.play", include_str!("../../../pieces/courier/courier.play"))]),
     ("ferry", &[("ferry.uw", include_str!("../../../pieces/ferry/ferry.uw")), ("ferry.play", include_str!("../../../pieces/ferry/ferry.play"))]),
     ("guildjob", &[("guildjob.uw", include_str!("../../../pieces/guildjob/guildjob.uw")), ("guildjob.play", include_str!("../../../pieces/guildjob/guildjob.play"))]),
+    ("hunt", &[("hunt.uw", include_str!("../../../pieces/hunt/hunt.uw")), ("hunt.play", include_str!("../../../pieces/hunt/hunt.play"))]),
     ("inn", &[("inn.uw", include_str!("../../../pieces/inn/inn.uw")), ("inn.play", include_str!("../../../pieces/inn/inn.play"))]),
     ("investor", &[("investor.uw", include_str!("../../../pieces/investor/investor.uw")), ("investor.play", include_str!("../../../pieces/investor/investor.play"))]),
     ("ledger", &[("ledger.uw", include_str!("../../../pieces/ledger/ledger.uw")), ("ledger.play", include_str!("../../../pieces/ledger/ledger.play"))]),
+    ("smith", &[("smith.uw", include_str!("../../../pieces/smith/smith.uw")), ("smith.play", include_str!("../../../pieces/smith/smith.play"))]),
+    ("spy", &[("spy.uw", include_str!("../../../pieces/spy/spy.uw")), ("spy.play", include_str!("../../../pieces/spy/spy.play"))]),
     ("trainer", &[("trainer.uw", include_str!("../../../pieces/trainer/trainer.uw")), ("trainer.play", include_str!("../../../pieces/trainer/trainer.play"))]),
 ];
 

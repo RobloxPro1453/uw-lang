@@ -129,7 +129,7 @@ pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
 }
 
 /// `troop_flags` of a troop reads as `flags`.
-pub(super) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
+pub(crate) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
     let short = field.name.strip_prefix(schema.kind.as_str()).and_then(|rest| rest.strip_prefix('_'));
     short.filter(|short| schema.fields.iter().all(|other| other.name != *short)).unwrap_or(&field.name)
 }
@@ -739,6 +739,33 @@ pub(super) fn constants_value(atlas: &Atlas, text: &str) -> Option<String> {
     Some(total.to_decimal())
 }
 
+/// What is in each value the game hands over at a moment (`ti_on_agent_hit`: an agent, an agent, a number).
+fn handed_over(moment: &str) -> &'static [String] {
+    static BOOK: std::sync::OnceLock<std::collections::HashMap<String, Vec<String>>> = std::sync::OnceLock::new();
+    let book = BOOK.get_or_init(|| {
+        let read: std::collections::HashMap<String, Json> = serde_json::from_str(include_str!("../../../../kit-meta/anlam/kancalar/ti.json")).expect("ti.json has a test");
+        let kind = |given: &Json| given["tur"].as_str().unwrap_or_default().to_owned();
+        read.into_iter().map(|(name, about)| (name, about["params"].as_array().map(|given| given.iter().map(kind).collect()).unwrap_or_default())).collect()
+    });
+    book.get(moment).map_or(&[], Vec::as_slice)
+}
+
+/// [`given_lines`] for a moment of the game, with what each is where its name does not say so.
+fn given_at(moment: &str, names: &[String]) -> String {
+    let mut out = given_lines(names);
+    for (name, kind) in names.iter().zip(handed_over(moment)) {
+        let kind = match kind.as_str() {
+            "number" | "bool" | "" => continue,
+            "scene_prop" => "prop",
+            kind => kind,
+        };
+        if name != "_" && uw_core::native::words::kind_of_name(name) != Some(kind) {
+            out.insert_str(0, &format!("var {name} = {kind}\n"));
+        }
+    }
+    out
+}
+
 /// What a trigger's head names, as the lines that fetch it.
 fn given_lines(names: &[String]) -> String {
     names.iter().enumerate().filter(|(_, name)| *name != "_").map(|(n, name)| format!("{name} = trigger.param_{}\n", n + 1)).collect()
@@ -1095,11 +1122,19 @@ impl<'t> Parser<'t, '_> {
     /// A trigger whose first word (`every` or `on`) is already read.
     fn trigger(&mut self, atlas: &Atlas, first: &str, kind: Trigger, table: &str) -> Result<Value, String> {
         let line = self.line;
+        let mut moment = "";
         let interval = if first == "on" {
             let name = self.needed_word("what happens (`on before_mission_start`)")?;
             let constant = [format!("ti_on_{name}"), format!("ti_{name}")].iter().find_map(|name| atlas.constant(name));
             match constant {
-                Some(constant) => from_json(&constant.value),
+                Some(constant) => {
+                    moment = &constant.name;
+                    from_json(&constant.value)
+                }
+                None if name.starts_with("key.") || name.starts_with("key_") || name.contains("press") => {
+                    let key = name.strip_prefix("key.").and_then(|rest| rest.split('.').next()).filter(|key| *key != "pressed" && *key != "clicked").unwrap_or("x");
+                    return Err(format!("line {line}: a key is asked in every frame: `every frame do if key.{}.clicked then …`", uw_core::pascal::camel(key, false)));
+                }
                 None => {
                     let near: Vec<String> = uw_atlas::near::near(&name, moments(atlas)).iter().map(|name| format!("`on {name}`")).collect();
                     let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };
@@ -1137,7 +1172,7 @@ impl<'t> Parser<'t, '_> {
                 }
             }
         }
-        let given = given_lines(&given);
+        let given = given_at(moment, &given);
         let zero = || Value::Int("0".into());
         let (mut delay, mut again) = (zero(), zero());
         if kind == Trigger::Full {
@@ -1216,6 +1251,9 @@ impl<'t> Parser<'t, '_> {
 
     fn option(&mut self) -> Result<Value, String> {
         let id = self.needed_word("the option's name")?;
+        if id == "for" {
+            return Err(format!("line {}: a menu cannot make an option for each thing of a list; a screen can: `list town in towns at (50, 100) size (900, 500) do`", self.line));
+        }
         let text = self.quoted("what the option says")?;
         let line = self.line;
         let door = if self.take("door") { Some(self.quoted("the door's name")?) } else { None };

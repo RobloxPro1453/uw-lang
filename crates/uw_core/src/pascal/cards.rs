@@ -191,6 +191,12 @@ impl Cards {
             if is(pieces.get(n), ";") {
                 n += 1;
             }
+            // `card Prey(what, meat);` alone: a table of the modder's, asked with `Prey[n].what`
+            if !pieces.get(n).and_then(word).is_some_and(|word| word.eq_ignore_ascii_case("begin")) && is(pieces.get(n - 1), ";") {
+                blank(&mut out, start..pieces[n - 1].at.end);
+                self.kinds.insert(name, Kind { file: file.to_path_buf(), says, body: String::new(), line: pieces[n - 1].line, own: None });
+                continue;
+            }
             let end = pieces.get(n).and_then(word).filter(|word| word.eq_ignore_ascii_case("begin")).and_then(|_| past_end(&pieces, n));
             let Some(end) = end else {
                 return wrong(first, format!("what a `{}` is made of stands between `begin` and `end;` below this", camel(&name, false)));

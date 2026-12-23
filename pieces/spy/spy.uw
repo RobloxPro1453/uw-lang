@@ -1,0 +1,53 @@
+// A spy in your camp who tells, for a price, which lord of each kingdom has the fewest men with him.
+
+const spyPrice = 50;
+
+function WeakestLord(realm: Faction): Lord;
+var
+  fewest: integer := 99999;
+  men: integer;
+begin
+  result := none;
+  for lord in activeNpcs do
+    if lord.faction = realm and lord.leadedParty > 0 then
+    begin
+      men := lord.leadedParty.size;
+      if men < fewest then
+      begin
+        fewest := men;
+        result := lord;
+      end;
+    end;
+end;
+
+menu SpyReport;
+begin
+  text := '"My ears are everywhere," says your spy, and holds out a hand.';
+
+  option AskSpy 'Pay {spyPrice} denars and listen.' when Player.gold >= spyPrice do
+  begin
+    dec(Player.gold, spyPrice);
+    TellWeakest;
+  end;
+
+  option LeaveSpy 'Not today.' do
+    Camp.jump;
+end;
+
+procedure TellWeakest;
+var
+  lord: Lord;
+begin
+  for realm in npcKingdoms do
+  begin
+    lord := WeakestLord(realm);
+    if lord <> none then
+      message('{realm.name}: {lord.name}, with {lord.leadedParty.size} men.');
+  end;
+end;
+
+extend menu Camp;
+begin
+  option CallSpy 'Call your spy.' do
+    SpyReport.jump;
+end;

@@ -158,6 +158,8 @@ begin
 end;
 ```
 
+Yordamın değişkeni `begin`den önce durur, ilk değerini orada alabilir: `var best: integer := 7;`.
+
 `break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir. `for n := 1 to 3` 1, 2 ve 3'ü
 alır; `for n in 0..3` sonuncuyu almaz: 0, 1, 2.
 
@@ -193,6 +195,26 @@ end;
 
 `procedure` iş yapar, `function` cevap verir. İlk değeri öne de yazabilirsin: `Player.reward(100)`.
 
+## Oyunun hesapladığını değiştirmek
+
+Fiyatlar, maaşlar ve sınırlar oyunun birer fonksiyonudur. `extend` birine satır ekler; satırların, cevap verilmeden hemen
+önce çalışır ve `result` o cevaptır:
+
+```uw
+extend function GameGetTroopWage(troopId: Troop);
+begin
+  if troopId = SwadianKnight then
+    result := result * 2;
+end;
+
+extend function GameGetPartyCompanionLimit;
+begin
+  inc(result, 20);
+end;
+```
+
+Fonksiyonlar modunun `functions` klasöründedir. Oyunun orada zaten yazılı satırlarını değiştirmek için dosyasını düzenle.
+
 ## Zaman ve olaylar
 
 ```uw
@@ -205,6 +227,9 @@ end;
 every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
+
+Bir olayın verdiklerine ad koyabilirsin, ne oldukları kendiliğinden bilinir: `on agentKilledOrWounded(dead, killer) do`,
+sonra `dead.troop.name`.
 
 `game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
 
@@ -386,14 +411,45 @@ item WardenSword like SwordMedievalA;
 begin
   name := 'Warden Sword';
   value := 700;
+  swingDamage := 38;
 end;
-
 ```
 
 `like` ötekinin her şeyiyle başlar; yalnız farklı olanı yaz. Başka neler yazılabildiğini görmek için oyunun kendi
 dosyalarından birini aç (`troops/`, `items/`). `faceCode` yüzdür: beğendiğin birinin dosyasından kodunu al ya da oyunun
 düzenleme kipini (edit mode) açıp yüz yaparken Ctrl+E'ye bas.
 `faceCode_2` de yazarsan her askerin yüzü ikisinin arasında olur.
+
+Bir asker `inventory`sindekileri taşır, `upgrade_1` ve `upgrade_2`nin söylediğine yükselir. Bir eşyanın `value`su (fiyat),
+`kilos`u, `swingDamage`i, `bodyArmor`ı vardır. Sözcük uymazsa `uw check` uyanı söyler.
+
+Oyunun bilmediği bir şey türü `card`dır. Her birinde ne bulunduğunu bir kez söylersin:
+
+```uw
+card Omen(says, luck := 0);
+
+Omen Crow;
+begin
+  says := 'A crow looks at you for a long time.';
+end;
+
+Omen Rainbow;
+begin
+  says := 'A rainbow stands over the road.';
+  luck := 5;
+end;
+
+every 9 days do
+var
+  seen: integer;
+begin
+  seen := Random(Omen.count) + 1;
+  message('{Omen[seen].says}');
+  inc(Player.gold, Omen[seen].luck);
+end;
+```
+
+`Omen.count` kaç tane olduğudur, `Omen[1]` ilki. `Random(6)` 0 ile 5 arası, `RandomRange(2, 5)` 2 ile 4 arası bir sayı verir.
 
 ## Görevler
 

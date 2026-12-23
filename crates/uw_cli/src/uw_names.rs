@@ -39,6 +39,16 @@ pub fn matching(atlas: &Atlas, query: &str) -> Vec<(String, String)> {
             found.insert((!exact, path.len(), name, what(word)), ());
         }
     }
+    // what the game's own code has under a name: its variables, and the functions a mod may call or extend
+    let globals = atlas.globals.iter().map(|name| (camel(atlas.said_global(name), false), "a variable of the game's own"));
+    let functions = atlas.tables.get("scripts").into_iter().flat_map(|table| &table.entries).filter_map(|entry| entry.id.as_deref()).map(|id| id.strip_prefix("script_").unwrap_or(id));
+    let functions = functions.map(|name| (camel(name, true), "a function of the game's, in `functions/`"));
+    for (name, what) in globals.chain(functions) {
+        let path = name.to_lowercase().replace('_', "");
+        if path.contains(&query) {
+            found.insert((path != query, path.len(), name, what.to_owned()), ());
+        }
+    }
     found.into_keys().map(|(_, _, name, what)| (name, what)).collect()
 }
 

@@ -1,0 +1,7 @@
+# A good hunter goes out once a day and brings something home sooner or later.
+camp
+pick "Go hunting"
+expect no option "Go hunting"
+wait 1 days
+camp
+expect option "Go hunting"

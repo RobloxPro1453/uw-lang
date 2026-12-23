@@ -209,11 +209,14 @@ fn gather(record: &mut String, schema: &Schema) {
         if word.is_empty() || !word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') || is_field(schema, word) {
             continue;
         }
-        let mut holders = schema.fields.iter().filter(|field| field.parts.iter().any(|part| part.name == word));
+        let mut holders = schema.fields.iter().filter(|field| field.parts.iter().any(|part| part.unit.as_ref().map_or(&part.name, |unit| &unit.name) == word));
         let (Some(field), None) = (holders.next(), holders.next()) else { continue };
         let (word, value) = (word.to_owned(), without_comment(value).trim().to_owned());
         let there = format!("    {} ", field.name);
-        match lines.iter().position(|line| line.starts_with(&there)) {
+        let short = format!("    {} ", crate::records::form::short_name(schema, field));
+        let at = lines.iter().position(|line| line.starts_with(&there) || line.starts_with(&short));
+        let there = if at.is_some_and(|at| lines[at].starts_with(&short)) { short } else { there };
+        match at {
             None => lines[n] = format!("{there}{{{word} {value}}}"),
             Some(at) => {
                 let Some((before, end)) = lines[at].rsplit_once('}').filter(|_| lines[at][there.len()..].starts_with('{')) else { continue };

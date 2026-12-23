@@ -66,39 +66,35 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const QUICK_HELP: &str = "\
-UW — Mount & Blade: Warband 1.174 modlama dili ve derleyicisi
+UW: a language for Mount & Blade: Warband mods, and its compiler
 
-Kullanım:
-  uw <komut> [seçenekler]
+Usage:
+  uw <command> [options]
 
-Temel Komutlar:
-  uw studio [klasör]        UW Studio masaüstü arayüzünü açar
-  uw create <mod-adı>       Yeni UW mod projesi oluşturur
-  uw check [klasör]         Modu derlemeden hata kontrolünden geçirir
-  uw build [klasör]         Modu derler ve Warband/Modules içine kurar (--verbose ile ayrıntılı)
-  uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
-  uw new <mod-adı>          Oyunun tamamını değiştirilebilir .uw metni olarak açar (yalnız oyun yeter)
-  uw compare <mod> [mod]    Bir modun oyunda neyi değiştirdiğini (ya da iki modun farkını) gösterir
-  uw play [klasör]          Modu oyunu açmadan terminalde oynatır (menü, konuşma, günler)
-  uw test [klasör]          Robot modu oynar, bozulan yeri dosya ve satırıyla söyler
-  uw balance [klasör]       Asker, eşya ve kazancın dengesine bakar, göze batanı söyler
-  uw setup                  İsteğe bağlı: Module System 1.171'i indirir (yerel değişken adları kitteki gibi olur)
+Making a mod:
+  uw new <name>             opens the whole game as text you can change (needs only the game)
+  uw add [piece]            copies a finished piece into the mod: one of UW's, a folder, or a GitHub address
+  uw check [folder]         finds mistakes without building
+  uw build [folder]         builds the mod and puts it in Warband/Modules
+  uw play [folder]          plays the mod in the terminal, without the game
+  uw test [folder]          a robot plays the mod and says what breaks, with file and line
+  uw balance [folder]       looks at the strength and prices of soldiers and things
 
-İnceleme & Araçlar:
-  uw words [arama]          Oyun kelimeleri, işlemler ve sabitler (Atlas)
-  uw explain <ad>           Bir işlem veya oyun adının açıklamasını gösterir
-  uw find <ad>              Proje genelinde referans arar
-  uw graph [klasör]         Menü, diyalog ve betik akış grafını çıkarır
-  uw sim <senaryo>          Betikleri oyun açmadan çalıştırır
+Looking things up:
+  uw words [topic]          the words of the language and the game, with examples
+  uw explain <name>         what a word or a thing of the game is
+  uw find <name>            where the mod uses it
+  uw compare <mod> [mod]    what a mod changes in the game, or how two mods differ
+  uw graph [folder]         how menus, talks and functions lead to one another
 
-Ekosistem & Güncelleme:
-  uw add [parça]            Hazır bir parçayı (UW'ninki, klasör ya da GitHub adresi) moda ekler
-  uw version                Sürüm, kurulum kanalı ve ikili dosya yollarını gösterir
-  uw update [--check]       GitHub Releases üzerinden en son UW sürümüne günceller
+UW itself:
+  uw version                the version and where it is installed
+  uw update [--check]       brings the newest version
+  uw setup                  optional: downloads Module System 1.171 for its names of local variables
 
-Daha fazla bilgi:
-  uw <komut> --help         Bir komutun tüm bayraklarını ve ayrıntılarını gösterir
-  uw --help --all           Tüm gelişmiş ve dahili komutların tam listesini gösterir";
+More:
+  uw <command> --help       everything one command can do
+  uw --help --all           every command, also the older and inner ones";
 
 const USAGE: &str = "usage:
   uw studio [folder]
