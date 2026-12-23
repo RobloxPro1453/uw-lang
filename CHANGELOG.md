@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Screens: everything on an open screen follows your variables: colours, tips, places, pictures, texts made by a function.
+- Screens: `panel` (a frame), `heading`, and `label … width 400 height 100` for words that wrap and scroll. `edit motto;` writes into a `text` variable of the mod.
+- The editor offers and explains the words of a screen, also inside columns, pages and panels.
+- `{ }` in a `choice`, and `width` or `height` where it means nothing, are told with their line.
 - **New: screens without counting.** `column`, `row` and `page` (tabs) place the parts. Lists are sorted with `by`, get headings with `under`, and a line when empty with `empty`; two may be seen at once.
 - A part on top of a list, or a list off the screen, is told with its line. New piece: `uw add ledger`.
 - The editor offers and explains the words of quests, talk points, missions and text variables; hover on a word of UW says what it is, with an example, and everything the editor shows is English.
