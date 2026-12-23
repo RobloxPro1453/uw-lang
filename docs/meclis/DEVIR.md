@@ -4,7 +4,9 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 
 ## Şu an (2026-12-23; sahibi "dur" dedi, yarım iş yok)
 
-Yedi Opus cephesi `main`'de ve GitHub'da. Çalışan ajan yok. Sahibi yeniden başlatınca buradan devam.
+Yedi Opus cephesi yerel `main`'de birleşti; çalışan ajan yok. **İkinci dalga (ekran, editör 2, hız) ve bulut düzeltmesi HENÜZ YAYINLANMADI**
+(sahibi "kaydet, sonra yayınlarız" dedi). GitHub'daki son yayın `650d12d6`, bulutu kırmızı: tek neden `no_native_names` (`traps.rs`'te elle yazılmış ad), yerelde düzeldi.
+Birleşmiş hâlin testleri yerelde yeşil (uw_core, uw_decomp, uw_sim, uw_cli, editör JS, clippy; Native 12.815 aynı). **İlk iş:** filtreli yayın (`py/yayin.py`; geçici klasör önceden var olmalı), sonra bulutun sonucu.
 
 | Cephe | Kod | Açık kalan |
 |---|---|---|
