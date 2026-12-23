@@ -2,30 +2,24 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an (2026-12-23; sahibi "dur" dedi, yarım iş yok)
+## Şu an (2026-12-23 öğle; sahibi "yavaştan bitir, kapat" dedi)
 
-Yedi Opus cephesi yerel `main`'de birleşti; çalışan ajan yok. **İkinci dalga (ekran, editör 2, hız) ve bulut düzeltmesi HENÜZ YAYINLANMADI**
-(sahibi "kaydet, sonra yayınlarız" dedi). GitHub'daki son yayın `650d12d6`, bulutu kırmızı: tek neden `no_native_names` (`traps.rs`'te elle yazılmış ad), yerelde düzeldi.
-Birleşmiş hâlin testleri yerelde yeşil (uw_core, uw_decomp, uw_sim, uw_cli, editör JS, clippy; Native 12.815 aynı). **İlk iş:** filtreli yayın (`py/yayin.py`; geçici klasör önceden var olmalı), sonra bulutun sonucu.
+Bütün cepheler `main`'de; çalışan ajan yok, yarım dal yok. Yayının ve bulutun son hâli bu bölümün sonundaki "Yayın" satırında.
 
 | Cephe | Kod | Açık kalan |
 |---|---|---|
-| Görev, konuşma | `uw_core/src/pascal/quests.rs`, `uw_decomp/src/project/talk.rs`, parçalar `inn`/`guildjob`/`companion` | |
-| Tuzaklar, kayıt bozma, `--with` | `kit-meta/traps.toml`, `uw_core/src/native/traps.rs`, `uw_cli/src/traps.rs`, `uw_decomp/src/merge.rs` | gerçek büyük iki modla denenmedi |
-| Yaşayan taklit | `uw_cli/src/play/{map,fight}.rs`, `uw_sim/src/fidelity.rs` | hız, görüş, hasar kaba tahmin; robot savaşı oynamıyor; kaçma, `release`, `answer`, takviye testsiz |
-| Editör | `uw_cli/src/lsp/{complete,index,mend,nav,code}.rs`, `tests/lsp_pascal.rs` | VS Code ve Zed'de elle denenmedi; `column`/`row`/`page`/`by`/`under`/`empty` önerilmiyor (`screens.rs` `BLOCKS`) |
-| Ekran | `uw_core/src/pascal/screens.rs`, parça `ledger` | çerçeve, başlık sözü, uzun yazıyı sarma ve kaydırma yok; ekran açıkken bayat kalanlar: `{}`'siz fonksiyon etiketi, işaret kutusunun yazısı, `tip`, `color`, `at`, değişkene bağlı resim |
-| Hız | `UW_PACE=1` her adımın süresini yazar | kazanç küçük (build 6,6 → 6,3 sn). "Anında" için: disk önbelleği (atlas, kayıt başına derleme), `extract::all`'ı paylaşmak |
+| Ekran | `uw_core/src/pascal/screens.rs` (`PARTS`/`BLOCKS`/`MORE`/`SAYS`/`LISTS`), parça `ledger` | `edit` kutusu dışarıdan değişen değeri göstermez; değişen resim ekranı yeniden kurar; panelin görünüşü, sarılan yazının yüksekliği oyunda görülmedi |
+| Hız | `uw_cli/src/kept.rs`, `tests/kept.rs`, önbellek `target/uw-cache/`, `UW_NO_CACHE=1`, `UW_PACE=1` | değişmemiş projede ~1 sn; **değişiklikten sonraki ilk çalıştırma hâlâ ~3 sn** (5.000 dosyayı okumak, 12.815 kaydı eşlemek): dosya başına önbellek ister |
+| Robot (`uw test`) | `uw_cli/src/play/robot.rs`, `tests/play_robot.rs` | bölüm hatası bölümün ilk satırını söyler; varsayılan koşu debug derlemede ~2 dk; dövüş kaba taklit |
+| Eksik değer | `traps.rs` `missing`/`own_slips`, `kit-meta/traps.toml` `value-missing` + `fewest` | bir kayıtta yalnız ilk yanlış söylenir |
+| Editör | `uw_cli/src/lsp/`, `tests/lsp_pascal.rs` | VS Code ve Zed'de elle denenmedi |
+| Görev, konuşma, tuzak, `--with` | `pascal/quests.rs`, `project/talk.rs`, `merge.rs` | gerçek büyük iki modla denenmedi |
 
-Ayrıca: `var motto: text;` kayıtta kalır (`uw_text_<ad>` adlı gizli askerin adı, `project/source.rs`); `if Fonksiyon(x)` gerçekten sorar
-(`native/read/own.rs` `asked`); `key.x` ile sorulan tuş doğru işleme gider (`key_asked`); UW'nin kendi sözleri `kit-meta/easy/language.txt`,
-işlemlerin İngilizcesi `kit-meta/easy/op-meanings.txt`. Bir mod yeni kayıt ekleyince eski numaralar yerinde kalır (`load.rs` `last_order`, `order.lock`).
+**Oyun denemesi:** sahibi 2026-12-23'te denedi, tam ekranda alt-tab yapınca oyun kapandı, **hiçbir madde denenemedi**. Günlük temiz, çökme kaydı yok;
+olası neden tam ekran kipi (`start_windowed = 0`), kanıtlı değil. Yeniden: başlatıcı → Configure → Video → `Start Windowed`. Adımlar CHECKUP'ın başında.
 
-**Oyunda sınanacak varsayımlar** (`examples/tryout`, CHECKUP'ın başı): menü yazısı seçenekten sonra tazeleniyor mu; dinlenince menü geri geliyor mu;
-ekranda iki kaydırmalı liste (üç listeli eski deneme sayfası oyunu çökertmişti, nedeni bilinmiyor; üçüncüsü hata veriyor).
-
-**Sıradaki büyük adımlar:** (1) sahibinin tek oturumluk denemesi (en büyük borç); (2) derleme önbelleği; (3) savaşan robot; (4) ekranın kalanı ve editörde ekran sözleri;
-(5) `uw explain`'in uçbirimde hâlâ Türkçe olan kit notları.
+**Sıradaki büyük adımlar:** (1) sahibinin denemesi (en büyük borç; menü yazısı tazeleniyor mu, kayıtta kalan yazı, iki listeli ekran); (2) dosya başına önbellek;
+(3) `uw explain`'in uçbirimde Türkçe kalan notları; (4) bir kayıttaki bütün yanlışları birden söylemek.
 
 ## Buradan devam (2026-12-22 gecesi, limit sıfırlanınca ilk oturum)
 

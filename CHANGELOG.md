@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **`uw test` now plays your own missions, quests, screens and timers**, counts which of your blocks ran, and names those it did not reach with their line. It plays the same way every time; `--longer <n>` lets it play more or less.
+- Fixed: `uw test` listed errors in your own screens as the game's.
 - `uw check`, `uw build` and `uw play` no longer read an unchanged project again: a second check takes about a second. The cache is in the project's `target/uw-cache/`, can be deleted at any time, and `UW_NO_CACHE=1` turns it off.
 - **Fixed: a forgotten value was let through.** `Player.addGold;` or `Player.gold(5);` built without a word and gave the game a broken operation; both are told now, with their line. A wrong word after a dot (`Trial.open;`) says what there is instead.
 - Screens: everything on an open screen follows your variables: colours, tips, places, pictures, texts made by a function.
