@@ -13,17 +13,101 @@
 
 
 
+## Tek oturumluk büyük deneme (2026-12-23, yaklaşık 10 dakika) — önce bunu yap
+
+**Hazırlık:** PATH'teki `uw` yeni olmalı. Masaüstünde sırayla: `uw new deneme`, `cd deneme`,
+`uw add "../gerekli/+dev/universal_warband/examples/tryout"`, `uw add inn`, `uw add guildjob`, `uw add companion`, `uw build`. Oyunda `deneme` → **yeni oyun**.
+
+**Önce pencere kipi (2026-12-23):** tam ekranda alt-tab oyunu kapattı. Günlükte mod hatasız yüklenmiş, ana menüye varmış, oyun düzenli kapanmış; Windows'ta çökme kaydı yok. Neden büyük olasılıkla tam ekran kipi, kanıtlı değil. Başlatıcı → Configure → Video → `Start Windowed` işaretle.
+
+- [ ] **1. Tıklama:** kamp kur → `UW tryout.` → `1. Tap`'e üç kez bas. Üstteki `Taps:` sayısı her basışta değişiyor mu, yoksa eski mi kalıyor? (İkisi de olabilir, asıl soru bu.) **Sonuç: alt tab yapınca oyun çöktü hiçbirini deneyemedim**
+- [ ] **2. Yazı kayıtta kalıyor mu:** `3. New motto` → `Motto:` yazısı geldi mi? Kaydet, oyundan çık, yükle, sayfayı yeniden aç: aynı yazı duruyor mu? **Sonuç:**
+- [ ] **3. Döngüler:** sayfada `Loops: 20 (should be 20)` yazıyor mu? **Sonuç:**
+- [ ] **4. Kılıç ve beceri:** `4. Sword...` → "Riding is 2" yazdı mı, karakter ekranında binicilik 2 mi, envanterde `Tryout Sword` var mı? **Sonuç:**
+- [ ] **5. Görev:** `5. Start the two day quest` → görev defterinde açıklaması ve notu var mı? Haritada iki günden çok bekle: "Quest failed: the days ran out." çıktı mı? Sonra yeniden başlat, `5. Finish the quest`: 50 dinar geldi mi? **Sonuç:**
+- [ ] **6. Savaş:** haritada bir haydut grubuyla dövüş. Sol altta yeşil çubuk var mı? Sol `Shift`e basılı tutunca azalıyor, bırakınca doluyor mu? `R`'ye basınca "Breath: ..." yazıyor mu? **Sonuç:**
+- [ ] **7. Han:** bir şehre gir → hana git, hancıyla konuş; sorudan sonra aynı sorulara dönüyor mu, takılıyor mu? **Sonuç:**
+- [ ] **8. İki listeli ekran (en sona bırak, oyun çökebilir; önce kaydet):** hazırlıkta `uw add ledger` de yaz. Kamp kur → `Open the ledger of Calradia.`; sekmeler arasında gez, listeleri kaydır. Çöktü mü, sütunlar düzgün mü? **Sonuç:**
+
+## Bu gecenin denemeleri (2026-12-22, hiçbiri oyunda denenmedi)
+
+1. **Hiç değiştirilmemiş proje:** `uw new deneme1`, `cd deneme1`, `uw build` → oyunda deneme1 açılıyor, yeni oyun başlıyor mu? (Dosyaları artık UW yazıyor.)
+2. **Kendi dosyandan ekleme:** aynı klasörde `benim.uw` aç, yapıştır, `uw build` → haritada kamp kur: seçenek çıkıyor, 500 dinar geliyor mu?
+
+```pascal
+extend menu Camp;
+begin
+  option TellFortune 'Have your fortune told.' do
+  begin
+    Player.addGold(500);
+    message('A bright future.');
+  end;
+end;
+```
+
+3. **İki mod bir arada:** `uw new karma --from "<bir mod>" --with "<başka bir mod>"`, `cd karma`, `uw build` → oyunda ikisinin özelliği de var mı?
+
+- [ ] Kendi alanın kayıtta kalıyor mu: `mine.uw` içine `record Town; warehouse: integer; end;` ve kampa `extend menu Camp; begin option MyStock 'Depo.' do begin Praven.warehouse += 1; message('{Praven.warehouse}'); end; end;` yaz, `uw build`. Oyunda kampta iki kez bas (1, 2), kaydet, çık, yükle, bir daha bas: 3 yazmalı. **Sonuç:**
+
+- [ ] `like`: bir dosyaya şunu yaz: `item RedSword like SwordMedievalA; begin name := 'Red Sword'; swingDamage := 40; end;` ve `extend procedure GameStart; begin Player.addItem(RedSword); end;`, `uw build`, yeni oyun aç, envantere bak: Red Sword var mı, hasarı 40 kesici mi? **Sonuç:**
+- [ ] Asker değerleri: `extend procedure GameStart; begin Player.gold := 500; Player.strength := 20; Player.riding := 5; Player.riding := 2; Player.oneHanded := 150; end;` yaz, `uw build`, yeni oyun başlat, karakter ekranına bak: 500 dinar, 20 güç, binicilik 2, tek el 150 olmalı. (Becerinin **düşmesi** kitte örneksiz; asıl merak edilen o.)
+- [ ] Şehir menüsüne eklenen seçenek "Leave..." üstünde mi: `extend menu Town; begin option MyShop 'My shop.' do begin message('Hello.'); end; end;`, `uw build`, bir şehre gir. **Sonuç:**
+
+## Kendi krallığın, tek kartta (2026-12-22)
+
+Hazırlık: PATH'teki `uw` yenilenmiş olmalı. Masaüstünde `uw new krallik`, `cd krallik`; `benim.uw` diye bir dosya aç, aşağıdakini yapıştır, `uw build`, oyunda **yeni oyun** başlat.
+
+```pascal
+kingdom MyLand;
+begin
+  name := 'Kingdom of My Land';
+  adjective := 'Mylander';
+  color := 0x3366CC;
+  coherence := 0.9;
+  relations := [(Outlaws, -0.05), (PeasantRebels, -0.1)];
+  king := MyCaptain;
+  culture := SwadianCulture;
+  banner := BannerG01;
+  arms := 'pic_arms_vaegir';
+  king_title := 'Captain {s0}';
+  towns := [Praven, Suno];
+end;
+
+king MyCaptain;
+begin
+  name := 'The Captain';
+  faction := MyLand;
+  flags := [hero];
+  renown := 1500;
+  inventory := [Charger, PlateArmor, GreatHelmet];
+end;
+```
+
+- [ ] Haritada Praven ve Suno mavi, "Kingdom of My Land" yazıyor; lord listesinde (Notes) "Captain The Captain" gibi unvanıyla görünüyor. **Sonuç:**
+- [ ] Notes → Factions → Kingdom of My Land: arkada arma resmi var (Vaegir'inki); Sarranid ve ötekilerin resmi kendi yerinde. **Sonuç:**
+- [ ] Swadia'nın kartında (`factions/swadia.uw`) `king_title`/`banner` değiştir, yeni oyunda görün. **Sonuç:**
+
+## Kendi resmin, şehrin ve yoldaşın (2026-12-22)
+
+Aynı projede (yeni `uw new` ile kurulmuş). `uw build`, sonra **yeni oyun**.
+
+- [ ] Klasöre bir `resim.png` koy, `game.uw` içinde `mainMenu := 'resim.png';` yaz: ana menünün arkasında senin resmin, düz ve doğru renkte. **Sonuç:**
+- [ ] `sehir.uw`: `town MyTown; begin name := 'My Town'; owner := Swadia; initialCoordinates := (-60, 20); end;` Haritada çıkıyor, içine girilip sokakta yürünüyor, dükkânlar açılıyor. **Sonuç:**
+- [ ] `ayse.uw`: `companion Ayse; begin name := 'Ayse'; pluralName := 'Ayse'; home := Praven; townWithContacts := Suno; intro := 'Merhaba yolcu.'; end;` Bir handa çıkıyor ve bu sözle karşılıyor; Borcha hâlâ kendi sözlerini söylüyor. **Sonuç:**
+- [ ] `lord.uw`: `lord Demir; begin name := 'Lord Demir'; pluralName := 'Demir'; faction := Swadia; renown := 700; spouse := LadyElif; end;` ve `lady LadyElif; begin name := 'Lady Elif'; pluralName := 'Elif'; faction := Swadia; spouse := Demir; end;` Notes'ta Lord Demir Swadia'da, eşi Lady Elif; haritada ordusuyla dolaşıyor. **Sonuç:**
+- [ ] Zed'de projeyi aç: `begin`/`end` renkli, `'yazı'` yeşil, soldaki liste kartları gösteriyor (eklentiyi yeniden kurman gerekir). **Sonuç:**
+
 ## `uw new` projesi oyunda (2026-12-20)
 
-Hazırlık (bir kez): yeni bir terminal aç, `uw --version` yaz: `uw 0.4.0` demeli. Masaüstünde `uw new deneme4`, sonra `cd deneme4`. Aşağıdaki değişikliklerin hepsini yapıp **tek `uw build`** ile dene; oyunda Launcher'dan `deneme4` → Yeni Oyun.
+Hazırlık (bir kez): yeni bir terminal aç, `uw --version` yaz: `uw 0.4.0` demeli. Masaüstünde `uw new denemepro`, sonra `cd deneme4`. Aşağıdaki değişikliklerin hepsini yapıp **tek `uw build`** ile dene; oyunda Launcher'dan `denemepro` → Yeni Oyun.
 
-- [ ] Hiç değişiklik yapmadan `uw build`: oyun açılıyor, haritaya geçiyor, kırmızı hata yok. **Sonuç:**
-- [ ] Ekrandaki yer: `presentations/budget_report.uw` 12. satırda `ui(overlay).position = (260, 650)` → `(500, 650)`. Oyunda haritada Reports → "View weekly budget report.": yalnız başlık sağa kaymalı. **Sonuç:**
-- [ ] Değişmemiş savaş: haydutlarla bir savaşa gir, askerlere "beni takip et" ve "yerini koru" de; eskisi gibi olmalı (konumlar artık adla yazılıyor). **Sonuç:**
-- [ ] Kendi askerin ve krallığın: `mine.uw` diye bir dosya aç, `faction my_land { name "My Land" coherence 0.9 }` ve `troop my_captain { name "My Captain" faction my_land }` yaz (her alan kendi satırında); `parties/towns/praven.uw` içinde `owner my_land`, `lord my_captain`. Yeni oyunda Praven'in sahibi "My Land" görünmeli. **Sonuç:**
-- [ ] Yeni yazıyla (sürüm 3) bir karşılama: `talks/ramun.uw` ilk `say` satırını değiştir, `uw build`, oyunda köle tüccarı Ramun'la konuş.
-- [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ).
-- [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı).
+- [ ] Hiç değişiklik yapmadan `uw build`: oyun açılıyor, haritaya geçiyor, kırmızı hata yok. **Sonuç: hata yok**
+- [ ] Ekrandaki yer: `presentations/budget_report.uw` 12. satırda `ui(overlay).position = (260, 650)` → `(500, 650)`. Oyunda haritada Reports → "View weekly budget report.": yalnız başlık sağa kaymalı. **Sonuç: aynıydı**
+- [ ] Değişmemiş savaş: haydutlarla bir savaşa gir, askerlere "beni takip et" ve "yerini koru" de; eskisi gibi olmalı (konumlar artık adla yazılıyor). **Sonuç: çalıştılar hata vermediler yani vanilladakinin aynısı yani**
+- [ ] Kendi askerin ve krallığın: `mine.uw` diye bir dosya aç, `faction my_land { name "My Land" coherence 0.9 }` ve `troop my_captain { name "My Captain" faction my_land }` yaz (her alan kendi satırında); `parties/towns/praven.uw` içinde `owner my_land`, `lord my_captain`. Yeni oyunda Praven'in sahibi "My Land" görünmeli. **Sonuç: owner yapmayı unuttum ama factionslar ve karakterler menusunde gozukmuyodular, ve hala çok eksiğiz abi factionsta ya da my captainin yuzunu veya factionsta arkadaki ikonu filan seçemiyoruz!!**
+- [ ] Yeni yazıyla (sürüm 3) bir karşılama: `talks/ramun.uw` ilk `say` satırını değiştir, `uw build`, oyunda köle tüccarı Ramun'la konuş. sonuç: yapmayı unuttum amg
+- [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ). sonuç: çalıştı
+- [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı). sonuç: uw 0.1.0 filan dyo hala zed
 
 ## Studio Araç Merkezi — araçları 1.174 ile tek tek dene (2026-12-19, A0)
 Studio > Araçlar. Her araç için: kur, "Aç", bir UW modunun `Modules/<mod>` klasörünü göster; açılıyor mu, dosyayı okuyor mu, kaydedince oyun açılıyor mu. Sonuç `catalog.json` `tested_1174` alanına (`works` / `workaround` / `broken`). OpenBRF Redux kurulu (`%LOCALAPPDATA%\UW\tools\openbrf`), henüz açılmadı. Morgh resmî olarak ≤1.143, Thorgrim 2008: en riskliler.

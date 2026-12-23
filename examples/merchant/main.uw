@@ -40,3 +40,7 @@ on menu.start_phase_2.enter {
         screen.map()
     }
 }
+
+
+var ziyaret = 0
+var gunler: list[4]
