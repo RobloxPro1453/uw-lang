@@ -1,8 +1,13 @@
 //! `uw test [folder]`: a robot plays the project by itself and says what it broke.
 //!
-//! It walks through every menu, choice, line of talk and place it can get to, and lets days pass. The game the
-//! project stands on is walked the same way: what goes wrong there too is not the modder's doing and is left out.
-//! Everything found comes with the file and line it is written in, and the commands of `uw play` that lead there.
+//! It walks through every menu, choice, line of talk and place it can get to, and lets days pass. Then it plays what is
+//! the modder's own once more (`tour.rs`): fights, quests, screens, timers. The game the project stands on is walked
+//! the same way: what goes wrong there too is not the modder's doing and is left out. Everything found comes with the
+//! file and line it is written in, and the commands of `uw play` that lead there. Last it says which blocks of the
+//! modder's it reached (`blocks.rs`), and names the others.
+//!
+//! How long it plays is counted in work (operations run), not in seconds: the same mod is played the same way on every
+//! computer, and always comes to an end.
 //!
 //! `*.play` files in the project are the modder's own tests: lists of the same commands, with `expect` lines.
 
@@ -13,10 +18,11 @@ use uw_sim::watch::Watch;
 
 use super::*;
 
-const USAGE: &str = "usage: uw test [folder] [--days <n>] [--steps <n>] [--seconds <n>] [--seed <n>] [--all] [--atlas <atlas.json>]
+const USAGE: &str = "usage: uw test [folder] [--days <n>] [--steps <n>] [--longer <n>] [--seconds <n>] [--seed <n>] [--all] [--atlas <atlas.json>]
   --days <n>    how many days pass on the map (30)
   --steps <n>   how many choices the robot may make (20000)
-  --seconds <n> how long it may play (120)
+  --longer <n>  plays that many times as much, or a part of it: 0.5 (1)
+  --seconds <n> stops after that time, wherever it is; without it the same mod is played the same way each time
   --all         also what goes wrong in records you did not touch, and every place the robot did not reach";
 
 /// How often the same choice is made, each time it is met in another place.
@@ -32,22 +38,29 @@ const LIVES: usize = 6_000;
 const DULL: usize = 2_000;
 /// Commands of one life before the robot goes back to a place it knows.
 const LIFE: usize = 25;
-/// Time for making the way to one problem shorter.
-const SHORTEN: Duration = Duration::from_secs(10);
-/// How long the robot plays when nobody says, in seconds, and the parts of that (in hundredths) after which it goes
-/// from one way of looking to the next, so that each gets its turn.
-const SECONDS: usize = 120;
-const EXPLORED: u32 = 45;
-const DOORS: u32 = 55;
-const LIVED: u32 = 65;
-/// The rest is for shortening the ways, and for trying what was found in the game without the mod.
-const DAYS: u32 = 78;
+/// How much the robot does when nobody says: operations of the simulator, and what other work is worth in them. The
+/// parts of that (in hundredths) after which it goes from one way of looking to the next, so that each gets its turn;
+/// what one does not need is left for the next.
+const WORK: u64 = 2_000_000_000;
+const EXPLORED: u32 = 25;
+const DOORS: u32 = 30;
+const LIVED: u32 = 45;
+pub(super) const FOUGHT: u32 = 52;
+pub(super) const QUESTED: u32 = 66;
+pub(super) const SCREENED: u32 = 68;
+pub(super) const SEASONED: u32 = 78;
+/// The rest is for shortening the ways.
+const PASSED: u32 = 88;
+/// What a typed command costs besides the operations it runs: a copy of the game is made for most of them.
+const COMMAND: u64 = 5_000;
+/// The part of the work (one of so many) that may go into making the way to one problem shorter.
+const SHORTEN: u64 = 100;
 /// How often it says how far it is.
 const WORD: Duration = Duration::from_secs(10);
 
 /// One thing that went wrong.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-struct Find {
+pub(super) struct Find {
     message: String,
     /// The record that began, then every script called from there.
     path: Vec<String>,
@@ -67,11 +80,11 @@ enum End {
 }
 
 /// An operation -> the ways it was run ([`uw_sim::host::Missed`]).
-type Ways = BTreeMap<String, BTreeSet<Vec<String>>>;
+pub(super) type Ways = BTreeMap<String, BTreeSet<Vec<String>>>;
 
 /// What one walk through a module brought back.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-struct Walk {
+pub(super) struct Walk {
     /// As `missed`, for what works on a rough model.
     #[serde(default)]
     rough: Ways,
@@ -81,20 +94,33 @@ struct Walk {
     /// By [`key`].
     finds: BTreeMap<String, Find>,
     /// `mnu_camp option rest`
-    picked: BTreeSet<String>,
-    ran: BTreeSet<String>,
+    pub(super) picked: BTreeSet<String>,
+    pub(super) ran: BTreeSet<String>,
+    /// Triggers that ran to their end, scenes entered, screens shown and what was used on them ([`Robot::marks`]), and
+    /// what became of quests: `quest carry_letter fails`.
+    #[serde(default)]
+    pub(super) did: BTreeSet<String>,
+    /// Everything on the own screens that can be used, by the name it has in `did`.
+    #[serde(default)]
+    pub(super) marks: Vec<String>,
+    /// Quests the robot began by their name, because nothing led to them.
+    #[serde(default)]
+    pub(super) forced: BTreeSet<String>,
+    /// Quests that had an end of their time.
+    #[serde(default)]
+    pub(super) dated: BTreeSet<String>,
     /// Lines of talk by [`talk_key`](uw_decomp::project::load::talk_key).
-    said: BTreeSet<String>,
+    pub(super) said: BTreeSet<String>,
     heavy: BTreeMap<String, usize>,
     /// Operations whose effect the simulator does not have, and the ways they were run.
     missed: uw_sim::host::Missed,
-    /// Menus the robot opened by their name, because nothing led to them.
-    doors: BTreeSet<String>,
+    /// Menus and screens the robot opened by their name, because nothing led to them.
+    pub(super) doors: BTreeSet<String>,
     days: i64,
     parties: (usize, usize),
-    steps: usize,
+    pub(super) steps: usize,
     /// It had to stop before it was through.
-    cut: bool,
+    pub(super) cut: bool,
 }
 
 /// The number of a line of talk moves when another one comes in front of it.
@@ -110,36 +136,51 @@ fn key(record: &str, message: &str) -> String {
 }
 
 /// A choice: a menu's option, an answer, or the end of a scene.
-type Edge = (u8, usize, usize);
+pub(super) type Edge = (u8, usize, usize);
 
-struct Robot {
-    play: Play,
-    steps: Vec<String>,
-    walk: Walk,
-    taken: HashMap<Edge, usize>,
+/// A moment of a game, the way to it, how often it was gone on from, and what of the modder's was chosen on the way.
+pub(super) type Kept = (State, Vec<String>, usize, BTreeSet<Edge>);
+
+pub(super) struct Robot {
+    pub(super) play: Play,
+    pub(super) steps: Vec<String>,
+    pub(super) walk: Walk,
+    pub(super) own: tour::Own,
+    /// What notes which operations ran.
+    pub(super) watch: Arc<Watch>,
+    /// Variables put into the own screens, which tell what was used on them: the variable, and its name in `did`.
+    pub(super) marks: Vec<(String, String)>,
+    pub(super) taken: HashMap<Edge, usize>,
     /// Menu -> the menus its choices lead to; `None` is out of it.
     ways: BTreeMap<usize, BTreeSet<Option<usize>>>,
     /// Menus with a choice that was not made to its end.
     open: BTreeSet<usize>,
     /// How each menu was first come to.
     first: BTreeMap<usize, Vec<String>>,
-    depth: usize,
-    most: usize,
+    pub(super) depth: usize,
+    pub(super) most: usize,
     /// The first look around has less time than the doors after it.
-    until_doors: bool,
+    pub(super) until_doors: bool,
+    /// How much it may do.
+    work: u64,
     begun: Instant,
-    limit: Duration,
+    limit: Option<Duration>,
     /// When it last said how far it is; `None` keeps it silent.
     word: Option<Instant>,
 }
 
 impl Robot {
-    /// Is this part (in hundredths) of the time gone?
-    fn late(&self, part: u32) -> bool {
-        self.begun.elapsed() >= self.limit * part / 100
+    /// Is this part (in hundredths) of the work done?
+    pub(super) fn late(&self, part: u32) -> bool {
+        self.done() >= self.work / 100 * u64::from(part) || self.limit.is_some_and(|limit| self.begun.elapsed() >= limit * part / 100)
     }
 
-    fn not_reached(&mut self, what: &str) {
+    /// The work so far.
+    pub(super) fn done(&self) -> u64 {
+        self.play.log.as_ref().map_or(0, |log| log.work)
+    }
+
+    pub(super) fn not_reached(&mut self, what: &str) {
         self.walk.cut = true;
         if !self.walk.late.iter().any(|said| said == what) {
             self.walk.late.push(what.to_owned());
@@ -147,9 +188,10 @@ impl Robot {
     }
 
     /// Types one command and writes down what went wrong with it.
-    fn act(&mut self, command: &str) {
+    pub(super) fn act(&mut self, command: &str) {
         self.steps.push(command.to_owned());
         self.walk.steps += 1;
+        self.play.toil(COMMAND);
         // a command that cannot be done is the robot's mistake, not the module's
         let _ = self.play.command(command.split("   ").next().unwrap_or(command));
         self.look();
@@ -159,7 +201,7 @@ impl Robot {
     fn how_far(&mut self) {
         if self.word.is_some_and(|last| last.elapsed() >= WORD) {
             self.word = Some(Instant::now());
-            eprintln!("  ... {:.0} of at most {} s: {} things tried", self.begun.elapsed().as_secs_f64(), self.limit.as_secs(), self.walk.steps);
+            eprintln!("  ... {} % done: {} things tried", (self.done() * 100 / self.work.max(1)).min(100), self.walk.steps);
         }
     }
 
@@ -184,6 +226,7 @@ impl Robot {
         for problem in problems {
             self.find(problem.record, problem.message, problem.path, End::Found);
         }
+        self.notice();
     }
 
     fn find(&mut self, record: String, message: String, path: Vec<String>, end: End) {
@@ -199,7 +242,7 @@ impl Robot {
     }
 
     /// What can be done now: the choice, the command that does it, and what it says.
-    fn choices(&self) -> Vec<(Edge, String)> {
+    pub(super) fn choices(&self) -> Vec<(Edge, String)> {
         let said = |n: usize, text: &str| {
             let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect();
             format!("{}   # {text}", n + 1)
@@ -217,10 +260,27 @@ impl Robot {
             }
             Screen::Drawn { parts, .. } => {
                 let id = self.play.now.vm.current_presentation.map_or(0, |id| id as usize);
-                let mut all: Vec<_> = parts.iter().enumerate().map(|(n, part)| ((3, id, n), said(n, &part.said))).collect();
+                let mut all: Vec<_> = parts.iter().enumerate().flat_map(|(n, part)| self.uses(n, part).into_iter().enumerate().map(move |(way, command)| ((3, id, n * 4 + way), command))).collect();
+                all.push(((3, id, usize::MAX - 1), "wait 5 seconds".to_owned()));
                 all.push(((3, id, usize::MAX), "leave".to_owned()));
                 all
             }
+        }
+    }
+
+    /// What can be done with a part of a screen: a click, or the least, the most and something between.
+    fn uses(&self, n: usize, part: &drawn::Part) -> Vec<String> {
+        let words: String = part.said.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect();
+        match self.play.now.vm.overlay(part.id) {
+            Some(one) if matches!(one.kind.as_str(), "slider" | "number_box") => {
+                let (least, most) = one.boundaries;
+                let most = (most - i64::from(one.kind == "number_box")).max(least);
+                let mut values = vec![most, least, least + (most - least) / 2];
+                values.dedup();
+                values.into_iter().map(|value| format!("put {} {value}", n + 1)).collect()
+            }
+            Some(one) if matches!(one.kind.as_str(), "text_box" | "simple_text_box") => vec![format!("put {} Some words", n + 1)],
+            _ => vec![format!("{}   # {words}", n + 1)],
         }
     }
 
@@ -241,15 +301,12 @@ impl Robot {
     /// said or agreed on elsewhere. Each time something of the modder's is met for the first time the game is kept,
     /// and later lives begin there. `lines` holds the places of the modder's lines of talk.
     /// `scripts`: the modder's own `*.play` files; what they reach is a place to go on from.
-    fn lives(&mut self, mine: &Mine, lines: &BTreeSet<usize>, seed: u64, settled: &State, way: &[String], scripts: &[String], new_game: &State) {
+    fn lives(&mut self, mine: &Mine, lines: &BTreeSet<usize>, seed: u64, settled: &State, way: &[String], scripts: &[String], new_game: &State) -> Vec<Kept> {
         self.play.now = settled.clone();
         self.steps = way.to_vec();
         self.act(&format!("set gold {RICH}"));
         let everywhere = self.beginnings(mine);
         let known: BTreeSet<i64> = self.play.now.vm.parties.iter().copied().collect();
-        if everywhere.is_empty() || (mine.options.is_empty() && lines.is_empty()) {
-            return;
-        }
         let mut dice = seed | 1;
         let mut roll = move |sides: usize| {
             // xorshift64*
@@ -258,8 +315,8 @@ impl Robot {
             dice ^= dice >> 27;
             (dice.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33) as usize % sides.max(1)
         };
-        // the game, the way to it, how often a life began there, and what of the modder's was chosen on the way
-        let mut kept = vec![(self.play.now.clone(), self.steps.clone(), 0_usize, BTreeSet::<Edge>::new())];
+        let mut kept: Vec<Kept> = vec![(self.play.now.clone(), self.steps.clone(), 0, BTreeSet::new())];
+        let towns: Vec<String> = everywhere.iter().filter_map(|command| command.strip_prefix("go ").filter(|_| command.contains("town") || !command.contains('#'))).map(|place| format!("ride {place}")).take(20).collect();
         let mut many: BTreeMap<usize, usize> = BTreeMap::new();
         for script in scripts {
             self.play.now = new_game.clone();
@@ -274,6 +331,9 @@ impl Robot {
             }
             kept.push((self.play.now.clone(), self.steps.clone(), 0, BTreeSet::new()));
         }
+        if everywhere.is_empty() || (mine.options.is_empty() && lines.is_empty()) {
+            return kept;
+        }
         // where something of the modder's could be chosen
         let mut good: Vec<String> = Vec::new();
         let mut made: HashMap<Edge, usize> = HashMap::new();
@@ -281,7 +341,8 @@ impl Robot {
         let (mut typed, mut dull) = (0, 0);
         while typed < LIVES && dull < DULL {
             if self.late(LIVED) {
-                return self.not_reached(if typed == 0 { "living on with what was bought, said or agreed on before" } else { "some of living on with what was bought, said or agreed on before" });
+                self.not_reached(if typed == 0 { "living on with what was bought, said or agreed on before" } else { "some of living on with what was bought, said or agreed on before" });
+                break;
             }
             // mostly where the most was done already; else any
             let far = (0..kept.len()).max_by_key(|at| (kept[*at].3.len() * 100 / (3 + kept[*at].2), *at)).unwrap_or_default();
@@ -313,14 +374,18 @@ impl Robot {
                         self.home();
                         continue;
                     }
-                    came = match roll(10) {
-                        0 => "wait 1 days".to_owned(),
+                    let chats = self.chats();
+                    came = match roll(40) {
+                        0..=2 => "wait 1 days".to_owned(),
+                        // this costs hours of the map, so it is rare
+                        6 if !towns.is_empty() => towns[roll(towns.len())].clone(),
+                        7..=11 if !chats.is_empty() => chats[roll(chats.len())].clone(),
                         // a party that came to be since: the modder's own may be among them
-                        1 => match self.play.now.vm.parties.iter().copied().filter(|id| !known.contains(id)).collect::<Vec<_>>() {
-                            new if new.is_empty() => "wait 1 days".to_owned(),
+                        3..=5 => match self.play.now.vm.parties.iter().copied().filter(|id| !known.contains(id)).collect::<Vec<_>>() {
+                            new if new.is_empty() => everywhere[roll(everywhere.len())].clone(),
                             new => format!("go {}", new[roll(new.len())]),
                         },
-                        2..=6 if !good.is_empty() => good[roll(good.len())].clone(),
+                        12..=31 if !good.is_empty() => good[roll(good.len())].clone(),
                         _ => everywhere[roll(everywhere.len())].clone(),
                     };
                     self.act(&came.clone());
@@ -358,10 +423,19 @@ impl Robot {
                 }
             }
         }
+        kept
+    }
+
+    /// Those who ride with the player and have something of their own to say on the way: the party window opens it.
+    fn chats(&self) -> Vec<String> {
+        let speaks: BTreeSet<i64> = self.play.world.lines.iter().filter(|line| line.state == "member_chat" && line.partner & PARTY_TPL == 0 && line.partner & 0xfff != ANYONE).map(|line| (line.partner & 0xfff) as i64).collect();
+        let names = self.play.world.names.get("troops");
+        let with = self.play.now.vm.party_member_stacks.get(&0).into_iter().flatten().filter(|stack| stack.count > 0 && speaks.contains(&stack.troop));
+        with.filter_map(|stack| Some(format!("talk {} from member_chat", self.play.world.typed(names?.get(stack.troop as usize)?)))).collect()
     }
 
     /// Makes every choice there is from here, and every one behind it.
-    fn explore(&mut self, depth: usize) {
+    pub(super) fn explore(&mut self, depth: usize) {
         let choices = self.choices();
         let here = self.menu();
         if let Some(id) = here {
@@ -436,7 +510,7 @@ impl Robot {
     }
 
     /// Gets back to the map by the last choice of each screen, which is most often the way out.
-    fn home(&mut self) {
+    pub(super) fn home(&mut self) {
         for _ in 0..30 {
             match self.play.now.screen {
                 Screen::Map => return,
@@ -497,11 +571,11 @@ impl Robot {
     fn shorten(&mut self, find: &Find, name: &str, settled: &State, start: &[String]) -> Vec<String> {
         let Some(mut way) = find.steps.strip_prefix(start).map(<[String]>::to_vec) else { return find.steps.clone() };
         let mut tries = 0;
-        let begun = Instant::now();
+        let enough = self.done() + self.work / SHORTEN;
         // where only the place counts, any step can go; else the last one is where it happens
         let last = usize::from(!matches!(find.end, End::At(_)));
         let mut length = way.len().saturating_sub(last);
-        while length > 0 && tries < 150 && begun.elapsed() < SHORTEN && !self.late(85) {
+        while length > 0 && tries < 150 && self.done() < enough && !self.late(100) {
             let at = (0..=way.len() - last - length).find(|at| {
                 tries += 1;
                 let shorter: Vec<String> = way[..*at].iter().chain(&way[at + length..]).cloned().collect();
@@ -568,12 +642,16 @@ impl Robot {
             self.steps.clone_from(&way);
             self.play.now = there.clone();
         }
+        // a way that is found later still counts
+        if let Some(log) = &mut self.play.log {
+            log.did.retain(|what| !self.walk.doors.contains(what));
+        }
     }
 
     fn days(&mut self, days: i64) {
         self.walk.parties.0 = self.play.now.vm.parties.len();
         while self.walk.days < days {
-            if self.late(DAYS) {
+            if self.late(PASSED) {
                 self.not_reached(&format!("the days after day {} of {days}", self.walk.days));
                 break;
             }
@@ -600,9 +678,9 @@ impl Robot {
 pub(super) struct Mine {
     pub(super) records: BTreeSet<String>,
     /// Lines of talk, by what they say.
-    lines: BTreeSet<String>,
+    pub(super) lines: BTreeSet<String>,
     /// `mnu_camp option rest`, the new ones only.
-    options: BTreeSet<String>,
+    pub(super) options: BTreeSet<String>,
 }
 
 impl Mine {
@@ -657,6 +735,7 @@ fn full(table: &str, id: &str) -> String {
         "menus" => format!("mnu_{}", identifier(id)),
         "scripts" => format!("script_{}", identifier(id)),
         "mission_templates" => format!("mt_{}", identifier(id)),
+        "presentations" => format!("prsnt_{}", identifier(id)),
         _ => id.to_owned(),
     }
 }
@@ -692,11 +771,11 @@ fn alike(block: &str) -> String {
 }
 
 /// How a record of a problem is called and where it is written.
-struct Names<'a> {
-    atlas: &'a Atlas,
-    tables: &'a Tables,
+pub(super) struct Names<'a> {
+    pub(super) atlas: &'a Atlas,
+    pub(super) tables: &'a Tables,
     /// `menus camp option rest` -> `menus/camp.uw: line 40`
-    places: HashMap<String, &'a str>,
+    pub(super) places: HashMap<String, &'a str>,
 }
 
 impl<'a> Names<'a> {
@@ -717,12 +796,12 @@ impl<'a> Names<'a> {
             let at: usize = record.split(' ').nth(words - 1)?.parse().ok()?;
             return Some((table.to_owned(), self.tables.records.get(table)?.get(at)?.to_string()));
         }
-        let (table, prefix) = [("menus", "mnu_"), ("scripts", "script_"), ("mission_templates", "mt_")].into_iter().find(|(_, prefix)| first.starts_with(prefix))?;
+        let (table, prefix) = [("menus", "mnu_"), ("scripts", "script_"), ("mission_templates", "mt_"), ("presentations", "prsnt_")].into_iter().find(|(_, prefix)| first.starts_with(prefix))?;
         Some((table.to_owned(), first[prefix.len()..].to_owned()))
     }
 
     /// `menus/camp.uw: line 40`
-    fn place(&self, record: &str) -> Option<String> {
+    pub(super) fn place(&self, record: &str) -> Option<String> {
         let (table, id) = self.key(record)?;
         // a choice may be written elsewhere than its menu: `extend menu Camp`
         let own = record.split_once(" option ").and_then(|(_, option)| self.places.get(&format!("menus {id} option {option}")));
@@ -730,7 +809,7 @@ impl<'a> Names<'a> {
     }
 
     /// `menu camp, choice rest`
-    fn call(&self, record: &str) -> String {
+    pub(super) fn call(&self, record: &str) -> String {
         let name = |id: &str| self.atlas.game_name(id).map(str::to_owned);
         if let Some((menu, option)) = record.split_once(" option ") {
             return format!("menu {}, choice {option}", name(menu).unwrap_or_else(|| menu.trim_start_matches("mnu_").to_owned()));
@@ -767,8 +846,8 @@ fn plainly(message: &str) -> String {
     format!("`{said}`{rest}")
 }
 
-/// A robot at the first moment of a new game, and what notes which operations ran.
-fn start(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> (Robot, Arc<Watch>) {
+/// A robot at the first moment of a new game.
+fn start(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Robot {
     let (mut world, mut vm) = load(atlas, records, args.seed, false);
     // a `.play` file calls the mod's own variables by name
     world.vars = names.map(|names| names.tables.vars.clone()).unwrap_or_default();
@@ -784,18 +863,22 @@ fn start(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine
     play.log = Some(Log::default());
     play.patience = 2;
     play.keep_drawn(Some(&mine.records));
-    let mut robot = Robot { play, steps: Vec::new(), walk: Walk::default(), taken: HashMap::new(), ways: BTreeMap::new(), open: BTreeSet::new(), first: BTreeMap::new(), depth: 0, most: args.steps, until_doors: true, begun: args.begun, limit: Duration::from_secs(args.seconds as u64), word: names.map(|_| Instant::now()) };
+    let own = names.map(|names| tour::Own::of(names.atlas, records, mine, &play)).unwrap_or_default();
+    let marks = if names.is_some() { tour::mark(&mut play) } else { Vec::new() };
+    let walk = Walk { marks: marks.iter().map(|(_, name)| name.clone()).collect(), ..Walk::default() };
+    let limit = args.seconds.map(|seconds| Duration::from_secs(seconds as u64));
+    let mut robot = Robot { play, steps: Vec::new(), walk, own, watch, marks, taken: HashMap::new(), ways: BTreeMap::new(), open: BTreeSet::new(), first: BTreeMap::new(), depth: 0, most: args.steps, until_doors: true, work: (WORK / 100).saturating_mul(args.longer), begun: args.begun, limit, word: names.map(|_| Instant::now()) };
     robot.play.listen();
     robot.play.call("game_start", &[]);
     robot.play.follow(None, false, 0);
     robot.look();
-    (robot, watch)
+    robot
 }
 
 /// What the robot found in a record of the game that the mod only adds to may be the game's own, met on a way it did
 /// not take without the mod. The same steps are gone in the game as it was: these are found there too.
 fn the_games_own(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, finds: &[(String, Find)]) -> Vec<String> {
-    let (mut robot, _) = start(atlas.clone(), records, args, &Mine::default(), None);
+    let mut robot = start(atlas.clone(), records, args, &Mine::default(), None);
     let (new_game, known) = (robot.play.now.clone(), robot.walk.finds.clone());
     let mut out = Vec::new();
     for (name, find) in finds {
@@ -821,7 +904,7 @@ fn the_games_own(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wa
 
 /// Walks through the whole module: once with a full purse, once with an empty one.
 fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine: &Mine, names: Option<&Names>) -> Walk {
-    let (mut robot, watch) = start(atlas, records, args, mine, names);
+    let mut robot = start(atlas, records, args, mine, names);
     let new_game = robot.play.now.clone();
     // a day later the lords have set out and the towns have their goods
     robot.home();
@@ -870,18 +953,24 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
         let dialogs = records.get("dialogs").map(Vec::as_slice).unwrap_or_default();
         let lines = (0..dialogs.len()).filter(|at| mine.lines.contains(&uw_decomp::project::load::talk_key(&dialogs[*at]))).collect();
         let scripts: Vec<String> = scripts(&args.dir).iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
-        robot.lives(mine, &lines, args.seed.unsigned_abs(), &settled, &way, &scripts, &new_game);
+        let kept = robot.lives(mine, &lines, args.seed.unsigned_abs(), &settled, &way, &scripts, &new_game);
+        robot.fights();
+        robot.quests(&kept);
+        robot.screens(&kept);
+        robot.seasons(kept, args.days);
     }
     robot.play.now = settled.clone();
     robot.days(args.days);
 
     let log = robot.play.log.take().unwrap_or_default();
+    // what runs from here on is no part of the walk, but it is work all the same
+    robot.play.log = Some(Log { work: log.work, ..Log::default() });
     let steps = robot.walk.steps;
     if let Some(names) = names {
         let own: Vec<(String, Find)> = robot.walk.finds.iter().filter(|(_, find)| mine.on(names, &find.path).is_some()).map(|(name, find)| (name.clone(), find.clone())).collect();
         for (name, find) in own.into_iter().take(40) {
             // a long way to a problem is still a way
-            if robot.late(85) {
+            if robot.late(100) {
                 break;
             }
             let way = robot.shorten(&find, &name, &settled, &way);
@@ -895,7 +984,8 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     let mut walk = robot.walk;
     walk.said = log.said.iter().filter_map(|at| lines.get(*at)).map(uw_decomp::project::load::talk_key).collect();
     walk.picked = log.picked;
-    walk.ran = watch.ran();
+    walk.did.extend(log.did);
+    walk.ran = robot.watch.ran();
     walk.ran.extend(log.records.keys().cloned());
     walk.ran.extend(robot.first.keys().map(|id| robot.play.world.menus[*id].name.clone()));
     walk.heavy = log.records.into_iter().map(|(record, steps)| (bare(&record), steps)).collect();
@@ -906,7 +996,9 @@ struct Wants {
     dir: PathBuf,
     days: i64,
     steps: usize,
-    seconds: usize,
+    /// In hundredths.
+    longer: u64,
+    seconds: Option<usize>,
     /// The time counts from here.
     begun: Instant,
     seed: i64,
@@ -915,7 +1007,7 @@ struct Wants {
 }
 
 fn parse(args: &[String]) -> Result<Wants, String> {
-    let mut wants = Wants { dir: PathBuf::from("."), days: 30, steps: 20_000, seconds: SECONDS, begun: Instant::now(), seed: 1, all: false, atlas: None };
+    let mut wants = Wants { dir: PathBuf::from("."), days: 30, steps: 20_000, longer: 100, seconds: None, begun: Instant::now(), seed: 1, all: false, atlas: None };
     let mut folder = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -924,7 +1016,8 @@ fn parse(args: &[String]) -> Result<Wants, String> {
         match arg.as_str() {
             "--days" => wants.days = number(value()?)?.into(),
             "--steps" => wants.steps = number(value()?)? as usize,
-            "--seconds" => wants.seconds = (number(value()?)? as usize).max(1),
+            "--longer" => wants.longer = value()?.parse::<f64>().ok().map(|times| (times * 100.0) as u64).filter(|part| *part > 0).ok_or("--longer needs a number above 0, like 2 or 0.5")?,
+            "--seconds" => wants.seconds = Some((number(value()?)? as usize).max(1)),
             "--seed" => wants.seed = number(value()?)?.into(),
             "--all" => wants.all = true,
             "--atlas" => wants.atlas = Some(value()?.into()),
@@ -989,15 +1082,18 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
         }
     }
-    let found = report(&names, &mine, &with, &without, &wants);
-    println!("\n{} choices in {} menus, {} lines of talk, {} days, {:.0} s.", with.picked.len(), with.picked.iter().filter_map(|option| option.split(' ').next()).collect::<BTreeSet<_>>().len(), with.said.len(), with.days, begun.elapsed().as_secs_f64());
+    let found = report(&names, &mine, &blocks::Texts::of(&wants.dir), &with, &without, &wants);
+    println!("\nIn all, the game's own among them: {} choices in {} menus, {} lines of talk, {} days, {:.0} s.", with.picked.len(), with.picked.iter().filter_map(|option| option.split(' ').next()).collect::<BTreeSet<_>>().len(), with.said.len(), with.days, begun.elapsed().as_secs_f64());
     if !with.late.is_empty() {
-        println!("Not reached in {} s: {}. --seconds {} gives the robot more time.", wants.seconds, with.late.join("; "), wants.seconds * 4);
+        println!("It stopped before it was through; left out: {}. --longer {} lets it play on.", with.late.join("; "), wants.longer as f64 / 25.0);
+        if wants.seconds.is_some() {
+            println!("With --seconds the clock stops it, so another time it may come further or less far.");
+        }
     } else if with.cut {
         println!("There was more to see: --steps {} lets the robot go on.", wants.steps * 4);
     }
-    println!("Not tried: 3D scenes (the robot only wins, loses and leaves them; a .play file can fight one through), how a screen looks, what is heard.");
-    println!("Parties rode, chased and fought by a rough model, not as the game does it.");
+    println!("Fights, riding and chases went by a rough model: that your blocks ran is proved, not that a fight is fair or hard.");
+    println!("Not tried, and not counted as good: {}.", blocks::never_played(&names, &mine).into_iter().chain(["how a scene and a screen look".to_owned(), "what is heard".to_owned()]).collect::<Vec<_>>().join(", "));
     if found + failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
@@ -1007,7 +1103,7 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
     let program = std::env::current_exe().and_then(std::fs::metadata).and_then(|about| about.modified()).ok();
     let mut mark = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&serde_json::to_string(records).unwrap_or_default(), &mut mark);
-    let stamp = format!("{:x} {} {} {} {program:?}", std::hash::Hasher::finish(&mark), wants.days, wants.steps, wants.seed);
+    let stamp = format!("{:x} {} {} {} {} {program:?}", std::hash::Hasher::finish(&mark), wants.days, wants.steps, wants.longer, wants.seed);
     if let Ok(text) = std::fs::read_to_string(&kept)
         && let Some((first, rest)) = text.split_once('\n')
         && first == stamp
@@ -1016,8 +1112,8 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
         return walk;
     }
     let walk = walk(atlas.clone(), records, wants, nothing, None);
-    // half a walk is not kept: another time there may be time for all of it
-    if !walk.late.is_empty() {
+    // what the clock cut off is not kept: another time there may be time for all of it
+    if !walk.late.is_empty() && wants.seconds.is_some() {
         return walk;
     }
     // only a speed-up, as in [`project`]
@@ -1119,7 +1215,7 @@ fn not_verified<'w>(names: &Names, mine: &Mine, with: &'w Ways, without: &Ways) 
 }
 
 /// Says what was found. How many of them are in what the modder wrote.
-fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants) -> usize {
+fn report(names: &Names, mine: &Mine, texts: &blocks::Texts, with: &Walk, without: &Walk, wants: &Wants) -> usize {
     // an operation the game itself gives such a thing can take it
     let used: BTreeSet<&str> = without.finds.values().map(|find| find.message.as_str()).filter(|message| message.contains(" is given ")).collect();
     let new = with.finds.iter().filter(|(key, find)| !without.finds.contains_key(*key) && !used.contains(find.message.as_str()));
@@ -1175,19 +1271,8 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
             println!("  {}, in {}", plainly(&format!("'{op}'")), records.iter().map(String::as_str).collect::<Vec<_>>().join(", "));
         }
     }
-    let tried = |all: usize, left: usize, what: &str| (all > 0).then(|| format!("{} of {all} {what}", all - left));
-    let runs = |record: &&String| record.starts_with("mnu_") || record.starts_with("script_");
-    let parts: Vec<String> = [
-        tried(mine.options.len(), mine.options.iter().filter(|option| !with.picked.contains(*option)).count(), "options"),
-        tried(mine.lines.len(), mine.lines.iter().filter(|line| !with.said.contains(*line)).count(), "lines of talk"),
-        tried(mine.records.iter().filter(runs).count(), mine.records.iter().filter(runs).filter(|record| !with.ran.contains(*record)).count(), "menus and procedures"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    if !parts.is_empty() {
-        println!("Of what you wrote or changed it reached {}.", parts.join(", "));
-    }
+    let all = blocks::blocks(names, mine, texts, with);
+    reached(&all);
 
     let (mut before, mut now) = (without.heavy.iter().collect::<Vec<_>>(), with.heavy.iter().collect::<Vec<_>>());
     before.sort_by_key(|(_, steps)| std::cmp::Reverse(**steps));
@@ -1201,26 +1286,50 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
         println!("The map fills up: {} parties after {} days, {} without your mod.", with.parties.1, with.days, without.parties.1);
     }
 
-    let mut unseen: Vec<String> = Vec::new();
-    unseen.extend(mine.options.iter().filter(|option| !with.picked.contains(*option)).map(|option| names.call(option)));
-    unseen.extend(mine.lines.iter().filter(|line| !with.said.contains(*line)).map(|line| {
-        let mut parts = line.splitn(3, '|');
-        let (state, _, words) = (parts.next(), parts.next(), parts.next().unwrap_or_default());
-        format!("talk at {}: \"{}\"", state.unwrap_or_default(), words.chars().take(60).collect::<String>())
-    }));
-    unseen.extend(mine.records.iter().filter(|record| with.doors.contains(*record)).map(|record| format!("{} (opened by its name all the same)", names.call(record))));
-    unseen.extend(mine.records.iter().filter(|record| (record.starts_with("mnu_") || record.starts_with("script_")) && !with.ran.contains(*record)).map(|record| names.call(record)));
-    if !unseen.is_empty() {
-        println!("\nYours, but the robot never got there (nothing leads to it, or its condition never held):");
-        let most = if wants.all { usize::MAX } else { 25 };
-        for what in unseen.iter().take(most) {
-            println!("  {what}");
-        }
-        if unseen.len() > most {
-            println!("  and {} more: `uw test --all` lists them", unseen.len() - most);
+    unreached(&all, wants.all);
+    own.len()
+}
+
+/// How many blocks of each kind there are, and how many of them the robot reached.
+fn reached(all: &[blocks::Block]) {
+    if all.is_empty() {
+        return;
+    }
+    println!("\nWhat you wrote, and how much of it the robot reached (your .play files help it on its way):");
+    for (kind, (what, means)) in blocks::KINDS.iter().enumerate() {
+        let of: Vec<_> = all.iter().filter(|block| block.kind == kind).collect();
+        if !of.is_empty() {
+            let line = format!("  {what:14} {:>3} of {:<4} {}", of.iter().filter(|block| block.reached).count(), of.len(), if means.is_empty() { String::new() } else { format!("({means})") });
+            println!("{}", line.trim_end());
         }
     }
-    own.len()
+    println!("Reached means that it ran, not that it does what you want: a .play file with `expect` lines tells that.");
+}
+
+/// Names what was not reached, each with its line.
+fn unreached(all: &[blocks::Block], every: bool) {
+    let mut left: Vec<_> = all.iter().filter(|block| !block.reached).collect();
+    if left.is_empty() {
+        return;
+    }
+    // file by file, from the top down
+    let line = |block: &blocks::Block| block.place.as_ref().and_then(|place| place.rsplit_once(": line ")).map(|(file, line)| (file.to_owned(), line.parse::<usize>().unwrap_or(0)));
+    left.sort_by_key(|block| (line(block).is_none(), line(block), block.kind));
+    println!("\nYours, but not reached (nothing led there, or its condition never held), so nothing is known of it:");
+    let most = if every { usize::MAX } else { 25 };
+    for block in left.iter().take(most) {
+        // what stands in that line tells more than any name; a part of something is told with it
+        let said = block.place.as_deref().and_then(blocks::line_at).filter(|said| !said.is_empty());
+        let what = match said {
+            Some(said) if [0, 1, 2, 6, 7].contains(&block.kind) => said,
+            Some(said) => format!("{} (`{said}`)", block.name),
+            None => block.name.clone(),
+        };
+        println!("  {}{what}{}", block.place.as_ref().map(|place| format!("{place}: ")).unwrap_or_default(), if block.why.is_empty() { String::new() } else { format!("\n      {}", block.why) });
+    }
+    if left.len() > most {
+        println!("  and {} more: `uw test --all` lists them", left.len() - most);
+    }
 }
 
 #[cfg(test)]
@@ -1230,7 +1339,7 @@ mod tests {
     use super::*;
 
     fn wants() -> Wants {
-        Wants { dir: PathBuf::from("."), days: 1, steps: 150, seconds: 600, begun: Instant::now(), seed: 1, all: false, atlas: None }
+        Wants { dir: PathBuf::from("."), days: 1, steps: 150, longer: 100, seconds: None, begun: Instant::now(), seed: 1, all: false, atlas: None }
     }
 
     #[test]
@@ -1269,8 +1378,9 @@ mod tests {
         assert!(before.finds.keys().all(|key| after.finds.contains_key(key)), "{:#?}", before.finds);
         // an operation that only writes itself down is no fault, and is not passed over in silence either
         assert_eq!(not_verified(&names, &mine, &after.missed, &before.missed).into_iter().map(|(op, records)| (op, records.len())).collect::<Vec<_>>(), [("troop_equip_items", 1)]);
-        assert_eq!(report(&names, &mine, &after, &before, &wants()), 4);
-        assert_eq!(report(&names, &Mine::default(), &before, &before, &wants()), 0);
+        let texts = blocks::Texts::of(Path::new("no such folder"));
+        assert_eq!(report(&names, &mine, &texts, &after, &before, &wants()), 4);
+        assert_eq!(report(&names, &Mine::default(), &texts, &before, &before, &wants()), 0);
     }
 
     #[test]

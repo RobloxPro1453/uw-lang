@@ -589,6 +589,30 @@ expect text "The whole of Suno"
 | `expect option "…"`, `expect no option "…"` | ne seçilebiliyor |
 | `expect menu = Ad` | neredesin |
 
+Sonra robot kendi başına oynar. Her seçimi yapar, her konuşmaya cevap verir, ekranlarındaki her şeyi kullanır,
+görevlerinde sordukları tuşlarla dövüşür, işlerini başlatıp bitirir, günleri geçirir. En sonunda sayar:
+
+```
+  mill.uw: line 48
+    what happens every 24 hours: something is divided by zero
+    to see it, in `uw play`:
+      menu camp
+      2   # Borrow 100 denars.
+      wait 1 days
+
+What you wrote, and how much of it the robot reached:
+  options          3 of 4
+  quests           3 of 3
+  timers           1 of 1
+
+Yours, but not reached (nothing led there, or its condition never held), so nothing is known of it:
+  mill.uw: line 32: option NeverThere 'Nobody sees this.' when owed = 7 do
+```
+
+"Reached" o kodun çalıştığını söyler, istediğini yaptığını değil: onu yalnız `expect` satırları gösterir. Robotun
+ulaşamadığı yere sen bir `.play` dosyasıyla ulaşabilirsin. Her seferinde aynı biçimde oynar; `uw test --longer 3` üç kat
+uzun oynatır.
+
 `uw test`in *Not verified* altında saydıkları oyunun dışında bir şey yapmaz: onlara oyunun içinde bak.
 
 ## Bütün örnekler

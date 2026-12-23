@@ -29,10 +29,12 @@ use uw_sim::host::{takes_string, Host, PartyTemplate};
 use uw_sim::{Arg, Op, PartyStack, Pos, SlotSpace, Vm};
 
 pub mod balance;
+mod blocks;
 mod drawn;
 mod fight;
 mod map;
 pub mod robot;
+mod tour;
 
 const USAGE: &str = "usage: uw play [folder] [--script <file>] [--seed <n>] [--strict] [--atlas <atlas.json>]";
 
@@ -212,6 +214,10 @@ struct Log {
     said: BTreeSet<usize>,
     /// Choices of menus that were made: `mnu_camp option rest`.
     picked: BTreeSet<String>,
+    /// Triggers that ran to their end, scenes entered and screens shown.
+    did: BTreeSet<String>,
+    /// How much was done: operations run, and what other work is worth in them.
+    work: u64,
 }
 
 fn text(value: Option<&Json>) -> String {
@@ -806,6 +812,7 @@ impl Play {
         };
         let steps = self.now.vm.steps;
         if let Some(log) = &mut self.log {
+            log.work += steps as u64 + 50;
             match log.records.get_mut(record) {
                 Some(most) => *most = steps.max(*most),
                 None => drop(log.records.insert(record.to_owned(), steps)),
@@ -813,6 +820,26 @@ impl Play {
         }
         self.news();
         held
+    }
+
+    /// Runs what a trigger does. One that was stopped by a condition at its beginning did nothing.
+    fn does(&mut self, trigger: &str, ops: &Block) {
+        if self.run(trigger, ops) {
+            self.did(trigger);
+        }
+    }
+
+    fn did(&mut self, what: &str) {
+        if let Some(log) = self.log.as_mut().filter(|log| !log.did.contains(what)) {
+            log.did.insert(what.to_owned());
+        }
+    }
+
+    /// Work that is no operation of a script, for who counts it.
+    fn toil(&mut self, work: u64) {
+        if let Some(log) = &mut self.log {
+            log.work += work;
+        }
     }
 
     /// A line of talk was said.
@@ -980,6 +1007,7 @@ impl Play {
         };
         self.listen();
         self.now.screen = Screen::Menu { id, options: Vec::new() };
+        self.did(&menu.name);
         self.run(&menu.name, &menu.opening);
         if !self.follow(None, false, depth) {
             self.show_menu();
@@ -1162,7 +1190,7 @@ impl Play {
         self.vm().v09.main_hero_fallen_flag = outcome == "lose";
         for trigger in mission.and_then(|id| world.missions.get(id)).into_iter().flat_map(|m| &m.triggers) {
             if trigger.condition.iter().any(|op| waits_for.contains(&op.name.as_str()) && !op.neg) && self.run(&trigger.name, &trigger.condition) {
-                self.run(&trigger.name, &trigger.consequence);
+                self.does(&trigger.name, &trigger.consequence);
             }
         }
         self.vm().v09.main_hero_fallen_flag = false;
@@ -1274,7 +1302,7 @@ impl Play {
 
     fn fire(&mut self, name: &str, ops: &Block) {
         self.listen();
-        self.run(name, ops);
+        self.does(name, ops);
         self.follow(None, true, 0);
     }
 
@@ -1304,7 +1332,7 @@ impl Play {
         self.listen();
         // ti_on_party_encounter (header_triggers.py)
         for trigger in world.triggers.iter().filter(|t| t.check == -6.0) {
-            self.run(&trigger.name, &trigger.consequence);
+            self.does(&trigger.name, &trigger.consequence);
         }
         // "called from the game engine whenever player party encounters another party" (module_scripts.py)
         self.call("game_event_party_encounter", &[party, -1]);
@@ -1334,7 +1362,7 @@ impl Play {
         if let Some(n) = word.strip_prefix("reg").and_then(|n| n.parse::<usize>().ok()).filter(|n| *n < 128) {
             return Ok(self.now.vm.regs[n]);
         }
-        let tables = ["troops", "parties", "factions", "quests", "items", "menus", "scenes", "strings", "party_templates", "skills"];
+        let tables = ["troops", "parties", "factions", "quests", "items", "menus", "scenes", "strings", "party_templates", "skills", "presentations"];
         self.world.find(word, &tables).map(|(_, id)| id)
     }
 

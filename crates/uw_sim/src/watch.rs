@@ -81,6 +81,11 @@ impl Watch {
     pub fn ran(&self) -> BTreeSet<String> {
         self.ran.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
+
+    /// Whether a script ran, by its name with `script_`.
+    pub fn has_run(&self, script: &str) -> bool {
+        self.ran.lock().unwrap_or_else(PoisonError::into_inner).contains(script)
+    }
 }
 
 /// Whether `parties` has `party`. They are in the order of their numbers most of the time, so it is mostly found at

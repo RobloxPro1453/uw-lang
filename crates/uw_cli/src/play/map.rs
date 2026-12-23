@@ -86,6 +86,8 @@ impl Play {
 
     /// An hour of riding; who caught the player, if anybody did.
     pub(super) fn ride(&mut self) -> Option<i64> {
+        // looking who is near whom
+        self.toil(100_000);
         let vm = &self.now.vm;
         let hours = vm.current_hours;
         let free = |party: &i64| !vm.party_attached_to.get(party).is_some_and(|to| *to >= 0) && !vm.v09.party_disabled.contains(party) && !self.is_static(*party);
