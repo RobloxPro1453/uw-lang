@@ -21,7 +21,7 @@ const MOST_FILES: usize = 400;
 
 /// The pieces that come with UW: name, what it is, its files.
 type Piece = (&'static str, &'static [(&'static str, &'static str)]);
-const OURS: [Piece; 10] = [
+const OURS: [Piece; 11] = [
     ("bank", &[("bank.uw", include_str!("../../../pieces/bank/bank.uw")), ("bank.play", include_str!("../../../pieces/bank/bank.play"))]),
     ("caravan", &[("caravan.uw", include_str!("../../../pieces/caravan/caravan.uw")), ("caravan.play", include_str!("../../../pieces/caravan/caravan.play"))]),
     ("challenge", &[("challenge.uw", include_str!("../../../pieces/challenge/challenge.uw")), ("challenge.play", include_str!("../../../pieces/challenge/challenge.play"))]),
@@ -31,6 +31,7 @@ const OURS: [Piece; 10] = [
     ("guildjob", &[("guildjob.uw", include_str!("../../../pieces/guildjob/guildjob.uw")), ("guildjob.play", include_str!("../../../pieces/guildjob/guildjob.play"))]),
     ("inn", &[("inn.uw", include_str!("../../../pieces/inn/inn.uw")), ("inn.play", include_str!("../../../pieces/inn/inn.play"))]),
     ("investor", &[("investor.uw", include_str!("../../../pieces/investor/investor.uw")), ("investor.play", include_str!("../../../pieces/investor/investor.play"))]),
+    ("ledger", &[("ledger.uw", include_str!("../../../pieces/ledger/ledger.uw")), ("ledger.play", include_str!("../../../pieces/ledger/ledger.play"))]),
     ("trainer", &[("trainer.uw", include_str!("../../../pieces/trainer/trainer.uw")), ("trainer.play", include_str!("../../../pieces/trainer/trainer.play"))]),
 ];
 

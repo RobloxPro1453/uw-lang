@@ -64,7 +64,11 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
     let text = whole.as_deref().unwrap_or(text);
     let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
     let mut out = text.to_owned();
-    let mut told = Vec::new();
+    // a sorted list on a screen keeps the values it is sorted by
+    let mut told: Vec<Told> = super::screens::orders(file, text)
+        .into_iter()
+        .map(|(name, line)| Told { file: file.to_path_buf(), line, of: None, name: snake(&name), is: "integer".into(), bounds: Some(("0".into(), (super::screens::SORTED - 1).to_string())) })
+        .collect();
     // where a variable begins with a value, and which
     let mut starts: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     if !text.lines().map(|line| line.trim_start().trim_start_matches('\u{feff}')).any(|line| begins(line, "record") || begins(line, "var")) {
