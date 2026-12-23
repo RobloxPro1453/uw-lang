@@ -25,6 +25,7 @@ pub mod fmt_str {
 mod str_fmt;
 pub mod bridge;
 pub mod dialog;
+pub mod fidelity;
 pub mod host;
 pub mod shared;
 pub mod watch;
@@ -1942,6 +1943,8 @@ pub struct V09State {
     pub own_troop_kill_count: i64,
     pub own_troop_wounded_count: i64,
     pub main_hero_fallen_flag: bool,
+    /// Damage a script dealt since the host last took it: `(deliverer, victim)`.
+    pub blows: Vec<(i64, i64)>,
     pub race_completed: bool,
     // Quest / encounter / notes / achievements
     pub notes: BTreeMap<(String, i64, i64), NoteRecord>,
@@ -2764,7 +2767,7 @@ impl Vm {
     /// Next deterministic random output (Knuth MMIX LCG, high bits): the
     /// sim's answer to the engine's unseeded stream — same seed, same
     /// sequence, every run. Engine-stream parity is NOT claimed.
-    pub(crate) fn next_rand_u64(&mut self) -> u64 {
+    pub fn next_rand_u64(&mut self) -> u64 {
         self.rng_state = self
             .rng_state
             .wrapping_mul(6364136223846793005)

@@ -26,6 +26,8 @@ pub enum Is {
     Flag,
     /// a `troop`, a `party` …
     Thing(String),
+    /// a text: the name of a troop of its own, the one text a saved game keeps
+    Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +53,7 @@ impl Field {
         match &self.is {
             Is::Number => "integer",
             Is::Flag => "boolean",
+            Is::Text => "text",
             Is::Thing(kind) => kind,
         }
     }
@@ -100,7 +103,9 @@ impl Native<'_> {
         let is = match told.is.as_str() {
             "integer" | "number" => Is::Number,
             "boolean" => Is::Flag,
-            "text" | "string" | "real" | "position" | "pos" => {
+            "text" | "string" if told.of.is_none() && told.bounds.is_none() => Is::Text,
+            "text" | "string" => return Err(format!("`{shown}` cannot hold texts: a saved game keeps a text only in a variable of the whole mod, `var {shown}: text;`")),
+            "real" | "position" | "pos" => {
                 return Err(format!("`{shown}` cannot hold a {}: a saved game keeps whole numbers, yes or no (`boolean`), and things (`Troop`, `Town` …)", told.is));
             }
             word => match type_meant(word) {
@@ -157,6 +162,11 @@ impl Native<'_> {
         }
         self.atlas.tables.values().flat_map(|table| &table.entries).any(|entry| any(&entry.value, name))
     }
+}
+
+/// The troop whose name a text of the mod is.
+pub fn text_holder(name: &str) -> String {
+    format!("uw_text_{name}")
 }
 
 /// `x + 1`: a thing as a field keeps it.
@@ -234,8 +244,11 @@ impl<'n> Block<'n, '_> {
         Ok(Cow::Owned(match line {
             Kind::Set(place, value) => match self.cell(place)? {
                 Some((cell, field)) => {
-                    let value = self.value(value)?;
+                    let mut value = self.value(value)?;
                     self.field_takes(field, &value)?;
+                    if field.is == Is::Text {
+                        value = self.in_a_text(value);
+                    }
                     Kind::Set(cell, if matches!(field.is, Is::Thing(_)) { kept(self.number(value)) } else { value })
                 }
                 None => Kind::Set(self.place_of(place)?, self.value(value)?),
@@ -312,6 +325,13 @@ impl<'n> Block<'n, '_> {
             _ => return Ok(None),
         };
         let Some((object, field)) = found else { return Ok(None) };
+        if field.is == Is::Text {
+            if at.is_some() {
+                return Err(format!("`{}` is one text, not a list", camel(&field.name, false)));
+            }
+            let troop = Expr::Dot(Box::new(Expr::Name("troop".into())), text_holder(&field.name));
+            return Ok(Some((Expr::Dot(Box::new(troop), "name".into()), field)));
+        }
         let shown = camel(&field.name, false);
         let slot = match (field.bounds, at) {
             (None, None) => Expr::Int(field.slot),
@@ -332,6 +352,26 @@ impl<'n> Block<'n, '_> {
         Ok(Some((Expr::Slot(Box::new(object), Box::new(slot)), field)))
     }
 
+    /// `message(Praven.name)` is `message('{Praven.name}')`: the game takes a text of a thing only from inside another.
+    fn in_a_text(&self, value: Expr) -> Expr {
+        fn written(expr: &Expr) -> Option<String> {
+            match expr {
+                Expr::Name(name) => Some(name.clone()),
+                Expr::Int(n) => Some(n.to_string()),
+                Expr::Dot(object, word) => Some(format!("{}.{word}", written(object)?)),
+                Expr::Call(callee, args) => {
+                    let args: Option<Vec<_>> = args.iter().map(|(label, arg)| label.is_none().then(|| written(arg)).flatten()).collect();
+                    Some(format!("{}({})", written(callee)?, args?.join(", ")))
+                }
+                _ => None,
+            }
+        }
+        if self.native.marks.is_none() || !matches!(value, Expr::Dot(..) | Expr::Call(..)) || !self.is_text(&value) {
+            return value;
+        }
+        written(&value).map_or(value, |inside| Expr::Text(format!("{{{inside}}}")))
+    }
+
     fn value(&self, expr: &Expr) -> Res<Expr> {
         if let Some((cell, field)) = self.cell(expr)? {
             return Ok(match &field.is {
@@ -350,7 +390,7 @@ impl<'n> Block<'n, '_> {
             },
             Expr::Slot(..) => self.place_of(expr)?,
             Expr::Call(callee, args) => {
-                let args: Vec<_> = args.iter().map(|(name, arg)| Ok((name.clone(), self.value(arg)?))).collect::<Res<_>>()?;
+                let args: Vec<_> = args.iter().map(|(name, arg)| Ok((name.clone(), self.in_a_text(self.value(arg)?)))).collect::<Res<_>>()?;
                 let callee = match &**callee {
                     Expr::Dot(object, word) => {
                         let object = boxed(object)?;
@@ -389,6 +429,40 @@ impl<'n> Block<'n, '_> {
         })
     }
 
+    /// `game.keyIsDown(key.leftShift)`, `key.held(key.leftShift)`: a key of the keyboard is asked `key.leftShift.isDown`.
+    /// `game.keyIsDown` is about what the player has bound (`gameKey.leave`), and would ask for another key.
+    fn key_asked(expr: &Expr) -> Option<Expr> {
+        let Expr::Call(callee, args) = expr else { return None };
+        let [(None, key)] = args.as_slice() else { return None };
+        let word = match &**callee {
+            Expr::Name(name) => name.strip_prefix("key.")?,
+            Expr::Dot(head, word) if matches!(&**head, Expr::Name(head) if head == "game" || head == "key") => word,
+            _ => return None,
+        };
+        let word = match word {
+            "key_is_down" | "is_down" | "held" | "down" => "is_down",
+            "key_clicked" | "clicked" | "pressed" => "clicked",
+            _ => return None,
+        };
+        matches!(key, Expr::Name(name) if name.starts_with("key.")).then(|| Expr::Dot(Box::new(key.clone()), word.to_owned()))
+    }
+
+    /// Can it only be asked (`Player.hasItem(Beef)`), and gives no value?
+    fn only_asked(&self, expr: &Expr) -> bool {
+        let (callee, given) = match expr {
+            Expr::Call(callee, args) => (&**callee, args.len()),
+            other => (other, 0),
+        };
+        let Expr::Dot(object, word) = callee else { return false };
+        let kind = self.kind(object);
+        let has = |role: Role| {
+            self.member_there(kind.as_deref(), word, role, given).is_ok()
+                || kind.as_deref() == Some("troop") && self.native.words.plain_word("player", word, role, given).is_some()
+                || matches!(&**object, Expr::Name(head) if self.native.words.plain_word(head, word, role, given).is_some())
+        };
+        has(Role::Test) && !has(Role::Get)
+    }
+
     fn asked(&self, cond: &Cond) -> Res<Cond> {
         let all = |parts: &[Cond]| parts.iter().map(|part| self.asked(part)).collect::<Res<Vec<_>>>();
         Ok(match cond {
@@ -396,6 +470,18 @@ impl<'n> Block<'n, '_> {
             Cond::Or(parts) => Cond::Or(all(parts)?),
             Cond::Not(inner) => Cond::Not(Box::new(self.asked(inner)?)),
             Cond::Compare(sign, left, right) => {
+                let truth = |value: &Expr| match value {
+                    Expr::Name(name) if name == "true" => Some(1),
+                    Expr::Name(name) if name == "false" => Some(0),
+                    value => self.fold(value),
+                };
+                // `Player.hasItem(Beef) = false`
+                if let (true, Some(n @ 0..=1)) = (matches!(*sign, "==" | "!="), truth(right))
+                    && (Self::key_asked(left).is_some() || self.only_asked(left))
+                {
+                    let test = self.asked(&Cond::Test(left.clone()))?;
+                    return Ok(if (n == 1) == (*sign == "==") { test } else { Cond::Not(Box::new(test)) });
+                }
                 let turned = match *sign {
                     "<" => ">",
                     ">" => "<",
@@ -411,7 +497,12 @@ impl<'n> Block<'n, '_> {
                         return Ok(Cond::Compare(sign, cell, other));
                     }
                 }
-                Cond::Compare(sign, self.value(left)?, self.value(right)?)
+                let (left, right) = (self.value(left)?, self.value(right)?);
+                let said = |value: &Expr| matches!(value, Expr::Text(_)) || self.is_text(value) || matches!(value, Expr::Name(name) if matches!(self.register(name), Some((super::super::Register::Text, _))));
+                if said(&left) || said(&right) {
+                    return Err("two texts cannot be compared: the game has no question for that. Keep a number or a thing beside the text and ask about it; on a screen, `choice` gives a number".to_owned());
+                }
+                Cond::Compare(sign, left, right)
             }
             Cond::In(value, Expr::List(items)) if self.cell(value)?.is_some() => {
                 let parts = items.iter().map(|item| self.asked(&Cond::Compare("==", value.clone(), item.clone()))).collect::<Res<Vec<_>>>()?;
@@ -421,10 +512,17 @@ impl<'n> Block<'n, '_> {
                 Cond::Or(parts)
             }
             Cond::In(value, range) => Cond::In(self.value(value)?, self.value(range)?),
+            Cond::Test(expr) if let Some(key) = Self::key_asked(expr) => Cond::Test(key),
             Cond::Test(expr) => match self.cell(expr)? {
                 Some((cell, Field { is: Is::Flag, .. })) => Cond::Compare("==", cell, Expr::Int(1)),
                 Some((cell, _)) => Cond::Compare("!=", cell, Expr::Int(0)),
-                None => Cond::Test(self.value(expr)?),
+                None => match self.value(expr)? {
+                    // what a function answers is what is asked; the kit's own `cf_…` scripts fail instead of answering
+                    Expr::Call(callee, args) if matches!(&*callee, Expr::Name(name) if !name.starts_with("cf_") && self.native.atlas.op(name).is_none() && self.native.script_params(name).is_some()) => {
+                        Cond::Compare("!=", Expr::Call(callee, args), Expr::Int(0))
+                    }
+                    value => Cond::Test(value),
+                },
             },
         })
     }
@@ -444,6 +542,12 @@ impl<'n> Block<'n, '_> {
             Is::Thing(kind) => format!("a {kind}"),
             Is::Number => "a number".to_owned(),
             Is::Flag => "yes or no".to_owned(),
+            Is::Text => {
+                return match self.plainly(value).filter(|got| got != "string") {
+                    Some(got) => Err(format!("`{shown}` holds a text, and this is a {got}; write it into one: `'{{…}}'`")),
+                    None => Ok(()),
+                };
+            }
         };
         if matches!(value, Expr::Text(_)) || self.is_text(value) {
             return Err(format!("`{shown}` holds {what}, not a text"));

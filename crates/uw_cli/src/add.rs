@@ -21,12 +21,15 @@ const MOST_FILES: usize = 400;
 
 /// The pieces that come with UW: name, what it is, its files.
 type Piece = (&'static str, &'static [(&'static str, &'static str)]);
-const OURS: [Piece; 7] = [
+const OURS: [Piece; 10] = [
     ("bank", &[("bank.uw", include_str!("../../../pieces/bank/bank.uw")), ("bank.play", include_str!("../../../pieces/bank/bank.play"))]),
     ("caravan", &[("caravan.uw", include_str!("../../../pieces/caravan/caravan.uw")), ("caravan.play", include_str!("../../../pieces/caravan/caravan.play"))]),
     ("challenge", &[("challenge.uw", include_str!("../../../pieces/challenge/challenge.uw")), ("challenge.play", include_str!("../../../pieces/challenge/challenge.play"))]),
+    ("companion", &[("companion.uw", include_str!("../../../pieces/companion/companion.uw")), ("companion.play", include_str!("../../../pieces/companion/companion.play"))]),
     ("courier", &[("courier.uw", include_str!("../../../pieces/courier/courier.uw")), ("courier.play", include_str!("../../../pieces/courier/courier.play"))]),
     ("ferry", &[("ferry.uw", include_str!("../../../pieces/ferry/ferry.uw")), ("ferry.play", include_str!("../../../pieces/ferry/ferry.play"))]),
+    ("guildjob", &[("guildjob.uw", include_str!("../../../pieces/guildjob/guildjob.uw")), ("guildjob.play", include_str!("../../../pieces/guildjob/guildjob.play"))]),
+    ("inn", &[("inn.uw", include_str!("../../../pieces/inn/inn.uw")), ("inn.play", include_str!("../../../pieces/inn/inn.play"))]),
     ("investor", &[("investor.uw", include_str!("../../../pieces/investor/investor.uw")), ("investor.play", include_str!("../../../pieces/investor/investor.play"))]),
     ("trainer", &[("trainer.uw", include_str!("../../../pieces/trainer/trainer.uw")), ("trainer.play", include_str!("../../../pieces/trainer/trainer.play"))]),
 ];
@@ -227,7 +230,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
 
 fn add(from: &str, root: &Path, to: Option<PathBuf>) -> Result<String, String> {
     if !root.join("uw.toml").is_file() || !uw_decomp::project::source::is_pascal(root) {
-        return Err(format!("{} is not a mod made with `uw new`; go into its folder first", root.display()));
+        return Err(format!("there is no mod in {}: go into the folder of one made with `uw new`, or say where it is: --mod <folder>", std::path::absolute(root).unwrap_or_else(|_| root.to_owned()).display()));
     }
     let files = if is_address(from) {
         from_git(from)?
@@ -247,7 +250,7 @@ fn add(from: &str, root: &Path, to: Option<PathBuf>) -> Result<String, String> {
     let inside = to.unwrap_or_else(|| Path::new("pieces").join(name));
     let place = root.join(&inside);
     put(&files, from, root, &place)?;
-    let mut said = format!("Added {}: {}\n", inside.display(), about(&files));
+    let mut said = format!("Added {}: {}\n", place.display(), about(&files));
     for (name, bytes) in files.iter().filter(|(name, _)| name.ends_with(".uw")) {
         let made: Vec<String> = std::str::from_utf8(bytes).map(|text| makes(text).map(|(kind, name)| format!("{kind} {name}")).collect()).unwrap_or_default();
         said += &format!("  {name}: {}\n", made.join(", "));

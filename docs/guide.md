@@ -85,6 +85,30 @@ end;
 Numbers are whole: `div` divides, `mod` gives what is left. A value given in `var` is set when a new game begins; in a
 game saved before the mod had it, it is 0.
 
+`var motto: text;` keeps a text, in the save too: `motto := 'For {Player.name}!';`. It is one variable of the whole mod, not
+a list or a field of a `record`. Two texts cannot be compared, the game has no way to: keep a number or a thing beside it.
+
+The text of a menu is worked out when the menu opens. If an option changes what it says, end with `OldMill.jump;`.
+
+Several constants may stand under one `const`, and many numbers under one name:
+
+```uw
+const
+  shelves = 5;
+  shelfPrice = 40;
+
+var
+  stock: array[1..shelves] of integer;
+
+procedure FillShelf(which: integer);
+begin
+  if Player.gold < shelfPrice or stock[which] > 0 then
+    return;
+  dec(Player.gold, shelfPrice);
+  stock[which] := 10;
+end;
+```
+
 Give the things of the game fields of your own with `record`:
 
 ```uw
@@ -131,7 +155,8 @@ begin
 end;
 ```
 
-`break` leaves a loop, `continue` goes to the next one, `return` ends the procedure.
+`break` leaves a loop, `continue` goes to the next one, `return` ends the procedure. `for n := 1 to 3` takes 1, 2 and 3;
+`for n in 0..3` leaves the last one out: 0, 1, 2.
 
 ## Your own words
 
@@ -176,6 +201,8 @@ every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
 
+`game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
+
 ## Screens
 
 ```uw
@@ -205,6 +232,40 @@ What is on it, from the top down: `label`, `button`, `link`, `image`, `portrait`
 screen is 1000 wide and 750 high, and (0, 0) is at the bottom left. A `hud` is written the same way and stays while you
 play.
 
+```uw
+var
+  bid: integer := 10;
+  loud: boolean;
+  tone: integer;
+
+screen Kings;
+begin
+  on open do
+    tone := 0;
+
+  label 'The kings of Calradia' at (50, 690) size 2;
+  list court in npcKingdoms where court.leader <> Player at (50, 250) size (900, 400) do
+  begin
+    label '{court.name}';
+    label '{court.leader.name}' at 350;
+    link 'Send a gift' at 700 when Player.gold >= bid do
+    begin
+      dec(Player.gold, bid);
+      message('{court.leader.name} has your gift.');
+    end;
+  end;
+  number bid from 10 to 500 at (50, 180);
+  checkbox loud 'Tell everybody' at (50, 130);
+  choice tone of 'Humble', 'Proud' at (400, 130);
+  button 'Done' at (800, 60) do
+    close;
+end;
+```
+
+`list` makes a row for each thing and scrolls; in a row one number after `at` is how far from the left a part stands.
+`slider`, `number`, `checkbox` and `choice` change the variable they name; `choice` gives 0 for the first. `edit
+Player.name;` lets the player type a name.
+
 ## New things
 
 ```uw
@@ -221,16 +282,61 @@ begin
   value := 700;
 end;
 
-quest FindTheRing;
-begin
-  name := 'Find the ring';
-  description := 'It was lost near the old mill.';
-  group := AllQuests;
-end;
 ```
 
 `like` begins with everything the other one has; say only what is different. Open one of the game's own files
 (`troops/`, `items/`) to see what else can be said.
+
+## Quests
+
+```uw
+var
+  ringTown: Town;
+
+quest FindTheRing;
+begin
+  name := 'Find the ring';
+  description := 'It was lost near the old mill. Bring it to {ringTown.name}.';
+  days := 10;
+  reward := 200;
+  experience := 50;
+
+  on start do
+    ringTown := Suno;
+
+  every 1 day when Player.gold < 10 do
+    FindTheRing.note('You cannot even pay for a bed any more.');
+
+  on finish do
+    message('The whole of {ringTown.name} has heard of it.', gold);
+
+  on fail do
+    message('Somebody else has found the ring.', red);
+end;
+
+extend menu OldMill;
+begin
+  option 'Ask about the ring.' when not FindTheRing.active do
+  begin
+    FindTheRing.start(currentTown.elder);
+    message('{FindTheRing.daysLeft} days to find it.');
+  end;
+
+  option 'Look under the wheel.' when FindTheRing.active do
+    FindTheRing.finish;
+end;
+```
+
+- `start` writes it into the quest book; between the brackets stands who gave it. Without anybody: `FindTheRing.start;`,
+  or `giver := KingHarlaus;` in the quest.
+- `finish` pays `reward` (denars) and `experience`, and does what stands under `on finish do`. `fail` does what stands
+  under `on fail do`, and so does the last of the `days`.
+- `note` shows a line in the quest book; the next one takes its place. `FindTheRing.note(2, '…')` is a second line, up
+  to 4.
+- Ask with `FindTheRing.active` and `FindTheRing.daysLeft`.
+- Starting a quest that runs changes nothing, and neither does ending one that does not. Once it is over it can start
+  again.
+- Only `name` has to be there. A quest needs no `group`: with one the game counts the days, not the quest.
 
 ## Talking
 
@@ -251,6 +357,95 @@ begin
 end;
 ```
 
+When the talk ends is said by `close`, or by nothing more to say. A name with a `:` behind it is a place to come back
+to, and `if` chooses what is said:
+
+```uw
+troop Miller like Farmer;
+begin
+  name := 'Miller';
+end;
+
+extend menu OldMill;
+begin
+  option 'Speak to the miller.' do
+    Miller.startMapConversation;
+end;
+
+talk start with Miller;
+begin
+  if FindTheRing.active then
+    say 'Have you looked under the wheel?'
+  else if Player.gold > 1000 then
+    say 'Such a fine guest!'
+  else
+    say 'Good day.';
+
+  questions:
+  reply 'Whose mill is this?' do
+  begin
+    say 'Mine, and my father''s before me.';
+    goto questions;
+  end;
+
+  reply 'Can I help you?' when not FindTheRing.active do
+  begin
+    FindTheRing.start(Miller);
+    say 'Oh, yes!' when Player.level > 10;
+    say 'You? Well, why not.';
+    say 'My ring is gone. Find it within {FindTheRing.daysLeft} days.';
+  end;
+
+  reply 'Show me the town.' do
+  begin
+    Town.jump;
+    close;
+  end;
+
+  reply 'Good day.';
+end;
+```
+
+- `with` says who it is: a troop, or a kind of party (`with partyTemplate.looters`). For one party of yours write
+  `when game.encounteredParty = myCaravan;`.
+- What a `reply` or a `say` does stands under it, among what is said next.
+- Several `say … when …;` under one another are a choice too: the first that fits is said. Let the last one have no
+  `when`; if none fits, the talk is stuck.
+- The names of the places (`questions:`) hold in their own talk only. `goto` also goes to another talk: `talk Business;`
+  is reached with `goto business;`.
+
+## In a battle
+
+```uw
+var
+  breath: integer;
+
+extend mission LeadCharge;                // the battles in the open field
+begin
+  on afterMissionStart do
+    breath := 100;
+
+  every 1 seconds do
+  begin
+    if key.leftShift.isDown and breath > 0 then
+      dec(breath, 10)
+    else if breath < 100 then
+      inc(breath, 5);
+  end;
+
+  every frame do
+    if key.r.clicked then
+      message('Breath: {breath}');
+end;
+
+hud BreathBar;
+begin
+  bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
+end;
+```
+
+Each kind of fight is a mission of its own in `missions/`: extend those you want.
+
 ## Trying it
 
 A file that ends in `.play` is a test. `uw test` runs all of them, and then lets a robot loose in your mod.
@@ -262,7 +457,35 @@ pick "Walk to the old mill."
 expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
+pick "Walk to the old mill."
+pick "Speak to the miller."
+pick "Whose mill is this?"
+pick "Can I help you?"
+expect text "You? Well, why not."
+expect text "within 10 days"
+expect quest find_the_ring = 1
+pick "Speak to the miller."
+expect text "Have you looked under the wheel?"
+pick "Good day."
+pick "Look under the wheel."
+expect gold = 705
+expect text "The whole of Suno"
 ```
+
+| In a `.play` file | |
+|---|---|
+| `menu Name`, `camp`, `go praven`, `talk king_harlaus` | go somewhere, speak to somebody |
+| `pick "words of it"` | an option, a reply, or something to click on a screen; in a list `pick "Name of the row: words"` |
+| `put 2 50` | give the second thing on a screen a value |
+| `wait 5 days`, `wait 3 hours` | time goes by on the map; you leave the menu for it |
+| `ride praven`, `peace on` | rides hour by hour, and you can be caught; with `peace on` nobody hunts you |
+| `fight`, `press r`, `hold left_shift`, `wait 5 seconds` | in a battle: fight it out, keys, time (a rough model of the real thing) |
+| `run Name 5 Swadia` | one of your procedures |
+| `set gold 500`, `set $yourVariable 3` | change something |
+| `expect gold = 505`, `expect $yourVariable >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `expect text "…"`, `expect no text "…"` | what was shown |
+| `expect option "…"`, `expect no option "…"` | what can be picked |
+| `expect menu = Name` | where you are |
 
 What `uw test` lists under *Not verified* has no effect outside the game: look at that in the game itself.
 

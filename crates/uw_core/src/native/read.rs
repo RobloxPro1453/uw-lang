@@ -9,7 +9,7 @@ use super::tidy::{alike, Exact, Reg, Registers, FIRST_NUMBER, FIRST_TEXT};
 use super::{register, Arg, Error, Native, Op, Register, REG0};
 
 mod own;
-pub use own::{Field, Is};
+pub use own::{Field, Is, text_holder};
 
 type Res<T> = Result<T, String>;
 
@@ -225,6 +225,22 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
     out
 }
 
+/// A block's operations, each with its line: for what is looked at after it compiled ([`super::traps`]).
+pub fn lined(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Vec<(u32, Op)> {
+    let Ok(stmts) = parse(native, text) else { return Vec::new() };
+    let mut block = Block::new(native);
+    block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    block.lines = text.lines().collect();
+    block.exact = Some(exact);
+    block.registers = exact.names.clone();
+    block.foresee(&stmts);
+    if block.body(&stmts, script.is_some()).is_err() {
+        return Vec::new();
+    }
+    block.ats.resize(block.ops.len(), block.at);
+    block.ats.into_iter().zip(block.ops).collect()
+}
+
 /// Number registers Native has no use for (`kit-meta/registers.toml`), those `{…}` fills left out.
 const FREE_NUMBERS: [i64; 22] = [22, 26, 27, 28, 30, 33, 34, 35, 36, 37, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 62];
 
@@ -409,6 +425,8 @@ pub(super) struct Block<'n, 'a> {
     short_params: [bool; 2],
     /// the line being read
     at: u32,
+    /// the line of each of `ops`, as far as the lines before this one go
+    ats: Vec<u32>,
     /// locals a line gives a value, with the first such line
     given: Vec<(String, u32)>,
     /// locals something reads
@@ -518,7 +536,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -673,6 +691,7 @@ impl<'n, 'a> Block<'n, 'a> {
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
             self.fills.clear();
+            self.ats.resize(self.ops.len(), self.at);
             self.at = stmt.line;
             let at = |message| Error { line: stmt.line, message };
             match &stmt.kind {
@@ -964,6 +983,15 @@ impl<'n, 'a> Block<'n, 'a> {
         let words = &self.native.words;
         let exact = self.native.atlas.constant(word).is_some();
         let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given) };
+        if let (Ok(_), None, Role::Run, Some(_)) = (&found, kind, role, &self.native.marks) {
+            // `place.jump()` of nobody knows what would be taken for a menu's
+            let whose = words.whose(word);
+            if whose.len() > 1 {
+                let word = crate::pascal::camel(word, false);
+                let said: Vec<String> = whose.iter().map(|kind| format!("`{}(…).{word}`", crate::pascal::camel(kind, false))).collect();
+                return Err(Some(format!("say whose `.{word}` this is: {}, or tell what the variable holds: `var x: {};`", said.join(" or "), crate::pascal::camel(whose[whose.len() - 1], true))));
+            }
+        }
         if let Ok(word) = found {
             // a slot of this very kind of thing comes before another kind's word (`faction.leader`, not `team.leader`)
             let slot = (given == 0 && matches!(role, Role::Get | Role::Set)).then(|| words.slot(kind, &word.word)).flatten();
@@ -1672,7 +1700,8 @@ impl<'n, 'a> Block<'n, 'a> {
         if self.native.marks.is_some() {
             for (name, (label, arg)) in names.iter().zip(args) {
                 let got = if label.is_none() && matches!(name.as_str(), "string" | "string_id" | "string_no") { self.plainly(arg) } else { None };
-                if let Some(got) = got.filter(|got| got != "string") {
+                // the game's own code says -1 for no text
+                if let Some(got) = got.filter(|got| got != "string" && !matches!(arg, Expr::Int(-1)) && !matches!(arg, Expr::Bin("-", none, one) if matches!((&**none, &**one), (Expr::Int(0), Expr::Int(1))))) {
                     return Err(format!("a text belongs here, and this is a {}; to show it write it into one: `'{{…}}'`", said_kind(&got)));
                 }
             }
@@ -1977,7 +2006,7 @@ impl<'n, 'a> Block<'n, 'a> {
         // so is what a thing can do: `BankBook.start;`
         if let Expr::Dot(..) = expr {
             let called = Expr::Call(Box::new(expr.clone()), Vec::new());
-            return self.run(&called).map_err(|_| "this line does nothing: a call needs `()`".to_owned());
+            return self.run(&called).map_err(|why| if why.starts_with("say whose") { why } else { "this line does nothing: a call needs `()`".to_owned() });
         }
         let Expr::Call(callee, args) = expr else {
             return Err("this line does nothing: a call needs `()`".to_owned());

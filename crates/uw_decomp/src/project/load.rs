@@ -182,6 +182,22 @@ pub(super) fn order_records(
     OrderedRecords { values: ordered, dumped, filled, appended_new }
 }
 
+/// What `order.lock` says of the last build: the number each record of a table had.
+fn last_order(dir: &Path) -> HashMap<String, HashMap<String, usize>> {
+    let mut out: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    let mut table = String::new();
+    for line in std::fs::read_to_string(dir.join("order.lock")).unwrap_or_default().lines() {
+        if let Some(name) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
+            table = name.to_owned();
+        } else if let Some((name, at)) = line.strip_prefix('"').and_then(|line| line.split_once("\" = "))
+            && let Ok(at) = at.trim().parse()
+        {
+            out.entry(table.clone()).or_default().insert(name.to_owned(), at);
+        }
+    }
+    out
+}
+
 /// The talk lines in the order the game goes through them: it takes the first line of a state whose condition
 /// holds, and nothing refers to a line by its number.
 ///
@@ -368,6 +384,8 @@ pub struct Loaded {
     pub copies: BTreeMap<String, String>,
     /// Where every record is written.
     pub places: Vec<Place>,
+    /// What is likely wrong, each with its file and line.
+    pub warnings: Vec<String>,
 }
 
 /// Where a record is written.
@@ -394,6 +412,18 @@ pub fn load_with_owners_names_and_lords(
     schemas: &[Schema],
     dir: &Path,
     parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
+) -> Result<Loaded, Vec<String>> {
+    load_warning(atlas, schemas, dir, parse, &mut Vec::new)
+}
+
+/// [`load_with_owners_names_and_lords`], asking `warned` after each record what is likely wrong with it
+/// (`line 4: …`, by the record's own lines).
+pub fn load_warning(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    dir: &Path,
+    parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
+    warned: &mut dyn FnMut() -> Vec<String>,
 ) -> Result<Loaded, Vec<String>> {
     let lock_path = dir.join(LOCK_FILE);
     let text = std::fs::read_to_string(&lock_path).map_err(|e| vec![format!("{}: {e}", lock_path.display())])?;
@@ -423,11 +453,13 @@ pub fn load_with_owners_names_and_lords(
     let mut late: Vec<(&str, String, String)> = Vec::new();
     let mut copies = BTreeMap::new();
     let mut places = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(usize, &PathBuf, Vec<_>)> = Vec::new();
     let sources = super::source::Sources::open(dir, &files);
     errors.extend(sources.twice.iter().cloned());
+    warnings.extend(sources.extended.clashes.iter().cloned());
     let mut texts: Vec<(&PathBuf, &str)> = Vec::new();
     for file in &files {
         match sources.text(file) {
@@ -496,6 +528,7 @@ pub fn load_with_owners_names_and_lords(
             let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             match parse(schema, &record) {
                 Ok((id, value)) => {
+                    warnings.extend(warned().iter().map(|said| sources.extended.said(format!("{}: {}", file.display(), piece.at_line(said)))));
                     if let Some((owner, offset)) = owner {
                         let party = format!("{}{id}", schema.id_prefix);
                         match faction_id(atlas, &owner) {
@@ -639,6 +672,7 @@ pub fn load_with_owners_names_and_lords(
 
     // talk comes last: a line may wait for somebody the project adds
     let (talk, others): (Vec<&Schema>, Vec<&Schema>) = schemas.iter().partition(|schema| schema.table == "dialogs");
+    let kept = last_order(dir);
     for schema in others.into_iter().chain(talk) {
         let mut table_records = by_table.remove(&schema.table).unwrap_or_default();
         let lock_ids = lock.tables.get(&schema.table).cloned().unwrap_or_default();
@@ -700,6 +734,10 @@ pub fn load_with_owners_names_and_lords(
             result.insert(schema.table.clone(), order_dialogs(&native, table_records, player, &mut errors));
             continue;
         }
+        // a new record comes behind those a saved game knows, wherever its file stands
+        if let Some(known) = kept.get(&schema.table) {
+            table_records.iter_mut().for_each(|record| record.seq = known.get(&record.id).copied().unwrap_or(known.len() + record.seq));
+        }
         let native_one = |id: &String| lock_ids.contains(id);
         let (placed, table_records): (Vec<Parsed>, Vec<Parsed>) = table_records.into_iter().partition(|record| record.place.is_some() && !native_one(&record.id));
         for record in &table_records {
@@ -726,7 +764,7 @@ pub fn load_with_owners_names_and_lords(
         errors.extend(card.given.iter().map(|given| format!("{}: `{}` is not a field of this record", (card.said)(given.line), given.word)));
     }
     if errors.is_empty() {
-        Ok(Loaded { records: result, owners, names, lords, removed, copies, places })
+        Ok(Loaded { records: result, owners, names, lords, removed, copies, places, warnings })
     } else {
         Err(errors)
     }

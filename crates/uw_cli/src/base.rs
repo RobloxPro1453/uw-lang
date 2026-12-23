@@ -53,6 +53,7 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
     let base = read(&game)?;
     let mut all = read(first)?;
     let mut fields = crate::fields::shipped(first)?;
+    let mut names = called(first);
     let mut ini = std::fs::read(first.join("module.ini")).unwrap_or_default();
     for other in others {
         let name = called(other);
@@ -67,11 +68,15 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
         all = merged;
         println!("{name}: {} records changed, {} added, {} changed by both and put together", report.taken, report.added, report.joined.len());
         for moved in &report.moved {
-            println!("  both have a use of their own for it: {moved}");
+            println!("  both have a use of their own for it: {moved} in {name}");
         }
         for clash in &report.clashes {
-            println!("  both change it, {name} left out: {clash}");
+            println!("  both change it, {names} wins and {name} is left out: {clash}");
         }
+        for note in &report.notes {
+            println!("  {}", note.replace("{1}", &names).replace("{2}", &name));
+        }
+        names = format!("{names} + {name}");
         ini = with_resources(&ini, &std::fs::read(other.join("module.ini")).unwrap_or_default());
     }
     let to = dir.join(FOLDER);

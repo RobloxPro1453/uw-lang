@@ -8,6 +8,7 @@ mod cards;
 pub mod fields;
 mod loops;
 mod plain;
+mod quests;
 mod read;
 mod rows;
 pub mod hints;
@@ -51,6 +52,8 @@ pub struct Things {
     /// functions that answer with a text, by the name the modder calls them -> the script's own
     /// (`get_prosperity_text` -> `get_prosperity_text_to_s50`)
     texts: HashMap<String, String>,
+    /// the modder's own quests (see `quests.rs`)
+    quests: std::collections::HashSet<String>,
     /// the functions and the constants, by name
     functions: std::collections::HashSet<String>,
 }
@@ -109,6 +112,7 @@ impl Things {
                 self.texts.entry(name.clone()).or_insert_with(|| format!("{name}_to_s0"));
             }
         }
+        self.quests.extend(text.lines().filter_map(|line| line.strip_prefix(quests::LIVES)).map(str::to_owned));
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {

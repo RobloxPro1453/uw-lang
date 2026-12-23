@@ -1,0 +1,90 @@
+// An inn in every town: rumours for the price of a beer, men to hire, and a bed for the night.
+
+const beer = 2;
+const bed = 15;
+const guestPrice = 40;
+
+record Town;
+  guestsLeft: integer;                    // men waiting for work at the inn of this town
+end;
+
+troop Innkeeper like Farmer;
+begin
+  name := 'Innkeeper';
+  pluralName := 'Innkeepers';
+end;
+
+extend menu Town;
+begin
+  option GoToInn 'Look in at the inn.' do
+    Inn.jump;
+end;
+
+menu Inn;
+begin
+  text := 'Smoke, noise and the smell of onions: the inn of {currentTown.name}. {currentTown.guestsLeft} men look up from their cups, hoping for work.';
+
+  option SpeakToInnkeeper 'Speak to the innkeeper.' do
+    Innkeeper.startMapConversation;
+
+  option SleepHere 'Take a bed for the night. ({bed} denars)' when Player.gold >= bed do
+  begin
+    dec(Player.gold, bed);
+    ChangePlayerPartyMorale(1);
+    message('You sleep well, and your men think better of you.');
+    game.restInteractive(8, 5, 0);
+    screen.return;
+  end;
+
+  option LeaveInn 'Leave.' do
+    Town.jump;
+end;
+
+every 5 days do
+  for place in towns do
+    place.guestsLeft := math.randomInRange(1, 6);
+
+function Rumour(n: integer): text;
+begin
+  case n of
+    0: return 'They say the {currentTown.faction.name} counts its spears again. Nobody does that for joy.';
+    1: return 'There are looters on the roads. When were there not?';
+  else
+    return 'A carter swears he saw {currentTown.lord.name} laugh. Nobody believes him.';
+  end;
+end;
+
+talk start with Innkeeper;
+begin
+  if currentTown.guestsLeft = 0 then
+    say 'Come in, come in! It is a quiet day.'
+  else
+    say 'Come in, come in! There are {currentTown.guestsLeft} men here who would march for pay.';
+
+  questions:
+  reply 'What is new? Here, a beer for you.' when Player.gold >= beer do
+  begin
+    dec(Player.gold, beer);
+    say '{math.randomInRange(0, 3).rumour}';
+    say 'What else can I do for you?';
+    goto questions;
+  end;
+
+  reply 'I am looking for a man who can hold a spear. ({guestPrice} denars)' when currentTown.guestsLeft > 0 and Player.gold >= guestPrice do
+  begin
+    if MainParty.freeCompanionsCapacity > 0 then
+    begin
+      say 'This one can. Off you go, lad!';
+      dec(Player.gold, guestPrice);
+      dec(currentTown.guestsLeft);
+      MainParty.addMembers(Watchman, 1);
+    end
+    else
+      say 'And where would he sleep? Your company is full.';
+    say 'Anything else?';
+    goto questions;
+  end;
+
+  reply 'Nothing. Good day.' do
+    say 'Good day to you!';
+end;

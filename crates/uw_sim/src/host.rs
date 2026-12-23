@@ -17,6 +17,8 @@ pub struct PartyTemplate {
     pub flags: i64,
     pub faction: i64,
     /// `(troop, least, most, is a prisoner)`
+    /// Courage in the lowest four bits, aggressiveness in the next four.
+    pub personality: i64,
     pub stacks: Vec<(i64, i64, i64, bool)>,
 }
 
@@ -48,6 +50,8 @@ pub struct Host {
     pub unmodelled: Missed,
     /// Operations that were only written down ([`RECORDED_ONLY`]) -> the same.
     pub recorded: Missed,
+    /// Operations that work on a rough model ([`crate::fidelity`]) -> the same.
+    pub rough: Missed,
     pub problems: Vec<Problem>,
     /// Set by a test of the module.
     pub watch: Option<std::sync::Arc<crate::watch::Watch>>,
@@ -68,8 +72,6 @@ pub const RECORDED_ONLY: &[&str] = &[
     "troop_join",
     "troop_join_as_prisoner",
     "party_upgrade_with_xp",
-    "distribute_party_among_party_group",
-    "inflict_casualties_to_party_group",
 ];
 
 /// Where an operation takes a string id. A number there is a string of the table (or a string register), not a value.
@@ -99,11 +101,19 @@ impl Host {
     /// Writes down that `op` had no effect here.
     pub(crate) fn missed(&mut self, op: &str, known: bool) {
         let ways = if known { &mut self.recorded } else { &mut self.unmodelled };
+        Host::write_down(ways, op, &self.context);
+    }
+
+    pub(crate) fn roughly(&mut self, op: &str) {
+        Host::write_down(&mut self.rough, op, &self.context);
+    }
+
+    fn write_down(ways: &mut Missed, op: &str, context: &Vec<String>) {
         if !ways.contains_key(op) {
             ways.insert(op.to_owned(), BTreeSet::new());
         }
-        if let Some(ways) = ways.get_mut(op).filter(|ways| !ways.contains(&self.context)) {
-            ways.insert(self.context.clone());
+        if let Some(ways) = ways.get_mut(op).filter(|ways| !ways.contains(context)) {
+            ways.insert(context.clone());
         }
     }
 
@@ -190,6 +200,66 @@ impl Vm {
         }
     }
 
+    /// A blow for each round, each at one of those who still stand in `parent` and the parties with it. The better the
+    /// troop the oftener it gets away; three of ten who fall are only wounded, heroes always. All who fall are also
+    /// put into `target`. How the game deals these blows is not in the kit: the numbers are a rough model.
+    pub(crate) fn host_casualties(&mut self, parent: i64, rounds: i64, target: i64) {
+        let with = self.party_attachments.get(&parent).cloned().unwrap_or_default();
+        let group: Vec<i64> = std::iter::once(parent).chain(with).collect();
+        for _ in 0..rounds.clamp(0, 1000) {
+            let fit = |vm: &Self, party: &i64| vm.party_member_stacks.get(party).into_iter().flatten().map(|stack| (stack.count - stack.wounded).max(0)).sum::<i64>();
+            let all: i64 = group.iter().map(|party| fit(self, party)).sum();
+            if all <= 0 {
+                return;
+            }
+            let mut at = (self.next_rand_u64() >> 16) as i64 % all;
+            let (luck, fate) = ((self.next_rand_u64() >> 16) as i64 % 100, (self.next_rand_u64() >> 16) as i64 % 10);
+            let mut fallen = None;
+            'found: for party in &group {
+                for stack in self.party_member_stacks.get_mut(party).into_iter().flatten() {
+                    let fit = (stack.count - stack.wounded).max(0);
+                    if at >= fit {
+                        at -= fit;
+                        continue;
+                    }
+                    let hero = stack.troop == 0 || self.hero_troops.contains(&stack.troop);
+                    if luck >= 1500 / (15 + self.troop_levels.get(&stack.troop).copied().unwrap_or(1).max(0)) {
+                        break 'found;
+                    }
+                    let wounded = hero || fate < 3;
+                    if wounded { stack.wounded += 1 } else { stack.count -= 1 }
+                    fallen = Some((stack.troop, wounded));
+                    break 'found;
+                }
+            }
+            for party in &group {
+                if let Some(stacks) = self.party_member_stacks.get_mut(party) {
+                    stacks.retain(|stack| stack.count > 0);
+                }
+            }
+            if let Some((troop, wounded)) = fallen.filter(|_| target >= 0) {
+                let stacks = self.party_member_stacks.entry(target).or_default();
+                match stacks.iter_mut().find(|stack| stack.troop == troop) {
+                    Some(stack) => (stack.count, stack.wounded) = (stack.count + 1, stack.wounded + i64::from(wounded)),
+                    None => stacks.push(PartyStack { troop, count: 1, wounded: i64::from(wounded) }),
+                }
+            }
+        }
+    }
+
+    /// The troops of `from` and of the parties with it, copied into `dest`, which had others before.
+    pub(crate) fn host_collect(&mut self, from: i64, dest: i64) {
+        let with = self.party_attachments.get(&from).cloned().unwrap_or_default();
+        let mut all: Vec<PartyStack> = Vec::new();
+        for stack in std::iter::once(&from).chain(&with).filter_map(|party| self.party_member_stacks.get(party)).flatten() {
+            match all.iter_mut().find(|one| one.troop == stack.troop) {
+                Some(one) => (one.count, one.wounded) = (one.count + stack.count, one.wounded + stack.wounded),
+                None => all.push(*stack),
+            }
+        }
+        self.party_member_stacks.insert(dest, all);
+    }
+
     /// Gives a just spawned party its template's name, faction, flags and troops.
     pub(crate) fn host_fill_party(&mut self, party: i64, template: i64) {
         let Some(found) = self.host.as_ref().and_then(|host| host.templates.get(&template)).cloned() else { return };
@@ -197,6 +267,7 @@ impl Vm {
         let state = self.party_state_mut(party);
         state.faction = found.faction;
         state.flags = found.flags;
+        (state.courage, state.aggressiveness) = (found.personality & 0xf, found.personality >> 4 & 0xf);
         self.host_add_template(party, template);
     }
 }

@@ -1420,6 +1420,11 @@ impl Vm {
                 }
                 Err(error) => self.host_recover(op, error)?,
             };
+            if op.rough
+                && let Some(host) = self.host.as_mut()
+            {
+                host.roughly(&op.name);
+            }
             if op.recorded_only
                 && let Some(host) = self.host.as_mut()
             {
@@ -1507,6 +1512,8 @@ impl Vm {
                     // the game's own missions end with a bare `(finish_mission)`
                     if count > got
                         && op.name != "finish_mission"
+                        // and its scenes with `(jump_to_scene, <scene>)`: the entry is told by the visitors
+                        && op.name != "jump_to_scene"
                         && let Some(host) = self.host.as_mut()
                     {
                         host.problem(format!("'{}' has {got} operands, {count} needed; the missing ones count as 0", op.name));
@@ -3620,7 +3627,7 @@ impl Vm {
                 require_arity(op, 2)?;
                 let pty = self.read_val(locals, &op.args[1]);
                 let companions = name == "party_get_free_companions_capacity";
-                let v = self.party_free_capacity(pty, companions);
+                let v = self.asked_free_capacity(pty, companions, 0).unwrap_or_else(|| self.party_free_capacity(pty, companions));
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
@@ -3694,7 +3701,9 @@ impl Vm {
                 require_arity(op, 2)?;
                 let from = self.read_val(locals, &op.args[0]);
                 let dest = self.read_val(locals, &op.args[1]);
-                if from != dest {
+                if self.host.is_some() {
+                    self.host_collect(from, dest);
+                } else if from != dest {
                     let children = self.party_attachments.remove(&from).unwrap_or_default();
                     for child in children {
                         self.attach_party(child, dest);
@@ -4680,7 +4689,7 @@ impl Vm {
             // value > 0 subtracts from the target's hp (floor 0).
             K::agent_deliver_damage_to_agent => {
                 require_arity_range(op, 2, 4)?;
-                let _deliverer = self.read_val(locals, &op.args[0]);
+                let deliverer = self.read_val(locals, &op.args[0]);
                 let target = self.read_val(locals, &op.args[1]);
                 let value = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
                 if let Some(a) = op.args.get(3) {
@@ -4688,6 +4697,9 @@ impl Vm {
                 }
                 if value > 0 {
                     self.apply_agent_damage(target, value);
+                    if self.host.is_some() {
+                        self.v09.blows.push((deliverer, target));
+                    }
                 }
                 Ok(None)
             }
@@ -4708,6 +4720,9 @@ impl Vm {
                     let _item = self.read_val(locals, a);
                 }
                 let relation = self.agent_state(deliverer).relations.get(&target).copied().unwrap_or(0);
+                if value > 0 && self.host.is_some() {
+                    self.v09.blows.push((deliverer, if relation == 1 { deliverer } else { target }));
+                }
                 let delivered = if value > 0 {
                     if relation == 1 {
                         self.apply_agent_damage(deliverer, value)
@@ -6878,6 +6893,25 @@ impl Vm {
             list.remove(idx);
         }
         removed
+    }
+
+    /// Free room in the player's own party, as the module's `game_get_party_companion_limit` (or `…_prisoner_limit`)
+    /// tells it by its trigger result; `None` for another party, or when the host has set a capacity.
+    fn asked_free_capacity(&mut self, party: i64, companions: bool, depth: usize) -> Option<i64> {
+        // `p_main_party` is the first party (module_parties.py)
+        let st = self.party_ref(party);
+        if party != 0 || (if companions { st.companion_capacity } else { st.prisoner_capacity }) != 0 {
+            return None;
+        }
+        let script = if companions { "game_get_party_companion_limit" } else { "game_get_party_prisoner_limit" };
+        let ops = self.scripts.get(script).cloned()?;
+        let (regs, strings) = (self.regs, self.strings.clone());
+        let result = std::mem::take(&mut self.trigger_result);
+        let done = self.exec_script(&ops, &[], depth + 1);
+        let limit = std::mem::replace(&mut self.trigger_result, result);
+        (self.regs, self.strings) = (regs, strings);
+        done.ok()?;
+        Some((limit - self.roster_total(!companions, party)).max(0))
     }
 
     /// Free room in the host-seeded capacity for `party`: capacity minus the

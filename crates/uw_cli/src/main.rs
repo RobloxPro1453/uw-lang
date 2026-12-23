@@ -58,6 +58,7 @@ mod tui;
 mod uw_names;
 mod whereis;
 mod add;
+mod traps;
 mod words;
 
 use std::path::{Path, PathBuf};
@@ -128,7 +129,7 @@ const USAGE: &str = "usage:
       start line absent on usage errors; error+done only
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
-      --save-break-ok: accept a KAYIT KIRAR record effect (old saves may break) instead of refusing to install
+      --save-break-ok: accept a change that breaks old saves instead of refusing to install
   uw why \"<error text>\"
       explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
       `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)
@@ -1101,6 +1102,10 @@ fn cmd_explain(args: &[String]) -> ExitCode {
     // an operation by its kit name: how a mod writes it
     let said = uw_names::said(&model.atlas, &thing);
     let written = said.as_deref().map_or(thing.as_str(), |said| said.split('(').next().unwrap_or(said));
+    if let Some(text) = examples::language(&thing) {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
     let mine = whereis::said(&dir, written, common.all);
     let used = mine.as_ref().map(|mine| mine.used.as_str()).unwrap_or_default();
     if let Some(mine) = mine.as_ref().filter(|mine| !mine.written.is_empty()) {

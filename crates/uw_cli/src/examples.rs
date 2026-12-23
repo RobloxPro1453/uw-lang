@@ -8,6 +8,18 @@ const GUIDE: &str = include_str!("../../../docs/guide.md");
 const SNIPPETS: &str = include_str!("../../../editors/vscode/snippets/uw.json");
 const TOPICS: &str = include_str!("../../../kit-meta/easy/topics.txt");
 
+const LANGUAGE: &str = include_str!("../../../kit-meta/easy/language.txt");
+
+/// What a word of UW itself is, and an example that has it. `Troop` is the type, `troop` the card.
+pub fn language(query: &str) -> Option<String> {
+    let query = query.trim().trim_end_matches("()");
+    let entries = || LANGUAGE.lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split_once(" | "));
+    let named = |same: &dyn Fn(&str) -> bool| entries().find(|(names, _)| names.split(", ").any(same));
+    let (names, said) = named(&|name| name == query).or_else(|| named(&|name| name.eq_ignore_ascii_case(query)))?;
+    let example = find(query, 1).pop().map(|(from, code)| format!("\n// {from}\n{code}\n")).unwrap_or_default();
+    Some(format!("{names}\n  {said}\n{example}"))
+}
+
 /// The longest example shown whole.
 const LINES: usize = 22;
 
@@ -227,6 +239,15 @@ mod tests {
             assert!(found.contains(wanted), "`{query}` shows\n{found}");
         }
         assert!(find("zzqx", 3).is_empty());
+    }
+
+    #[test]
+    fn uws_own_words_are_explained() {
+        assert!(language("screen").unwrap().contains("Ledger"));
+        assert!(language("Troop").unwrap().contains("As a type"));
+        assert!(language("troop").unwrap().contains("A kind of soldier"));
+        assert!(language("currenttown").unwrap().starts_with("currentTown\n"));
+        assert!(language("SwadianFootman").is_none());
     }
 
     #[test]

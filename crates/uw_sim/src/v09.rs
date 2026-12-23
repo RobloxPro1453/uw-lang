@@ -1870,6 +1870,9 @@ impl Vm {
                 let rounds = self.read_val(locals, &op.args[1]);
                 let target = self.read_val(locals, &op.args[2]);
                 self.v09.casualty_inflicts.push((parent, rounds, target));
+                if self.host.is_some() {
+                    self.host_casualties(parent, rounds, target);
+                }
                 Ok(Some(None))
             }
             K::is_camera_in_first_person => {
@@ -2014,7 +2017,12 @@ impl Vm {
                 let source = self.read_val(locals, &op.args[0]);
                 let template = self.read_val(locals, &op.args[1]);
                 let new_party = self.spawn_party_id();
-                let pos = self.party_position(source);
+                let mut pos = self.party_position(source);
+                if self.host.is_some() && self.v09.spawn_radius > 0 {
+                    let far = (self.v09.spawn_radius.min(1000) * 1000) as u64;
+                    pos.x_um += ((self.next_rand_u64() >> 16) % (2 * far + 1)) as i64 * 1000 - far as i64 * 1000;
+                    pos.y_um += ((self.next_rand_u64() >> 16) % (2 * far + 1)) as i64 * 1000 - far as i64 * 1000;
+                }
                 self.party_positions.insert(new_party, pos);
                 self.party_state_mut(new_party).template_id = template;
                 self.host_fill_party(new_party, template);

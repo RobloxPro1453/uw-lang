@@ -2,7 +2,7 @@
 //!
 //! Everything here is read from data the compiler and the kit already carry: the atlas
 //! (`crate::load_named_in`), `uw explain`/`kit-meta/anlam` (through `crate::explain` and
-//! [`crate::anlam`]), `kit-meta/aciklama/ops.json` and `kit-meta/easy/ops.json` (through
+//! [`crate::anlam`]), `kit-meta/easy/op-meanings.txt` and `kit-meta/easy/ops.json` (through
 //! `uw_core::lower::kit`), `kit-meta/hooks.toml` / `kit-meta/engine_hooks.toml`
 //! (`uw_core::lower::kit::engine_hooks`) and `kit-meta/anlam/kancalar/game.json` (embedded
 //! below, parsed once). The `uw view` summary is the real `uw view` renderer
@@ -1012,14 +1012,8 @@ fn cached_kit_ops() -> &'static [uw_core::lower::kit::KitOp] {
 fn op_kit_docs(name: &str) -> Option<String> {
     let mut blocks: Vec<String> = Vec::new();
     let mut described = false;
-    if let Some((short, long)) = uw_core::lower::kit::op_doc(name) {
-        let short = clean_line(short);
-        let long = clean_line(long);
-        if !long.is_empty() && long != short {
-            blocks.push(format!("**Kit belgesi:** {long}"));
-        } else if !short.is_empty() {
-            blocks.push(format!("**Kit belgesi:** {short}"));
-        }
+    if let Some(note) = uw_core::lower::kit::op_note(name) {
+        blocks.push(format!("**Kit belgesi:** {note}"));
         described = true;
     }
     if let Some(op) = cached_kit_ops().iter().find(|op| op.native == name) {

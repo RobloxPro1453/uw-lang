@@ -75,7 +75,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         rest = &rest[len..];
     }
     super::hints::foreign(&out)?;
-    Ok(out)
+    super::quests::said(out, things)
 }
 
 /// The text as the plain form holds it: a `"` stands behind a `\`.
@@ -346,6 +346,11 @@ impl Reader<'_> {
             self.at += 1;
             return self.case(at);
         }
+        // `questions:` in a talk, where a `goto questions` comes back to
+        if code && !more && matches!(self.tokens.get(self.at + 1), Some((_, Token::Sign(":")))) && !first.is_empty() {
+            self.at += 2;
+            return Ok(Node::Line(Line { at, tokens: vec![Token::Word("point".into()), Token::Word(snake(&first_said(&self.tokens[self.at - 2].1)))], note: None }));
+        }
         let (mut line, end) = self.words()?;
         line.at = at;
         // `every 1 hour do var n: integer; begin … end;`
@@ -589,7 +594,11 @@ impl Reader<'_> {
             match token {
                 Token::Word(word) => {
                     let mut name = snake(word);
-                    if let Some(script) = self.things.text_script(&name).filter(|_| !dotted && after == Some(&Token::Sign("("))) {
+                    if let Some(script) = self.things.text_script(&name).filter(|_| {
+                        // `message(Rank)` asks it too, as `if Solved then` does
+                        let alone = || word.starts_with(|c: char| c.is_ascii_uppercase()) && self.things.functions.contains(&name) && self.things.kind(&name).is_none();
+                        !dotted && (after == Some(&Token::Sign("(")) || alone())
+                    }) {
                         name = script.to_owned();
                     }
                     let thing = !dotted && word.starts_with(|c: char| c.is_ascii_uppercase()) && after != Some(&Token::Sign("("));
@@ -624,6 +633,10 @@ impl Reader<'_> {
         }
         Ok(out)
     }
+}
+
+fn first_said(token: &Token) -> String {
+    if let Token::Word(word) = token { word.clone() } else { String::new() }
 }
 
 fn is_if(line: &Line) -> bool {
@@ -742,6 +755,7 @@ pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     // a function that answers with a text is asked without `()` too, like one that answers with a number
     let called = things.functions.contains(&snake(inside)) && things.texts.contains_key(&snake(inside));
     let tokens = value_tokens(&if called { format!("{inside}()") } else { inside.to_owned() })?;
+    let tokens = super::quests::said(tokens.into_iter().map(|token| (1, token)).collect(), things).ok()?.into_iter().map(|(_, token)| token).collect::<Vec<_>>();
     let code = Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(&tokens, 1).ok()?;
     Some(super::plain::tokens(&code))
 }

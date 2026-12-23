@@ -99,6 +99,23 @@ fn what_the_guide_shows_builds_and_plays() {
     assert!(ok, "{text}");
     let (ok, text) = uw(&["play", "modum", "--script", "guide.play"]);
     assert!(ok, "{text}");
+    // what a function answers is what is asked
+    std::fs::write(root.join("modum/asks.uw"), ASKS).expect("write");
+    std::fs::write(root.join("asks.play"), "run Asks\nexpect $rightOnes = 5\nexpect $wrongOnes = 0\nexpect text \"Honour first\"\nexpect text \"Praven: For Player!\"\nexpect no text \"{!}\"\n").expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "asks.play"]);
+    assert!(ok, "{text}");
+    std::fs::write(root.join("modum/asks.uw"), "procedure Same;\nbegin\n  s5 := Praven.name;\n  if s5 = 'Praven' then\n    message('same');\nend;\n").expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(!ok && text.contains("two texts cannot be compared"), "{text}");
+    // `.jump` is a menu's and a scene's: nobody may guess
+    let ring = |kind: &str| format!("procedure Ringing;\nvar\n  ring: {kind};\nbegin\n  ring := currentTown.arena;\n  ring.jump;\nend;\n");
+    std::fs::write(root.join("modum/asks.uw"), ring("integer")).expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(!ok && text.contains("line 6: say whose `.jump` this is"), "{text}");
+    std::fs::write(root.join("modum/asks.uw"), ring("Scene")).expect("write");
+    let (ok, text) = uw(&["check", "modum"]);
+    assert!(ok, "{text}");
+    std::fs::remove_file(root.join("modum/asks.uw")).expect("remove");
     // the mod README.md begins with
     let readme = include_str!("../../../README.md").replace("\r\n", "\n");
     let mill = readme.split("```pascal\n").nth(1).and_then(|rest| rest.split("\n```").next()).expect("an example");
@@ -108,6 +125,67 @@ fn what_the_guide_shows_builds_and_plays() {
     assert!(ok && text.contains("Praven has a mill."), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Questions that are functions, alone and among others.
+const ASKS: &str = r"
+const
+  FirstOnes = 6;
+  SecondOnes = 2;
+
+var
+  rightOnes: integer;
+  wrongOnes: integer;
+  motto: text;
+  oath: text := 'Honour first';
+
+function Solved(first, second: integer): boolean;
+begin
+  if rightOnes >= 0 then
+  begin
+    if first = FirstOnes then
+      return true;
+    if second = SecondOnes then
+      return true;
+  end;
+  return false;
+end;
+
+procedure Asks;
+var
+  value: integer;
+begin
+  if Solved(5, 0) then
+    inc(wrongOnes);
+  if Solved(6, 0) then
+    inc(rightOnes);
+  if not Solved(5, 0) then
+    inc(rightOnes);
+  if not Solved(5, 2) then
+    inc(wrongOnes);
+  if rightOnes > 0 and Solved(5, 0) then
+    inc(wrongOnes);
+  if Solved(5, 0) or Solved(5, 2) then
+    inc(rightOnes);
+  value := 1;
+  while Solved(value, 2) and value < 3 do
+    inc(value);
+  if value = 3 then
+    inc(rightOnes);
+  if MainParty.size > 0 and Player.hasItem(Beef) = false then
+    inc(rightOnes);
+  message('{motto} {oath}');
+  motto := 'For {Player.name}';
+  oath := Praven.name;
+  motto := '{motto}!';
+  message(Both);
+  message(oath);
+end;
+
+function Both: text;
+begin
+  return '{oath}: {motto}';
+end;
+";
 
 type Uw = Box<dyn Fn(&[&str]) -> (bool, String) + Sync>;
 
@@ -164,5 +242,75 @@ fn the_pieces_that_come_with_uw_hold_together() {
             assert!(ok, "{script}:\n{text}");
         }
     });
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+const FIRST: &str = "
+quest Zebra;
+begin
+  name := 'The zebra';
+  days := 3;
+  reward := 20;
+  on fail do
+    message('No zebra.');
+end;
+
+procedure Hunt;
+begin
+  Zebra.start(KingHarlaus);
+end;
+
+procedure Again(what: Quest);
+begin
+  what.start(KingHarlaus);
+end;
+
+procedure HuntAgain;
+begin
+  Zebra.finish;
+  Zebra.finish;
+  Again(Zebra);
+end;
+";
+const SECOND: &str = "
+quest Ant;
+begin
+  name := 'The ant of {Praven.name}';
+  every 1 day do
+    Ant.note('Day by day.');
+end;
+
+procedure HuntAnt;
+begin
+  Ant.start;
+end;
+";
+
+/// A quest that is new in the next version of a mod comes behind the ones a saved game knows, wherever its file stands;
+/// and one that ran before the mod counted its days is counted from then on.
+#[test]
+fn a_saved_game_still_fits_when_a_quest_is_added() {
+    let Some((root, uw)) = begin("quests") else { return };
+    let quests = || -> Vec<String> {
+        let (ok, text) = uw(&["build", "modum", "--no-install"]);
+        assert!(ok, "{text}");
+        let out = text.split("output in ").nth(1).and_then(|rest| rest.split(" (not installed").next()).expect("where it is");
+        let text = std::fs::read_to_string(Path::new(out).join("quests.txt")).expect("quests.txt");
+        text.lines().filter_map(|line| line.split(' ').next().filter(|word| word.starts_with("qst_")).map(str::to_owned)).collect()
+    };
+    let game = quests();
+    std::fs::write(root.join("modum/zebra.uw"), FIRST).expect("write");
+    let before = quests();
+    std::fs::write(root.join("modum/ant.uw"), SECOND).expect("write");
+    let after = quests();
+    assert!(game.len() > 80, "{}", game.len());
+    assert_eq!((&before[..game.len()], &before[game.len()..]), (&game[..], &["qst_zebra".to_owned()][..]));
+    assert_eq!((&after[..before.len()], &after[before.len()..]), (&before[..], &["qst_ant".to_owned()][..]));
+
+    // both are 0 in a game saved before the mod had them; the two finishes pay once, and one started through a variable lives too
+    let play = "set gold 0\nrun Hunt\nrun Hunt\nexpect quest zebra = 1\nset $zebraRuns 0\nset $zebraUntil 0\nrun HuntAgain\nexpect gold = 20\nexpect quest zebra = 1\nrun Hunt\nset $zebraRuns 0\nset $zebraUntil 0\nrun HuntAnt\ndo quest_set_slot zebra 23 2\nwait 1 days\nexpect no text \"No zebra.\"\nwait 2 days\nexpect text \"No zebra.\"\nexpect quest zebra = 3\nexpect quest ant = 1\n";
+    std::fs::write(root.join("zebra.play"), play).expect("write");
+    let (ok, text) = uw(&["play", "modum", "--script", "zebra.play"]);
+    assert!(ok, "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,0 +1,124 @@
+// one page in the camp menu that asks the game what no simulator can answer
+var
+  tryTaps: integer;
+  tryMotto: text;
+  tryBreath: integer;
+
+record Town;
+  tryVisits: integer;
+end;
+
+item TrySword like SwordMedievalA;
+begin
+  name := 'Tryout Sword';
+  swingDamage := 40;
+end;
+
+quest TryQuest;
+begin
+  name := 'The two day quest';
+  description := 'Do nothing for two days. Then this fails by itself, and says so.';
+  days := 2;
+  reward := 50;
+
+  on start do
+    TryQuest.note('Taps so far: {tryTaps}');
+  on finish do
+    message('Quest finished: 50 denars.', green);
+  on fail do
+    message('Quest failed: the days ran out.', red);
+end;
+
+function TryRank: text;
+begin
+  if tryTaps > 2 then
+    return 'a master of tapping';
+  return 'a beginner';
+end;
+
+function TryLoops: integer;
+var
+  sum: integer;
+begin
+  sum := 0;
+  for n := 1 to 10 do
+  begin
+    if n = 3 then
+      continue;
+    if n > 5 then
+      break;
+    inc(sum, n);
+  end;
+  while sum < 20 do
+    inc(sum);
+  return sum;
+end;
+
+extend menu Camp;
+begin
+  option 'UW tryout.' do
+    Tryout.jump;
+end;
+
+menu Tryout;
+begin
+  text := 'Taps: {tryTaps}. Motto: {tryMotto}. You are {TryRank}. Loops: {TryLoops} (should be 20).';
+
+  option '1. Tap (stays on this page).' do
+    inc(tryTaps);
+
+  option '2. Show the taps in a message.' do
+    message('Taps: {tryTaps}');
+
+  option '3. New motto.' do
+  begin
+    tryMotto := 'Day {game.currentDay}, {Player.name}';
+    Tryout.jump;
+  end;
+
+  option '4. Sword, riding 5, then riding 2.' do
+  begin
+    Player.addItem(TrySword);
+    Player.riding := 5;
+    Player.riding := 2;
+    message('Riding is {Player.riding} (should be 2).');
+  end;
+
+  option '5. Start the two day quest.' when not TryQuest.active do
+    TryQuest.start;
+
+  option '5. Finish the quest.' when TryQuest.active do
+    TryQuest.finish;
+
+  option '6. Count a visit to Praven.' do
+  begin
+    inc(Praven.tryVisits);
+    message('Praven: {Praven.tryVisits}');
+  end;
+
+  option 'Back.' do
+    Camp.jump;
+end;
+
+extend mission LeadCharge;
+begin
+  on afterMissionStart do
+    tryBreath := 100;
+
+  every 1 seconds do
+  begin
+    if key.leftShift.isDown and tryBreath > 0 then
+      dec(tryBreath, 10)
+    else if tryBreath < 100 then
+      inc(tryBreath, 5);
+  end;
+
+  every frame do
+    if key.r.clicked then
+      message('Breath: {tryBreath}');
+end;
+
+hud TryBreathBar;
+begin
+  bar tryBreath from 0 to 100 at (40, 60) size (200, 18) color green when tryBreath > 0;
+end;

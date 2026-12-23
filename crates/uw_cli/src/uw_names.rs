@@ -22,8 +22,8 @@ fn what(word: &Word) -> String {
         Role::Set => "can be set",
         _ => "",
     };
-    let meaning = crate::anlam::get().meanings_of(&word.op).first().map(|found| found.text.clone()).unwrap_or_default();
-    [how, meaning.lines().next().unwrap_or(""), &format!("[{}]", word.op)].iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("  ")
+    let meaning = uw_core::lower::kit::op_note(&word.op).unwrap_or_default();
+    [how, meaning, &format!("[{}]", word.op)].iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("  ")
 }
 
 /// Every word of UW that contains `query`, the nearest first: as written, and what it is.

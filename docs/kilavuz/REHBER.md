@@ -88,6 +88,30 @@ end;
 Sayılar tamsayıdır: `div` böler, `mod` kalanı verir. `var`da verilen değer yeni oyun başlarken konur; mod eklenmeden
 önce kaydedilmiş oyunda 0'dır.
 
+`var motto: text;` yazı tutar, kayıtta da kalır: `motto := 'Yaşasın {Player.name}!';`. Bütün modun tek değişkenidir; liste
+ya da `record` alanı olamaz. İki yazı karşılaştırılamaz, oyunda yolu yok: yanında bir sayı ya da şey tut.
+
+Menünün yazısı menü açılırken hazırlanır. Bir seçenek onu değiştiriyorsa `OldMill.jump;` ile bitir.
+
+Tek `const` altına birkaç sabit, tek ad altına birçok sayı koyabilirsin:
+
+```uw
+const
+  shelves = 5;
+  shelfPrice = 40;
+
+var
+  stock: array[1..shelves] of integer;
+
+procedure FillShelf(which: integer);
+begin
+  if Player.gold < shelfPrice or stock[which] > 0 then
+    return;
+  dec(Player.gold, shelfPrice);
+  stock[which] := 10;
+end;
+```
+
 Oyundaki şeylere `record` ile kendi alanlarını ekle:
 
 ```uw
@@ -134,7 +158,8 @@ begin
 end;
 ```
 
-`break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir.
+`break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir. `for n := 1 to 3` 1, 2 ve 3'ü
+alır; `for n in 0..3` sonuncuyu almaz: 0, 1, 2.
 
 ## Kendi sözcüklerin
 
@@ -181,6 +206,8 @@ every 3 hours when Player.gold < 10 do
   message('Your purse is nearly empty.');
 ```
 
+`game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
+
 ## Ekranlar
 
 ```uw
@@ -210,6 +237,40 @@ Yukarıdan aşağı konabilecekler: `label` yazı, `button` düğme, `link` tık
 `list` liste. Her parçanın arkasına `at (x, y)`, `size`, `color`, `tip`, `when` yazılabilir. Ekran 1000 eninde, 750
 boyundadır; (0, 0) sol alttır. `hud` da aynı yazılır, sen oynarken ekranda kalır.
 
+```uw
+var
+  bid: integer := 10;
+  loud: boolean;
+  tone: integer;
+
+screen Kings;
+begin
+  on open do
+    tone := 0;
+
+  label 'The kings of Calradia' at (50, 690) size 2;
+  list court in npcKingdoms where court.leader <> Player at (50, 250) size (900, 400) do
+  begin
+    label '{court.name}';
+    label '{court.leader.name}' at 350;
+    link 'Send a gift' at 700 when Player.gold >= bid do
+    begin
+      dec(Player.gold, bid);
+      message('{court.leader.name} has your gift.');
+    end;
+  end;
+  number bid from 10 to 500 at (50, 180);
+  checkbox loud 'Tell everybody' at (50, 130);
+  choice tone of 'Humble', 'Proud' at (400, 130);
+  button 'Done' at (800, 60) do
+    close;
+end;
+```
+
+`list` her şey için bir satır yapar ve kayar; satırın içinde `at`in ardından gelen tek sayı soldan uzaklıktır. `slider`,
+`number`, `checkbox` ve `choice` adını verdiğin değişkeni değiştirir; `choice`ta ilk seçenek 0'dır. `edit Player.name;`
+oyuncuya bir ad yazdırır.
+
 ## Yeni şeyler
 
 ```uw
@@ -226,16 +287,60 @@ begin
   value := 700;
 end;
 
-quest FindTheRing;
-begin
-  name := 'Find the ring';
-  description := 'It was lost near the old mill.';
-  group := AllQuests;
-end;
 ```
 
 `like` ötekinin her şeyiyle başlar; yalnız farklı olanı yaz. Başka neler yazılabildiğini görmek için oyunun kendi
 dosyalarından birini aç (`troops/`, `items/`).
+
+## Görevler
+
+```uw
+var
+  ringTown: Town;
+
+quest FindTheRing;
+begin
+  name := 'Find the ring';
+  description := 'It was lost near the old mill. Bring it to {ringTown.name}.';
+  days := 10;
+  reward := 200;
+  experience := 50;
+
+  on start do
+    ringTown := Suno;
+
+  every 1 day when Player.gold < 10 do
+    FindTheRing.note('You cannot even pay for a bed any more.');
+
+  on finish do
+    message('The whole of {ringTown.name} has heard of it.', gold);
+
+  on fail do
+    message('Somebody else has found the ring.', red);
+end;
+
+extend menu OldMill;
+begin
+  option 'Ask about the ring.' when not FindTheRing.active do
+  begin
+    FindTheRing.start(currentTown.elder);
+    message('{FindTheRing.daysLeft} days to find it.');
+  end;
+
+  option 'Look under the wheel.' when FindTheRing.active do
+    FindTheRing.finish;
+end;
+```
+
+- `start` görevi görev defterine yazar; ayraçların içinde onu kimin verdiği durur. Kimse vermediyse `FindTheRing.start;`
+  yaz ya da görevin içinde `giver := KingHarlaus;` de.
+- `finish`, `reward` (dinar) ile `experience` kadarını verir ve `on finish do` altındakini yapar. `fail`, `on fail do`
+  altındakini yapar; `days` bitince de aynısı olur.
+- `note` görev defterinde bir satır gösterir; sonraki onun yerine geçer. `FindTheRing.note(2, '…')` ikinci bir satırdır,
+  en çok 4 satır olur.
+- `FindTheRing.active` sürüp sürmediğini, `FindTheRing.daysLeft` kaç gün kaldığını söyler.
+- Süren bir görevi yeniden başlatmak bir şey değiştirmez; sürmeyeni bitirmek de öyle. Bitince yeniden başlayabilir.
+- Yalnız `name` zorunludur. Görevin `group`'a ihtiyacı yoktur: o yazılırsa günleri görev değil oyun sayar.
 
 ## Konuşmak
 
@@ -256,6 +361,95 @@ begin
 end;
 ```
 
+Konuşma `close` ile ya da söylenecek bir şey kalmayınca biter. Arkasında `:` olan ad, geri dönülecek bir yerdir; `if`
+ne söyleneceğini seçer:
+
+```uw
+troop Miller like Farmer;
+begin
+  name := 'Miller';
+end;
+
+extend menu OldMill;
+begin
+  option 'Speak to the miller.' do
+    Miller.startMapConversation;
+end;
+
+talk start with Miller;
+begin
+  if FindTheRing.active then
+    say 'Have you looked under the wheel?'
+  else if Player.gold > 1000 then
+    say 'Such a fine guest!'
+  else
+    say 'Good day.';
+
+  questions:
+  reply 'Whose mill is this?' do
+  begin
+    say 'Mine, and my father''s before me.';
+    goto questions;
+  end;
+
+  reply 'Can I help you?' when not FindTheRing.active do
+  begin
+    FindTheRing.start(Miller);
+    say 'Oh, yes!' when Player.level > 10;
+    say 'You? Well, why not.';
+    say 'My ring is gone. Find it within {FindTheRing.daysLeft} days.';
+  end;
+
+  reply 'Show me the town.' do
+  begin
+    Town.jump;
+    close;
+  end;
+
+  reply 'Good day.';
+end;
+```
+
+- `with` kiminle konuşulduğunu söyler: bir asker ya da bir birlik türü (`with partyTemplate.looters`). Kendi tek bir
+  birliğin için `when game.encounteredParty = myCaravan;` yaz.
+- Bir `reply` ya da `say` ne yapıyorsa onun altında, sonra söylenenlerin arasında durur.
+- Alt alta birkaç `say … when …;` de bir seçimdir: ilk uyan söylenir. Sonuncusunda `when` olmasın; hiçbiri uymazsa
+  konuşma takılır.
+- Yer adları (`questions:`) yalnız kendi konuşmasında geçer. `goto` başka bir konuşmaya da gider: `talk Business;`
+  için `goto business;`.
+
+## Savaşta
+
+```uw
+var
+  breath: integer;
+
+extend mission LeadCharge;                // the battles in the open field
+begin
+  on afterMissionStart do
+    breath := 100;
+
+  every 1 seconds do
+  begin
+    if key.leftShift.isDown and breath > 0 then
+      dec(breath, 10)
+    else if breath < 100 then
+      inc(breath, 5);
+  end;
+
+  every frame do
+    if key.r.clicked then
+      message('Breath: {breath}');
+end;
+
+hud BreathBar;
+begin
+  bar breath from 0 to 100 at (40, 60) size (200, 18) color green when breath > 0;
+end;
+```
+
+Her dövüş türü `missions/` içinde ayrı bir görevdir; istediklerine `extend` ile ekle.
+
 ## Denemek
 
 Sonu `.play` olan dosya bir denemedir. `uw test` hepsini çalıştırır, sonra modun içine bir robot salar.
@@ -267,7 +461,35 @@ pick "Walk to the old mill."
 expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
+pick "Walk to the old mill."
+pick "Speak to the miller."
+pick "Whose mill is this?"
+pick "Can I help you?"
+expect text "You? Well, why not."
+expect text "within 10 days"
+expect quest find_the_ring = 1
+pick "Speak to the miller."
+expect text "Have you looked under the wheel?"
+pick "Good day."
+pick "Look under the wheel."
+expect gold = 705
+expect text "The whole of Suno"
 ```
+
+| `.play` dosyasında | |
+|---|---|
+| `menu Ad`, `camp`, `go praven`, `talk king_harlaus` | bir yere git, biriyle konuş |
+| `pick "içinden sözler"` | seçenek, cevap ya da ekranda tıklanacak şey; listede `pick "Satırın adı: sözler"` |
+| `put 2 50` | ekrandaki ikinci şeye değer ver |
+| `wait 5 days`, `wait 3 hours` | haritada zaman geçer; bunun için menüden çıkılır |
+| `ride praven`, `peace on` | saat saat yol alır, yakalanabilirsin; `peace on` iken peşine düşen olmaz |
+| `fight`, `press r`, `hold left_shift`, `wait 5 seconds` | savaşta: sonuna dek dövüş, tuşlar, süre (gerçeğinin kaba bir taklidi) |
+| `run Ad 5 Swadia` | kendi yordamlarından biri |
+| `set gold 500`, `set $degisken 3` | bir şeyi değiştir |
+| `expect gold = 505`, `expect $degisken >= 3` | `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| `expect text "…"`, `expect no text "…"` | ekranda ne yazdı |
+| `expect option "…"`, `expect no option "…"` | ne seçilebiliyor |
+| `expect menu = Ad` | neredesin |
 
 `uw test`in *Not verified* altında saydıkları oyunun dışında bir şey yapmaz: onlara oyunun içinde bak.
 

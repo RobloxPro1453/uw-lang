@@ -16,8 +16,11 @@ uw test                                  # plays the tests the pieces bring
 | [trainer](trainer/trainer.uw) | lessons in riding and power strike | a function that works out a price, `inc(Player.riding)` |
 | [caravan](caravan/caravan.uw) | a caravan of your own that trades between the towns | a party on the map: its template, where it rides, what it says |
 | [challenge](challenge/challenge.uw) | fights in the arena for a growing purse | a `mission`, how it ends, the menu after it |
-| [courier](courier/courier.uw) | letters to carry between towns, against the clock | a quest of your own, variables of the whole mod (`var`), `relation(...)` |
+| [companion](companion/companion.uw) | a companion of your own with a wish of her own | a new hero, a talk that comes back to its questions, a small `quest` |
+| [courier](courier/courier.uw) | letters to carry between towns, against the clock | a `quest` with `days`, `reward` and `on fail do`, variables of the whole mod (`var`), `relation(...)` |
 | [ferry](ferry/ferry.uw) | ships between towns by the sea | a list (`const ports = [...]`), `in`, a procedure with a town as its value |
+| [guildjob](guildjob/guildjob.uw) | work for the merchants' guild, better paid the more it trusts you | a `quest` from start to end: giver, days, reward, notes, giving up |
+| [inn](inn/inn.uw) | an inn in every town: rumours, men to hire, a bed | a talk with `if` in it, a function that answers with a text |
 | [investor](investor/investor.uw) | shares in the shops of every town, on a screen of their own | `screen`: a list that scrolls, links, a check box |
 
 A piece is copied, so it is yours: read it, change it, move the folder where you like. Adding it again from the same

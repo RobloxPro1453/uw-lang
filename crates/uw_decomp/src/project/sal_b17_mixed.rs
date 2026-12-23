@@ -107,6 +107,8 @@ pub struct MixedReport {
     pub fields: Vec<crate::fields::Kept>,
     /// the mod's own variables (`var`): the name, the slot of the player that keeps it, and whether it holds one of the game's things (kept as its number + 1)
     pub vars: Vec<(String, i64, bool)>,
+    /// what is likely wrong with the modder's own code, each with its file and line
+    pub warnings: Vec<String>,
 }
 
 impl MixedReport {
@@ -184,11 +186,22 @@ pub fn load_mixed(
     dir: &Path,
     parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
 ) -> Result<MixedLoad, Vec<String>> {
+    load_mixed_warning(atlas, schemas, dir, parse, &mut Vec::new)
+}
+
+/// [`load_mixed`], asking `warned` after each record what is likely wrong with it.
+pub fn load_mixed_warning(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    dir: &Path,
+    parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
+    warned: &mut dyn FnMut() -> Vec<String>,
+) -> Result<MixedLoad, Vec<String>> {
     match base_mode(dir).map_err(|e| vec![e])? {
         BaseMode::NativeExport => {
-            let super::load::Loaded { records, owners, names, lords, removed, copies, places } =
-                super::load::load_with_owners_names_and_lords(atlas, schemas, dir, parse)?;
-            let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), copies, places, ..Default::default() };
+            let super::load::Loaded { records, owners, names, lords, removed, copies, places, warnings } =
+                super::load::load_warning(atlas, schemas, dir, parse, warned)?;
+            let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), copies, places, warnings, ..Default::default() };
             for schema in schemas {
                 let count = records.get(&schema.table).map_or(0, Vec::len);
                 report.tables.insert(schema.table.clone(), TableReport { dumped: count, ..Default::default() });

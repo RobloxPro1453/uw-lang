@@ -19,6 +19,8 @@ use serde_json::Value;
 
 use super::{Diag, MAX_PROJECT_UW_FILES, parse_only_diag, path_key, same_file};
 
+/// How long a project of thousands of files waits for its first check.
+pub(super) const OPEN_DELAY: Duration = Duration::from_secs(8);
 /// Debounce delay before a full workspace check after `didChange` (typing burst coalescing).
 pub(super) const WORKSPACE_DEBOUNCE: Duration = Duration::from_millis(250);
 /// Debounce delay before refreshing after `workspace/didChangeWatchedFiles` notifications.
@@ -36,6 +38,8 @@ pub(super) enum Event {
     Message(Value),
     Eof,
     WorkspaceDone(WorkspaceDone),
+    /// a `uw new <mod>` project whose files were read again
+    ReadAgain(Box<super::native_text::Again>),
 }
 
 pub(super) struct WorkspaceDone {

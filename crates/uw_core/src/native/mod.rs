@@ -17,6 +17,7 @@ pub mod read;
 pub mod shape;
 pub mod syntax;
 pub mod tidy;
+pub mod traps;
 pub mod words;
 pub mod write;
 
@@ -101,6 +102,18 @@ pub struct Native<'a> {
     /// script -> with how many values the game itself calls it
     calls: HashMap<String, HashSet<usize>>,
     /// what the modder gives the things of the game, and the mod's own lists
+    fields: Vec<read::Field>,
+}
+
+/// What a project adds to the game's own names, kept aside: an editor lays an unsaved file over it and takes it off.
+#[derive(Clone)]
+pub struct Added {
+    scripts: HashMap<String, Vec<String>>,
+    own: HashSet<String>,
+    own_constants: HashMap<String, Arg>,
+    const_lists: HashMap<String, String>,
+    script_kinds: HashMap<String, Vec<Option<String>>>,
+    returns: HashMap<String, String>,
     fields: Vec<read::Field>,
 }
 
@@ -227,6 +240,26 @@ impl<'a> Native<'a> {
                 self.calls.entry(name).or_default().insert(op.args.len() - 1);
             }
         }
+    }
+
+    /// What the project has added up to now.
+    pub fn added(&self) -> Added {
+        Added {
+            scripts: self.scripts.clone(),
+            own: self.own.clone(),
+            own_constants: self.own_constants.clone(),
+            const_lists: self.const_lists.clone(),
+            script_kinds: self.script_kinds.clone(),
+            returns: self.returns.clone(),
+            fields: self.fields.clone(),
+        }
+    }
+
+    /// Back to what was added then.
+    pub fn set_added(&mut self, then: Added) {
+        let Added { scripts, own, own_constants, const_lists, script_kinds, returns, fields } = then;
+        (self.scripts, self.own, self.own_constants, self.const_lists) = (scripts, own, own_constants, const_lists);
+        (self.script_kinds, self.returns, self.fields) = (script_kinds, returns, fields);
     }
 
     /// Finds the globals and slots the game only ever gives 0 or 1, from all its code.

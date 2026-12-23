@@ -29,11 +29,16 @@
 
 mod actions;
 mod catalog;
+mod code;
+mod complete;
 mod docs;
+mod index;
 mod inlay;
 mod intel;
+mod mend;
 mod native;
 mod native_text;
+mod nav;
 mod semantic;
 mod signatures;
 mod workspace;
@@ -50,7 +55,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use workspace::{
-    Event, WorkerCmd, WorkspaceDone, WorkspaceProvider, WATCH_DEBOUNCE, WORKSPACE_DEBOUNCE,
+    Event, WorkerCmd, WorkspaceDone, WorkspaceProvider, OPEN_DELAY, WATCH_DEBOUNCE, WORKSPACE_DEBOUNCE,
 };
 
 /// One diagnostic in LSP terms (1-based line/column as the checker reports them;
@@ -1560,6 +1565,8 @@ struct Server<R: BufRead + Send + 'static, W: Write> {
     native: Option<Arc<native::NativeDocs>>,
     /// `uw new <mod>` projects: Native's records as text.
     texts: native_text::TextProjects,
+    /// the files of those projects that were changed and not checked yet
+    unread: BTreeSet<String>,
     /// Workspace roots announced by `initialize` (`rootUri`/`rootPath`/`workspaceFolders`).
     roots: Vec<PathBuf>,
     /// Whether the client supports dynamic registration of didChangeWatchedFiles.
@@ -1654,6 +1661,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             native: None,
             texts: Default::default(),
             roots: Vec::new(),
+            unread: BTreeSet::new(),
             client_dynamic_watch: false,
             inlay: inlay::InlayConfig::default(),
             client_inlay_refresh: false,
@@ -1696,8 +1704,19 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         }
         let mut deferred: VecDeque<Event> = VecDeque::new();
         while !self.exit {
-            let event = match deferred.pop_front() {
+            let event = match deferred.pop_front().or_else(|| rx.try_recv().ok()) {
                 Some(event) => event,
+                // nobody waits for an answer: time to say what is wrong
+                None if !self.unread.is_empty() => {
+                    self.check_unread(&mut || match rx.try_recv() {
+                        Ok(event) => {
+                            deferred.push_back(event);
+                            true
+                        }
+                        Err(_) => false,
+                    });
+                    continue;
+                }
                 None => match rx.recv() {
                     Ok(event) => event,
                     Err(_) => break,
@@ -1714,7 +1733,17 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     }
                 }
                 Event::WorkspaceDone(done) => self.apply_workspace_done(done),
-                Event::Eof => break,
+                Event::ReadAgain(again) => {
+                    if let Some(folder) = self.texts.put(*again) {
+                        self.unread.extend(self.open_texts(&folder));
+                    }
+                }
+                Event::Eof => {
+                    while !self.unread.is_empty() {
+                        self.check_unread(&mut || false);
+                    }
+                    break;
+                }
             }
         }
         self.stop_worker();
@@ -2918,9 +2947,44 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         Value::Array(locations)
     }
 
+    /// The `uw new <mod>` projects of this window: its folders, and those of its open files.
+    fn text_folders(&self) -> Vec<PathBuf> {
+        let roots = self.roots.iter().filter_map(|root| native_text::folder_of(&root.join("uw.toml")));
+        let open = self.docs.keys().filter_map(|uri| native_text::folder_of(&uri_to_path(uri)));
+        let mut seen = BTreeSet::new();
+        roots.chain(open).filter(|folder| seen.insert(path_key(folder))).collect()
+    }
+
+    /// The open files of such a project.
+    fn open_texts(&self, folder: &Path) -> Vec<String> {
+        self.docs.keys().filter(|uri| native_text::folder_of(&uri_to_path(uri)).as_deref() == Some(folder)).cloned().collect()
+    }
+
+    /// Says what is wrong in one of the files that were changed, unless a message comes in meanwhile.
+    fn check_unread(&mut self, busy: &mut dyn FnMut() -> bool) {
+        let Some(uri) = self.unread.pop_first() else { return };
+        let path = uri_to_path(&uri);
+        let Some(folder) = native_text::folder_of(&path) else { return };
+        let Some(text) = self.docs.get(&uri).cloned().or_else(|| std::fs::read_to_string(&path).ok()) else { return };
+        // a mistake of the compiler's own must not take the language server down
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.texts.errors(&folder, &path, &text, busy))) {
+            Ok(Some(diags)) => self.publish(&uri, diags),
+            Ok(None) => drop(self.unread.insert(uri)),
+            Err(_) => {}
+        }
+    }
+
     /// A message about a file of a `uw new <mod>` project; true when it is answered here.
     fn handle_native_text(&mut self, method: &str, id: Option<&Value>, params: &Value) -> bool {
         // colours come from the words alone, so the core's own answer serves
+        if method == "workspace/symbol" {
+            let folders = self.text_folders();
+            let Some(id) = id.filter(|_| !folders.is_empty()) else { return false };
+            let query = params.get("query").and_then(Value::as_str).unwrap_or_default();
+            let found = self.texts.symbols(&folders, query);
+            self.respond(id, Value::from(found));
+            return true;
+        }
         if !method.starts_with("textDocument/") || method.starts_with("textDocument/semanticTokens") {
             return false;
         }
@@ -2951,21 +3015,19 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 } else {
                     self.dirty.remove(&uri);
                 }
-                let diags = self.texts.errors(&folder, &path, &text);
+                if self.texts.typed(&folder, &path, &text) {
+                    self.unread.extend(self.open_texts(&folder));
+                }
                 self.docs.insert(uri.clone(), text);
-                self.publish(&uri, diags);
+                self.unread.insert(uri);
             }
             "textDocument/didSave" => {
                 self.dirty.remove(&uri);
-                self.texts.saved(&folder);
-                let open: Vec<(String, String)> = self.docs.iter().map(|(uri, text)| (uri.clone(), text.clone())).collect();
-                for (uri, text) in open {
-                    let path = uri_to_path(&uri);
-                    if native_text::folder_of(&path).as_deref() == Some(folder.as_path()) {
-                        let diags = self.texts.errors(&folder, &path, &text);
-                        self.publish(&uri, diags);
-                    }
+                if self.texts.saved(&folder, &path) {
+                    let tx = self.event_tx.clone();
+                    self.texts.read_again(&folder, move |again| drop(tx.send(Event::ReadAgain(Box::new(again)))));
                 }
+                self.unread.extend(self.open_texts(&folder));
                 // the files nobody has open: what still uses a name this save took away
                 self.schedule_workspace(&folder, WORKSPACE_DEBOUNCE);
             }
@@ -2974,9 +3036,19 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 self.docs.remove(&uri);
                 self.versions.remove(&uri);
                 if unsaved {
-                    let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    let diags = self.texts.errors(&folder, &path, &text);
-                    self.publish(&uri, diags);
+                    if self.texts.typed(&folder, &path, &std::fs::read_to_string(&path).unwrap_or_default()) {
+                        self.unread.extend(self.open_texts(&folder));
+                    }
+                    self.unread.insert(uri);
+                }
+            }
+            "textDocument/rename" | "textDocument/prepareRename" => {
+                let Some(id) = id else { return true };
+                let text = self.docs.get(&uri).cloned().or_else(|| std::fs::read_to_string(&path).ok()).unwrap_or_default();
+                match self.texts.rename(&folder, &text, params) {
+                    Ok(answer) => self.respond(id, answer),
+                    // the editor shows it where the new name is typed
+                    Err(why) => self.respond_error(id, -32803, &why),
                 }
             }
             _ => {
@@ -3072,6 +3144,14 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             match open_uri {
                 Some(open) => {
                     if !self.dirty.contains(&open) {
+                        let mut diags = diags;
+                        // the open file was looked through past its first mistake
+                        if native_text::folder_of(&path).is_some() {
+                            let known = self.published.get(&open).cloned().unwrap_or_default();
+                            diags.retain(|diag| !known.iter().any(|one| one.line == diag.line));
+                            diags.extend(known);
+                            diags.sort_by_key(|diag| (diag.line, diag.column));
+                        }
                         self.publish(&open, diags);
                     }
                     new_uris.insert(open);
@@ -3159,6 +3239,11 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
     /// project folder discovered under it.
     fn refresh_root(&mut self, root: &Path) {
         for folder in workspace::discover_projects(root) {
+            // thousands of files: the editor gets its first answers while they are looked through
+            if native_text::folder_of(&folder.join(uw_core::project::UW_TOML_FILE)).is_some() {
+                self.schedule_workspace(&folder, OPEN_DELAY);
+                continue;
+            }
             self.refresh_workspace_sync(&folder, None);
         }
     }
@@ -3262,6 +3347,14 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             for folder in self.folders_for_path(&path) {
                 if !folders.iter().any(|known| same_fs_path(known, &folder)) {
                     folders.push(folder);
+                }
+            }
+        }
+        for path in changes.iter().filter_map(|change| change.get("uri").and_then(Value::as_str)).map(uri_to_path) {
+            // another program wrote it, or took it away
+            if let Some(folder) = native_text::folder_of(&path).filter(|_| self.open_uri_for_path(&path).is_none()) {
+                if self.texts.typed(&folder, &path, &std::fs::read_to_string(&path).unwrap_or_default()) {
+                    self.unread.extend(self.open_texts(&folder));
                 }
             }
         }
@@ -3695,6 +3788,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     .pointer("/capabilities/workspace/configuration")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                self.texts.snippets = params.pointer("/capabilities/textDocument/completion/completionItem/snippetSupport").and_then(Value::as_bool).unwrap_or(false);
                 self.pending_config.clear();
                 self.signature_cache.clear();
                 self.project_rev = self.project_rev.wrapping_add(1);
@@ -3734,7 +3828,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                                 "textDocumentSync": 1,
                                 "documentFormattingProvider": true,
                                 "hoverProvider": true,
-                                "completionProvider": { "triggerCharacters": ["."] },
+                                "completionProvider": { "triggerCharacters": [".", "{"] },
                                 "signatureHelpProvider": {
                                     "triggerCharacters": ["(", ","],
                                     "retriggerCharacters": [","],
@@ -3758,7 +3852,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                                     "resolveProvider": false,
                                 },
                                 "workspaceSymbolProvider": true,
-                                "renameProvider": true,
+                                "renameProvider": if params.pointer("/capabilities/textDocument/rename/prepareSupport").and_then(Value::as_bool) == Some(true) { json!({ "prepareProvider": true }) } else { json!(true) },
                                 "inlayHintProvider": { "resolveProvider": false },
                                 "workspace": {
                                     "workspaceFolders": {
@@ -3806,6 +3900,9 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             }
             "shutdown" => {
                 self.shutdown = true;
+                while !self.unread.is_empty() {
+                    self.check_unread(&mut || false);
+                }
                 self.flush_workspace(rx, deferred);
                 if let Some(id) = &id {
                     self.respond(id, Value::Null);
