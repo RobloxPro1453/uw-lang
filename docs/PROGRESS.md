@@ -7,6 +7,7 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-23 (sabah) · Dört cephe birleşti, yazı kayıtta kalıyor
 Yaşayan görevler, geri dönülen konuşmalar, tuzak uyarıları, kayıt bozma raporu, yaşayan `uw play` (kovalama, savaş), modu tanıyan editör (açılış 31 → 7,6 sn). Yeni güç: `var motto: text;`.
 Üç sessiz hata kapandı: `if Fonksiyon(x)` hep doğruydu; `game.keyIsDown(key.x)` başka tuşu soruyordu; türü bilinmeyen değişkenin `.jump`'ı menü sanılıyordu. İşlemlerin 1.060 açıklaması İngilizce.
+İkinci dalga: ekranda `column`/`row`/`page`, sıralı liste, `ledger` parçası; editör yeni sözleri bilir ve tamamen İngilizce; `uw play`'de dinlenme. Hız kazancı küçük kaldı.
 Doğrulama: ilgili test takımları ve Native 12.815 kayıt aynı. Oyunda hiçbiri denenmedi. Sıradaki DEVIR'de.
 
 ## 2026-12-23 · Sekiz acemi yazar, yeni README, dört yarım cephe

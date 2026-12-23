@@ -2,25 +2,28 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an (2026-12-23 sabahı)
+## Şu an (2026-12-23; sahibi "dur" dedi, yarım iş yok)
 
-Dört Opus cephesi `main`'de birleşti. Ne nerede:
+Yedi Opus cephesi `main`'de ve GitHub'da. Çalışan ajan yok. Sahibi yeniden başlatınca buradan devam.
 
 | Cephe | Kod | Açık kalan |
 |---|---|---|
-| Görev, konuşma | `uw_core/src/pascal/quests.rs`, `uw_decomp/src/project/talk.rs`, parçalar `inn`/`guildjob`/`companion` | editör yeni görev/konuşma sözlerini önermiyor |
+| Görev, konuşma | `uw_core/src/pascal/quests.rs`, `uw_decomp/src/project/talk.rs`, parçalar `inn`/`guildjob`/`companion` | |
 | Tuzaklar, kayıt bozma, `--with` | `kit-meta/traps.toml`, `uw_core/src/native/traps.rs`, `uw_cli/src/traps.rs`, `uw_decomp/src/merge.rs` | gerçek büyük iki modla denenmedi |
-| Yaşayan taklit | `uw_cli/src/play/{map,fight}.rs`, `uw_sim/src/fidelity.rs` | hız, görüş, hasar kaba tahmin; robot savaşı oynamıyor, yalnız kazanır/kaybeder |
-| Editör | `uw_cli/src/lsp/{complete,index,mend,nav,code}.rs`, `tests/lsp_pascal.rs` | VS Code ve Zed'de elle denenmedi; ipuçlarının başlıkları Türkçe |
+| Yaşayan taklit | `uw_cli/src/play/{map,fight}.rs`, `uw_sim/src/fidelity.rs` | hız, görüş, hasar kaba tahmin; robot savaşı oynamıyor; kaçma, `release`, `answer`, takviye testsiz |
+| Editör | `uw_cli/src/lsp/{complete,index,mend,nav,code}.rs`, `tests/lsp_pascal.rs` | VS Code ve Zed'de elle denenmedi; `column`/`row`/`page`/`by`/`under`/`empty` önerilmiyor (`screens.rs` `BLOCKS`) |
+| Ekran | `uw_core/src/pascal/screens.rs`, parça `ledger` | çerçeve, başlık sözü, uzun yazıyı sarma ve kaydırma yok; ekran açıkken bayat kalanlar: `{}`'siz fonksiyon etiketi, işaret kutusunun yazısı, `tip`, `color`, `at`, değişkene bağlı resim |
+| Hız | `UW_PACE=1` her adımın süresini yazar | kazanç küçük (build 6,6 → 6,3 sn). "Anında" için: disk önbelleği (atlas, kayıt başına derleme), `extract::all`'ı paylaşmak |
 
 Ayrıca: `var motto: text;` kayıtta kalır (`uw_text_<ad>` adlı gizli askerin adı, `project/source.rs`); `if Fonksiyon(x)` gerçekten sorar
 (`native/read/own.rs` `asked`); `key.x` ile sorulan tuş doğru işleme gider (`key_asked`); UW'nin kendi sözleri `kit-meta/easy/language.txt`,
 işlemlerin İngilizcesi `kit-meta/easy/op-meanings.txt`. Bir mod yeni kayıt ekleyince eski numaralar yerinde kalır (`load.rs` `last_order`, `order.lock`).
 
-**Bilinen sınır:** menünün yazısı açılırken hazırlanır; seçenek yazmaçları değiştirirse eski sayı görünebilir, `Menü.jump;` tazeler. Oyunda aynı mı, bilinmiyor.
+**Oyunda sınanacak varsayımlar** (`examples/tryout`, CHECKUP'ın başı): menü yazısı seçenekten sonra tazeleniyor mu; dinlenince menü geri geliyor mu;
+ekranda iki kaydırmalı liste (üç listeli eski deneme sayfası oyunu çökertmişti, nedeni bilinmiyor; üçüncüsü hata veriyor).
 
-**Sıradaki büyük adımlar:** (1) tek bir deneme modu: yeni her şey tek oturumda oyunda denenir (en büyük borç); (2) editörde görev/konuşma sözleri ve
-İngilizce ipuçları; (3) ekranda iki sütun ve sekme; (4) robot savaşı gerçekten oynasın; (5) `uw build` hızı (`extract::all` derlemede birkaç kez koşuyor).
+**Sıradaki büyük adımlar:** (1) sahibinin tek oturumluk denemesi (en büyük borç); (2) derleme önbelleği; (3) savaşan robot; (4) ekranın kalanı ve editörde ekran sözleri;
+(5) `uw explain`'in uçbirimde hâlâ Türkçe olan kit notları.
 
 ## Buradan devam (2026-12-22 gecesi, limit sıfırlanınca ilk oturum)
 
