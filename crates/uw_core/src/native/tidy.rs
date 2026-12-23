@@ -480,6 +480,7 @@ fn passes(native: &Native, setter: &Op, reg: Reg, op: &Op) -> bool {
 
 /// Which registers Native's blocks count on.
 #[derive(Debug, Default)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Registers {
     /// script -> what it reads that it did not set itself
     needs: HashMap<String, HashSet<Reg>>,
@@ -500,30 +501,87 @@ pub struct Known {
     pub record: usize,
 }
 
+/// Which scripts have to be looked at again: only those that name one of which something new is known.
+struct News<'b> {
+    /// `script_x` -> the blocks that name it
+    named: HashMap<&'b str, Vec<usize>>,
+    waits: Vec<bool>,
+}
+
+impl<'b> News<'b> {
+    fn of(blocks: &'b [Known]) -> Self {
+        let mut named: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (n, block) in blocks.iter().enumerate().filter(|(_, block)| block.script.is_some()) {
+            for arg in block.ops.iter().flat_map(|op| &op.args) {
+                if let Arg::Str(text) = arg
+                    && let Some(script) = text.strip_prefix("script_")
+                {
+                    named.entry(script).or_default().push(n);
+                }
+            }
+        }
+        News { named, waits: vec![true; blocks.len()] }
+    }
+
+    /// Whether block `n` is to be looked at, which it then is.
+    fn waits(&mut self, n: usize) -> bool {
+        std::mem::take(&mut self.waits[n])
+    }
+
+    /// Something new is known of `script`.
+    fn tell(&mut self, script: &str) {
+        for n in self.named.get(script).into_iter().flatten() {
+            self.waits[*n] = true;
+        }
+    }
+}
+
 impl Registers {
     pub fn new(native: &Native, blocks: &[Known]) -> Registers {
+        Registers::learn(native, blocks, false)
+    }
+
+    /// `every`: looks at every script each time round, not only where something new is known. It learns the same.
+    fn learn(native: &Native, blocks: &[Known], every: bool) -> Registers {
         let mut out = Registers::default();
+        let mut news = News::of(blocks);
         loop {
             let mut grown = false;
-            for block in blocks {
+            for (n, block) in blocks.iter().enumerate() {
                 let Some(script) = &block.script else { continue };
+                if !news.waits(n) && !every {
+                    continue;
+                }
+                let new = !out.needs.contains_key(&format!("script_{script}"));
                 let needs = out.reads_first(native, &block.ops);
                 let known = out.needs.entry(format!("script_{script}")).or_default();
-                grown |= needs.iter().any(|reg| !known.contains(reg));
+                let more = needs.iter().any(|reg| !known.contains(reg));
                 known.extend(needs);
+                grown |= more;
+                // the first time is news too: until then a call of it says what its texts say
+                if more || new {
+                    news.tell(script);
+                }
             }
             if !grown {
                 break;
             }
         }
+        let mut news = News::of(blocks);
         loop {
             let mut grown = false;
-            for block in blocks {
+            for (n, block) in blocks.iter().enumerate() {
                 let Some(script) = &block.script else { continue };
+                if !news.waits(n) && !every {
+                    continue;
+                }
                 let mut own = out.given(native, &block.ops);
                 let known = out.touches.entry(format!("script_{script}")).or_default();
                 own.retain(|reg| !known.contains(reg));
-                grown |= !own.is_empty();
+                if !own.is_empty() {
+                    grown = true;
+                    news.tell(script);
+                }
                 known.extend(own);
             }
             if !grown {
@@ -718,13 +776,32 @@ impl Registers {
 impl Native<'_> {
     /// Does operand `n` (from 0) of the operation take a position register, by the name the kit gives it?
     pub(super) fn takes_position(&self, code: u64, n: usize) -> bool {
+        self.takes(code, n).map_or_else(|| self.is_position(code, n), |takes| takes.0)
+    }
+
+    /// Does operand `n` (from 0) take a text, or the number of a text register?
+    pub(super) fn takes_text(&self, code: u64, n: usize) -> bool {
+        self.takes(code, n).map_or_else(|| self.is_text(code, n), |takes| takes.1)
+    }
+
+    /// Both answers, from what was worked out once for every operation of the kit: this is asked millions of times.
+    fn takes(&self, code: u64, n: usize) -> Option<(bool, bool)> {
+        let known = self.takes.get_or_init(|| {
+            let bits = |code: u64, is: &dyn Fn(u64, usize) -> bool| (0..u32::BITS).filter(|n| is(code, *n as usize)).fold(0, |all, n| all | 1 << n);
+            let codes = self.atlas.ops.iter().map(|op| op.code & !(self.codes.neg | self.codes.next));
+            codes.map(|code| (code, (bits(code, &|code, n| self.is_position(code, n)), bits(code, &|code, n| self.is_text(code, n))))).collect()
+        });
+        let (positions, texts) = known.get(&(code & !(self.codes.neg | self.codes.next))).filter(|_| n < 32)?;
+        Some((positions >> n & 1 == 1, texts >> n & 1 == 1))
+    }
+
+    fn is_position(&self, code: u64, n: usize) -> bool {
         let param = self.param_of(code, n);
         // `position_x` and the age slider are numbers
         param.is_some_and(|param| param.contains("pos") && !["_x", "_y", "_min", "_max", "slider_pos"].iter().any(|tail| param.ends_with(tail)))
     }
 
-    /// Does operand `n` (from 0) take a text, or the number of a text register?
-    pub(super) fn takes_text(&self, code: u64, n: usize) -> bool {
+    fn is_text(&self, code: u64, n: usize) -> bool {
         let named = self.op_of(code).is_some_and(|info| info.name.contains("str_") || info.name.contains("string"));
         named || self.param_of(code, n).is_some_and(|param| param.starts_with("string") || param.ends_with("string_id") || param.ends_with("string_no") || param.ends_with("g_register"))
     }
@@ -762,5 +839,74 @@ impl Native<'_> {
             walk(&entry.value, &mut out);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn atlas() -> uw_atlas::Atlas {
+        uw_atlas::Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json")).expect("the kit fixture loads")
+    }
+
+    #[test]
+    fn what_an_operand_takes_is_remembered_as_it_was_worked_out() {
+        let atlas = atlas();
+        let native = Native::new(&atlas).unwrap();
+        for op in &atlas.ops {
+            for code in [op.code, op.code | native.codes.neg, op.code | native.codes.next] {
+                for n in 0..40 {
+                    assert_eq!((native.takes_position(code, n), native.takes_text(code, n)), (native.is_position(code, n), native.is_text(code, n)), "{} {n}", op.name);
+                }
+            }
+        }
+    }
+
+    /// Scripts that call each other in every order, themselves too, and blocks that call them.
+    #[test]
+    fn looking_only_where_something_is_new_learns_the_same() {
+        let atlas = atlas();
+        let native = Native::new(&atlas).unwrap();
+        let code = |name: &str| atlas.op(name).unwrap_or_else(|| panic!("the fixture has {name}")).code;
+        let (call, assign, store, message, begin, end) =
+            (code("call_script"), code("assign"), code("str_store_string"), code("display_message"), code("try_begin"), code("try_end"));
+        let mut dice = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut roll = move |sides: u64| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice >> 20) % sides
+        };
+        let mut learned = 0;
+        for _ in 0..40 {
+            let many = 30;
+            let blocks: Vec<Known> = (0..many + 10)
+                .map(|n| {
+                    let mut ops = Vec::new();
+                    for _ in 0..1 + roll(8) {
+                        let reg = Arg::Int((1 << 56) + roll(12) as i64);
+                        let script = Arg::Str(format!("script_s{}", roll(many)));
+                        let (code, args) = match roll(7) {
+                            0..=2 => (call, vec![script]),
+                            3 => (assign, vec![reg, Arg::Int(1)]),
+                            4 => (assign, vec![Arg::Str(":x".to_owned()), reg]),
+                            5 => (store, vec![Arg::Int(roll(9) as i64), Arg::Str(format!("@{{s{}}}", roll(9)))]),
+                            _ => (message, vec![Arg::Str(format!("@{{reg{}}} {{s{}}}", roll(12), roll(9)))]),
+                        };
+                        let inside = roll(4) == 0;
+                        ops.extend(inside.then(|| Op { code: begin, args: Vec::new() }));
+                        ops.push(Op { code, args });
+                        ops.extend(inside.then(|| Op { code: end, args: Vec::new() }));
+                    }
+                    // two scripts of one name are one
+                    Known { script: (n < many).then(|| format!("s{}", n - u64::from(n % 11 == 5))), ops, shown: HashSet::new(), record: n as usize / 2 }
+                })
+                .collect();
+            let known = Registers::new(&native, &blocks);
+            assert_eq!(known, Registers::learn(&native, &blocks, true));
+            learned += known.needs.values().chain(known.touches.values()).map(HashSet::len).sum::<usize>();
+        }
+        assert!(learned > 1000, "{learned}");
     }
 }

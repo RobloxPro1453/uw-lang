@@ -16,6 +16,7 @@ pub(crate) fn atlas_and_schemas(dir: &Path, atlas_path: Option<PathBuf>) -> Resu
         .ok_or_else(crate::no_atlas)?;
     let atlas = Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let atlas = crate::base::atlas(atlas, dir)?;
+    uw_atlas::pace::mark("the atlas is read");
     let schemas = match crate::roundtrip::find_schemas() {
         Some(dir) => crate::roundtrip::load_schemas(&dir)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
@@ -28,6 +29,7 @@ pub(crate) fn atlas_and_schemas(dir: &Path, atlas_path: Option<PathBuf>) -> Resu
 pub(crate) fn install_names(atlas: &mut Atlas, dir: &Path) -> Result<usize, String> {
     if project::has_own_names(dir) {
         crate::readable::speak(atlas);
+        uw_atlas::pace::mark("the atlas has UW's names");
     }
     let path = dir.join(uw_decomp::names::FILE);
     if !path.exists() {

@@ -162,7 +162,9 @@ fn write_module(root: &Path, dir: &Path, name: &str, atlas: &uw_atlas::Atlas, re
     let kept = crate::build::kept_order(dir);
     let bytes = |text: Option<String>| text.map(|text| uw_kitrun::to_latin1(&text));
     let kept = write::Kept::read(bytes(kept.variables).as_deref(), bytes(kept.quick_strings).as_deref());
+    uw_atlas::pace::mark("the records are ready to be written");
     let written = write::module(atlas, records, &kept)?;
+    uw_atlas::pace::mark("the game's files are made");
     let staging = root.join("target").join("uw-build").join(name).join("staging");
     crate::build::reset_dir(&staging, uw_kitrun::STAGING_MARKER)?;
     let out = staging.join("out");
@@ -1194,10 +1196,12 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema]) -> Resu
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
         let load = || uw_decomp::project::sal_b17_mixed::load_mixed_warning(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text), &mut || reader.take_warnings());
         let mut loaded = load();
+        uw_atlas::pace::mark("the records are read");
         // ends: each time a block has fewer registers to choose from
         while loaded.is_ok() && reader.texts_clash() {
             loaded = load();
         }
+        uw_atlas::pace::mark("no two texts meet");
         return loaded
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
@@ -1451,6 +1455,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(_) => {}
         Err(message) => return fail(args.json, &message),
     }
+    uw_atlas::pace::mark("the extras are shipped");
     if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
         return fail(args.json, &message);
     }
@@ -1467,6 +1472,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     if let Err(message) = crate::build::sal_e04_report_placed(dir, &sal_e04_before, args.save_break_ok, args.json, &said) {
         return fail(args.json, &message);
     }
+    uw_atlas::pace::mark("the locks are written");
     if !args.install {
         // SAL-D06: a `--no-install` output is completed from Native (read-only) so it is a
         // whole module folder, project files winning over Native's. With no Warband
