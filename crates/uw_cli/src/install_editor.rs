@@ -2371,7 +2371,7 @@ mod tests {
             let mut entry = archive.by_index(i).unwrap();
             let mut bytes = Vec::new();
             entry.read_to_end(&mut bytes).unwrap();
-            out.push((entry.name().to_owned(), bytes));
+            out.push((entry.name().unwrap().into_owned(), bytes));
         }
         out
     }

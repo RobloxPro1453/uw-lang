@@ -11,7 +11,6 @@
 //!
 //! `UW_NO_SELF_UPDATE=1` or `UW_NO_AUTO_UPDATE=1` disables background checks completely.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -627,22 +626,22 @@ fn install_from_zip(exe: &Path, zip_path: &Path, stage: &Path) -> Result<(), Str
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("geçersiz zip: {e}"))?;
     let mut found_uw: Option<PathBuf> = None;
     let mut found_studio: Option<PathBuf> = None;
+    let mut left = crate::setup::MOST;
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| format!("zip girdisi: {e}"))?;
         if entry.is_dir() {
             continue;
         }
-        let name = Path::new(entry.name())
+        let name = entry.name().map_err(|e| format!("zip girdisi: {e}"))?.into_owned();
+        let name = Path::new(&name)
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
         if name == "uw.exe" || name == "uw-studio.exe" {
             let dest = stage.join(&name);
-            let mut buf = Vec::new();
-            entry.read_to_end(&mut buf).map_err(|e| format!("zip okuma: {e}"))?;
-            std::fs::write(&dest, &buf).map_err(|e| format!("dosya yazma: {e}"))?;
+            crate::setup::unpack(&mut entry, &dest, &mut left)?;
             if name == "uw.exe" {
                 found_uw = Some(dest);
             } else {

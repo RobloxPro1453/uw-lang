@@ -27,6 +27,6 @@ uw_record_patch = { path = "../../crates/uw_record_patch" }
 uw_patch = { path = "../../crates/uw_patch" }
 uw_diag = { path = "../../crates/uw_diag" }
 uw_sim = { path = "../../crates/uw_sim" }
-zip = "2"
+zip = "9.0.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 base64 = "0.22"

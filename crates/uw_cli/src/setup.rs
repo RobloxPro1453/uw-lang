@@ -363,15 +363,37 @@ fn verify_sha256(actual: &str, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The most a downloaded zip may hold once it is unpacked.
+pub const MOST: u64 = 512 << 20;
+
+/// Copies one entry of a zip and takes what it held off `left`. What the zip says of its own size is not believed: the
+/// bytes that come out are counted, and an entry that brings too many is an error and leaves no file behind.
+pub fn unpack(entry: &mut impl io::Read, to: &Path, left: &mut u64) -> Result<(), String> {
+    let mut dst = fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let copied = io::copy(&mut io::Read::take(&mut *entry, *left + 1), &mut dst).map_err(|e| format!("{}: {e}", to.display()));
+    match copied {
+        Ok(bytes) if bytes <= *left => {
+            *left -= bytes;
+            Ok(())
+        }
+        other => {
+            drop(dst);
+            let _ = fs::remove_file(to);
+            other.and(Err(format!("{}: this zip unpacks to more than {} MB; it is not what it should be", to.display(), MOST >> 20)))
+        }
+    }
+}
+
 /// Extracts `zip_path` into `dest`, refusing any entry that escapes `dest` (zip-slip protection).
 pub fn extract_zip_safe(zip_path: &Path, dest: &Path) -> Result<(), String> {
+    let mut left = MOST;
     let file = fs::File::open(zip_path).map_err(|e| format!("{}: {e}", zip_path.display()))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", zip_path.display()))?;
     fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| format!("zip entry {i}: {e}"))?;
         let Some(rel) = entry.enclosed_name() else {
-            return Err(format!("refusing unsafe zip entry path '{}'", entry.name()));
+            return Err(format!("refusing unsafe zip entry path '{}'", entry.name().unwrap_or_default()));
         };
         let out = dest.join(rel);
         if entry.is_dir() {
@@ -380,8 +402,7 @@ pub fn extract_zip_safe(zip_path: &Path, dest: &Path) -> Result<(), String> {
             if let Some(parent) = out.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
             }
-            let mut dst = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-            io::copy(&mut entry, &mut dst).map_err(|e| format!("{}: {e}", out.display()))?;
+            unpack(&mut entry, &out, &mut left)?;
         }
     }
     Ok(())
@@ -609,6 +630,43 @@ mod tests {
         assert!(verify_sha256(KIT_ZIP_SHA256, KIT_ZIP_SHA256).is_ok());
         let err = verify_sha256("0000", KIT_ZIP_SHA256).unwrap_err();
         assert!(err.contains("SHA-256 mismatch"), "{err}");
+    }
+
+    fn zipped(at: &str, write: impl FnOnce(&mut zip::ZipWriter<fs::File>)) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("uw-{at}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.zip");
+        let mut writer = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        write(&mut writer);
+        writer.finish().unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn a_link_in_a_zip_is_never_made() {
+        let (dir, path) = zipped("ziplink", |zip| {
+            zip.add_symlink("kit", "../..", zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file("kit/out.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"evil").unwrap();
+        });
+        let out = dir.join("a/b/out");
+        let _ = extract_zip_safe(&path, &out);
+        assert!(!fs::symlink_metadata(out.join("kit")).is_ok_and(|at| at.file_type().is_symlink()));
+        assert!(!dir.join("a/out.txt").exists() && !dir.join("out.txt").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_zip_that_holds_too_much_ends_in_an_error() {
+        let dir = std::env::temp_dir().join(format!("uw-zipbig-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut left = 10;
+        unpack(&mut &b"123456"[..], &dir.join("one"), &mut left).unwrap();
+        let err = unpack(&mut &b"12345"[..], &dir.join("two"), &mut left).unwrap_err();
+        assert!(err.contains("more than 512 MB"), "{err}");
+        assert!(dir.join("one").exists() && !dir.join("two").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
