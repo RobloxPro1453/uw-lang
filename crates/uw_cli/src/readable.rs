@@ -527,10 +527,17 @@ impl<'a> Project<'a> {
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
     /// so a file may use what another one defines.
     pub fn open(dir: &Path, atlas: &'a Atlas, schemas: &[Schema]) -> Result<Project<'a>, Vec<String>> {
-        let mut project = Project::new(atlas, schemas).map_err(|e| vec![e])?;
-        project.loose = uw_decomp::project::source::is_pascal(dir);
         let mut files = Vec::new();
         uw_files(dir, &mut files).map_err(|e| vec![e])?;
+        let sources = uw_decomp::project::source::Sources::open(dir, &files);
+        let (project, errors) = Project::of(dir, atlas, schemas, &files, &sources).map_err(|e| vec![e])?;
+        if errors.is_empty() { Ok(project) } else { Err(errors) }
+    }
+
+    /// The same from files that were read already, and what is wrong in them: an editor goes on with what can be read.
+    pub fn of(dir: &Path, atlas: &'a Atlas, schemas: &[Schema], files: &[std::path::PathBuf], sources: &uw_decomp::project::source::Sources) -> Result<(Project<'a>, Vec<String>), String> {
+        let mut project = Project::new(atlas, schemas)?;
+        project.loose = uw_decomp::project::source::is_pascal(dir);
         for line in std::fs::read_to_string(dir.join(SUMS)).unwrap_or_default().lines() {
             let mut words = line.split(' ');
             let Some((table, rows)) = words.next().and_then(|table| atlas.tables.get_key_value(table)) else { continue };
@@ -538,10 +545,9 @@ impl<'a> Project<'a> {
         }
         let mut errors = Vec::new();
         let mut constants = Vec::new();
-        let sources = uw_decomp::project::source::Sources::open(dir, &files);
         errors.extend(crate::extras::problems(dir, &sources.extras));
         project.extended = sources.extended.clone();
-        for file in &files {
+        for file in files {
             let text = match sources.text(file) {
                 Ok(text) => text,
                 // the other files have theirs to say too
@@ -602,10 +608,12 @@ impl<'a> Project<'a> {
         }
         let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
         project.native.be_strict(blocks.iter().map(Vec::as_slice));
-        if errors.is_empty() {
-            project.fields = crate::fields::give(dir, &mut project.native, &sources, &files)?;
+        // whatever else is wrong, a field that was told is known: the mistake shows once
+        match crate::fields::give(dir, &mut project.native, sources, files) {
+            Ok(fields) => project.fields = fields,
+            Err(more) => errors.extend(more),
         }
-        if errors.is_empty() { Ok(project) } else { Err(errors) }
+        Ok((project, errors))
     }
 
     /// Where the modder's own fields are kept, for `fields.lock`.
@@ -625,6 +633,11 @@ impl<'a> Project<'a> {
 
     pub fn native(&self) -> &Native<'a> {
         &self.native
+    }
+
+    /// For what an editor's open file adds before it is saved.
+    pub fn native_mut(&mut self) -> &mut Native<'a> {
+        &mut self.native
     }
 
     /// What is wrong with a record's text, for an editor: [`Project::record`] without its value.
@@ -920,8 +933,10 @@ fn record_key(schema: &Schema, entry: &Entry) -> String {
 pub fn uw_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
-        let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
-        if path.is_dir() {
+        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = entry.path();
+        // the listing knows already what is a folder; only a link has to be followed
+        if entry.file_type().map_or_else(|_| path.is_dir(), |is| is.is_dir() || is.is_symlink() && path.is_dir()) {
             if !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
                 uw_files(&path, out)?;
             }

@@ -108,8 +108,9 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     let offered = wait(&|message| message["id"] == 3)["result"]["items"].clone();
     assert_eq!(offered[0]["label"], "removeGold", "{offered}");
     // a thing of the game by its name alone, and what can be said of it
-    for (id, typed, wanted) in [(5, "KingHarl", "KingHarlaus"), (6, "KingHarlaus.renow", "renown"), (7, "king", "kingdom")] {
-        let typing = format!("{text}\nprocedure Mine(troopNo);\nbegin\n  {typed}");
+    // and the word a card begins with, where a card can begin
+    for (id, typed, wanted) in [(5, "\nbegin\n  KingHarl", "KingHarlaus"), (6, "\nbegin\n  KingHarlaus.renow", "renown"), (7, "\nbegin\nend;\n\nking", "kingdom")] {
+        let typing = format!("{text}\nprocedure Mine(troopNo);{typed}");
         send(change(id, &typing));
         send(ask(id, "textDocument/completion", &typing, typing.len()));
         let offered = wait(&|message| message["id"] == id)["result"]["items"].clone();
