@@ -25,7 +25,7 @@ jobs:
       release_body: ${{ steps.notes.outputs.body }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -69,7 +69,7 @@ jobs:
           if (!(Test-Path 'target\x86_64-pc-windows-msvc\release\uw.exe')) { throw 'uw.exe missing' }
 
       - name: Setup Node.js 22 for UW Studio
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           # no cache: what is released is built from nothing another run left behind
@@ -384,7 +384,7 @@ jobs:
           Get-ChildItem $distDir | Format-Table Name, Length
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 head 2025-03-19
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4 head 2025-03-19
         with:
           name: uw-release-${{ steps.meta.outputs.tag }}
           path: ${{ runner.temp }}\dist\*
@@ -404,7 +404,7 @@ jobs:
       - name: Publish GitHub Release
         id: publish
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           name: ${{ steps.meta.outputs.release_name }}
           body_path: ${{ runner.temp }}\release-notes.md
