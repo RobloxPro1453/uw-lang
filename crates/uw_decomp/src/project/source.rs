@@ -88,11 +88,11 @@ impl Sources {
             let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
             // a text is kept as the name of a troop of its own
             let mut text = text;
-            for one in told.iter().filter(|one| one.of.is_none() && one.bounds.is_none() && matches!(one.is.as_str(), "text" | "string")) {
+            for one in told.iter().filter(|one| one.of.is_none() && one.bounds.is_none() && matches!(one.is.as_str(), "text" | "string") && !fields.iter().any(|known: &pascal::fields::Told| known.of.is_none() && known.name == one.name)) {
                 let holder = pascal::camel(&uw_core::native::read::text_holder(&one.name), true);
                 text.push_str(&format!("\n\ntroop {holder};\nbegin\n  name := ' ';\n  pluralName := ' ';\n  flags := [hero, inactive];\n  faction := Commoners;\nend;\n"));
             }
-            fields.extend(told);
+            pascal::fields::add(&mut fields, told);
             Ok(text)
         }))).collect();
         let mut things = Things::default();

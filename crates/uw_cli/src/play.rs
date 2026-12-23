@@ -1457,6 +1457,15 @@ impl Play {
         Some(self.now.vm.slot(SlotSpace::Troop, 0, *slot) - i64::from(*thing))
     }
 
+    /// `TavernKeeper` in Praven is `town_6_tavernkeeper`.
+    fn of_this_town(&self, who: &str) -> Option<String> {
+        let town = self.now.vm.globals.get("$current_town")? - self.world.ids.get("p_town_1")? + 1;
+        let bare = |name: &str| name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        let start = format!("trp_town_{town}_");
+        let keepers = self.world.names.get("troops")?;
+        keepers.iter().find(|id| id.strip_prefix(&start).is_some_and(|name| bare(name) == bare(who))).cloned()
+    }
+
     /// The global a word means: `$name`, the project's own name for one, or `name` when the module has `$name`.
     fn global_name(&self, word: &str) -> Option<String> {
         if let Some(reference) = self.world.atlas.reference_for(word).filter(|r| r.starts_with('$')) {
@@ -1759,6 +1768,8 @@ impl Play {
             "talk" => {
                 let (who, state) = rest.rsplit_once(" from ").unwrap_or((rest, "start"));
                 let who = who.trim_start_matches("to ");
+                let here = self.of_this_town(who);
+                let who = here.as_deref().unwrap_or(who);
                 let (id, n) = self.party(who).map_or_else(|| self.world.find(who, &["troops", "parties"]), |party| Ok(("p_".to_owned(), party)))?;
                 let mut troop = n;
                 if id.starts_with("p_") {

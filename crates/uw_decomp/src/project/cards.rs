@@ -164,6 +164,9 @@ const KEEPERS: [&str; 7] = ["troops", "factions", "items", "parties", "scenes", 
 /// Words of a record that are no field of it and no property either: `on use do`, `every 3 seconds do`.
 const NOT_GIVEN: [&str; 4] = ["on", "every", "owner", "lord"];
 
+/// Ends a line of a card this one is like that is only the other's, unless it is a field of the record.
+pub(super) const OF_THE_OTHER: &str = " // of the other";
+
 /// `banner := …;` of a card.
 #[derive(Debug, Clone)]
 pub(super) struct Given {
@@ -239,6 +242,8 @@ pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static K
     }
     gather(record, schema);
     let mut taken: Vec<Given> = Vec::new();
+    // which of them are only the other's
+    let mut theirs: Vec<bool> = Vec::new();
     let mut kept = String::with_capacity(record.len());
     let (mut depth, mut in_string) = (0i32, false);
     // the brackets a value still has open
@@ -262,6 +267,7 @@ pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static K
                 None => {
                     let word = kind.and_then(|kind| kind.also.get(&word)).cloned().unwrap_or(word);
                     taken.push(Given { word, value: text.to_owned(), line: n });
+                    theirs.push(line.trim_end().ends_with(OF_THE_OTHER));
                 }
             }
             kept.push('\n');
@@ -273,6 +279,8 @@ pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static K
     if !taken.is_empty() {
         *record = kept;
     }
+    let mut theirs = theirs.into_iter();
+    taken.retain(|_| !theirs.next().unwrap_or_default());
     taken
 }
 

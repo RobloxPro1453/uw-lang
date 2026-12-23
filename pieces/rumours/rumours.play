@@ -1,0 +1,15 @@
+# A rumour costs 20 denars, and the talk goes on after it.
+set gold 50
+go praven
+talk TavernKeeper
+pick "What do the travellers say?"
+expect text "20 denars, and I remember better"
+pick "Here you are."
+expect gold = 30
+pick "What do the travellers say?"
+pick "Then forget it."
+expect gold = 30
+pick "What do the travellers say?"
+pick "Here you are."
+expect gold = 10
+expect no option "What do the travellers say?"

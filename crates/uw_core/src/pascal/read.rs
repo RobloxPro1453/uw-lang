@@ -294,22 +294,35 @@ impl Reader<'_> {
             return Ok((out, begin));
         }
         while !matches!(self.word().as_deref(), Some("begin") | None) {
-            let at = self.line();
-            let (mut line, end) = self.words()?;
-            let value = line.tokens.iter().position(|token| *token == Token::Sign(":=")).map(|n| line.tokens.split_off(n));
-            if end != End::Semicolon || !line.tokens.contains(&Token::Sign(":")) {
-                return Self::error(at, "a variable is told like this: `var town: Town;`");
-            }
-            let told = parameters(line.tokens).1;
-            if let Some(value) = value {
-                for (name, _) in &told {
-                    let tokens = [&[Token::Word(name.clone())], &value[..]].concat();
-                    begin.push(Node::Line(Line { at, tokens: self.code(&tokens, at)?, note: None }));
-                }
-            }
+            let (told, first) = self.variable(false)?;
             out.extend(told);
+            begin.extend(first);
         }
         Ok((out, begin))
+    }
+
+    /// `best, worst: integer := 5;`; `inside` a block `var best := 5;` too, which its value tells enough of.
+    fn variable(&mut self, inside: bool) -> Result<Told, Error> {
+        let mut begin = Vec::new();
+        let at = self.line();
+        let (mut line, end) = self.words()?;
+        let value = line.tokens.iter().position(|token| *token == Token::Sign(":=")).map(|n| line.tokens.split_off(n));
+        let plain = inside && value.is_some() && matches!(line.tokens[..], [Token::Word(_)]);
+        if end != End::Semicolon || !(plain || line.tokens.contains(&Token::Sign(":"))) {
+            return Self::error(at, "a variable is told like this: `var town: Town;`");
+        }
+        if plain {
+            line.tokens.extend(value.unwrap_or_default());
+            return Ok((Vec::new(), vec![Node::Line(Line { at, tokens: self.code(&line.tokens, at)?, note: None })]));
+        }
+        let told = parameters(line.tokens).1;
+        if let Some(value) = value {
+            for (name, _) in &told {
+                let tokens = [&[Token::Word(name.clone())], &value[..]].concat();
+                begin.push(Node::Line(Line { at, tokens: self.code(&tokens, at)?, note: None }));
+            }
+        }
+        Ok((told, begin))
     }
 
     /// `begin … end`
@@ -330,6 +343,17 @@ impl Reader<'_> {
             }
             if self.take("end") {
                 break;
+            }
+            // `var lord: Troop := RandomLord;` among what is done
+            if code && self.word().as_deref() == Some("var") {
+                let at = self.line();
+                self.at += 1;
+                let (told, begin) = self.variable(true)?;
+                if !told.is_empty() {
+                    out.push(Node::Line(Line { at, tokens: told_line(&told), note: None }));
+                }
+                out.extend(begin);
+                continue;
             }
             let node = self.statement(code, asks)?;
             if matches!(&node, Node::Block { more: true, .. }) && !matches!(out.last(), Some(Node::Block { .. })) {
@@ -366,6 +390,10 @@ impl Reader<'_> {
         }
         let (mut line, end) = self.words()?;
         line.at = at;
+        // `for var i := 1 to 5 do`: it is told by that anyway
+        if first == "for" && line.tokens.len() > 3 && matches!(line.tokens.get(1), Some(Token::Word(word)) if word.eq_ignore_ascii_case("var")) {
+            line.tokens.remove(1);
+        }
         // `every 1 hour do var n: integer; begin … end;`
         let told_at = self.line();
         let (told, begin) = if end == End::Do && matches!(first.as_str(), "on" | "every" | "option" | "reply" | "say") { self.variables()? } else { Told::default() };

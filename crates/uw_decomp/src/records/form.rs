@@ -18,6 +18,26 @@ pub trait Blocks {
     fn reads_as(&mut self, text: &str, block: &Json, said: Option<(&str, &str)>) -> bool;
 }
 
+/// What happens on the map has no moment of its own: the game does it in a procedure, which can be extended.
+fn in_the_world(name: &str) -> Option<&'static str> {
+    let has = |words: &[&str]| words.iter().any(|word| name.split('_').any(|part| part.starts_with(word)));
+    let place = has(&["castle", "town", "village", "center", "fief"]);
+    Some(match () {
+        () if place && has(&["taken", "take", "captur", "conquer", "lost", "lose", "fall", "fell", "chang", "won"]) => "`extend procedure GiveCenterToFaction;`, where `center` is the place and `factionNo` who has it now",
+        () if has(&["battle", "victory", "fight"]) && has(&["won", "win", "victory"]) || has(&["enemy"]) && has(&["defeat", "beat"]) => "`extend procedure EventPlayerDefeatedEnemyParty;`",
+        () if has(&["battle"]) && has(&["end", "over", "finish"]) => "`extend procedure GameEventBattleEnd;`",
+        () if has(&["player"]) && has(&["captur", "caught", "prison"]) => "`extend procedure EventPlayerCapturedAsPrisoner;`",
+        () if has(&["lord", "hero"]) && has(&["captur", "caught", "prison"]) => "`extend procedure EventHeroTakenPrisonerByPlayer;`, where `troopNo` is the prisoner",
+        () if has(&["war"]) => "`extend procedure DiplomacyStartWarBetweenKingdoms;`, where `kingdomA` and `kingdomB` begin it",
+        () if has(&["peace"]) => "`extend procedure EventKingdomMakePeaceWithKingdom;`, where `sourceKingdom` and `targetKingdom` make it",
+        () if has(&["buy", "bought"]) => "`extend procedure GameEventBuyItem;`, where `itemKind` is what was bought",
+        () if has(&["sell", "sold"]) => "`extend procedure GameEventSellItem;`, where `itemKind` is what was sold",
+        () if has(&["game"]) && has(&["start", "new", "begin"]) => "`extend procedure GameStart;`",
+        () if has(&["day", "daily", "hour", "week"]) => "`every 1 day do`, `every 1 hour do`, `every 7 days do`",
+        () => return None,
+    })
+}
+
 /// The line that stands for a text shown after a block.
 pub fn said_line(text: &str) -> String {
     let mut out = String::from("message(");
@@ -1135,6 +1155,7 @@ impl<'t> Parser<'t, '_> {
                     let key = name.strip_prefix("key.").and_then(|rest| rest.split('.').next()).filter(|key| *key != "pressed" && *key != "clicked").unwrap_or("x");
                     return Err(format!("line {line}: a key is asked in every frame: `every frame do if key.{}.clicked then …`", uw_core::pascal::camel(key, false)));
                 }
+                None if let Some(does) = in_the_world(&name) => return Err(format!("line {line}: `on {}` is no moment of the game's; it is told with {does}", uw_core::pascal::camel(&name, false))),
                 None => {
                     let near: Vec<String> = uw_atlas::near::near(&name, moments(atlas)).iter().map(|name| format!("`on {name}`")).collect();
                     let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };

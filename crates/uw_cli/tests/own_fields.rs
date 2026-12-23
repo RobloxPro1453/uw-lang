@@ -238,6 +238,10 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
         ("place.stock := 2;", "say which one of it: `stock[1]`"),
         ("place.keeper := Praven;", "`keeper` holds a troop, and this is a party"),
         ("if place.keeper = 0 then place.warehouse := 1;", "`none` is no troop"),
+        ("if place.isBesieged then place.warehouse := 1;", "`party` has no `.isBesieged`; there is `.isBesiegedBy`"),
+        ("if place.isBesiegedBy then place.warehouse := 1;", "ask `….isBesiegedBy > 0`"),
+        ("currentVillage.warehouse := 1;", "`currentTown`, a village or a castle too"),
+        ("message('{place.prisoners}');", "how many it has is `numPrisoners`"),
         (&format!("place.slots[{slot}] := 1;"), "is where your own `warehouse` is kept"),
     ] {
         let text = bad(line);
@@ -248,13 +252,53 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
         ("record Castle; warehouse: Troop; end;\n", "a party already has `warehouse` as something else"),
         ("var total: integer;\n", "the game's own code uses `total`"),
         ("record Town; note: text; end;\n", "cannot hold texts"),
+        ("on castleTaken do\n  message('x');\n", "`extend procedure GiveCenterToFaction;`"),
+        ("talk TavernKeeper;\nbegin\n  say 'Yes?';\nend;\n", "nothing leads to the talk `tavernKeeper`, so nobody ever holds it; to add to one of the game's: `talk tavernkeeperTalk;`"),
+        ("const two = [Ymira, Rolf];\nprocedure Q;\nbegin\n  message('{two[2].name}');\nend;\n", "`two` goes from `two[0]` to `two[1]`"),
     ] {
         let found = project.refused(text);
         assert!(found.contains(said), "{text}\n{found}");
     }
 
+    // the game's rows and the modder's lists by number, a troop like a companion, whether anybody is there
+    project.write("rows.uw", ROWS);
+    project.write("rows.txt", "camp\npick \"Sing\"\nexpect text \"Aldric: b of 2, 22 towns, Sargoth first\"\nexpect text \"1 2 7\"\nexpect text \"Harlaus\"\nexpect no text \"nobody\"\n");
+    let (ok, text) = project.uw(&["play", "modum", "--script", "modum/rows.txt"]);
+    assert!(ok && text.contains(" 0 failed"), "{text}");
+    ["rows.uw", "rows.txt"].iter().for_each(|file| std::fs::remove_file(project.root.join("modum").join(file)).expect("remove"));
+
     an_editor_offers_them(&project);
 }
+
+const ROWS: &str = "const
+  songs = ['a', 'b'];
+  singers = [Bard, Ymira];
+
+var
+  best: Troop;
+
+troop Bard like Ymira;
+begin
+  name := 'Aldric';
+end;
+
+extend menu Camp;
+begin
+  option 'Sing' do
+  begin
+    var who := singers[0];
+    message('{who.name}: {songs[1]} of {songs.count}, {towns.count} towns, {towns[0].name} first');
+    for var i := 1 to 2 do
+      best := none;
+    var n: integer := 7;
+    if best >= 0 then message('nobody');
+    message('1 2 {n}');
+    best := KingHarlaus;
+    if best >= 0 then message('{best.name}');
+    if Random(lords) < 0 or Random(songs.count) > 1 then message('nobody');
+  end;
+end;
+";
 
 fn an_editor_offers_them(project: &Project) {
     let mut server = Command::new(env!("CARGO_BIN_EXE_uw")).arg("lsp").env("UW_ATLAS", &project.atlas).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("uw lsp runs");

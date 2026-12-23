@@ -200,6 +200,7 @@ fn a_mod_is_written_in_an_editor() {
     several_mistakes_at_once(&mut editor);
     a_quest_that_was_never_saved(&mut editor);
     a_fight_of_ones_own(&mut editor);
+    a_list_and_a_talk_that_remembers(&mut editor);
     the_words_of_the_language(&mut editor);
     a_trap_is_a_warning(&mut editor);
     a_save_takes_names_away(&mut editor, &dir);
@@ -383,6 +384,17 @@ fn a_fight_of_ones_own(editor: &mut Editor) {
     assert_eq!(editor.write("shore.uw", &format!("{asks}\n")), []);
     editor.write("shore.uw", "");
     editor.write("bridge.uw", "");
+    assert_eq!(editor.write("mine.uw", MINE), []);
+}
+
+/// What the piece `rumours` is made of is no mistake in an editor either, and a mistake is told where it stands.
+fn a_list_and_a_talk_that_remembers(editor: &mut Editor) {
+    let rumours = include_str!("../../../pieces/rumours/rumours.uw");
+    assert_eq!(editor.write("rumours.uw", rumours), []);
+    let wrong = editor.write("rumours.uw", &rumours.replace("place.name", "place.nome"));
+    let line = rumours.lines().position(|line| line.contains("place.name")).expect("it says where");
+    assert!(wrong.len() == 1 && wrong[0].0 == line as u64 + 1, "{wrong:?}");
+    editor.write("rumours.uw", "");
     assert_eq!(editor.write("mine.uw", MINE), []);
 }
 

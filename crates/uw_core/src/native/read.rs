@@ -1122,6 +1122,9 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Ok(Arg::Str(format!("${global}")));
                 }
                 // `value.…` is a path of the kit's, and a very usual name; a name that is set is itself before a dot too
+                if self.native.fields.iter().any(|field| field.of.is_none() && field.name == *name) {
+                    return Err(format!("`{}` is a variable of the whole mod already; pick another name here", crate::pascal::camel(name, false)));
+                }
                 if self.native.is_taken(name) && name != "value" {
                     return Err(format!("`{name}` already means something in the game; pick another name"));
                 }
@@ -1169,6 +1172,10 @@ impl<'n, 'a> Block<'n, 'a> {
             let begin = if kind == "integer" { "0" } else { "none" };
             let (shown, big) = (crate::pascal::camel(name, false), crate::pascal::camel(kind, kind != "integer"));
             return Err(format!("`{shown}` has no value yet here; give it one where it is told: `{shown}: {big} := {begin};`"));
+        }
+        // the game keeps the town, the castle and the village the player is in under one name
+        if matches!(name, "current_village" | "current_castle" | "current_center") && self.strict() && self.native.atlas.global("current_town").is_some() {
+            return Err(format!("nothing is called `{name}` here; the place the player is in is `currentTown`, a village or a castle too"));
         }
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
@@ -2273,6 +2280,24 @@ impl<'n, 'a> Block<'n, 'a> {
         }
     }
 
+    /// `if town.lord then` would always hold: nobody is -1, and only 0 is a no. What to write instead.
+    fn anybody(&self, expr: &Expr) -> Option<String> {
+        let (last, kind) = match expr {
+            _ if !self.strict() => return None,
+            Expr::Dot(_, word) if word.ends_with("_by") => (format!("….{}", crate::pascal::camel(word, false)), "party".to_owned()),
+            Expr::Dot(_, word) => (format!("….{}", crate::pascal::camel(word, false)), kind_of_name(word)?.to_owned()),
+            Expr::Name(name) => (crate::pascal::camel(name, false), super::words::type_meant(self.told.get(name)?).to_owned()),
+            _ => return None,
+        };
+        // the player is troop 0; the party 0 is only ever left there by nobody
+        let sign = match kind.as_str() {
+            "troop" | "faction" => ">= 0",
+            "party" | "item" | "scene" | "quest" | "agent" => "> 0",
+            _ => return None,
+        };
+        Some(format!("this always holds, for nobody is -1 and not 0; ask `{last} {sign}`"))
+    }
+
     /// `if found`, `if not quest.x.concluded`: a value of its own as a question. What only ever is yes or no
     /// is asked for that; anything else holds when it is not 0.
     fn truth(&mut self, expr: &Expr, negate: bool) -> Res<Option<Op>> {
@@ -2285,6 +2310,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Ok(Some(Op { code: codes.eq, args: vec![Arg::Int(1), than] }));
             }
             Expr::Name(name) if matches!(self.register(name), None | Some((Register::Reg, _))) => {
+                if let Some(anybody) = self.anybody(expr).filter(|_| self.told.contains_key(name)) {
+                    return Err(anybody);
+                }
                 let value = self.name(name)?;
                 ((codes.eq, vec![value]), self.is_flag(name))
             }
@@ -2304,6 +2332,9 @@ impl<'n, 'a> Block<'n, 'a> {
                 let Ok(Member::Slot { space, slot }) = self.member_there(kind.as_deref(), word, Role::Get, 0) else { return Ok(None) };
                 let (target, _) = self.object(object)?;
                 let flag = matches!(&slot, Arg::Int(n) if self.native.flags.contains(&format!("{space}.{n}")));
+                if let Some(anybody) = self.anybody(expr).filter(|_| !flag) {
+                    return Err(anybody);
+                }
                 ((self.code(&format!("{space}_slot_eq"))?, vec![target, slot]), flag)
             }
             _ => return Ok(None),
@@ -2365,7 +2396,18 @@ impl<'n, 'a> Block<'n, 'a> {
                         let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
                         self.emit(found, None, Some(target), None, given)
                     }
-                    _ => Err(format!("`.{word}` is not a question; compare it with something (`… .{word} == 1`)")),
+                    _ if word == "has" => Err(match kind.as_deref() {
+                        Some("party") => "`.has` is not known; ask how many there are: `MainParty.countMembersOfType(SwadianKnight) > 0`".to_owned(),
+                        _ => "`.has` is not known; the player is asked `Player.hasItem(Bread)`".to_owned(),
+                    }),
+                    _ => {
+                        self.member(kind.as_deref(), word, Role::Get, args.len())?;
+                        if let Some(anybody) = self.anybody(callee) {
+                            return Err(anybody);
+                        }
+                        let sign = if self.native.atlas.speaks() { "= 1" } else { "== 1" };
+                        Err(format!("`.{word}` is not a question; compare it with something (`… .{word} {sign}`)"))
+                    }
                 }
             }
             _ => Err("this is not a question".to_owned()),

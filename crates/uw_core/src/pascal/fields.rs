@@ -71,6 +71,8 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
         .collect();
     // where a variable begins with a value, and which
     let mut starts: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    // what else is written instead of what
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     if !text.lines().map(|line| line.trim_start().trim_start_matches('\u{feff}')).any(|line| begins(line, "record") || begins(line, "var")) {
         return Ok((out, told));
     }
@@ -116,6 +118,69 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                 }
                 blank(&mut out, pieces[from].at.start..pieces[n - 1].at.end);
             }
+            // what a talk remembers from one line to the next
+            first if first == Some("talk") || first == Some("extend") && at(n + 1).as_deref() == Some("talk") => {
+                n = item_end(&pieces, n);
+                let mut said = Vec::new();
+                if at(n).as_deref() == Some("var") {
+                    let var = n;
+                    n += 1;
+                    while tells(&pieces, n) {
+                        n = one(&pieces, n, file, None, &mut said, None).map_err(|error| match error.message.contains("GameStart") {
+                            true => Error { message: "a variable of a talk gets its value where the talk goes on: `var price: integer := 20;` between its `begin` and `end`".into(), ..error },
+                            false => error,
+                        })?;
+                    }
+                    edits.push((pieces[var].at.start..pieces[n - 1].at.end, String::new()));
+                }
+                let begin = n;
+                n = item_end(&pieces, n);
+                for var in begin..n {
+                    // `var i := 5;` stays with the line it is said in
+                    if at(var).as_deref() != Some("var") || at(var - 1).as_deref() == Some("for") || !tells(&pieces, var + 1) {
+                        continue;
+                    }
+                    let end = (var..n).find(|n| is(pieces.get(*n), ";")).unwrap_or(n - 1);
+                    let value = (var..end).find(|n| is(pieces.get(*n), ":="));
+                    let upto = value.unwrap_or(end);
+                    // the names and what they are, as if nothing were given
+                    let names: Vec<&str> = pieces[var + 1..upto].iter().take_while(|piece| !is(Some(piece), ":")).filter_map(word).collect();
+                    let Some(kind) = pieces.get(upto - 1).and_then(word).filter(|_| upto == var + 2 * names.len() + 2) else {
+                        return Err(Error { line: pieces[var].line, message: "a variable of a talk is told like this: `var lord: Troop := KingHarlaus;`".into() });
+                    };
+                    said.extend(names.iter().map(|name| Told { file: file.to_path_buf(), line: pieces[var].line, of: None, name: snake(name), is: snake(kind), bounds: None }));
+                    let value = value.map(|value| (pieces[value].at.end..pieces[end].at.start, &text[pieces[value].at.end..pieces[end].at.start]));
+                    // the value itself stays where it is, so what it names is renamed like the rest
+                    match (value, names.as_slice()) {
+                        (Some((_, value)), [_, _, ..]) => {
+                            let gives: Vec<String> = names.iter().map(|name| format!("{name} :={value}")).collect();
+                            edits.push((pieces[var].at.start..pieces[end].at.start, renamed(&gives.join("; "), &said)));
+                        }
+                        (Some((value, _)), [name]) => edits.push((pieces[var].at.start..value.start, renamed(&format!("{name} :="), &said))),
+                        _ => edits.push((pieces[var].at.start..pieces[end].at.end, String::new())),
+                    }
+                }
+                if !said.is_empty() {
+                    for piece in &pieces[from..n] {
+                        if edits.iter().any(|(gone, _)| gone.contains(&piece.at.start)) {
+                            continue;
+                        }
+                        let before = text[..piece.at.start].trim_end().ends_with('.');
+                        let old = &text[piece.at.clone()];
+                        let new = match &piece.token {
+                            Token::Word(_) if !before => renamed(old, &said),
+                            Token::Text(_) if old.contains('{') => in_braces(old, &said),
+                            _ => continue,
+                        };
+                        if new != old {
+                            edits.push((piece.at.clone(), new));
+                        }
+                    }
+                    said.iter_mut().for_each(|one| one.name = in_talk(one));
+                    add(&mut told, said);
+                }
+                head = false;
+            }
             first => {
                 let opens = !matches!(first, Some("const" | "begin" | "on" | "every") | None);
                 n = item_end(&pieces, n);
@@ -124,10 +189,53 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
         }
     }
     // the game begins with them, said on the same line
-    for (at, start) in starts.into_iter().rev() {
-        out.replace_range(at, &start);
+    edits.extend(starts);
+    edits.sort_by_key(|(at, _)| at.start);
+    for (at, new) in edits.into_iter().rev() {
+        let lines = text[at.clone()].matches('\n').count().saturating_sub(new.matches('\n').count());
+        out.replace_range(at, &(new + &"\n".repeat(lines)));
     }
     Ok((out, told))
+}
+
+/// What a variable of a talk is called in the game: the lines of a talk are apart there, so the mod keeps it. Only one
+/// talk is held at a time, so talks with the same variable share it.
+fn in_talk(one: &Told) -> String {
+    format!("{}_{}_in_talk", one.name, one.is)
+}
+
+/// Adds what is told; the talks may tell the same.
+pub fn add(all: &mut Vec<Told>, told: Vec<Told>) {
+    for one in told {
+        let shared = one.name.ends_with("_in_talk") && all.iter().any(|other| other.of.is_none() && other.name == one.name);
+        all.extend((!shared).then_some(one));
+    }
+}
+
+/// `text` with the variables of a talk under the names the mod keeps them by; not `.lord`, a word of something else.
+fn renamed(text: &str, said: &[Told]) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(first) = rest.chars().next() {
+        let end = if word(first) { rest.find(|c| !word(c)).unwrap_or(rest.len()) } else { first.len_utf8() };
+        match said.iter().find(|one| !out.trim_end().ends_with('.') && one.name == snake(&rest[..end])) {
+            Some(one) => out.push_str(&super::camel(&in_talk(one), false)),
+            None => out.push_str(&rest[..end]),
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// [`renamed`] between the `{` and `}` of a text.
+fn in_braces(text: &str, said: &[Told]) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, behind)) = rest.split_once('{') {
+        let (inside, behind) = behind.split_at(behind.find('}').unwrap_or(behind.len()));
+        out.extend([before, "{", &renamed(inside, said)]);
+        rest = behind;
+    }
+    out + rest
 }
 
 /// `a, b: …`
@@ -245,6 +353,18 @@ mod tests {
     fn a_var_behind_any_block_is_the_mods() {
         let text = "every 3 hours do\n  if a = 1 then begin b(); end else c();\nvar x: integer;\nprocedure Q;\nbegin\n  case n of 1: a(); end;\nend;\nvar y: integer;\nrecord Troop; begin z: boolean; end;\n";
         assert_eq!(read(text).unwrap().1, ["3 .x: integer", "8 .y: integer", "9 troop.z: boolean"]);
+    }
+
+    #[test]
+    fn a_talk_remembers_its_variables() {
+        let text = "talk start;\nvar\n  n: integer;\nbegin\n  var lord: Troop := Find;\n  n := lord.lord;\n  for var i := 1 to 2 do Q(i);\n  say 'lord {Lord.name}, {n}';\nend;\nprocedure P;\nbegin\n  var lord: Troop := Find;\nend;\ntalk other;\nbegin\n  var lord: Troop;\n  lord := 1;\nend;\n";
+        let (rest, told) = read(text).unwrap();
+        assert_eq!(
+            rest,
+            "talk start; begin lordTroopInTalk := Find; nIntegerInTalk := lordTroopInTalk.lord; for var i := 1 to 2 do Q(i); say 'lord {lordTroopInTalk.name}, {nIntegerInTalk}'; end; procedure P; begin var lord: Troop := Find; end; talk other; begin lordTroopInTalk := 1; end;"
+        );
+        assert_eq!(told, ["3 .n_integer_in_talk: integer", "5 .lord_troop_in_talk: troop"]);
+        assert!(read("talk start;\nvar\n  n: integer := 2;\nbegin\nend;\n").unwrap_err().contains("where the talk goes on"));
     }
 
     #[test]

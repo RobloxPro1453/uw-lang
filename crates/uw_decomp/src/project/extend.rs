@@ -282,7 +282,13 @@ fn next_like(texts: &Texts) -> Option<Copy> {
 fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usize), out: &mut Extended) -> Option<(String, String)> {
     let all: Vec<&str> = texts[there].1.as_ref().ok()?.split('\n').collect();
     let end = card_end(&all, from)?;
-    let body: Vec<String> = all[from + 1..=end].iter().map(|line| (*line).to_owned()).collect();
+    let mut body: Vec<String> = all[from + 1..=end].iter().map(|line| (*line).to_owned()).collect();
+    // `troop Bard like Ymira`: what makes her a companion is hers
+    if completes_itself(all[from].split(' ').next().unwrap_or_default()) {
+        for line in body.iter_mut().filter(|line| line.starts_with("    ") && line[4..].starts_with(|c: char| c.is_ascii_lowercase()) && !line.ends_with('{')) {
+            line.push_str(super::cards::OF_THE_OTHER);
+        }
+    }
     let mut lines: Vec<String> = texts[at].1.as_ref().ok()?.split('\n').map(str::to_owned).collect();
     let this = like(&lines[line])?;
     let (first, kind, name, other) = (format!("{} {{", this.start), super::kind_meant(this.word).to_owned(), this.name.clone(), this.other.clone());

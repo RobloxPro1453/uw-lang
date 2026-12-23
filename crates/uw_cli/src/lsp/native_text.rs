@@ -124,6 +124,7 @@ impl Opened {
         if !self.changed.contains_key(&key) {
             self.changed.insert(key.clone(), known.map(|file| file.decls.clone()).unwrap_or_default());
         }
+        self.cards.learn_lists(path, text);
         if !self.index.typed(path, text) {
             return false;
         }
@@ -167,7 +168,7 @@ impl Opened {
                 }
             }
             // a quest, a screen or a card of the project's own kind is more than its name
-            for text in Opened::stands_for(&self.cards, file) {
+            for text in Opened::stands_for(&self.cards, file, things) {
                 things.add_pascal(&text, &|kind| kind_meant(kind).to_owned());
                 let code = Code::read(&text);
                 for item in code.items.iter().filter(|item| !item.extend) {
@@ -325,10 +326,22 @@ impl Opened {
 
     /// What the cards of a file stand for, as far as they can be read. A quest or a mission that is not written to its
     /// end yet is one all the same.
-    fn stands_for(cards: &Cards, file: &super::index::File) -> Vec<String> {
+    fn stands_for(cards: &Cards, file: &super::index::File, things: &Things) -> Vec<String> {
         let mut cards = cards.clone();
         cards.forget(&file.path);
-        let mut lay = |text: &str| cards.learn(&file.path, text, &source::taken).and_then(|rest| cards.lay(&file.path, &rest)).map(|(_, made)| made.into_iter().map(|one| one.text).collect::<Vec<_>>());
+        let mut lay = |text: &str| {
+            let rest = cards.learn(&file.path, text, &source::taken)?;
+            let (rest, made) = cards.lay(&file.path, &rest)?;
+            cards.count(&file.path, &made);
+            let mut texts: Vec<String> = made.into_iter().map(|one| one.text).collect();
+            // `Random(songs)` asks a function that stands nowhere
+            let mut asked = pascal::Asked::new();
+            for text in std::iter::once(&rest).chain(&texts) {
+                cards.ask(text, &mut asked)?;
+            }
+            texts.extend(cards.answers(&asked, things).into_iter().filter_map(|(_, answer)| Some(answer.ok()?.text)));
+            Ok::<_, pascal::Error>(texts)
+        };
         lay(&file.text).unwrap_or_else(|_| {
             let own = file.decls.iter().filter(|decl| !decl.game).filter_map(|decl| match decl.kind.as_str() {
                 "quest" => Some(format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)),

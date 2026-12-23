@@ -287,6 +287,15 @@ impl<'n> Block<'n, '_> {
             ("item", "damage") => Some("swingDamage` and `thrustDamage"),
             ("item", "armor" | "armour") => Some("bodyArmor`, `headArmor` and `legArmor"),
             ("troop", "items" | "equipment" | "gear") => Some("inventory"),
+            ("troop", "talk" | "speak" | "conversation" | "start_conversation" | "start_talk") => {
+                return "; to talk on the map it is `Ymira.startMapConversation`, in a fight or a scene `mission.startConversation(Ymira)`".to_owned();
+            }
+            ("party", "scene") => return "; a village's fields are its `exterior`, the streets of a town its `center`".to_owned(),
+            ("party", "nearest_town" | "closest_town" | "nearest_center" | "closest_center" | "nearest_village") => {
+                return "; the nearest town, castle or village is `GetClosestCenter(MainParty)`".to_owned();
+            }
+            ("party", "prisoners" | "prisoner_count") => return "; how many it has is `numPrisoners`, and `PartyRemoveAllPrisoners(…)` lets them all go".to_owned(),
+            ("party", "count" | "troop_count" | "men") => return "; how many are in it is `size`".to_owned(),
             ("troop", "upgrade" | "upgrades" | "upgrade1" | "upgrade2" | "upgrades_to") => Some("upgrade_1` and `upgrade_2"),
             _ => None,
         };
@@ -406,6 +415,9 @@ impl<'n> Block<'n, '_> {
                 _ => cell,
             });
         }
+        if let Some(value) = self.of_a_range(expr)? {
+            return Ok(value);
+        }
         let boxed = |expr: &Expr| self.value(expr).map(Box::new);
         Ok(match expr {
             Expr::Dot(..) => match self.place_of(expr)? {
@@ -439,6 +451,37 @@ impl<'n> Block<'n, '_> {
             // a function that takes nothing is asked by its name
             Expr::Name(name) if self.answers_alone(name) => Expr::Call(Box::new(expr.clone()), Vec::new()),
             Expr::Int(_) | Expr::Text(_) | Expr::Name(_) => expr.clone(),
+        })
+    }
+
+    /// `towns.count`, `towns[0]` and `Random(towns)` of the things the game has in a row.
+    fn of_a_range(&self, expr: &Expr) -> Res<Option<Expr>> {
+        let row = |expr: &Expr| match expr {
+            Expr::Name(stem) if self.native.atlas.speaks() && self.native.ranges.contains(stem) && !self.is_set(stem) => {
+                let side = |side: &str| Expr::Name(format!("{stem}_{side}"));
+                let kind = self.kind_of_value(&self.range(stem)[0]);
+                Some((side("begin"), side("end"), kind))
+            }
+            _ => None,
+        };
+        let of = |kind: Option<String>, value: Expr| match kind {
+            Some(kind) => Expr::Call(Box::new(Expr::Name(kind)), vec![(None, value)]),
+            None => value,
+        };
+        Ok(match expr {
+            Expr::Dot(list, word) if word == "count" => row(list).map(|(begin, end, _)| Expr::Bin("-", Box::new(end), Box::new(begin))),
+            Expr::Slot(list, at) => match row(list) {
+                Some((begin, _, kind)) => Some(of(kind, Expr::Bin("+", Box::new(begin), Box::new(self.value(at)?)))),
+                None => None,
+            },
+            Expr::Call(callee, args) if matches!(&**callee, Expr::Name(name) if name == "random" && self.native.script_params(name).is_none()) => match args.as_slice() {
+                [(None, list)] => row(list).map(|(begin, end, kind)| {
+                    let random = Expr::Dot(Box::new(Expr::Name("math".into())), "random_in_range".into());
+                    of(kind, Expr::Call(Box::new(random), vec![(None, begin), (None, end)]))
+                }),
+                _ => None,
+            },
+            _ => None,
         })
     }
 
@@ -522,7 +565,11 @@ impl<'n> Block<'n, '_> {
                 for (sign, own, other) in [(*sign, left, right), (turned, right, left)] {
                     if let Some((cell, field)) = self.cell(own)? {
                         let other = self.value(other)?;
-                        self.field_takes(field, &other)?;
+                        // `lord >= 0`: is there anybody?
+                        let anybody = matches!(sign, ">=" | "<" | ">" | "<=") && matches!(self.fold(&other), Some(-1 | 0));
+                        if !anybody {
+                            self.field_takes(field, &other)?;
+                        }
                         let other = if matches!(field.is, Is::Thing(_)) { kept(self.number(other)) } else { other };
                         return Ok(Cond::Compare(sign, cell, other));
                     }
@@ -567,7 +614,9 @@ impl<'n> Block<'n, '_> {
 
     /// Can the field hold this? Only what is sure is refused.
     fn field_takes(&self, field: &Field, value: &Expr) -> Res<()> {
-        let shown = camel(&field.name, false);
+        // a variable of a talk is called as the modder wrote it
+        let shown = field.name.strip_suffix("_in_talk").and_then(|name| name.strip_suffix(&format!("_{}", field.is_word()))).unwrap_or(&field.name);
+        let shown = camel(shown, false);
         let what = match &field.is {
             Is::Thing(kind) => format!("a {kind}"),
             Is::Number => "a number".to_owned(),

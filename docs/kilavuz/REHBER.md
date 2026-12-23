@@ -158,7 +158,22 @@ begin
 end;
 ```
 
-Yordamın değişkeni `begin`den önce durur, ilk değerini orada alabilir: `var best: integer := 7;`.
+Yordamın değişkeni `begin`den önce durur, ilk değerini orada alabilir: `var best: integer := 7;`. İlk
+gerektiği satırda da yazılabilir.
+
+Oyunda sıra sıra duran şeyler (`towns`, `castles`, `villages`, `lords`, `kingdoms`) ile kendi listen aynı yolla sorulur.
+Sayma 0'dan başlar:
+
+```uw
+const songs = ['Three Sisters', 'The Drunken Knight', 'Home'];
+
+procedure Sing;
+begin
+  var place: Town := Random(towns);
+  message('In {place.name} they sing: {Random(songs)}');
+  message('The first town of {towns.count} is {towns[0].name}, the last song {songs[songs.count - 1]}.');
+end;
+```
 
 `break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir. `for n := 1 to 3` 1, 2 ve 3'ü
 alır; `for n in 0..3` sonuncuyu almaz: 0, 1, 2.
@@ -230,6 +245,32 @@ every 3 hours when Player.gold < 10 do
 
 Bir olayın verdiklerine ad koyabilirsin, ne oldukları kendiliğinden bilinir: `on agentKilledOrWounded(dead, killer) do`,
 sonra `dead.troop.name`.
+
+Haritada olanları oyun kendi yordamlarında yapar. Onlara satır ekle:
+
+```uw
+extend procedure GiveCenterToFaction;
+begin
+  message('{center.name} belongs to {factionNo.name} now.');
+end;
+
+extend procedure EventPlayerDefeatedEnemyParty;
+begin
+  inc(Player.gold, 5);
+end;
+```
+
+| ne olunca | `extend` edilecek |
+|---|---|
+| kale, kasaba ya da köy el değiştirince | `GiveCenterToFaction` (`center`, `factionNo`) |
+| sen bir savaş kazanınca | `EventPlayerDefeatedEnemyParty` |
+| herhangi bir savaş bitince | `GameEventBattleEnd` |
+| sen tutsak düşünce | `EventPlayerCapturedAsPrisoner` |
+| sen bir lordu tutsak alınca | `EventHeroTakenPrisonerByPlayer` (`troopNo`) |
+| savaş ilan edilince | `DiplomacyStartWarBetweenKingdoms` (`kingdomA`, `kingdomB`) |
+| barış yapılınca | `EventKingdomMakePeaceWithKingdom` (`sourceKingdom`, `targetKingdom`) |
+| bir şey alınıp satılınca | `GameEventBuyItem`, `GameEventSellItem` (`itemKind`) |
+| yeni oyun başlayınca | `GameStart` |
 
 `game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
 
@@ -576,6 +617,21 @@ end;
   konuşma takılır.
 - Yer adları (`questions:`) yalnız kendi konuşmasında geçer. `goto` başka bir konuşmaya da gider: `talk Business;`
   için `goto business;`.
+
+Oyunun kendi konuşmalarından birine eklemek için onun adını yaz: `talk tavernkeeperTalk;`. Konuşmanın bir satırdan
+ötekine aklında tutacağı şey, içindeki bir `var`dır:
+
+```uw
+talk tavernkeeperTalk;
+begin
+  reply 'Where should I ride?' do
+  begin
+    var place: Town := Random(towns);
+    say 'To {place.name}, if you ask me.';
+    goto tavernkeeperPretalk;
+  end;
+end;
+```
 
 ## Savaşta
 

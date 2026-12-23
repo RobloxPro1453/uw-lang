@@ -1,0 +1,43 @@
+// The tavern keeper sells what travellers say: where a lord is seen, or only gossip.
+
+const
+  rumourPrice = 20;
+  gossip = ['the harvest will be poor', 'somebody saw a wolf as big as a horse', 'the old king''s heir is alive'];
+
+/// A lord who rides somewhere on the map; none when nobody was found.
+function LordOnTheRoad: Lord;
+begin
+  result := none;
+  for look := 1 to 20 do
+  begin
+    var who: Lord := Random(lords);
+    if who.leadedParty > 0 then
+      return who;
+  end;
+end;
+
+talk tavernkeeperTalk;
+begin
+  reply 'What do the travellers say?' when Player.gold >= rumourPrice do
+  begin
+    say 'That depends. {rumourPrice} denars, and I remember better.';
+
+    reply 'Here you are.' do
+    begin
+      // what a talk remembers from one line to the next
+      var lord: Lord := LordOnTheRoad;
+      var place: Party := none;
+      if lord >= 0 and Random(4) > 0 then
+        place := GetClosestCenter(lord.leadedParty);
+      dec(Player.gold, rumourPrice);
+      if place >= 0 then
+        say '{lord.name} was seen near {place.name}, with {lord.leadedParty.size} men.'
+      else
+        say 'They say {Random(gossip)}.';
+      goto tavernkeeperPretalk;
+    end;
+
+    reply 'Then forget it.' do
+      goto tavernkeeperPretalk;
+  end;
+end;

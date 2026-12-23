@@ -155,7 +155,22 @@ begin
 end;
 ```
 
-A variable of a procedure stands before its `begin` and may have its first value there: `var best: integer := 7;`.
+A variable of a procedure stands before its `begin` and may have its first value there: `var best: integer := 7;`. Among
+the lines it can stand too, where it is needed first.
+
+The things the game has in a row (`towns`, `castles`, `villages`, `lords`, `kingdoms`) and a list of your own are asked the
+same way. They count from 0:
+
+```uw
+const songs = ['Three Sisters', 'The Drunken Knight', 'Home'];
+
+procedure Sing;
+begin
+  var place: Town := Random(towns);
+  message('In {place.name} they sing: {Random(songs)}');
+  message('The first town of {towns.count} is {towns[0].name}, the last song {songs[songs.count - 1]}.');
+end;
+```
 
 `break` leaves a loop, `continue` goes to the next one, `return` ends the procedure. `for n := 1 to 3` takes 1, 2 and 3;
 `for n in 0..3` leaves the last one out: 0, 1, 2.
@@ -225,6 +240,32 @@ every 3 hours when Player.gold < 10 do
 
 What an event gives may be named, and what it is comes with it: `on agentKilledOrWounded(dead, killer) do`, then
 `dead.troop.name`.
+
+What happens on the map the game does in procedures of its own. Add your lines to them:
+
+```uw
+extend procedure GiveCenterToFaction;
+begin
+  message('{center.name} belongs to {factionNo.name} now.');
+end;
+
+extend procedure EventPlayerDefeatedEnemyParty;
+begin
+  inc(Player.gold, 5);
+end;
+```
+
+| what happens | extend |
+|---|---|
+| a town, castle or village changes hands | `GiveCenterToFaction` (`center`, `factionNo`) |
+| you win a battle | `EventPlayerDefeatedEnemyParty` |
+| any battle is over | `GameEventBattleEnd` |
+| you are taken prisoner | `EventPlayerCapturedAsPrisoner` |
+| you take a lord prisoner | `EventHeroTakenPrisonerByPlayer` (`troopNo`) |
+| a war begins | `DiplomacyStartWarBetweenKingdoms` (`kingdomA`, `kingdomB`) |
+| peace is made | `EventKingdomMakePeaceWithKingdom` (`sourceKingdom`, `targetKingdom`) |
+| something is bought or sold | `GameEventBuyItem`, `GameEventSellItem` (`itemKind`) |
+| a new game starts | `GameStart` |
 
 `game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
 
@@ -571,6 +612,21 @@ end;
   `when`; if none fits, the talk is stuck.
 - The names of the places (`questions:`) hold in their own talk only. `goto` also goes to another talk: `talk Business;`
   is reached with `goto business;`.
+
+To add to one of the game's own talks, name it: `talk tavernkeeperTalk;`. What a talk has to remember from one line to
+the next is a `var` in it:
+
+```uw
+talk tavernkeeperTalk;
+begin
+  reply 'Where should I ride?' do
+  begin
+    var place: Town := Random(towns);
+    say 'To {place.name}, if you ask me.';
+    goto tavernkeeperPretalk;
+  end;
+end;
+```
 
 ## In a battle
 

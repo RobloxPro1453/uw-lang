@@ -28,6 +28,8 @@ pub struct Cards {
     theirs: std::collections::HashSet<String>,
     /// the cards of those kinds, by file
     pub(super) rows: Vec<super::rows::Row>,
+    /// `const ports = [Tihr, Praven];`: the lists a mod has under a name, asked like the cards of a kind (`rows.rs`)
+    pub(super) lists: BTreeMap<String, super::rows::List>,
 }
 
 /// What one card stands for.
@@ -151,11 +153,13 @@ impl Cards {
     /// Forgets what was read from a file.
     pub fn forget(&mut self, file: &Path) {
         self.kinds.retain(|_, kind| kind.file != file);
+        self.lists.retain(|_, list| list.file != file);
     }
 
     /// Reads the `card …` of a file and gives its text without them. `taken`: words that begin something already.
     pub fn learn(&mut self, file: &Path, text: &str, taken: &dyn Fn(&str) -> bool) -> Result<String, Error> {
         let mut out = text.to_owned();
+        self.learn_lists(file, text);
         for (start, first) in lines_of(text, &|word| word.eq_ignore_ascii_case("card")) {
             let wrong = |line: usize, message: String| Err(Error { line, message });
             let pieces = pieces(text, start, first);

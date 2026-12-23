@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- **New: `towns.count`, `towns[2]` and `Random(towns)`** for all the game has in a row (towns, castles, lords …), and the same for a list of your own: `const songs = ['…', '…'];`, `Random(songs)`, `songs[0]`.
+- **New: a talk remembers.** `var lord: Troop := …;` in a talk is still known in its next line: `say 'They say {lord.name} is near.'`.
+- A variable may stand where it is needed: `var n: integer := 5;` or `var n := 5;` between other lines, and `for var i := 1 to 3 do`.
+- `on castleTaken`, `on battleWon` and the like name the game's procedure to extend. The guide lists what happens in the world and where to add to it.
+- `uw check` says when nothing leads to a talk of yours: `talk TavernKeeper;` names `tavernkeeperTalk`.
+- **Fixed: `troop Bard like Ymira;`** (like a companion, lord or lady) gave a page of mistakes about lines you never wrote.
+- New piece: `uw add rumours`, a tavern keeper who sells rumours of where the lords are. In `uw play`, `talk TavernKeeper` finds the one of the town you are in.
+- A word that is no question is told with what to compare it with, and one that does not exist as such.
 - **New: a fight of your own in ten lines.** `mission BridgeFight;` with `spawn 5 SwadianFootman team 0;`, `on win do` and `on lose do`, in the field the party stands in or at `scene := currentTown.arena;`; `BridgeFight.start` opens it and `BridgeFight.won` remembers how it ended. Places, sides, giving up and the end are looked after. The `challenge` piece is written this way now.
 - `uw play`: `expect playerHonor = 5` and `expect BridgeFight.won = 1` work as you write the names, and `answer` takes `yes` or `no` only.
 - **Fixed: `var best: integer := 7;` inside a procedure lost its 7** without a word. It is the first value now, also in functions, events and `every … do`.

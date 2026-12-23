@@ -174,6 +174,10 @@ pub(super) fn uses(atlas: &Atlas, schemas: &[Schema], removed: &[Removed], recor
     let answered: HashSet<&str> = records.get("dialogs").into_iter().flatten().filter_map(|line| state(&line.value, 1)).collect();
     let native: HashSet<&str> =
         atlas.tables.get("dialogs").into_iter().flat_map(|table| &table.entries).filter_map(|entry| state(&entry.value, 1)).collect();
+    // a line that cannot be read is no line that is missing
+    let unread: Vec<String> = errors.clone();
+    let is_read = |file: &std::path::Path| !unread.iter().any(|error| error.starts_with(&format!("{}: ", file.display())));
+    unheard(records, &native, &is_read, errors);
     for schema in schemas {
         for record in records.get(&schema.table).into_iter().flatten() {
             let mut found: Vec<&Removed> = Vec::new();
@@ -204,10 +208,38 @@ pub(super) fn uses(atlas: &Atlas, schemas: &[Schema], removed: &[Removed], recor
             if schema.table == "dialogs"
                 && let Some(to) = state(&record.value, 4).filter(|to| !answered.contains(to) && !super::talk::FIXED.contains(to))
             {
+                if !native.contains(to) && !is_read(&record.file) {
+                    continue;
+                }
                 let why = if native.contains(to) { "this project removed every line that starts there" } else { "there is no such talk" };
                 errors.push(format!("{}: line {}: the talk goes on in `{to}`, but {why}", record.file.display(), record.last_line()));
             }
         }
+    }
+}
+
+/// A talk of the modder's that nothing leads to is never held: `talk TavernKeeper;`, where the game's is
+/// `tavernkeeperTalk`.
+fn unheard(records: &BTreeMap<String, Vec<Parsed>>, native: &HashSet<&str>, is_read: &dyn Fn(&std::path::Path) -> bool, errors: &mut Vec<String>) {
+    let lines = || records.get("dialogs").into_iter().flatten();
+    let led_to: HashSet<&str> = lines().filter_map(|line| state(&line.value, 4)).collect();
+    let mut told = HashSet::new();
+    for record in lines() {
+        let Some(from) = state(&record.value, 1) else { continue };
+        if native.contains(from) || led_to.contains(from) || super::talk::FIXED.contains(&from) || !is_read(&record.file) || !told.insert(from) {
+            continue;
+        }
+        let bare = |name: &str| name.replace('_', "").to_ascii_lowercase();
+        let mut near: Vec<&str> = native.iter().copied().filter(|name| bare(name).starts_with(&bare(from))).collect();
+        // `tavernkeeper_talk` before `tavernkeeper_job_search`
+        near.sort_by_key(|name| (!name.ends_with("_talk"), name.len(), *name));
+        let near: Vec<String> = near.iter().take(3).map(|name| format!("`talk {};`", uw_core::pascal::camel(name, false))).collect();
+        let said = uw_core::pascal::camel(from, false);
+        let so = match near.is_empty() {
+            true => format!("a talk begins with `talk start with Ymira;`, or another line goes on here with `goto {said};`"),
+            false => format!("to add to one of the game's: {}", near.join(", ")),
+        };
+        errors.push(format!("{}: line {}: nothing leads to the talk `{said}`, so nobody ever holds it; {so}", record.file.display(), record.line(0)));
     }
 }
 
