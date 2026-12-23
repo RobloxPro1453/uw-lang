@@ -11,7 +11,7 @@ repository = "https://github.com/RobloxPro1453/uw-lang"
 # For local development repository may be a file:// URL; see editors/zed/README.md for
 # details and for `python tools/update_zed_rev.py`, which updates rev.
 repository = "https://github.com/RobloxPro1453/uw-lang"
-rev = "c58fb26ad0639f552aa7cdfd31f9a94e44bf7f4e"
+rev = "c25365ef6faf597cd04f527eae88106441175a13"
 path = "editors/tree-sitter-uw"
 
 [language_servers.uw-lsp]
