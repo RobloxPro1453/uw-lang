@@ -291,6 +291,7 @@ const USAGE: &str = "usage:
 pub const ATLAS_REL: &str = "target/uw-staging/atlas.json";
 
 fn main() -> ExitCode {
+    uw_atlas::pace::mark("begun");
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = self_update::ensure_current(&args) {
         return code;

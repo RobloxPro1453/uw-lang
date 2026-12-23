@@ -482,6 +482,7 @@ pub fn load_warning(
         let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).flatten().filter(|piece| super::moments::is_moment(&piece.text));
         super::moments::Moments::open(dir).number(&mut nameless.collect::<Vec<_>>());
     }
+    uw_atlas::pace::mark("the files are cut into records");
     for (file, pieces) in read {
         for piece in pieces {
             let piece = match piece {
@@ -622,6 +623,7 @@ pub fn load_warning(
         }
     }
 
+    uw_atlas::pace::mark("each record is read");
     let mut by_table: BTreeMap<String, Vec<Parsed>> = BTreeMap::new();
     for parsed in records {
         by_table.entry(parsed.table.clone()).or_default().push(parsed);
@@ -668,6 +670,7 @@ pub fn load_warning(
         }
     }
 
+    uw_atlas::pace::mark("what is gone is known");
     let mut result: BTreeMap<String, Vec<Json>> = BTreeMap::new();
 
     // talk comes last: a line may wait for somebody the project adds

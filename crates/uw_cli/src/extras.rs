@@ -93,9 +93,16 @@ fn read(dir: &Path) -> Result<Extras, String> {
     Ok(Sources::open(dir, &files).extras.clone())
 }
 
+/// [`read`], from what the build has just checked when nothing else was read since.
+fn checked(dir: &Path) -> Result<Extras, String> {
+    let mut files = Vec::new();
+    crate::readable::uw_files(dir, &mut files)?;
+    Sources::last(dir, &files).map_or_else(|| read(dir), |sources| Ok(sources.extras.clone()))
+}
+
 /// Writes the project's pictures and settings into the built module `out`. `native`: the game's own module.
 pub fn ship(dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>, String> {
-    let extras = read(dir)?;
+    let extras = checked(dir)?;
     let mut lines = Vec::new();
     let textures = out.join("Textures");
     let mut meshes = Vec::new();
@@ -427,6 +434,19 @@ mod tests {
         assert!(out.join("Textures/pic_camp.dds").is_file() && out.join("main.bmp").is_file() && out.join("Resource/uw_pictures.brf").is_file());
         let ini = std::fs::read_to_string(out.join("module.ini")).unwrap();
         assert_eq!(ini, "seeing_range = 7\nload_resource = a\nload_mod_resource = uw_pictures\n");
+
+        // the same, whether the files are read again or what was read last is taken
+        let mut files = Vec::new();
+        crate::readable::uw_files(&dir, &mut files).unwrap();
+        let shipped = |out: &Path| ["Textures/main_menu_nord.dds", "Textures/own_back_menu.dds", "Textures/pic_camp.dds", "main.bmp", "Resource/uw_pictures.brf", "module.ini"].map(|file| std::fs::read(out.join(file)).unwrap());
+        for again in [true, false] {
+            Sources::open(&dir, if again { &files[..1] } else { &files });
+            assert!(!again || Sources::last(&dir, &files).is_none());
+            let other = root.join(format!("out_{again}"));
+            std::fs::create_dir_all(&other).unwrap();
+            assert_eq!(ship(&dir, &other, Some(&native)).unwrap(), lines);
+            assert!(shipped(&other) == shipped(&out), "{again}");
+        }
 
         std::fs::write(dir.join("game.uw"), "game;\nbegin\n  mainMenu := 'gone.png';\n  seeingRnge := 7;\nend;\n").unwrap();
         let wrong = problems(&dir, &read(&dir).unwrap()).join("\n");

@@ -103,6 +103,8 @@ pub struct Native<'a> {
     calls: HashMap<String, HashSet<usize>>,
     /// what the modder gives the things of the game, and the mod's own lists
     fields: Vec<read::Field>,
+    /// operation -> which of its operands take a position register, and which a text, a bit each ([`tidy`])
+    takes: std::sync::OnceLock<HashMap<u64, (u32, u32)>>,
 }
 
 /// What a project adds to the game's own names, kept aside: an editor lays an unsaved file over it and takes it off.
@@ -187,7 +189,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, const_lists: HashMap::new(), words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
+        let mut native = Native { atlas, const_lists: HashMap::new(), words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new(), takes: Default::default() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 /// Record schemas (`kit-meta/records/*.toml`) and the C5.2 `default` column.
 pub mod near;
+pub mod pace;
 pub mod schema;
 pub mod speech;
 

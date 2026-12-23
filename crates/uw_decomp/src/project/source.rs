@@ -47,7 +47,14 @@ pub fn taken(word: &str) -> bool {
 }
 
 /// What was read last, and the text it was read from: a build asks twice for the same files.
-static LAST: std::sync::Mutex<Option<(u64, std::sync::Arc<Sources>)>> = std::sync::Mutex::new(None);
+static LAST: std::sync::Mutex<Option<Last>> = std::sync::Mutex::new(None);
+
+struct Last {
+    key: u64,
+    dir: PathBuf,
+    files: Vec<PathBuf>,
+    sources: std::sync::Arc<Sources>,
+}
 
 impl Sources {
     pub fn open(dir: &Path, files: &[PathBuf]) -> std::sync::Arc<Sources> {
@@ -57,12 +64,19 @@ impl Sources {
         (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok()).hash(&mut hasher);
         let key = hasher.finish();
         let mut last = LAST.lock().unwrap_or_else(|last| last.into_inner());
-        if let Some((_, sources)) = last.as_ref().filter(|(known, _)| *known == key) {
-            return sources.clone();
+        if let Some(last) = last.as_ref().filter(|last| last.key == key) {
+            return last.sources.clone();
         }
         let sources = std::sync::Arc::new(Sources::read(dir, read));
-        *last = Some((key, sources.clone()));
+        *last = Some(Last { key, dir: dir.to_owned(), files: files.to_vec(), sources: sources.clone() });
         sources
+    }
+
+    /// What was read last, when it was these very files of `dir`: a build that goes on with what it has checked need
+    /// not read them again, and takes no change made in between.
+    pub fn last(dir: &Path, files: &[PathBuf]) -> Option<std::sync::Arc<Sources>> {
+        let last = LAST.lock().unwrap_or_else(|last| last.into_inner());
+        last.as_ref().filter(|last| last.dir == dir && last.files == files).map(|last| last.sources.clone())
     }
 
     fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
