@@ -559,9 +559,18 @@ struct Node {
 }
 
 enum End {
-    Close(usize),
+    /// `close`, or nothing more to say; `said` when the modder wrote it
+    Close { at: usize, said: bool },
     Goto(usize, String),
-    Lines(Vec<Node>),
+    Lines(Group),
+}
+
+/// The lines of one state, with the name `goto` finds it by in this talk and the one the game knows it by.
+#[derive(Default)]
+struct Group {
+    nodes: Vec<Node>,
+    point: Option<(usize, String)>,
+    state: String,
 }
 
 struct Body {
@@ -725,7 +734,8 @@ fn head(line: usize, mut rest: &str) -> Res<Head> {
 
 /// The body of a talk or of one of its lines. `first`: it begins in braces of its own, so a `when` may come first.
 fn body(mut lines: Lines<'_>, first: bool) -> Res<Body> {
-    let mut out = Body { when: None, code: Vec::new(), end: End::Close(lines.first().map_or(0, |line| line.0)) };
+    let mut out = Body { when: None, code: Vec::new(), end: End::Close { at: lines.first().map_or(0, |line| line.0), said: false } };
+    let mut point: Option<(usize, String)> = None;
     if first
         && let Some((at, line)) = next(&mut lines)
         && let Some(rest) = line.trim_start().strip_prefix("when").filter(|rest| rest.starts_with([' ', '{']))
@@ -741,16 +751,31 @@ fn body(mut lines: Lines<'_>, first: bool) -> Res<Body> {
     }
     while let Some((at, line)) = next(&mut lines) {
         let text = uncommented(line).trim();
-        if speaks(text) {
-            out.end = End::Lines(said(lines)?);
+        if let Some(name) = text.strip_prefix("point ") {
+            if let Some((_, before)) = &point {
+                return Err((at, format!("one name is enough here: `{before}:` stands in front of the same line")));
+            }
+            point = Some((at, name.trim().to_owned()));
+            lines = &lines[1..];
+            continue;
+        }
+        if speaks(text) || asks_answer(lines) {
+            out.end = End::Lines(Group { nodes: said(lines)?, point, ..Group::default() });
             return Ok(out);
+        }
+        if let Some((nodes, rest)) = choice(lines)? {
+            out.end = End::Lines(Group { nodes: goes_on(nodes, rest)?, point, ..Group::default() });
+            return Ok(out);
+        }
+        if let Some((at, name)) = &point {
+            return Err((*at, format!("behind `{name}:` stands what is said there: `say …` or `reply …`")));
         }
         let to = text.strip_prefix("goto ").map(str::trim);
         if text == "close" || to.is_some() {
             if let Some(to) = to.filter(|to| to.is_empty() || !to.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
                 return Err((at, format!("`goto` takes the name of a talk, not `{to}`")));
             }
-            out.end = to.map_or(End::Close(at), |to| End::Goto(at, to.to_owned()));
+            out.end = to.map_or(End::Close { at, said: true }, |to| End::Goto(at, to.to_owned()));
             lines = &lines[1..];
             return match next(&mut lines) {
                 Some((at, _)) => Err((at, "the talk went on elsewhere or ended before this line; nothing can follow `goto` and `close`".to_owned())),
@@ -762,7 +787,7 @@ fn body(mut lines: Lines<'_>, first: bool) -> Res<Body> {
         loop {
             let Some((at, line)) = lines.first().copied() else { break };
             if depth > 0 && speaks(line.trim_start()) {
-                return Err((at, "what is said cannot stand inside `if` or `for`; give it a condition of its own: `say \"…\" when …`".to_owned()));
+                return Err((at, "what is said cannot stand inside a `for` or behind something else in an `if`; give it a condition of its own: `say '…' when …;`".to_owned()));
             }
             depth += braces(line);
             if !line.trim().is_empty() {
@@ -773,9 +798,145 @@ fn body(mut lines: Lines<'_>, first: bool) -> Res<Body> {
                 break;
             }
         }
-        out.end = End::Close(at);
+        out.end = End::Close { at, said: false };
+    }
+    if let Some((at, name)) = point {
+        return Err((at, format!("behind `{name}:` stands what is said there: `say …` or `reply …`")));
     }
     Ok(out)
+}
+
+/// One arm of an `if` in a talk: its line, its condition (none for `else`), and what is said there.
+type Arm = (usize, Option<String>, Vec<Node>);
+
+/// The parts of the `if` that begins at `lines`: the line of each, what stands behind its `if` or `else`, what is in it;
+/// and the lines behind it all.
+type Parts<'t> = (Vec<(usize, &'t str, Vec<(usize, &'t str)>)>, Lines<'t>);
+
+fn parts<'t>(lines: Lines<'t>) -> Option<Parts<'t>> {
+    let (at, line) = lines.first().copied()?;
+    let mut head = uncommented(line).trim().strip_prefix("if ")?;
+    let mut out = Vec::new();
+    let (mut n, mut at) = (0, at);
+    loop {
+        let open = opening(head)?;
+        let (own, rest) = (head[..open].trim(), &head[open + 1..]);
+        let mut inner = Vec::new();
+        // `{ say "…" }` on one line
+        if braces(rest) < 0 {
+            let end = rest.rfind('}')?;
+            inner.push((at, rest[..end].trim()));
+            out.push((at, own, inner));
+            return Some((out, &lines[n + 1..]));
+        }
+        inner.push((at, rest));
+        let mut depth = 1 + braces(rest);
+        let next = loop {
+            n += 1;
+            let (here, line) = lines.get(n).copied()?;
+            let text = uncommented(line).trim();
+            if depth == 1
+                && let Some(more) = text.strip_prefix('}')
+            {
+                break Some((here, more.trim_start())).filter(|(_, more)| !more.is_empty());
+            }
+            depth += braces(line);
+            inner.push((here, line));
+        };
+        out.push((at, own, inner));
+        let Some((here, more)) = next else { break };
+        let more = more.strip_prefix("else")?.trim_start();
+        (at, head) = (here, more.strip_prefix("if ").unwrap_or(more));
+    }
+    Some((out, &lines[n + 1..]))
+}
+
+/// `if … { say … } else { say … }` at the start of `lines`, and the lines behind it. `None` when nothing is said in it.
+fn arms<'t>(mut lines: Lines<'t>) -> Res<Option<(Vec<Arm>, Lines<'t>)>> {
+    next(&mut lines);
+    let Some((parts, rest)) = parts(lines) else { return Ok(None) };
+    if !parts.iter().flat_map(|(.., inner)| inner).any(|(_, line)| speaks(line.trim_start())) {
+        return Ok(None);
+    }
+    let mut out: Vec<Arm> = Vec::new();
+    let mut before: Vec<String> = Vec::new();
+    for (at, own, inner) in parts {
+        let own = Some(own.to_owned()).filter(|own| !own.is_empty());
+        let inner = body(&inner, false)?;
+        if let Some((at, _)) = inner.code.first() {
+            return Err((*at, "in an `if` of a talk what is said comes first, and what it does behind it".to_owned()));
+        }
+        let End::Lines(group) = inner.end else { return Err((at, "something is said in one part of this `if`, so something has to be said in this one too: `say '…';`".to_owned())) };
+        if let Some((at, name)) = &group.point {
+            return Err((*at, format!("put `{name}:` in front of the `if`")));
+        }
+        let mut nodes = group.nodes;
+        // of what is said the game takes the first that fits; of the answers it shows all
+        let answers = nodes.iter().any(|node| node.player);
+        let mut held: Vec<String> = if answers { before.iter().map(|one| format!("not ({one})")).collect() } else { Vec::new() };
+        held.extend(own.iter().map(|own| if own.contains(" or ") { format!("({own})") } else { own.clone() }));
+        for node in nodes.iter_mut().filter(|_| !held.is_empty()) {
+            node.when = both(Some(When::Line(at, held.join(" and "))), node.when.take());
+        }
+        before.extend(own.clone());
+        out.push((at, own, nodes));
+    }
+    Ok(Some((out, rest)))
+}
+
+/// Does an `if` that holds only answers begin here?
+fn asks_answer(lines: Lines<'_>) -> bool {
+    matches!(arms(lines), Ok(Some((arms, _))) if arms.iter().all(|(.., nodes)| nodes.iter().all(|node| node.player)))
+}
+
+/// An `if` that says one thing or another, and what comes after it whichever was said.
+fn choice(lines: Lines<'_>) -> Res<Option<(Vec<Node>, Body)>> {
+    let Some((arms, rest)) = arms(lines)? else { return Ok(None) };
+    if let Some((at, ..)) = arms.iter().find(|(.., nodes)| nodes.iter().any(|node| node.player)) {
+        return Err((*at, "one part of this `if` begins with `say` and another with `reply`; begin them all alike".to_owned()));
+    }
+    if arms.last().is_some_and(|(_, own, _)| own.is_some()) {
+        return Err((arms[0].0, "say what is said when this does not hold: `else say '…';`".to_owned()));
+    }
+    Ok(Some((arms.into_iter().flat_map(|(.., nodes)| nodes).collect(), body(rest, false)?)))
+}
+
+/// Every branch that ends without a word on where to go goes on with `rest`.
+fn goes_on(mut nodes: Vec<Node>, rest: Body) -> Res<Vec<Node>> {
+    fn ends<'n>(nodes: &'n mut [Node], out: &mut Vec<&'n mut Node>) {
+        for node in nodes.iter_mut().filter(|node| !node.player) {
+            if matches!(node.body.end, End::Lines(_)) {
+                if let End::Lines(group) = &mut node.body.end {
+                    ends(&mut group.nodes, out);
+                }
+            } else if matches!(node.body.end, End::Close { said: false, .. }) {
+                out.push(node);
+            }
+        }
+    }
+    let Body { code, end, .. } = rest;
+    let first = code.first().map(|(at, _)| *at).or(match &end {
+        End::Lines(group) => group.nodes.first().map(|node| node.line),
+        End::Close { at, said } => said.then_some(*at),
+        End::Goto(at, _) => Some(*at),
+    });
+    let mut open = Vec::new();
+    ends(&mut nodes, &mut open);
+    if let (true, Some(at)) = (open.is_empty(), first) {
+        return Err((at, "nothing leads here: every part of the `if` above ends the talk or goes elsewhere".to_owned()));
+    }
+    open.iter_mut().for_each(|node| node.body.code.extend(code.iter().cloned()));
+    match end {
+        End::Lines(mut group) => {
+            let (at, name) = group.point.get_or_insert_with(|| (group.nodes[0].line, format!("&{}", group.nodes[0].line))).clone();
+            let mut open = open.into_iter();
+            open.next().expect("seen above").body.end = End::Lines(group);
+            open.for_each(|node| node.body.end = End::Goto(at, name.clone()));
+        }
+        End::Goto(at, to) => open.into_iter().for_each(|node| node.body.end = End::Goto(at, to.clone())),
+        End::Close { at, said } => open.into_iter().for_each(|node| node.body.end = End::Close { at: if at == 0 { node.line } else { at }, said }),
+    }
+    Ok(nodes)
 }
 
 /// The lines of one state: each with its `{ … }`, or one alone that the rest belongs to.
@@ -789,6 +950,14 @@ fn said(mut lines: Lines<'_>) -> Res<Vec<Node>> {
         let text = uncommented(line);
         let trimmed = text.trim_start();
         if !speaks(trimmed) {
+            if out.iter().all(|node| node.player)
+                && let Some((arms, rest)) = arms(lines)?
+                && arms.iter().all(|(.., nodes)| nodes.iter().all(|node| node.player))
+            {
+                out.extend(arms.into_iter().flat_map(|(.., nodes)| nodes));
+                lines = rest;
+                continue;
+            }
             return Err((at, "after a line with its own `{ … }` only another `say` or `reply` can follow".to_owned()));
         }
         let player = trimmed.starts_with("reply");
@@ -811,16 +980,49 @@ fn said(mut lines: Lines<'_>) -> Res<Vec<Node>> {
             continue;
         }
         let next = lines[1..].iter().find(|(_, line)| !blank(line)).map(|(_, line)| line.trim_start());
-        if player && next.is_none_or(|next| speaks(next) && next.starts_with("reply")) {
+        if player && next.is_none_or(|next| speaks(next) && next.starts_with("reply") || next.starts_with("if ") && asks_answer(&lines[1..])) {
             // an answer with nothing under it ends the talk
-            node(Body { when: None, code: Vec::new(), end: End::Close(at) }, None);
+            node(Body { when: None, code: Vec::new(), end: End::Close { at, said: false } }, None);
             lines = &lines[1..];
             continue;
+        }
+        if !player && when.is_some() && next.is_some_and(|next| speaks(next) && next.starts_with("say")) {
+            // `say 'A' when x > 3; say 'B' when x > 1; say 'C';`: the first that fits, and then on with what follows
+            let (one, rest) = either(lines)?;
+            out.extend(goes_on(one, body(rest, false)?)?);
+            return Ok(out);
         }
         let rest = body(&lines[1..], false)?;
         node(rest, None);
         return Ok(out);
     }
+}
+
+/// The `say` lines that stand under one another, up to one that has no condition, and the lines behind them.
+fn either<'t>(mut lines: Lines<'t>) -> Res<(Vec<Node>, Lines<'t>)> {
+    let mut out = Vec::new();
+    while next(&mut lines).is_some_and(|(_, line)| speaks(line.trim_start()) && line.trim_start().starts_with("say")) {
+        let text = uncommented(lines[0].1);
+        let after = text.trim_start().trim_start_matches("say").trim_start();
+        let open = quoted(after).and_then(|(_, rest)| opening(rest));
+        let count = match open {
+            // to its `}`
+            Some(open) => {
+                let rest = quoted(after).map_or("", |(_, rest)| rest);
+                let (_, behind) = inside(lines, text.len() - rest.len() + open)?;
+                lines.len() - behind.len()
+            }
+            None => 1,
+        };
+        let one = said(&lines[..count])?;
+        lines = &lines[count..];
+        let last = one.iter().all(|node| node.when.is_none());
+        out.extend(one);
+        if last {
+            break;
+        }
+    }
+    Ok((out, lines))
 }
 
 /// Two conditions that must both hold.
@@ -856,26 +1058,48 @@ fn unfold(text: &str, start: usize, talks: &Talks) -> Res<Vec<Piece>> {
     if let Some((at, _)) = code.first() {
         return Err((*at, "nothing is said yet here: what a line does stands under it, after `say \"…\"`".to_owned()));
     }
-    let End::Lines(mut nodes) = end else { return Err((start, "nothing is said in this talk: add `say \"…\"`".to_owned())) };
+    let End::Lines(mut group) = end else { return Err((start, "nothing is said in this talk: add `say \"…\"`".to_owned())) };
     let when = both(opened.when, when);
-    for node in &mut nodes {
+    if let Some((at, name)) = &group.point {
+        return Err((*at, format!("nothing comes back to the first words of a talk: put `{name}:` behind them, or say `goto {state}`")));
+    }
+    for node in &mut group.nodes {
         node.when = both(when.clone(), node.when.take());
     }
     let mut out = Vec::new();
-    plain(nodes, state, opened.who.as_deref().unwrap_or("anyone"), talks, &mut out);
+    group.state = state.to_owned();
+    let mut points = HashMap::new();
+    named(&mut group, talks, &mut points)?;
+    plain(group, &points, opened.who.as_deref().unwrap_or("anyone"), &mut out);
     Ok(out)
 }
 
-/// The lines of the state `from`, and of everything inside them, as plain lines.
-fn plain(nodes: Vec<Node>, from: &str, who: &str, talks: &Talks, out: &mut Vec<Piece>) {
-    let leads: Vec<&str> = nodes.iter().filter(|node| matches!(node.body.end, End::Lines(_))).map(|node| node.said.as_str()).collect();
-    let mut names = talks.names(from, &leads).into_iter();
-    for node in nodes {
+/// Gives every state in this one its name, and tells which the modder's own names for them are.
+fn named(group: &mut Group, talks: &Talks, points: &mut HashMap<String, String>) -> Res<()> {
+    let leads: Vec<&str> = group.nodes.iter().filter(|node| matches!(node.body.end, End::Lines(_))).map(|node| node.said.as_str()).collect();
+    let mut names = talks.names(&group.state, &leads).into_iter();
+    let inner: Vec<&mut Group> = group.nodes.iter_mut().filter_map(|node| if let End::Lines(inner) = &mut node.body.end { Some(inner) } else { None }).collect();
+    for inner in inner {
+        inner.state = names.next().expect("one for each");
+        if let Some((at, name)) = &inner.point
+            && points.insert(name.clone(), inner.state.clone()).is_some()
+        {
+            return Err((*at, format!("`{name}:` stands in this talk twice")));
+        }
+        named(inner, talks, points)?;
+    }
+    Ok(())
+}
+
+/// The lines of a state, and of everything inside them, as plain lines. `points`: the modder's names for states.
+fn plain(group: Group, points: &HashMap<String, String>, who: &str, out: &mut Vec<Piece>) {
+    let from = &group.state;
+    for node in group.nodes {
         let who = node.who.as_deref().unwrap_or(who).to_owned();
         let (to, inner, last) = match node.body.end {
-            End::Close(at) => (CLOSE.to_owned(), Vec::new(), at),
-            End::Goto(at, to) => (to, Vec::new(), at),
-            End::Lines(nodes) => (names.next().expect("one for each"), nodes, node.line),
+            End::Close { at, .. } => (CLOSE.to_owned(), None, at),
+            End::Goto(at, to) => (points.get(&to).cloned().unwrap_or(to), None, at),
+            End::Lines(group) => (group.state.clone(), Some(group), node.line),
         };
         let (mut text, mut map) = (String::new(), Vec::new());
         let mut put = |at: usize, line: &str| {
@@ -907,7 +1131,9 @@ fn plain(nodes: Vec<Node>, from: &str, who: &str, talks: &Talks, out: &mut Vec<P
         }
         put(last, "}");
         out.push(Piece { start: node.line, text, map, card: None });
-        plain(inner, &to, &who, talks, out);
+        if let Some(inner) = inner {
+            plain(inner, points, &who, out);
+        }
     }
 }
 
@@ -949,6 +1175,48 @@ mod tests {
     }
 
     #[test]
+    fn a_talk_comes_back_to_a_point() {
+        let lines = flat_lines("talk guard {\n    say \"Yes?\"\n    point questions\n    reply \"Who are you?\" {\n        say \"The guard.\"\n        goto questions\n    }\n    reply \"Bye.\"\n}\n");
+        assert_eq!(
+            lines,
+            [
+                "dialog guard -> uw_guard_1 {\nsay \"Yes?\"\n}",
+                "dialog uw_guard_1 -> uw_guard_1_1 {\nreply \"Who are you?\"\n}",
+                "dialog uw_guard_1_1 -> uw_guard_1 {\nsay \"The guard.\"\n}",
+                "dialog uw_guard_1 -> close_window {\nreply \"Bye.\"\n}",
+            ]
+        );
+    }
+
+    #[test]
+    fn what_is_said_is_chosen_and_the_talk_goes_on() {
+        let want = [
+            "dialog start -> uw_start_1 {\nwhen gold > 5\nsay \"Rich.\"\n}",
+            "dialog uw_start_1 -> close_window {\nreply \"Bye.\"\n}",
+            "dialog start -> uw_start_1 {\nwhen gold > 1\nsay \"Fair.\"\n}",
+            "dialog start -> uw_start_1 {\nsay \"Poor.\"\n}",
+        ];
+        assert_eq!(flat_lines("talk start {\n    if gold > 5 {\n        say \"Rich.\"\n    } else if gold > 1 {\n        say \"Fair.\"\n    } else {\n        say \"Poor.\"\n    }\n    reply \"Bye.\"\n}\n"), want);
+        assert_eq!(flat_lines("talk start {\n    say \"Rich.\" when gold > 5\n    say \"Fair.\" when gold > 1\n    say \"Poor.\"\n    reply \"Bye.\"\n}\n"), want);
+        // of answers all that fit are shown
+        let lines = flat_lines("talk guard {\n    say \"Yes?\"\n    if gold > 5 or met {\n        reply \"Here.\"\n    } else {\n        reply \"I have nothing.\"\n    }\n    reply \"Bye.\"\n}\n");
+        assert_eq!(lines[1], "dialog uw_guard_1 -> close_window {\nwhen (gold > 5 or met)\nreply \"Here.\"\n}");
+        assert_eq!(lines[2], "dialog uw_guard_1 -> close_window {\nwhen not (gold > 5 or met)\nreply \"I have nothing.\"\n}");
+        assert_eq!(lines.len(), 4);
+    }
+
+    #[test]
+    fn what_a_point_and_an_if_cannot_do_is_said() {
+        let error = |inner: &str| flat_lines(&format!("talk guard {{\n{inner}\n}}\n")).remove(0);
+        assert!(error("point again\nsay \"A\"").starts_with("2: nothing comes back to the first words"));
+        assert!(error("say \"A\"\npoint again\nsay \"B\"\npoint again\nsay \"C\"").contains("`again:` stands in this talk twice"));
+        assert!(error("say \"A\"\npoint again").contains("behind `again:` stands what is said there"));
+        assert!(error("if gold > 5 {\nsay \"A\"\n}\nreply \"B\"").starts_with("2: say what is said when this does not hold"));
+        assert!(error("if gold > 5 {\nsay \"A\"\n} else {\nreply \"B\"\n}").contains("begin them all alike"));
+        assert!(error("if gold > 5 {\ngold = 1\nsay \"A\"\n} else {\nsay \"B\"\n}").starts_with("3: in an `if` of a talk what is said comes first"));
+    }
+
+    #[test]
     fn who_is_talked_to_and_a_condition_hold_for_everything_inside() {
         let lines = flat_lines(
             "talk start with troop.guard [auto_proceed] {\n    when {\n        met == 0\n        x = 1\n    }\n    say \"Halt!\" when a or b {\n        reply \"{Sir/Madam}? // no\" with anyone { close } // gone\n    }\n}\n",
@@ -964,7 +1232,7 @@ mod tests {
             ("talk a {\n    gold = 1\n    say \"x\"\n}\n", "2: nothing is said yet"),
             ("talk a {\n}\n", "1: nothing is said in this talk"),
             ("talk a {\n    say \"x\"\n    close\n    gold = 1\n}\n", "4: the talk went on elsewhere"),
-            ("talk a {\n    say \"x\"\n    if y {\n        say \"z\"\n    }\n}\n", "4: what is said cannot stand inside `if`"),
+            ("talk a {\n    say \"x\"\n    for y in towns {\n        say \"z\"\n    }\n}\n", "4: what is said cannot stand inside a `for`"),
             ("talk a {\n    reply \"x\" { close }\n    gold = 1\n}\n", "3: after a line with its own"),
             ("talk a {\n    say \"x\" wen y {\n    }\n}\n", "2: expected `with …`, `when …`"),
             ("talk {\n    say \"x\"\n}\n", "1: a talk has a name"),

@@ -109,7 +109,7 @@
   },
   "For every one": {
     "prefix": "for in",
-    "description": "All towns, castles, villages, parties ...",
+    "description": "Loop over all towns, castles, villages, parties ...",
     "body": [
       "for ${1:place} in ${2:towns} do",
       "begin",

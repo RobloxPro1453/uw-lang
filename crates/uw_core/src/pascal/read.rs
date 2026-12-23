@@ -75,7 +75,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         rest = &rest[len..];
     }
     super::hints::foreign(&out)?;
-    Ok(out)
+    super::quests::said(out, things)
 }
 
 /// The text as the plain form holds it: a `"` stands behind a `\`.
@@ -345,6 +345,11 @@ impl Reader<'_> {
         if code && first == "case" {
             self.at += 1;
             return self.case(at);
+        }
+        // `questions:` in a talk, where a `goto questions` comes back to
+        if code && !more && matches!(self.tokens.get(self.at + 1), Some((_, Token::Sign(":")))) && !first.is_empty() {
+            self.at += 2;
+            return Ok(Node::Line(Line { at, tokens: vec![Token::Word("point".into()), Token::Word(snake(&first_said(&self.tokens[self.at - 2].1)))], note: None }));
         }
         let (mut line, end) = self.words()?;
         line.at = at;
@@ -630,6 +635,10 @@ impl Reader<'_> {
     }
 }
 
+fn first_said(token: &Token) -> String {
+    if let Token::Word(word) = token { word.clone() } else { String::new() }
+}
+
 fn is_if(line: &Line) -> bool {
     matches!(line.tokens.first(), Some(Token::Word(word)) if word == "if" || word == "else") && line.tokens.len() > 1
 }
@@ -746,6 +755,7 @@ pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
     // a function that answers with a text is asked without `()` too, like one that answers with a number
     let called = things.functions.contains(&snake(inside)) && things.texts.contains_key(&snake(inside));
     let tokens = value_tokens(&if called { format!("{inside}()") } else { inside.to_owned() })?;
+    let tokens = super::quests::said(tokens.into_iter().map(|token| (1, token)).collect(), things).ok()?.into_iter().map(|(_, token)| token).collect::<Vec<_>>();
     let code = Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(&tokens, 1).ok()?;
     Some(super::plain::tokens(&code))
 }

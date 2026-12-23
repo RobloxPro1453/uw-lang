@@ -2,11 +2,17 @@
 
 ## [Unreleased]
 
+- **New: quests that live.** `days`, `reward`, `on start/finish/fail do`, `every 1 day do`, and `MyQuest.start(giver)`, `.finish`, `.fail`, `.note('…')`, `.daysLeft`, `.active`.
+- **New: talks that come back.** A named point (`questions:` … `goto questions;`), `if … else`, and the first `say … when …;` that holds.
+- New pieces `inn`, `guildjob`, `companion`; `courier` uses the new quest.
+- **Fixed: a new record moved those of your last version** when its file came before theirs. Old saves keep their numbers now.
+- `uw play` knows how many companions fit in your party.
 - **Fixed: `if Solved(5) then` was always so.** A function of your own asked in an `if`, a `when` or a `while` ran, and its answer was not looked at.
 - **Fixed: `game.keyIsDown(key.leftShift)` asked for another key.** It and `key.held(…)`, `key.pressed(…)` now mean `key.leftShift.isDown` and `.clicked`.
 - **New: texts that stay in the save.** `var motto: text;` outside a procedure, then `motto := 'For {Player.name}!';` and `{motto}` anywhere.
 - `message(Praven.name)` and `message(Rank)` work: a text of a thing or of a function is given as it is.
 - Two texts compared (`if s5 = 'yes'`) are an error; it built and was never so. `Player.hasItem(Beef) = false` works.
+- `uw words` and `uw explain` say in English what each of the game's 1,060 operations does.
 - `uw explain screen`, `Town`, `every` tell what UW's own words mean, with an example. `uw check` says when there are no mistakes. `uw add` says the whole path.
 - The guide has lists, arrays, all parts of a screen, keys and bars in a battle, and the words of `.play` files.
 - `extend mission` no longer finds mistakes in two of the game's own missions.

@@ -1,0 +1,22 @@
+# A beer, a man and a bed, each paid once.
+set gold 100
+go praven
+wait 5 days
+go praven
+pick "Look in at the inn"
+pick "Speak to the innkeeper"
+expect text "Come in, come in!"
+expect option "I am looking for a man"
+pick "What is new?"
+expect gold = 98
+expect text "What else can I do for you?"
+pick "I am looking for a man"
+expect text "Off you go, lad!"
+expect gold = 58
+expect troops watchman = 1
+expect option "What is new?"
+pick "I am looking for a man"
+expect gold = 18
+expect no option "I am looking for a man"
+pick "Nothing. Good day."
+expect text "Good day to you!"

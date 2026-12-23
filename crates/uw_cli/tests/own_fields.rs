@@ -244,7 +244,7 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
         ("\nrecord Town; lord: Troop; end;\n", "wrong.uw: line 2: a party of the game already has `.lord`"),
         ("record Castle; warehouse: Troop; end;\n", "a party already has `warehouse` as something else"),
         ("var total: integer;\n", "the game's own code uses `total`"),
-        ("record Town; note: text; end;\n", "`note` cannot hold a text"),
+        ("record Town; note: text; end;\n", "cannot hold texts"),
     ] {
         let found = project.refused(text);
         assert!(found.contains(said), "{text}\n{found}");

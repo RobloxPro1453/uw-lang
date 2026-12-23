@@ -195,11 +195,8 @@ fn core_property(head: &str, all: bool) -> Option<CoreExplain> {
     }
     // The kit's own notes on the operations this word stands for (same catalog `uw words --core` prints).
     for native in &natives {
-        if let Some((note, long)) = uw_core::lower::kit::op_doc(native) {
+        if let Some(note) = uw_core::lower::kit::op_note(native) {
             let _ = writeln!(text, "  kit note ({native}): {}", clean_line(note));
-            if all && !long.trim().is_empty() {
-                let _ = writeln!(text, "  kit long ({native}): {}", clean_line(long));
-            }
         }
     }
     let refs: Vec<&str> = natives.iter().map(String::as_str).collect();
@@ -469,12 +466,9 @@ mod tests {
         assert!(out.contains("unit:     text"), "{out}");
         // The Native operations the word stands for (properties.toml steps, in order).
         assert!(out.contains("native:   str_store_troop_name, troop_set_name, party_set_name"), "{out}");
-        // The kit's aciklama note and anlam meaning for those operations — catalog text, not ours.
+        // The kit's aciklama note and anlam meaning for those operations — catalog text.
         assert!(out.contains("kit note (str_store_troop_name): "), "{out}");
         assert!(out.contains("kit:      (operation) "), "{out}");
-        assert!(!out.contains("kit long"), "the long note is --all only: {out}");
-        let all = explain(&model, "player.name", true).expect("--all explains");
-        assert!(all.contains("kit long (str_store_troop_name): "), "{all}");
 
         // A kit-vocabulary property: several operations, so the JSON native id stays null.
         let out = explain(&model, "agent.hit_points", false).expect("kit property explains");

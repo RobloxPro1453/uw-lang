@@ -1,0 +1,36 @@
+# Taken, delivered and paid; then taken again and given up.
+set gold 0
+go praven
+pick "Visit the house"
+expect text "Do you come to trade or to look?"
+expect no option "Here they are."
+pick "Is there work for me?"
+pick "What if I am late?"
+pick "Is there work for me?"
+pick "You can count on me."
+expect quest furs_for_the_guild = 1
+leave
+go fursTo
+leave
+go fursTo
+pick "Visit the house"
+expect text "Ah, the furs!"
+expect no option "Here they are."
+pick "Good day."
+do troop_add_items player furs 2
+pick "Visit the house"
+pick "Here they are."
+expect gold = 300
+expect item furs = 0
+expect $guildTrust = 1
+pick "Visit the house"
+expect text "Good to see you again"
+pick "Is there work for me?"
+expect text "3 loads of furs"
+pick "You can count on me."
+pick "Visit the house"
+expect text "days."
+pick "I cannot do it after all."
+expect text "crossed your name out"
+expect $guildTrust = 0
+expect gold = 300

@@ -872,3 +872,19 @@ fn default_seed_keeps_every_new_party_state_neutral() {
     assert_eq!(seeded.party_state(PARTY), Default::default());
 }
 
+
+/// The room in the player's own party is what the module's script answers; nothing the script uses is left behind.
+#[test]
+fn the_players_party_holds_what_the_module_says() {
+    let mut vm = Vm::new();
+    vm.add_script("game_get_party_companion_limit", vec![op("assign", vec![Arg::Reg(0), Arg::Int(30)]), op("set_trigger_result", vec![Arg::Reg(0)])]);
+    let ask = |party: i64| op("party_get_free_companions_capacity", vec![Arg::Reg(7), Arg::Int(party)]);
+    vm.regs[0] = 5;
+    assert!(vm.run_ops(&[ask(0)]).unwrap());
+    assert_eq!((vm.regs[7], vm.regs[0], vm.trigger_result), (30, 5, 0));
+    assert!(vm.run_ops(&[op("party_add_members", vec![Arg::Int(0), Arg::Int(9), Arg::Int(4)]), ask(0)]).unwrap());
+    assert_eq!(vm.regs[7], 26);
+    // another party's is what the host has set
+    assert!(vm.run_ops(&[ask(99)]).unwrap());
+    assert_eq!(vm.regs[7], 0);
+}

@@ -865,32 +865,11 @@ fn merge(prop: &mut Property, more: Property) {
     }
 }
 
-/// The Turkish note on a kit operation from `kit-meta/aciklama/ops.json` (its `kisa` line: what it does), for
-/// messages and help. `None` when the file has no note for it.
+/// What an operation of the game does, in a few words (`kit-meta/easy/op-meanings.txt`).
 pub fn op_note(native: &str) -> Option<&'static str> {
-    op_doc(native).map(|(short, _)| short)
-}
-
-/// The kit's Turkish notes on an operation: (`kisa`, `uzun`) from `kit-meta/aciklama/ops.json`, compiled in.
-pub fn op_doc(native: &str) -> Option<(&'static str, &'static str)> {
-    static NOTES: std::sync::OnceLock<std::collections::HashMap<String, (String, String)>> = std::sync::OnceLock::new();
-    let notes = NOTES.get_or_init(|| {
-        let text = include_str!("../../../../kit-meta/aciklama/ops.json");
-        let value: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
-        value
-            .as_object()
-            .map(|ops| {
-                ops.iter()
-                    .filter_map(|(name, note)| {
-                        let short = note.get("kisa")?.as_str()?.to_owned();
-                        let long = note.get("uzun").and_then(|v| v.as_str()).unwrap_or_default().to_owned();
-                        Some((name.clone(), (short, long)))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    });
-    notes.get(native).map(|(short, long)| (short.as_str(), long.as_str()))
+    static NOTES: std::sync::OnceLock<std::collections::HashMap<&str, &str>> = std::sync::OnceLock::new();
+    let notes = NOTES.get_or_init(|| include_str!("../../../../kit-meta/easy/op-meanings.txt").lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split_once(" | ")).collect());
+    notes.get(native).copied()
 }
 /// The kit's meaning notes on every operation (`kit-meta/anlam/islemler/ops-*.json`): which parameters the
 /// operation writes (`yazilir`), their kind (`tur`), and whether it can fail (`kosul`).

@@ -1,0 +1,154 @@
+// A companion of your own: a smith's daughter who rides with you, talks on the way, and has something to settle.
+
+const runaPrice = 200;
+
+var
+  runaRides: boolean;
+  runaAsked: boolean;                     // she has told what she wants
+  runaTrust: integer;
+
+troop Runa;
+begin
+  name := 'Runa';
+  pluralName := 'Runa';
+  flags := [female, hero, unmoveableInPartyWindow];
+  faction := Commoners;
+  inventory := [LeatherJerkin, NomadBoots, SwordMedievalA];
+  attributes := (strength: 11; agility: 9; intelligence: 9; charisma: 8; level: 5);
+  weaponProficiencies := (oneHanded: 90; twoHanded: 60; polearm: 60; archery: 40; crossbow: 40; throwing: 40);
+  skills := (ironflesh: 2; powerStrike: 2; weaponMaster: 1; riding: 1);
+  faceCode := 0x000000003f00000336db6db6db6db6db00000000001db6db0000000000000000;
+end;
+
+quest RunasHammer;
+begin
+  name := 'The hammer of Runa''s father';
+  description := 'A dealer in Tihr took a hammer from Runa''s father. She wants it back.';
+  giver := Runa;
+  days := 30;
+  experience := 200;
+
+  on finish do
+  begin
+    inc(runaTrust, 5);
+    message('Runa says nothing for a mile. Then she smiles.', gold);
+  end;
+
+  on fail do
+  begin
+    dec(runaTrust, 3);
+    message('Runa stops speaking of the hammer.', red);
+  end;
+end;
+
+extend menu Town;
+begin
+  option MeetRuna 'Speak to the young woman by the forge.' when currentTown = Sargoth and not runaRides do
+    Runa.startMapConversation;
+
+  option BuyHammer 'Ask the dealer for the old hammer.' when currentTown = Tihr and RunasHammer.active do
+    HammerDealer.jump;
+end;
+
+menu HammerDealer;
+begin
+  text := '"That old thing? It is the best in the shop. 100 denars."';
+
+  option PayForHammer 'Pay him.' when Player.gold >= 100 do
+  begin
+    dec(Player.gold, 100);
+    RunasHammer.finish;
+    Town.jump;
+  end;
+
+  option TalkHimDown 'Let Runa speak to him.' when runaTrust > 0 do
+  begin
+    message('Nobody knows what she said to him. He gives it away.');
+    RunasHammer.finish;
+    Town.jump;
+  end;
+
+  option LeaveDealer 'Leave.' do
+    Town.jump;
+end;
+
+talk start with Runa when not runaRides;
+begin
+  say 'Mind the sparks. Do you want something made, or do you only look?';
+
+  questions:
+  reply 'Who are you?' do
+  begin
+    say 'Runa. My father was the smith here. Now I am, until somebody offers me something better.';
+    goto questions;
+  end;
+
+  reply 'Can you fight?' do
+  begin
+    if Player.level >= 5 then
+      say 'As well as you, I think, and that is no small thing.'
+    else
+      say 'Better than you, by the look of it.';
+    goto questions;
+  end;
+
+  reply 'Ride with me. ({runaPrice} denars)' when Player.gold >= runaPrice do
+  begin
+    if MainParty.freeCompanionsCapacity > 0 then
+    begin
+      say 'Then the fire goes out today.';
+      dec(Player.gold, runaPrice);
+      runaRides := true;
+      MainParty.addMembers(Runa, 1);
+    end
+    else
+      say 'There is no place for me among so many. Come back when there is.';
+  end;
+
+  reply 'I only look.';
+end;
+
+talk memberChat with Runa;
+begin
+  if RunasHammer.active then
+    say 'Tihr. I would know that dealer among a thousand.'
+  else if runaTrust > 3 then
+    say 'Yes, my friend?'
+  else
+    say 'Yes?';
+
+  questions:
+  reply 'Is something wrong?' when not runaAsked do
+  begin
+    say 'When my father was ill, a man from Tihr bought his hammer for a loaf of bread. I want it back.';
+    runaAsked := true;
+
+    reply 'Then we shall get it.' do
+    begin
+      RunasHammer.start;
+      say 'I hoped you would say that.';
+      goto questions;
+    end;
+    reply 'It is only a hammer.' do
+    begin
+      dec(runaTrust);
+      say 'As you say.';
+    end;
+  end;
+
+  reply 'How do you like the road?' do
+  begin
+    say 'It is hard, and it is wet.' when runaTrust <= 0;
+    say 'I would not go back to the forge.' when runaTrust > 0;
+    goto questions;
+  end;
+
+  reply 'We part here.' do
+  begin
+    say 'So be it. You know where the forge is.';
+    MainParty.removeMembers(Runa, 1);
+    runaRides := false;
+  end;
+
+  reply 'Nothing. Ride on.';
+end;

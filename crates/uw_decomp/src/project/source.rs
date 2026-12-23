@@ -81,7 +81,9 @@ impl Sources {
             fields.extend(told);
             Ok(text)
         }))).collect();
-        let mut cards = Cards::default();
+        let mut things = Things::default();
+        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
+        let mut cards = Cards::of_game(&things);
         let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
         let mut made: Vec<(usize, Made)> = Vec::new();
         let raw: Vec<_> = raw.into_iter().enumerate().map(|(at, (file, text))| {
@@ -101,8 +103,6 @@ impl Sources {
                 Err(e) => raw[*at].1 = Err(format!("{}: line {}: {}", one.from.display(), one.line(e.line), e.message)),
             }
         }
-        let mut things = Things::default();
-        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
         for (file, answer) in cards.answers(&asked, &things) {

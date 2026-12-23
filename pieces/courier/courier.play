@@ -14,3 +14,14 @@ pick "Hand over the letter"
 expect gold > 50
 expect no option "Hand over"
 expect option "Ask whether anyone"
+# and a letter that is late is lost
+pick "Ask whether anyone"
+pick "Take the letter"
+set gold 0
+leave
+wait 9 days
+expect quest carry_letter = 1
+wait 2 days
+expect text "The letter comes too late now."
+expect quest carry_letter = 3
+expect gold = 0

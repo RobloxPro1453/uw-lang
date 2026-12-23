@@ -282,16 +282,61 @@ begin
   value := 700;
 end;
 
-quest FindTheRing;
-begin
-  name := 'Find the ring';
-  description := 'It was lost near the old mill.';
-  group := AllQuests;
-end;
 ```
 
 `like` begins with everything the other one has; say only what is different. Open one of the game's own files
 (`troops/`, `items/`) to see what else can be said.
+
+## Quests
+
+```uw
+var
+  ringTown: Town;
+
+quest FindTheRing;
+begin
+  name := 'Find the ring';
+  description := 'It was lost near the old mill. Bring it to {ringTown.name}.';
+  days := 10;
+  reward := 200;
+  experience := 50;
+
+  on start do
+    ringTown := Suno;
+
+  every 1 day when Player.gold < 10 do
+    FindTheRing.note('You cannot even pay for a bed any more.');
+
+  on finish do
+    message('The whole of {ringTown.name} has heard of it.', gold);
+
+  on fail do
+    message('Somebody else has found the ring.', red);
+end;
+
+extend menu OldMill;
+begin
+  option 'Ask about the ring.' when not FindTheRing.active do
+  begin
+    FindTheRing.start(currentTown.elder);
+    message('{FindTheRing.daysLeft} days to find it.');
+  end;
+
+  option 'Look under the wheel.' when FindTheRing.active do
+    FindTheRing.finish;
+end;
+```
+
+- `start` writes it into the quest book; between the brackets stands who gave it. Without anybody: `FindTheRing.start;`,
+  or `giver := KingHarlaus;` in the quest.
+- `finish` pays `reward` (denars) and `experience`, and does what stands under `on finish do`. `fail` does what stands
+  under `on fail do`, and so does the last of the `days`.
+- `note` shows a line in the quest book; the next one takes its place. `FindTheRing.note(2, '…')` is a second line, up
+  to 4.
+- Ask with `FindTheRing.active` and `FindTheRing.daysLeft`.
+- Starting a quest that runs changes nothing, and neither does ending one that does not. Once it is over it can start
+  again.
+- Only `name` has to be there. A quest needs no `group`: with one the game counts the days, not the quest.
 
 ## Talking
 
@@ -311,6 +356,63 @@ begin
     say 'We shall see.';
 end;
 ```
+
+When the talk ends is said by `close`, or by nothing more to say. A name with a `:` behind it is a place to come back
+to, and `if` chooses what is said:
+
+```uw
+troop Miller like Farmer;
+begin
+  name := 'Miller';
+end;
+
+extend menu OldMill;
+begin
+  option 'Speak to the miller.' do
+    Miller.startMapConversation;
+end;
+
+talk start with Miller;
+begin
+  if FindTheRing.active then
+    say 'Have you looked under the wheel?'
+  else if Player.gold > 1000 then
+    say 'Such a fine guest!'
+  else
+    say 'Good day.';
+
+  questions:
+  reply 'Whose mill is this?' do
+  begin
+    say 'Mine, and my father''s before me.';
+    goto questions;
+  end;
+
+  reply 'Can I help you?' when not FindTheRing.active do
+  begin
+    FindTheRing.start(Miller);
+    say 'Oh, yes!' when Player.level > 10;
+    say 'You? Well, why not.';
+    say 'My ring is gone. Find it within {FindTheRing.daysLeft} days.';
+  end;
+
+  reply 'Show me the town.' do
+  begin
+    Town.jump;
+    close;
+  end;
+
+  reply 'Good day.';
+end;
+```
+
+- `with` says who it is: a troop, or a kind of party (`with partyTemplate.looters`). For one party of yours write
+  `when game.encounteredParty = myCaravan;`.
+- What a `reply` or a `say` does stands under it, among what is said next.
+- Several `say … when …;` under one another are a choice too: the first that fits is said. Let the last one have no
+  `when`; if none fits, the talk is stuck.
+- The names of the places (`questions:`) hold in their own talk only. `goto` also goes to another talk: `talk Business;`
+  is reached with `goto business;`.
 
 ## In a battle
 
@@ -355,6 +457,19 @@ pick "Walk to the old mill."
 expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
+pick "Walk to the old mill."
+pick "Speak to the miller."
+pick "Whose mill is this?"
+pick "Can I help you?"
+expect text "You? Well, why not."
+expect text "within 10 days"
+expect quest find_the_ring = 1
+pick "Speak to the miller."
+expect text "Have you looked under the wheel?"
+pick "Good day."
+pick "Look under the wheel."
+expect gold = 705
+expect text "The whole of Suno"
 ```
 
 | In a `.play` file | |

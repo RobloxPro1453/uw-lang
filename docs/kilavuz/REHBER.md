@@ -287,16 +287,60 @@ begin
   value := 700;
 end;
 
-quest FindTheRing;
-begin
-  name := 'Find the ring';
-  description := 'It was lost near the old mill.';
-  group := AllQuests;
-end;
 ```
 
 `like` ötekinin her şeyiyle başlar; yalnız farklı olanı yaz. Başka neler yazılabildiğini görmek için oyunun kendi
 dosyalarından birini aç (`troops/`, `items/`).
+
+## Görevler
+
+```uw
+var
+  ringTown: Town;
+
+quest FindTheRing;
+begin
+  name := 'Find the ring';
+  description := 'It was lost near the old mill. Bring it to {ringTown.name}.';
+  days := 10;
+  reward := 200;
+  experience := 50;
+
+  on start do
+    ringTown := Suno;
+
+  every 1 day when Player.gold < 10 do
+    FindTheRing.note('You cannot even pay for a bed any more.');
+
+  on finish do
+    message('The whole of {ringTown.name} has heard of it.', gold);
+
+  on fail do
+    message('Somebody else has found the ring.', red);
+end;
+
+extend menu OldMill;
+begin
+  option 'Ask about the ring.' when not FindTheRing.active do
+  begin
+    FindTheRing.start(currentTown.elder);
+    message('{FindTheRing.daysLeft} days to find it.');
+  end;
+
+  option 'Look under the wheel.' when FindTheRing.active do
+    FindTheRing.finish;
+end;
+```
+
+- `start` görevi görev defterine yazar; ayraçların içinde onu kimin verdiği durur. Kimse vermediyse `FindTheRing.start;`
+  yaz ya da görevin içinde `giver := KingHarlaus;` de.
+- `finish`, `reward` (dinar) ile `experience` kadarını verir ve `on finish do` altındakini yapar. `fail`, `on fail do`
+  altındakini yapar; `days` bitince de aynısı olur.
+- `note` görev defterinde bir satır gösterir; sonraki onun yerine geçer. `FindTheRing.note(2, '…')` ikinci bir satırdır,
+  en çok 4 satır olur.
+- `FindTheRing.active` sürüp sürmediğini, `FindTheRing.daysLeft` kaç gün kaldığını söyler.
+- Süren bir görevi yeniden başlatmak bir şey değiştirmez; sürmeyeni bitirmek de öyle. Bitince yeniden başlayabilir.
+- Yalnız `name` zorunludur. Görevin `group`'a ihtiyacı yoktur: o yazılırsa günleri görev değil oyun sayar.
 
 ## Konuşmak
 
@@ -316,6 +360,63 @@ begin
     say 'We shall see.';
 end;
 ```
+
+Konuşma `close` ile ya da söylenecek bir şey kalmayınca biter. Arkasında `:` olan ad, geri dönülecek bir yerdir; `if`
+ne söyleneceğini seçer:
+
+```uw
+troop Miller like Farmer;
+begin
+  name := 'Miller';
+end;
+
+extend menu OldMill;
+begin
+  option 'Speak to the miller.' do
+    Miller.startMapConversation;
+end;
+
+talk start with Miller;
+begin
+  if FindTheRing.active then
+    say 'Have you looked under the wheel?'
+  else if Player.gold > 1000 then
+    say 'Such a fine guest!'
+  else
+    say 'Good day.';
+
+  questions:
+  reply 'Whose mill is this?' do
+  begin
+    say 'Mine, and my father''s before me.';
+    goto questions;
+  end;
+
+  reply 'Can I help you?' when not FindTheRing.active do
+  begin
+    FindTheRing.start(Miller);
+    say 'Oh, yes!' when Player.level > 10;
+    say 'You? Well, why not.';
+    say 'My ring is gone. Find it within {FindTheRing.daysLeft} days.';
+  end;
+
+  reply 'Show me the town.' do
+  begin
+    Town.jump;
+    close;
+  end;
+
+  reply 'Good day.';
+end;
+```
+
+- `with` kiminle konuşulduğunu söyler: bir asker ya da bir birlik türü (`with partyTemplate.looters`). Kendi tek bir
+  birliğin için `when game.encounteredParty = myCaravan;` yaz.
+- Bir `reply` ya da `say` ne yapıyorsa onun altında, sonra söylenenlerin arasında durur.
+- Alt alta birkaç `say … when …;` de bir seçimdir: ilk uyan söylenir. Sonuncusunda `when` olmasın; hiçbiri uymazsa
+  konuşma takılır.
+- Yer adları (`questions:`) yalnız kendi konuşmasında geçer. `goto` başka bir konuşmaya da gider: `talk Business;`
+  için `goto business;`.
 
 ## Savaşta
 
@@ -360,6 +461,19 @@ pick "Walk to the old mill."
 expect text "The wheel has not turned"
 pick "Search the sacks."
 expect gold = 505
+pick "Walk to the old mill."
+pick "Speak to the miller."
+pick "Whose mill is this?"
+pick "Can I help you?"
+expect text "You? Well, why not."
+expect text "within 10 days"
+expect quest find_the_ring = 1
+pick "Speak to the miller."
+expect text "Have you looked under the wheel?"
+pick "Good day."
+pick "Look under the wheel."
+expect gold = 705
+expect text "The whole of Suno"
 ```
 
 | `.play` dosyasında | |

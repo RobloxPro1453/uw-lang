@@ -1,0 +1,1061 @@
+# What each operation of the game does, in a few words: `uw words`, `uw explain` and the editor show it.
+add_companion_party | Adds a hero as a companion party
+add_faction_note_from_dialog | Adds a faction note from dialog (maximum of 8 slots)
+add_faction_note_from_sreg | Adds a faction note by string ID, up to eight slots
+add_faction_note_tableau_mesh | Adds a 3D tableau image to a faction note
+add_gold_as_xp | Adds gold by converting it into experience points
+add_gold_to_party | Adds gold to a party
+add_info_page_note_from_dialog | Adds an info page note from a dialog with up to 8 slots
+add_info_page_note_from_sreg | Adds an info page note using a text ID, maximum 8 slots
+add_info_page_note_tableau_mesh | Adds a 3D tableau image to an info page note
+add_missile | Creates and launches a missile, such as an arrow, for a character
+add_party_note_from_dialog | Adds a party note from a dialog, up to eight note slots
+add_party_note_from_sreg | Adds a party note using one of eight string-ID slots; 1 shows it
+add_party_note_tableau_mesh | Adds a 3D tableau visual to the party note
+add_point_light | Adds a point light with optional adjustable flicker
+add_point_light_to_entity | Adds a point light to an entity, with optional flicker
+add_quest_note_from_dialog | Adds a quest note from a dialogue, maximum 8 slots
+add_quest_note_from_sreg | Adds a quest note by string ID; value 1 shows it; 8 slots max
+add_quest_note_tableau_mesh | Adds a 3D tableau mesh to a quest note
+add_reinforcements_to_entry | Adds reinforcement troops to a mission entry
+add_troop_note_from_dialog | Adds a troop note from dialogue in one of eight slots; 1 shows it
+add_troop_note_from_sreg | Adds a troop note by string ID with at most 8 slots
+add_troop_note_tableau_mesh | Adds a 3D tableau mesh to a troop note
+add_troop_to_site | Places a troop at a specific entry point in a scene
+add_visitors_to_current_scene | Adds extra troops to the current scene
+add_xp_as_reward | Gives experience points as a reward
+add_xp_to_troop | Adds experience points to a troop
+agent_add_offer_with_timeout | Adds a timed offer from one agent to another
+agent_add_relation_with_agent | Sets the relation between two agents: enemy, neutral, or ally
+agent_ai_get_behavior_target | Gets the behavior target of a character's AI
+agent_ai_get_cached_enemy | Returns an enemy from the agent's cached enemy list
+agent_ai_get_look_target | Gets the target a character's AI is looking at
+agent_ai_get_move_target | Gets the destination an agent's AI wants to move to
+agent_ai_get_num_cached_enemies | Gives an agent's nearby enemy count, nearest to farthest
+agent_ai_set_aggressiveness | Sets an agent's AI aggressiveness; 100 is the default
+agent_ai_set_always_attack_in_melee | Makes agents attack without waiting on ladders during sieges
+agent_ai_set_can_crouch | Sets whether an AI agent can crouch: 0 false, 1 true
+agent_ai_set_interact_with_player | Enables or disables a character's interaction with the player
+agent_check_offer_from_agent | Does an agent have an offer from the specified agent?
+agent_clear_relations_with_agents | Clears an agent's relations with other agents
+agent_clear_scripted_mode | Clears the agent's scripted mode
+agent_deliver_damage_to_agent | Deals damage to a character with optional weapon calculation
+agent_deliver_damage_to_agent_advanced | Deals advanced damage, returns the result, and checks the friendly relationship
+agent_equip_item | Equips an agent with an item or weapon
+agent_fade_out | Fades the character out of the scene
+agent_force_rethink | Forces a character's AI to rethink its decision
+agent_get_accuracy_modifier | Reads an agent's accuracy multiplier as a percentage
+agent_get_action_dir | Gets the agent's attack direction: down, right, left, or up
+agent_get_ammo | Reads a character's ammunition amount for wielded or all items
+agent_get_ammo_for_slot | Reads a character's ammo count in a specific weapon slot
+agent_get_animation | Reads an agent's lower/upper body animation code
+agent_get_attached_scene_prop | Reads the ID of the scene prop attached to an agent
+agent_get_attack_action | Returns the agent's current attack action stage
+agent_get_bone_position | Gets the position of a character's specified bone
+agent_get_class | Gets the agent's class
+agent_get_combat_state | Writes the agent's combat state to the destination variable
+agent_get_crouch_mode | Reads the agent's crouch mode into the destination
+agent_get_damage_modifier | Reads a fighter's damage multiplier percentage, defaulting to 100
+agent_get_defend_action | Returns an agent's defense state (free, parrying, blocking)
+agent_get_division | Reads the division to which an agent belongs
+agent_get_entry_no | Stores the agent's scene entry number
+agent_get_group | Reads which battle group an agent belongs to
+agent_get_horse | Finds the horse an agent is riding, if any
+agent_get_item_cur_ammo | Writes the agent's current ammunition count in the slot to destination
+agent_get_item_id | Returns a horse's item ID only for horses, otherwise -1
+agent_get_item_slot | Reads a unit's item in a specified inventory slot
+agent_get_kill_count | Returns how many the character has killed or wounded
+agent_get_look_position | Saves an agent's facing direction to a position variable
+agent_get_number_of_enemies_following | Returns the number of enemies following an agent
+agent_get_party_id | Returns the ID of the party an agent belongs to
+agent_get_player_id | Finds which player an agent belongs to
+agent_get_position | Writes the character's scene position to a position variable
+agent_get_reload_speed_modifier | Gets a character's reload speed modifier as a percentage
+agent_get_rider | Finds the rider on a horse
+agent_get_scripted_destination | Reads the destination point assigned to the character by script
+agent_get_simple_behavior | Stores an agent's simple behavior state in the destination
+agent_get_slot | Reads a value from a battlefield agent's memory slot
+agent_get_speed | Reads an agent's speed on the x and y axes
+agent_get_speed_modifier | Reads an agent's speed multiplier as a percentage
+agent_get_team | Reads which team a soldier is on
+agent_get_time_elapsed_since_removed | Gives the time elapsed since the agent left the scene
+agent_get_troop_id | Finds which troop type a character comes from
+agent_get_use_speed_modifier | Gets a character's use speed modifier as a percentage
+agent_get_wielded_item | Returns the ID of the item or weapon an agent holds
+agent_has_item_equipped | Does the agent have a specific item equipped?
+agent_is_active | Is the agent active on the battlefield?
+agent_is_alarmed | Is the agent in an alarmed state?
+agent_is_alive | Is the agent alive?
+agent_is_ally | Is the agent on the allied side?
+agent_is_defender | Is the agent on the defending side?
+agent_is_human | Is the agent human?
+agent_is_in_line_of_sight | Is the specified point in the agent's line of sight?
+agent_is_in_parried_animation | Is the agent in a parried animation?
+agent_is_in_special_mode | Is the agent in a special mode?
+agent_is_non_player | Is the agent a non-player character?
+agent_is_routed | Is the agent routed from the battlefield?
+agent_is_wounded | Is the agent wounded?
+agent_play_sound | Plays a sound effect for a character
+agent_refill_ammo | Refills a character's ammunition
+agent_refill_wielded_shield_hit_points | Refills the hit points of an agent's wielded shield
+agent_set_accuracy_modifier | Sets the agent's accuracy modifier percentage (0-1000); 100 is default
+agent_set_ammo | Sets a troop's ammunition amount
+agent_set_animation | Plays an animation on an agent with an optional channel number
+agent_set_animation_progress | Sets animation progress using a fixed-point value between 0 and 1
+agent_set_attached_scene_prop | Attaches a scene prop to a character
+agent_set_attached_scene_prop_x | Sets the X position of an agent's attached scene prop
+agent_set_attached_scene_prop_y | Sets the Y position of the scene prop attached to the agent
+agent_set_attached_scene_prop_z | Sets the Z (height) value of an agent's attached scene prop
+agent_set_attack_action | Sets the agent's attack action using type and ready/hold values
+agent_set_crouch_mode | Sets the agent's crouch mode to a value between 0 and 1
+agent_set_damage_modifier | Sets an agent's damage multiplier as a percentage, 100 is normal
+agent_set_defend_action | Makes a character perform a block or defense move
+agent_set_division | Assigns a soldier to the specified division or class
+agent_set_group | Assigns an agent to the specified combat group
+agent_set_hit_points | Changes a character's hit points (absolute or percentage)
+agent_set_horse_speed_factor | Sets the horse speed multiplier in hundredths
+agent_set_invulnerable_shield | Makes the character's shield invulnerable
+agent_set_is_alarmed | Enables or disables a soldier's alarm state
+agent_set_kick_allowed | Sets whether an agent is allowed to kick
+agent_set_look_target_agent | Makes a character look at another character
+agent_set_look_target_position | Sets the agent's look target to a position number
+agent_set_max_hit_points | Sets an agent's maximum hit points; absolute if flag is 1, else percentage 0-100
+agent_set_no_death_knock_down_only | Prevents a character's death and only knocks them down
+agent_set_no_dynamics | Turns an agent's dynamics off or on for cut-scenes
+agent_set_position | Moves an agent to the specified position in the scene
+agent_set_ranged_damage_modifier | Sets an agent's ranged damage multiplier as a percentage, where 100 is normal
+agent_set_reload_speed_modifier | Sets an agent's reload speed multiplier as a percentage
+agent_set_scripted_destination | Assigns a scripted destination point to the character
+agent_set_scripted_destination_no_attack | Sets the character's destination point without attacking
+agent_set_slot | Writes a value to a battlefield character's slot
+agent_set_speed_limit | Sets the agent's speed limit in km/h; only AI is affected
+agent_set_speed_modifier | Sets an agent's speed modifier as a percentage, where 100 is normal
+agent_set_stand_animation | Sets the agent's standing animation
+agent_set_team | Changes a soldier's team
+agent_set_use_speed_modifier | Sets an agent's use speed multiplier as a percentage, 100 is normal
+agent_set_visibility | Sets the agent's visibility: 0 for invisible, 1 for visible
+agent_set_walk_forward_animation | Sets the agent's forward walking animation
+agent_set_wielded_item | Sets the item a character will wield
+agent_slot_eq | Does the field in the agent record equal the given value?
+agent_slot_ge | Is the agent's slot value at least the given value?
+agent_start_running_away | Makes an agent start running away, optionally toward a nonzero position
+agent_stop_running_away | Stops a character from running away
+agent_stop_sound | Stops the sound an agent is playing
+agent_unequip_item | Unequips an item or weapon from a soldier
+ai_mesh_face_group_show_hide | Shows or hides an AI mesh face group
+all_enemies_defeated | Are all enemies defeated?
+allow_ironman | Allows or disallows ironman (single save) mode
+assign | Assigns a value to a variable
+auto_save | Automatically saves the game
+auto_set_meta_mission_at_end_commited | Automatically sets the meta mission at mission end (code 1305)
+ban_player | Bans a player temporarily or permanently
+ban_player_using_saved_ban_info | Bans a player using saved ban information
+call_script | Runs the script with the given script ID
+cancel_quest | Cancels the quest
+cast_ray | Casts a ray from a point and finds where it hits
+change_screen_buy_mercenaries | Opens the buy mercenaries screen
+change_screen_controls | Opens the controls settings screen
+change_screen_equip_other | Opens another soldier's equipment screen
+change_screen_exchange_members | Opens the screen for exchanging party members
+change_screen_exchange_with_party | Opens the exchange screen with the specified party
+change_screen_give_members | Opens the screen for giving troops between parties
+change_screen_loot | Opens the loot screen
+change_screen_map | Switches to the map screen
+change_screen_map_conversation | Starts a mission and opens a dialog with the specified troop
+change_screen_mission | Opens the mission screen
+change_screen_notes | Opens the notes or information screen at a specific section
+change_screen_options | Opens the game options screen
+change_screen_quit | Switches to the game exit screen
+change_screen_return | Closes the screen and returns to the previous screen
+change_screen_trade | Opens the trade screen with a troop
+change_screen_trade_prisoners | Opens the prisoner exchange/trade screen
+change_screen_training | Opens the troop training screen
+change_screen_view_character | Opens the character view screen
+check_quest_active | Is the quest active?
+check_quest_concluded | Has the quest concluded with any outcome?
+check_quest_failed | Has the quest failed?
+check_quest_finished | Is the quest finished?
+check_quest_succeeded | Has the quest been completed successfully?
+class_is_listening_order | Is a class of a team listening to orders?
+class_set_name | Sets the displayed name text for a class
+clear_omitted_keys | Clears keys omitted for one time
+close_item_details | Closes the open item details panel
+close_order_menu | Closes the order menu
+complete_quest | Marks a quest as completed
+conclude_quest | Ends the quest
+context_menu_add_item | Adds a button to the right-click menu
+conversation_screen_is_active | Is the dialog screen active?
+convert_from_fixed_point | Converts a fixed-point number back to a normal number
+convert_to_fixed_point | Converts a value to fixed-point by multiplying by the fixed-point multiplier
+copy_position | Copies position 2's values to position 1
+create_button_overlay | Adds a text button to the presentation and returns its overlay ID
+create_check_box_overlay | Creates a checkable checkbox overlay and returns its ID
+create_combo_button_overlay | Creates a combo button overlay with a drop-down list
+create_combo_label_overlay | Creates a combo label interface element
+create_game_button_overlay | Creates a button UI element with a text ID
+create_image_button_overlay | Creates an image button overlay, using a second image when pressed
+create_image_button_overlay_with_tableau_material | Creates a clickable image button overlay with tableau material, returning its ID
+create_in_game_button_overlay | Creates an in-game button overlay from a string ID
+create_listbox_overlay | Creates a list box overlay and returns its overlay ID
+create_mesh_overlay | Adds a 3D mesh overlay to the presentation and returns its ID
+create_mesh_overlay_with_item_id | Creates an overlay showing an item's 3D model
+create_mesh_overlay_with_tableau_material | Creates a 3D mesh overlay element with tableau material
+create_number_box_overlay | Creates a number input box with lower and upper limits
+create_progress_overlay | Creates a progress bar overlay and returns its overlay ID
+create_simple_text_box_overlay | Creates a simple text box overlay and returns its ID
+create_slider_overlay | Creates a slider bar overlay on screen and returns its ID
+create_text_box_overlay | Creates a text box overlay and returns its ID
+create_text_overlay | Adds a text overlay to the presentation and returns its ID
+cur_agent_set_banner_tableau_material | Replaces an agent's banner visual with a material
+cur_item_add_mesh | Adds a mesh part when initializing an item; optional LOD range excludes lod_end
+cur_item_set_material | Assigns a material to an item's sub-mesh
+cur_item_set_tableau_material | Sets the tableau material for an item
+cur_map_icon_set_tableau_material | Sets the current map icon's tableau material and passes instance code
+cur_scene_prop_set_tableau_material | Assigns a tableau material to a scene prop
+cur_tableau_add_horse | Adds a horse to the tableau scene
+cur_tableau_add_map_icon | Places a map icon in the scene image
+cur_tableau_add_mesh | Adds a 3D mesh to the current tableau
+cur_tableau_add_mesh_with_scale_and_vertex_color | Adds a scaled, vertex-colored mesh to the tableau scene
+cur_tableau_add_mesh_with_vertex_color | Adds a vertex-colored 3D mesh to the tableau image
+cur_tableau_add_override_item | Adds an override item to the tableau scene
+cur_tableau_add_point_light | Adds a point light to the current tableau
+cur_tableau_add_sun_light | Adds sunlight to the tableau image
+cur_tableau_add_tableau_mesh | Adds a model piece to the tableau view
+cur_tableau_add_troop | Adds a troop or character to the scene image
+cur_tableau_clear_override_items | Clears override items from the tableau scene
+cur_tableau_render_as_alpha_mask | Sets the tableau rendering as an alpha mask
+cur_tableau_set_ambient_light | Sets the tableau image's overall ambient light
+cur_tableau_set_background_color | Sets the background color of the tableau
+cur_tableau_set_camera_parameters | Sets the tableau camera's perspective and size parameters
+cur_tableau_set_camera_position | Sets the camera position in the tableau image
+cur_tableau_set_override_flags | Sets override flags for the tableau scene view
+dialog_box | Opens a message box with text and a title
+disable_menu_option | Disables a menu option
+disable_party | Disables a party and removes it from the map
+display_debug_message | Displays a debug message and also writes it to the log file
+display_log_message | Displays a log message by string ID
+display_message | Displays a message on screen using a string ID
+distribute_party_among_party_group | Distributes the troops forming a party according to the group root
+else_try | Starts an alternative branch in a try block
+else_try_begin | Serves as an old alternative branch identical to else_try and is deprecated
+enable_party | Re-enables a disabled party
+encounter_attack | Triggers an attack during an encounter
+encountered_party_is_attacker | Is the encountered party the attacker?
+end_current_battle | Ends the current battle (command code 1307)
+end_try | Terminates a legacy try block; deprecated, use try_end instead
+entering_town | Is a town being entered?
+entry_point_get_position | Reads the position of an entry point
+entry_point_is_auto_generated | Is the entry point automatically generated?
+entry_point_set_position | Changes the position of an entry point
+eq | Are the two values equal?
+face_keys_get_age | Reads the age value from face keys into destination
+face_keys_get_beard | Reads the beard value from the face data
+face_keys_get_face_texture | Stores a face key's face texture value in destination
+face_keys_get_hair | Reads the hair value from face data
+face_keys_get_hair_color | Reads the face key's hair color into the destination
+face_keys_get_hair_texture | Reads the face key's hair texture value into destination
+face_keys_get_morph_key | Reads a face key's morph value (0-7)
+face_keys_get_skin_color | Reads a face key's skin color into the destination
+face_keys_set_age | Sets the age value in face keys
+face_keys_set_beard | Changes the beard value in the face data
+face_keys_set_face_texture | Sets a face key's face texture value
+face_keys_set_hair | Changes the hair value in the face data
+face_keys_set_hair_color | Sets the face key's hair color
+face_keys_set_hair_texture | Sets the face key's hair texture value
+face_keys_set_morph_key | Sets a face key's morph value (0-7)
+face_keys_set_skin_color | Sets a face key's skin color
+faction_get_color | Reads a faction's color and writes it to a variable
+faction_get_slot | Reads a value from a faction's memory slot
+faction_set_color | Sets a faction's color
+faction_set_name | Changes a faction's name using a string ID
+faction_set_note_available | Sets whether a faction's note is available
+faction_set_slot | Writes a value to a numbered slot in a faction record
+faction_slot_eq | Does the faction slot equal the given value?
+faction_slot_ge | Is the faction slot value greater than or equal to the given value?
+fail_quest | Concludes the quest as failed
+finish_mission | Ends the mission after a specified delay
+finish_party_battle_mode | Ends party battle mode
+game_get_reduce_campaign_ai | Reads the old campaign AI setting (deprecated)
+game_in_multiplayer_mode | Is the game in multiplayer mode?
+game_key_clicked | Is the game key clicked on the specific frame?
+game_key_get_mapped_key_name | Writes a game key's mapped key name to a string
+game_key_is_down | Is the game key held down?
+ge | Is the first value greater than or equal to the second?
+get_achievement_stat | Reads a statistic of an achievement
+get_angle_between_positions | Calculates the angle between two positions
+get_average_game_difficulty | Writes the average game difficulty to a variable
+get_battle_advantage | Reads the current battle advantage value
+get_distance_between_positions | Gets the distance between two positions in centimeters
+get_distance_between_positions_in_meters | Gets the distance between two positions in meters
+get_global_cloud_amount | Reads the global cloud amount between 0 and 100
+get_global_haze_amount | Reads the global haze amount between 0 and 100
+get_level_boundary | Stores a specified level boundary in a variable
+get_max_players | Returns the maximum number of players the server supports
+get_operation_set_version | Writes the operation set version number to a variable
+get_party_ai_behavior | Writes the party's AI behavior to the destination
+get_party_ai_current_behavior | Writes the party's current AI behavior to destination
+get_party_ai_current_object | Gets a party's current AI target object
+get_party_ai_object | Writes a party's AI target to the destination
+get_player_agent_kill_count | Reads the player's total kill count, optionally wounded count
+get_player_agent_no | Gets the player's agent number on the battlefield
+get_player_agent_own_troop_kill_count | Gets the player's own troop kill count, or wounded count if nonzero
+get_scene_boundaries | Reads the scene's boundary positions
+get_sq_distance_between_position_heights | Gets the squared distance between two positions' heights in centimeters
+get_sq_distance_between_positions | Gets the squared distance between two positions in square centimeters
+get_sq_distance_between_positions_in_meters | Gives the squared distance between two positions in square meters
+get_startup_ambient_light | Reads the ambient light color into a position
+get_startup_ground_ambient_light | Reads the ground ambient light color into a position
+get_startup_sun_light | Reads the sun light color into a position
+get_trigger_object_position | Gets the trigger object's position
+gt | Is the first value greater than the second?
+heal_party | Heals all troops in a party
+hero_can_join | Can the hero join?
+hero_can_join_as_prisoner | Can the hero join as a prisoner?
+in_meta_mission | Checks whether in a meta mission; deprecated, do not use
+inflict_casualties_to_party_group | Inflicts casualties round by round on a party group
+init_position | Initializes a position object
+is_between | Is the value at least the lower bound and below the upper bound?
+is_camera_in_first_person | Is the camera in first-person view?
+is_currently_night | Is it currently night?
+is_edit_mode_enabled | Is edit mode enabled?
+is_presentation_active | Is the specified presentation active?
+is_trial_version | Is this the trial version of the game?
+is_zoom_disabled | Is zoom disabled?
+item_get_abundance | Reads an item's abundance and stores it in the destination
+item_get_accuracy | Stores an item kind's accuracy in destination
+item_get_body_armor | Writes an item's body armor value to the destination
+item_get_difficulty | Gets an item's difficulty value
+item_get_food_quality | Reads a food's quality value and writes it to destination
+item_get_head_armor | Gets an item's head armor value
+item_get_hit_points | Stores an item's hit points in the destination
+item_get_horse_charge_damage | Reads a horse's charge damage
+item_get_horse_maneuver | Reads a horse's maneuver value and stores it in the destination
+item_get_horse_scale | Stores an item kind's horse scale in a fixed-point destination
+item_get_horse_speed | Writes an item's horse speed value to the destination
+item_get_leg_armor | Gets an item's leg armor value
+item_get_max_ammo | Writes a ranged item's maximum ammunition amount to destination
+item_get_missile_speed | Stores an item's missile speed in the destination
+item_get_shield_height | Stores a shield's height value in a fixed-point destination
+item_get_slot | Reads a value from an item's memory slot
+item_get_speed_rating | Stores the speed rating of an item in the destination
+item_get_swing_damage | Stores an item kind's thrust damage into destination
+item_get_swing_damage_type | Reads a weapon's swing damage type into the destination
+item_get_thrust_damage | Gets a weapon's thrust damage value
+item_get_thrust_damage_type | Reads a weapon's thrust damage type into destination
+item_get_type | Gets an item's type, such as weapon or armor
+item_get_value | Stores an item's value in the destination
+item_get_weapon_length | Writes a weapon's length value to the destination variable
+item_get_weight | Stores an item's weight as a fixed-point decimal
+item_has_capability | Does the item kind have the specified capability?
+item_has_faction | Does the item belong to the specified faction?
+item_has_modifier | Is the given modifier valid for the item?
+item_has_property | Does the item have the specified property?
+item_set_slot | Writes a value to a numbered slot in an item record
+item_slot_eq | Does the item record field equal the given value?
+item_slot_ge | Is the item's slot value greater than or equal to the given value?
+jump_to_menu | Jumps to the specified menu, opening it
+jump_to_scene | Jumps to the specified scene and entry point
+key_clicked | Is the key clicked on the specific frame?
+key_is_down | Is the key held down?
+kick_player | Kicks a player from the server
+leave_encounter | Leaves the encounter
+main_hero_fallen | Has the main hero fallen?
+main_party_has_troop | Does the main party contain the specified troop type?
+map_free | Is the map free?
+map_get_land_position_around_position | Finds a random land position around a position on the map
+map_get_random_position_around_position | Finds a random point around a position on the map
+map_get_water_position_around_position | Finds a random water position around a position on the map
+mission_cam_animate_to_aperture | Smoothly animates the mission camera's zoom to an aperture over a duration
+mission_cam_animate_to_position | Smoothly animates the camera to a position over time
+mission_cam_animate_to_position_and_aperture | Animates the camera to a position and zoom; value 0 is linear, otherwise nonlinear
+mission_cam_animate_to_screen_color | Animates the camera to a screen color
+mission_cam_clear_target_agent | Clears the target agent attached to the mission camera
+mission_cam_get_aperture | Instantly sets the camera's aperture
+mission_cam_get_position | Reads the camera position into a position register
+mission_cam_set_animation | Sets a predefined animation on the mission camera
+mission_cam_set_aperture | Sets the mission camera's aperture value
+mission_cam_set_mode | Sets the mission camera mode
+mission_cam_set_position | Sets the camera position
+mission_cam_set_screen_color | Sets the camera's screen color
+mission_cam_set_target_agent | Attaches the camera to an agent, optionally using the agent's rotation
+mission_disable_talk | Disables the talk option for the mission
+mission_enable_talk | Enables talking with troops during a mission
+mission_get_time_speed | Writes the mission time speed to a fixed-point destination
+mission_set_duel_mode | Turns duel mode on or off
+mission_set_time_speed | Sets the mission time speed in cheat mode
+mission_time_speed_move_to_value | Moves time speed toward a value, only in cheat mode
+mission_tpl_are_all_agents_spawned | Are all agents spawned in the mission template?
+mission_tpl_entry_add_override_item | Adds a special override item to a mission entry
+mission_tpl_entry_clear_override_items | Clears override item settings for a mission template entry
+mission_tpl_entry_set_override_flags | Sets override flags for a mission template entry
+modify_visitors_at_site | Prepares a site's visitor list for modification
+mouse_get_position | Writes the mouse's x and y position to a position variable
+mouse_get_world_projection | Gets the camera position and the mouse's world target point
+multiplayer_clear_scene | Clears the scene in multiplayer
+multiplayer_find_spawn_point | Finds a spawn point in multiplayer
+multiplayer_get_my_gold | Stores the player's own gold amount in a variable
+multiplayer_get_my_player | Stores your own player ID in a destination
+multiplayer_get_my_team | Writes your own multiplayer team number to a variable
+multiplayer_get_my_troop | Writes my selected troop ID to the destination
+multiplayer_is_dedicated_server | Is this a dedicated server?
+multiplayer_is_server | Are we on the server side?
+multiplayer_make_everyone_enemy | Makes everyone enemies with each other
+multiplayer_send_2_int_to_player | Sends a message type and two integers to a player
+multiplayer_send_2_int_to_server | Sends a message type and two integer values to the server
+multiplayer_send_3_int_to_player | Sends a message type and three integers to a specific player
+multiplayer_send_3_int_to_server | Sends a message type and three integer values to the server
+multiplayer_send_4_int_to_player | Sends a message type and four integers to a player
+multiplayer_send_4_int_to_server | Sends a message type and four integer values to the server
+multiplayer_send_int_to_player | Sends a message type and integer to a specific player
+multiplayer_send_int_to_server | Sends a message type and integer value to the server
+multiplayer_send_message_to_player | Sends a message type to a specific player
+multiplayer_send_message_to_server | Sends only a message type to the server in multiplayer
+multiplayer_send_string_to_player | Sends a string message to a player in multiplayer
+multiplayer_send_string_to_server | Sends a message type and a string to the server
+multiplayer_set_my_troop | Sets my own troop ID
+music_set_culture | Sets the music culture type
+music_set_situation | Sets the music situation type
+neg | Negates a condition as a special operation
+num_active_teams_le | Is the number of active teams less than or equal to the value?
+omit_key_once | Ignores any action bound to a key once
+options_get_battle_size | Returns the battle size slider value from 0 to 1000
+options_get_campaign_ai | Reads the campaign AI setting
+options_get_combat_ai | Reads the combat AI difficulty setting
+options_get_combat_speed | Reads the combat speed setting, from 0 slowest to 4 fastest
+options_get_damage_to_friends | Gets the damage to friendly troops setting
+options_get_damage_to_player | Reads the player's damage setting: quarter, half, or full
+options_set_battle_size | Changes the battle size setting (0-1000)
+options_set_campaign_ai | Sets the campaign AI level
+options_set_combat_ai | Sets combat AI level: 0 good, 1 average, 2 poor
+options_set_combat_speed | Changes the combat speed setting
+options_set_damage_to_friends | Sets the damage dealt to friendly troops
+options_set_damage_to_player | Sets how much damage the player takes: 1/4, 1/2, or 1/1
+overlay_add_item | Adds a new option to a combo box
+overlay_animate_to_alpha | Smoothly changes an overlay element's transparency over a duration
+overlay_animate_to_color | Animates an overlay element's color change over a duration
+overlay_animate_to_highlight_alpha | Animates an overlay's highlight alpha over a duration
+overlay_animate_to_highlight_color | Animates an overlay to its highlight color over a duration; alpha ignored
+overlay_animate_to_position | Animates an interface element toward a specific position
+overlay_animate_to_size | Animates an overlay's size over a specified duration
+overlay_get_position | Writes the overlay's position to a variable
+overlay_obtain_focus | Gives keyboard focus to an overlay text box
+overlay_set_additional_render_height | Adds extra height to an overlay element's render height
+overlay_set_alpha | Sets the transparency of a screen element
+overlay_set_area_size | Sets an overlay's area size from a position's x and y values
+overlay_set_boundaries | Sets the minimum and maximum boundaries of a slider overlay
+overlay_set_color | Sets the color of an overlay element
+overlay_set_container_overlay | Places an overlay inside a container overlay
+overlay_set_display | Shows or hides the overlay: 1 shows, 0 hides
+overlay_set_hilight_alpha | Sets an overlay element's highlight alpha
+overlay_set_hilight_color | Sets an overlay element's highlight color in RGB hex format
+overlay_set_material | Assigns a visual material to a UI element
+overlay_set_mesh_rotation | Sets a 3D mesh overlay's rotation around the x, y and z axes
+overlay_set_position | Moves an overlay to a position's x and y coordinates
+overlay_set_size | Sets the size of an overlay element
+overlay_set_text | Sets the text of an overlay
+overlay_set_tooltip | Sets the tooltip text shown when hovering over the overlay
+overlay_set_val | Sets the value of a slider, combo box or checkbox
+particle_system_add_new | Adds a new particle system, optionally at a position
+particle_system_burst | Bursts a particle system with position and strength percentage
+particle_system_burst_no_sync | Triggers a particle system burst without synchronization
+particle_system_emit | Makes a particle system emit the specified number of particles
+party_add_leader | Assigns a leader or commander to a party
+party_add_members | Adds a number of troops to a party
+party_add_particle_system | Adds a visual particle effect to the party
+party_add_prisoners | Adds a number of prisoners to a party
+party_add_template | Adds a ready-made party template to a party
+party_add_xp | Adds general experience points to a party
+party_add_xp_to_stack | Adds experience points to one troop stack in a party
+party_attach_to_party | Attaches one party to another party
+party_can_join | Can the party join?
+party_can_join_as_prisoner | Can the party join as a prisoner?
+party_can_join_party | Can the joining party join the host party?
+party_clear | Clears all contents of a party
+party_clear_particle_systems | Clears all particle effects attached to a party
+party_collect_attachments_to_party | Collects attached parties into a single destination party
+party_count_companions_of_type | Counts companions of a specified type in a party
+party_count_members_of_type | Counts how many troops of a type are in a party
+party_count_prisoners_of_type | Counts prisoners of a specific type in a party
+party_detach | Detaches a party from another party
+party_end_battle | Ends a party's battle
+party_force_add_members | Force-adds troops to a party, possibly exceeding capacity
+party_force_add_prisoners | Forcibly adds prisoners to a party
+party_get_ai_initiative | Reads the party's AI initiative score
+party_get_ai_target_position | Stores a party's AI target position in a position register
+party_get_attached_party_with_rank | Returns the ID of the attached party at a given rank
+party_get_attached_to | Finds which party a party is attached to
+party_get_battle_opponent | Finds the opponent a party is fighting
+party_get_cur_town | Finds the town the party is currently in
+party_get_current_terrain | Gets the terrain type a party is on
+party_get_free_companions_capacity | Calculates how many more companions a party can take
+party_get_free_prisoners_capacity | Calculates how many more prisoners the party can take
+party_get_helpfulness | Reads a party's helpfulness
+party_get_icon | Reads the icon a party uses on the map
+party_get_ignore_with_player_party | Reads a party's ignore value regarding the player party
+party_get_morale | Reads a party's morale value
+party_get_num_attached_parties | Counts how many parties are attached to a party
+party_get_num_companion_stacks | Gets the number of companion stacks in a party
+party_get_num_companions | Gets the number of members in a party
+party_get_num_prisoner_stacks | Reads the number of prisoner stacks in a party
+party_get_num_prisoners | Gets the number of prisoners in a party
+party_get_position | Reads a party's position on the map
+party_get_skill_level | Reads a party's level for a specific skill
+party_get_slot | Reads a value from a party's memory slot
+party_get_template_id | Gets a party's template ID
+party_ignore_player | Makes a party ignore the player for a duration
+party_is_active | Is the party still active in the game?
+party_is_in_any_town | Is the party in any settlement?
+party_is_in_town | Is the party in the specified settlement?
+party_join | Makes a party join the player's side
+party_join_as_prisoner | Makes a party join the player as a prisoner
+party_leave_cur_battle | Removes a party from its current battle
+party_prisoner_stack_get_size | Reads the size of a prisoner stack in a party
+party_prisoner_stack_get_troop_dna | Gets the troop DNA of a party's prisoner stack
+party_prisoner_stack_get_troop_id | Reads the troop type of a party's prisoner stack
+party_quick_attach_to_current_battle | Quickly attaches a party to the current battle on a side
+party_relocate_near_party | Relocates a party near another party
+party_remove_members | Removes troops from a party and stores the number removed in reg0
+party_remove_members_wounded_first | Reduces party members by removing wounded troops first
+party_remove_prisoners | Removes prisoners from a party and stores the count in reg0
+party_set_aggressiveness | Sets a party's aggressiveness level
+party_set_ai_behavior | Sets a party's AI behavior type
+party_set_ai_initiative | Sets a party's AI initiative score between 0 and 100
+party_set_ai_object | Sets the party's AI target party
+party_set_ai_patrol_radius | Sets a party's AI patrol radius in kilometers
+party_set_ai_target_position | Sets a party's AI target position
+party_set_bandit_attraction | Sets how attractive a party is to bandits
+party_set_banner_icon | Sets the party's icon to a banner
+party_set_courage | Sets a party's courage level
+party_set_extra_icon | Adds an animated extra map icon to a party
+party_set_extra_text | Sets an extra description text for a party
+party_set_faction | Changes the faction a party belongs to
+party_set_flags | Sets or clears a party's behavior flags
+party_set_helpfulness | Sets a party's tendency to help friendly parties under attack (0-10000, default 100)
+party_set_icon | Changes a party's icon on the map
+party_set_ignore_with_player_party | Sets whether a party ignores the player's party
+party_set_marshall | Assigns a marshal value to a party
+party_set_morale | Sets a party's morale, clamped between 0 and 100
+party_set_name | Assigns a new name to a party
+party_set_next_battle_simulation_time | Sets a party's next battle simulation time
+party_set_note_available | Enables or disables a party's notebook entry
+party_set_position | Places a party at a specific position on the map
+party_set_slot | Writes a value into a numbered slot of a party record
+party_slot_eq | Does the party slot equal the given value?
+party_slot_ge | Is the party slot value at least the given value?
+party_stack_get_num_wounded | Gets the number of wounded troops in a party stack
+party_stack_get_size | Reads how many troops are in a party stack
+party_stack_get_troop_dna | Reads the troop stack's DNA value in a party
+party_stack_get_troop_id | Reads the troop ID of a specific troop in a party stack
+party_template_get_slot | Reads a value from a party template's slot
+party_template_set_slot | Writes a value into a numbered slot of a party template
+party_template_slot_eq | Does the party template slot equal the given value?
+party_template_slot_ge | Is the party template slot value at least the given value?
+party_upgrade_with_xp | Upgrades troops using experience and a chosen upgrade path
+party_wound_members | Wounds a specified number of troops in a party
+play_cue_track | Starts the music cue track immediately
+play_sound | Plays a sound with optional arguments
+play_sound_at_position | Plays a sound at a position and accepts optional arguments
+play_track | Plays a music track and accepts an optional option
+player_add_spawn_item | Adds an item to the player's spawn item slot
+player_control_agent | Binds a player to a specific agent or fighter
+player_get_agent_id | Gets the agent ID for a player
+player_get_banner_id | Reads a player's banner ID
+player_get_death_count | Reads a player's death count
+player_get_gender | Reads a player's gender into a variable
+player_get_gold | Reads a player's gold amount
+player_get_is_muted | Reads a player's muted status into a variable
+player_get_item_id | Gets an item from a player's item slot on the server
+player_get_kill_count | Reads a player's kill count
+player_get_ping | Gets a player's network ping
+player_get_score | Reads a player's score
+player_get_slot | Reads a value from the player's memory slot
+player_get_team_no | Gets the team number of a player
+player_get_troop_id | Reads which troop kind a player is
+player_get_unique_id | Reads a player's unique ID into a variable
+player_get_value_of_original_items | Calculates the value of a player's original items
+player_has_item | Does the player have the specified item in inventory?
+player_is_active | Is the player active?
+player_is_admin | Is the player an administrator?
+player_is_busy_with_menus | Is the player currently busy with menus?
+player_item_slot_is_picked_up | Has the player picked up the item in that slot?
+player_save_picked_up_items_for_next_spawn | Saves a player's picked-up items for the next spawn
+player_set_death_count | Sets a player's death count to the specified value
+player_set_face_keys | Applies face data from a string to a player
+player_set_gold | Sets a player's gold, with an optional maximum limit
+player_set_is_admin | Gives or removes admin rights for a player
+player_set_is_muted | Mutes or unmutes a player, optionally for everyone on the server
+player_set_kill_count | Sets a player's kill count
+player_set_score | Sets a player's score
+player_set_slot | Stores a value in a numbered slot of a player record
+player_set_team_no | Assigns a player to the specified team
+player_set_troop_id | Sets a player's troop type
+player_slot_eq | Does the player slot equal the given value?
+player_slot_ge | Is the player slot value greater than or equal to the given value?
+player_spawn_new_agent | Respawns a player at the specified entry point
+position_copy_origin | Copies one position's origin point to another
+position_copy_rotation | Copies one position's rotation to another position
+position_get_distance_to_ground_level | Calculates a position's distance to ground level during a mission
+position_get_distance_to_terrain | Calculates a position's distance to the terrain
+position_get_rotation_around_x | Reads a position's rotation angle around the x axis
+position_get_rotation_around_y | Reads the position's rotation angle around the y-axis
+position_get_rotation_around_z | Gets a position's rotation angle around the z axis
+position_get_scale_x | Reads a position's X scale as a fixed-point value
+position_get_scale_y | Reads the position's Y scale as fixed-point
+position_get_scale_z | Reads a position's z-axis scale as a fixed-point value
+position_get_screen_projection | Returns the screen projection of position two relative to position one
+position_get_x | Reads a position's fixed-point x value in meters
+position_get_y | Reads a position's y value in meters as fixed-point
+position_get_z | Reads the position's z height in meters as a fixed-point value
+position_has_line_of_sight_to_position | Is there line of sight between the two positions?
+position_is_behind_position | Is one position behind the other?
+position_move_x | Moves a position along the X axis by centimeters
+position_move_y | Moves a position along the Y axis by centimeters
+position_move_z | Shifts a position along the vertical z-axis
+position_normalize_origin | Normalizes a position's origin vector to unit length
+position_rotate_x | Rotates a position around the horizontal x axis
+position_rotate_x_floating | Rotates a position around the x-axis
+position_rotate_y | Rotates a position around the y axis
+position_rotate_y_floating | Rotates a position around the Y axis by an angle in fixed-point degrees
+position_rotate_z | Rotates a position around the vertical (Z) axis
+position_rotate_z_floating | Rotates a position around the z axis by a fixed-point angle
+position_set_scale_x | Sets a position's x-axis scale in meters as fixed-point
+position_set_scale_y | Sets a position's scale on the y axis
+position_set_scale_z | Sets a position's z-axis scale
+position_set_x | Sets the position's x value to a fixed-point value in meters
+position_set_y | Sets a position's y coordinate to the specified value
+position_set_z | Sets a position's Z height using fixed-point meters
+position_set_z_to_ground_level | Sets a position's height to ground level
+position_transform_position_to_local | Transforms a position into another position's local coordinates
+position_transform_position_to_parent | Transforms a position into the parent position's coordinate system
+presentation_set_duration | Sets the active presentation's duration
+profile_get_banner_id | Reads the banner ID from the profile
+profile_set_banner_id | Sets the banner ID in the profile
+prop_instance_add_particle_system | Adds a particle system effect to a scene prop
+prop_instance_animate_to_position | Smoothly moves a scene prop to a position
+prop_instance_clear_attached_missiles | Clears missiles stuck in a dynamic object
+prop_instance_deform_in_cycle_loop | Loops a scene prop animation between start and end frames
+prop_instance_deform_in_range | Plays a prop instance's vertex animation from start to end frame
+prop_instance_deform_to_time | Sets a scene prop instance's vertex deformation animation time
+prop_instance_dynamics_apply_impulse | Applies an impulse force to a scene prop
+prop_instance_dynamics_set_omega | Sets a scene prop's angular velocity
+prop_instance_dynamics_set_properties | Sets a scene prop's physics properties, such as mass and friction
+prop_instance_dynamics_set_velocity | Gives linear velocity to a scene prop
+prop_instance_enable_physics | Enables or disables the scene object's physics engine
+prop_instance_get_animation_target_position | Stores a scene prop's animation target position in a variable
+prop_instance_get_current_deform_frame | Returns the prop instance's current deformation frame, rounded to nearest
+prop_instance_get_current_deform_progress | Returns the scene prop's deformation progress as a percentage
+prop_instance_get_position | Gets the current position of a scene prop
+prop_instance_get_scale | Reads the scene prop instance's scale value
+prop_instance_get_scene_prop_kind | Gets the kind of a scene prop
+prop_instance_get_starting_position | Gets a scene prop's starting position
+prop_instance_get_variation_id | Reads the scene object's variation number
+prop_instance_get_variation_id_2 | Reads a scene prop's second variation ID
+prop_instance_initialize_rotation_angles | Initializes a prop instance's rotation angles
+prop_instance_intersects_with_prop_instance | Do the two scene props intersect?
+prop_instance_is_animating | Is the scene prop animating?
+prop_instance_is_valid | Is the scene prop instance valid?
+prop_instance_play_sound | Plays a sound from a scene prop
+prop_instance_receive_damage | Processes damage dealt to a scene prop by an agent
+prop_instance_refill_hit_points | Refills the scene object's hit points
+prop_instance_rotate_to_position | Moves and rotates a scene prop toward a position
+prop_instance_set_material | Sets a prop instance's sub-mesh material; -1 changes all meshes
+prop_instance_set_position | Moves a scene prop instance immediately to a specified position
+prop_instance_set_scale | Sets a scene prop's size scale on all axes
+prop_instance_stop_all_particle_systems | Stops all particle systems on the scene prop instance
+prop_instance_stop_animating | Stops a scene prop's ongoing animation
+prop_instance_stop_sound | Stops a sound playing from a scene prop
+quest_get_slot | Reads a value from a quest's memory slot
+quest_set_note_available | Enables or disables a quest's notebook entry
+quest_set_slot | Stores a value in a numbered slot of a quest record
+quest_slot_eq | Does the quest record's slot equal the given value?
+quest_slot_ge | Is the quest slot value greater than or equal to the given value?
+question_box | Opens a question box with yes and no options
+race_completed_by_player | Has the player completed the race?
+rebuild_shadow_map | Triggers recalculation of the shadow map
+remove_agent | Removes the character completely from the game/scene
+remove_member_from_party | Removes a troop from a party; party is optional
+remove_party | Deletes only active spawned parties; removing others can corrupt the game
+remove_regular_prisoners | Removes all regular prisoners from a party
+remove_troop_from_site | Removes a troop from a site
+remove_troops_from_companions | Removes a given number of troops from companions
+remove_troops_from_prisoners | Removes a number of troops from the prisoners
+replace_prop_instance | Replaces a single scene prop with a new one
+replace_scene_items_with_scene_props | Converts items into scene objects
+replace_scene_props | Replaces one scene prop type with another
+reset_item_probabilities | Resets item appearance probabilities (code 1492)
+reset_mission_timer_a | Resets mission timer A
+reset_mission_timer_b | Resets mission timer B
+reset_mission_timer_c | Resets the in-mission C timer
+reset_price_rates | Resets price multipliers to their default values
+reset_visitors | Resets the visitor list and clears previous placements
+rest_for_hours | Starts resting for the specified duration
+rest_for_hours_interactive | Starts interactive resting with the same arguments
+save_ban_info_of_player | Saves a player's ban information
+scene_allows_mounted_units | Does the scene allow mounted units?
+scene_get_slot | Reads a value from a scene's memory slot
+scene_item_get_instance | Finds a specific instance of an item in the scene
+scene_item_get_num_instances | Gets the number of instances of an item in the scene
+scene_prop_enable_after_time | Enables a scene prop after a set time
+scene_prop_fade_in | Gradually makes a scene object visible over the specified duration
+scene_prop_fade_out | Fades a scene prop out over a specified time
+scene_prop_get_hit_points | Reads a scene prop's current hit points
+scene_prop_get_instance | Finds a specific instance of a scene prop
+scene_prop_get_max_hit_points | Reads a scene prop's maximum hit points
+scene_prop_get_num_instances | Counts how many instances of a scene prop exist
+scene_prop_get_slot | Gets a value from a scene prop's memory slot
+scene_prop_get_team | Reads which team a scene prop belongs to
+scene_prop_get_visibility | Reads whether a scene object is visible
+scene_prop_has_agent_on_it | Does the scene prop have an agent on it?
+scene_prop_set_cur_hit_points | Sets a scene prop's current hit points
+scene_prop_set_hit_points | Sets a scene prop's hit points
+scene_prop_set_prune_time | Sets the prune time for a scene prop
+scene_prop_set_slot | Writes a value to a scene prop's memory slot
+scene_prop_set_team | Sets the team of a scene prop
+scene_prop_set_visibility | Makes a scene prop visible or hidden
+scene_prop_slot_eq | Does the field in the scene object record equal the value?
+scene_prop_slot_ge | Is the scene prop's slot value at least the given value?
+scene_set_day_time | Sets scene time of day in hours (0-23), only within ti_before_mission_start triggers
+scene_set_slot | Writes a value into a numbered slot of a scene record
+scene_slot_eq | Does the scene slot equal the given value?
+scene_slot_ge | Is the scene slot value at least the given value?
+scene_spawned_item_get_instance | Gets a specific instance of a spawned scene item
+scene_spawned_item_get_num_instances | Counts how many copies of a spawned item exist in the scene
+select_enemy | Sets the enemy selection in an encounter
+send_message_to_url | Sends a message to a URL and returns the response to a script
+server_add_message_to_log | Adds a message to the server log using a string ID
+server_get_add_to_game_servers_list | Queries whether the server is added to the game servers list
+server_get_anti_cheat | Reads the server's anti-cheat setting
+server_get_changing_game_type_allowed | Gets whether changing the game type is allowed
+server_get_combat_speed | Gets the server's combat speed setting
+server_get_control_block_dir | Queries the block direction setting: automatic or mouse
+server_get_friendly_fire | Queries the friendly fire setting
+server_get_friendly_fire_damage_friend_ratio | Reads the friendly-fire damage ratio for friendly targets
+server_get_friendly_fire_damage_self_ratio | Gets the self-damage ratio for friendly fire
+server_get_ghost_mode | Reads the server's ghost mode setting into a variable
+server_get_max_num_players | Reads the server's maximum allowed number of players
+server_get_melee_friendly_fire | Reads whether melee friendly fire is enabled
+server_get_renaming_server_allowed | Is renaming the server allowed?
+server_set_add_to_game_servers_list | Sets whether the server is added to the game server list
+server_set_anti_cheat | Enables or disables anti-cheat protection on the server
+server_set_combat_speed | Sets the server's combat speed setting
+server_set_control_block_dir | Sets block direction control: 0 automatic, 1 by mouse movement
+server_set_friendly_fire | Enables or disables the friendly fire setting
+server_set_friendly_fire_damage_friend_ratio | Sets the friendly fire damage ratio to friends, from 0 to 100
+server_set_friendly_fire_damage_self_ratio | Sets the friendly fire self-damage ratio, from 0 to 100
+server_set_ghost_mode | Sets the server's ghost mode to the given value
+server_set_max_num_players | Sets the server's maximum number of players to the given value
+server_set_melee_friendly_fire | Enables (1) or disables (0) melee friendly fire
+server_set_name | Sets the server's display name using a string
+server_set_password | Sets the server password using a string ID
+server_set_welcome_message | Replaces the server's welcome message with a prepared string
+set_achievement_stat | Sets a statistic value for an achievement
+set_background_mesh | Sets the menu background's 3D mesh
+set_battle_advantage | Sets the battle advantage value
+set_camera_follow_party | Makes the camera follow a party on the map
+set_camera_in_first_person | Sets the camera to first or third person
+set_cheer_at_no_enemy | Sets whether troops cheer when no enemies remain
+set_container_overlay | Sets the container overlay for new overlays; -1 resets it
+set_conversation_speaker_agent | Sets the field agent speaking in a conversation
+set_conversation_speaker_troop | Sets the troop that speaks in the conversation afterward
+set_current_color | Sets the current RGB color for subsequent visual operations
+set_encountered_party | Sets the encountered party
+set_fixed_point_multiplier | Sets the precision of fixed-point calculations
+set_fog_distance | Sets the fog viewing distance in meters
+set_game_menu_tableau_mesh | Sets the campaign menu's 3D tableau background mesh
+set_global_cloud_amount | Sets the global cloud amount, clamped to 0-100
+set_global_haze_amount | Sets the global haze amount between 0 and 100
+set_item_probability_in_merchandise | Sets an item's probability of appearing in merchandise
+set_jump_entry | Sets the entry point number for jumping
+set_jump_mission | Sets the mission template used for jumping
+set_mercenary_source_party | Selects the party from which to buy mercenaries
+set_merchandise_max_value | Sets the maximum value for merchandise (command 1491)
+set_merchandise_modifier_quality | Sets the merchandise modifier quality rate as a percentage (command code 1490)
+set_mission_result | Sets the mission result value
+set_party_battle_mode | Enables the party battle mode
+set_party_creation_random_limits | Sets random limits for party creation
+set_passage_menu | Sets the passage menu
+set_physics_delta_time | Sets the physics delta time, default 0.025 at 40 fps
+set_player_troop | Sets the troop that the player controls
+set_position_delta | Sets the x, y, z offset for the next position
+set_postfx | Sets the screen post-processing effect
+set_price_rate_for_item | Changes a single item's price by a percentage
+set_price_rate_for_item_type | Changes all prices for an item type by a percentage
+set_quest_progression | Sets the quest's progression to the specified value
+set_rain | Sets rain or snow and its strength, from 0 to 100
+set_relation | Sets the relation value between two factions
+set_result_string | Sets the result string for game scripts that need one
+set_river_shader_to_mud | Changes the river material for a muddy environment
+set_shader_param_float | Sets a float shader parameter to a value
+set_shader_param_float4 | Sets a float4 shader parameter to the given four values
+set_shader_param_float4x4 | Assigns a 4x4 value matrix to a shader parameter
+set_shader_param_int | Sets an integer shader parameter value
+set_show_messages | Enables or disables window messages: 1 enables, 0 disables
+set_skybox | Forces a scene's skybox, with -1 disabling it
+set_spawn_effector_scene_prop_id | Sets the spawn effect scene prop ID
+set_spawn_effector_scene_prop_kind | Sets the team's spawn effector scene object kind
+set_spawn_position | Sets the spawn position for the next spawn
+set_spawn_radius | Sets the radius where new parties spawn
+set_startup_ambient_light | Sets the scene's overall ambient light color
+set_startup_ground_ambient_light | Sets the ground's ambient light color at startup
+set_startup_sun_light | Sets the scene's sunlight color
+set_tooltip_text | Sets the tooltip text for an element or button
+set_trigger_result | Sets the result value returned by the trigger
+set_visitor | Places a single visitor at an entry point
+set_visitors | Places a specified number of troops at an entry point
+set_zoom_amount | Sets the camera zoom amount
+setup_quest_giver | Sets quest giver information using a string ID
+setup_quest_text | Prepares the quest text
+show_item_details | Shows the item details panel at the given position with a percentage price multiplier
+show_item_details_with_modifier | Shows an item's details with its modifier
+show_object_details_overlay | Shows or hides the object details panel; 0 hides, 1 shows
+show_troop_details | Shows a troop's details with position and price
+shuffle_range | Shuffles the values in a register range
+spawn_agent | Spawns an agent and stores its ID in reg0
+spawn_around_party | Creates a new party around the specified party
+spawn_horse | Spawns a horse and stores its agent ID in reg0
+spawn_item | Spawns an item with an optional time before pruning; 0 means never
+spawn_item_without_refill | Spawns an item without refill and sets its pruning time
+spawn_scene_prop | Spawns a scene prop, storing its ID in reg0; marked not yet
+start_background_presentation | Starts a presentation in the background (game menus only)
+start_encounter | Starts an encounter with a party
+start_map_conversation | Starts a conversation with a party on the map
+start_mission_conversation | Starts a conversation with a troop during a mission
+start_multiplayer_mission | Starts a multiplayer mission or scene
+start_presentation | Starts a presentation
+start_quest | Starts a quest
+stop_all_sounds | Stops all sounds, or only looping sounds when option is 0
+stop_sound_channel | Stops the specified sound channel
+store01_random_parties_in_range | Stores two different random parties in a range into reg0 and reg1
+store_acos | Calculates the inverse cosine and stores it as fixed-point
+store_add | Adds two numbers and writes the result to a variable
+store_agent_hit_points | Reads an agent's hit points, either exact or percentage
+store_ally_count | Writes the ally soldier count to a variable
+store_and | Stores the bitwise AND of two numbers in a variable
+store_asin | Computes the arcsine and stores the result as fixed-point
+store_atan | Computes the arctangent of a value as fixed-point
+store_atan2 | Computes an angle from two y and x values
+store_attacker_count | Stores the attacker count in a destination
+store_attribute_level | Reads a troop's value for a specific attribute
+store_character_level | Writes a troop's character level to the destination
+store_conversation_agent | Stores the ID of the currently speaking agent
+store_conversation_troop | Gets the ID of the currently speaking troop
+store_cos | Computes the cosine of an angle in degrees as fixed-point
+store_current_day | Writes the current in-game day number to destination
+store_current_hours | Stores the current game time in hours in the destination
+store_current_scene | Stores the current scene's ID in a destination
+store_defender_count | Writes the defending side's count to a variable
+store_distance_to_party_from_party | Writes the distance between two parties to the destination
+store_div | Divides one number by another and writes the result to a variable
+store_encountered_party | Gets the ID of the encountered party
+store_encountered_party2 | Stores the second encountered party record in a variable
+store_enemy_count | Writes the enemy count to a variable
+store_faction_of_party | Gets the faction a party belongs to
+store_faction_of_troop | Serves as an alternative name for store_troop_faction
+store_free_inventory_capacity | Writes the remaining free inventory capacity to the destination
+store_friend_count | Writes the number of friendly troops to a variable
+store_item_kind_count | Writes an item kind's inventory count to destination
+store_item_value | Calculates and stores an item's value
+store_last_sound_channel | Stores the last sound channel in a variable
+store_mission_timer_a | Writes the mission timer A value to destination
+store_mission_timer_a_msec | Stores mission timer A in milliseconds in the destination
+store_mission_timer_b | Stores mission timer B's value in a destination
+store_mission_timer_b_msec | Writes mission timer B in milliseconds to the destination
+store_mission_timer_c | Writes the value of mission timer C to the destination
+store_mission_timer_c_msec | Writes the mission timer C value in milliseconds
+store_mod | Stores the remainder of dividing one number by another
+store_mul | Multiplies two numbers and writes the result to a variable
+store_normalized_team_count | Writes a team's count normalized for battle balance
+store_num_free_prisoner_stacks | Stores the number of free prisoner stacks in a party
+store_num_free_stacks | Stores a party's number of free inventory stacks in destination
+store_num_parties_created | Writes how many parties were created from a party template
+store_num_parties_destroyed | Writes how many parties of a template were destroyed
+store_num_parties_destroyed_by_player | Writes the number of parties the player destroyed
+store_num_parties_of_template | Stores the number of existing parties of a template
+store_num_regular_prisoners | Writes a party's regular prisoner count to the destination
+store_or | Bitwise ORs two numbers and writes the result to a variable
+store_partner_faction | Reads the partner faction
+store_partner_quest | Stores a companion's quest information in a destination
+store_party_size | Writes a party's total size to the destination
+store_party_size_wo_prisoners | Writes the party size excluding prisoners to the destination
+store_pow | Calculates a value's power or square root and writes the fixed-point result
+store_proficiency_level | Gets a troop's weapon proficiency level
+store_quest_item | Stores a quest-related item in the destination
+store_quest_number | Writes a quest's number to destination
+store_quest_troop | Stores the troop type associated with a quest in the destination
+store_random | Generates a random number; deprecated, use store_random_in_range instead
+store_random_armor | Writes a random armor to the destination
+store_random_equipment | Writes a random piece of equipment (weapon) to the destination
+store_random_horse | Writes a random horse to the destination
+store_random_in_range | Stores a random number in range, excluding the upper bound
+store_random_party_in_range | Selects a random party in a range and writes it to the destination
+store_random_party_of_template | Selects and writes a random party of the template
+store_random_quest_in_range | Selects a random quest from a specified range
+store_random_troop_to_capture | Stores a random troop kind from a range in destination
+store_random_troop_to_raise | Selects a random troop type to raise from a range
+store_relation | Reads the relation score between two factions
+store_remaining_team_no | Writes the number of remaining teams in the mission to destination
+store_repeat_object | Stores the index of a repeated dialogue option
+store_script_param | Stores the script parameter at the given index
+store_script_param_1 | Stores the first script parameter into memory
+store_script_param_2 | Stores the second script parameter in the destination
+store_sin | Calculates the sine of a value in degrees
+store_skill_level | Writes a troop's skill level to the destination
+store_sqrt | Calculates a number's square root into a fixed-point variable
+store_sub | Subtracts one number from another and writes the result to a variable
+store_tan | Stores the tangent of an angle in degrees as fixed point
+store_time_of_day | Stores the time of day in the destination
+store_trigger_param | Reads the trigger's parameter with the given number
+store_trigger_param_1 | Stores the trigger's first parameter in the destination variable
+store_trigger_param_2 | Stores the trigger's second parameter in a destination
+store_trigger_param_3 | Writes the trigger's third parameter to the destination variable
+store_troop_count_companions | Writes the count of a troop type in the party
+store_troop_count_prisoners | Writes a troop kind's prisoner count in a party to destination
+store_troop_faction | Gets the faction a troop belongs to
+store_troop_gold | Reads a troop's gold amount into the destination
+store_troop_health | Reads a troop's health/hit points value
+store_troop_kind_count | Counts troop kinds; deprecated, use party_count_members_of_type instead
+store_troop_value | Calculates a troop's value and stores it in destination
+store_zoom_amount | Reads the current camera zoom amount
+str_clear | Clears the contents of a string register
+str_encode_url | Encodes a URL into a string register
+str_is_empty | Is the string register empty?
+str_store_agent_name | Stores a scene character's name in a string register
+str_store_class_name | Writes a class's name to a string register
+str_store_date | Stores the in-game date, with added hours, in a string register
+str_store_faction_name | Stores a faction's name in a string register
+str_store_faction_name_link | Writes a state's name as linked text
+str_store_info_page_name | Writes an info page's name into a string register
+str_store_info_page_name_link | Writes an info page name as linked text to a string register
+str_store_item_name | Stores an item's name in a string register
+str_store_item_name_by_count | Stores an item name in a string register by specifying count
+str_store_item_name_plural | Writes an item's plural name to a string register
+str_store_party_name | Stores a party's name in a string register
+str_store_party_name_link | Stores a party's name as linked text in a string register
+str_store_player_face_keys | Stores the player's face appearance data in a string
+str_store_player_username | Writes a player's username into a string register
+str_store_quest_name | Writes a quest's name to a string register
+str_store_quest_name_link | Stores a quest's name as a linked string
+str_store_server_name | Stores the server name in a string register
+str_store_server_password | Writes the server password to a string register
+str_store_string | Copies an existing string into a string register
+str_store_string_reg | Copies one string register to another
+str_store_troop_face_keys | Stores a troop's face appearance data in a string, optionally the second pair
+str_store_troop_name | Writes a troop's name into a string register
+str_store_troop_name_by_count | Writes a troop name with a specified count to a string register
+str_store_troop_name_link | Stores a troop's name as a linked string
+str_store_troop_name_plural | Stores a troop's plural name in a string register
+str_store_welcome_message | Writes the welcome message to a string register
+succeed_quest | Completes a quest successfully and concludes it
+talk_info_set_line | Fills a text line in the conversation panel
+talk_info_set_relation_bar | Sets the conversation panel's relation bar to a value between -100 and 100
+talk_info_show | Shows or hides the conversation info panel
+team_get_bot_death_count | Reads a team's total bot death count
+team_get_bot_kill_count | Gets the total kill count of a team's bots
+team_get_faction | Reads the faction a team belongs to
+team_get_gap_distance | Reads the gap distance for a team's subclass
+team_get_hold_fire_order | Reads a team's hold-fire order
+team_get_kill_count | Reads a team's total kill count into a destination
+team_get_leader | Writes the team's leader to the destination variable
+team_get_movement_order | Reads a team's movement order
+team_get_order_position | Reads a team's order position into the specified position number
+team_get_riding_order | Gets a team's mount or dismount order
+team_get_score | Reads a team's score and writes it to a variable
+team_get_slot | Reads a value from a team's memory slot
+team_get_weapon_usage_order | Reads a team's weapon usage order
+team_give_order | Gives a team an order using team, subclass, and order number
+team_set_bot_death_count | Sets a team's bot death count
+team_set_bot_kill_count | Sets a team's bot kill count
+team_set_faction | Assigns the team to the specified faction
+team_set_leader | Assigns a new leader to the team
+team_set_order_listener | Assigns a team order listener; non-zero merges old listeners, negative sub_class clears
+team_set_order_position | Sets the team's order position
+team_set_relation | Sets the relation between two teams: enemy, friend or neutral
+team_set_score | Sets a team's score to the specified value
+team_set_slot | Writes a value into a numbered slot of a team record
+team_slot_eq | Does the team slot equal the given value?
+team_slot_ge | Is the team slot value at least the given value?
+teams_are_enemies | Are the two teams enemies?
+this_or_next | Combines conditions with OR as a special operation
+troop_add_gold | Adds gold to a troop
+troop_add_item | Adds an item to a troop's inventory, optionally with a modifier
+troop_add_items | Adds the specified number of items to a troop's inventory
+troop_add_merchandise | Adds an item of a specific type to a merchant's inventory
+troop_add_merchandise_with_faction | Adds an item to a merchant's merchandise with faction eligibility check
+troop_add_proficiency_points | Adds weapon proficiency points to a troop
+troop_clear_inventory | Clears a troop's inventory completely
+troop_ensure_inventory_space | Ensures a troop's inventory has the specified amount of space
+troop_equip_items | Automatically equips items from the inventory
+troop_get_class | Stores a troop's class in the destination variable
+troop_get_inventory_capacity | Stores a troop's inventory capacity in a destination
+troop_get_inventory_slot | Writes the value of a specific troop inventory slot to the destination
+troop_get_inventory_slot_modifier | Writes the modifier of a troop's inventory slot to the destination
+troop_get_slot | Reads a troop kind's memory slot value
+troop_get_type | Gets a troop's type and stores it in a variable
+troop_get_upgrade_troop | Stores a troop's upgrade target for path 0 or 1; -1 if unavailable
+troop_get_xp | Writes a troop's experience points to the destination variable
+troop_has_item_equipped | Does the troop have the specified item equipped?
+troop_inventory_slot_get_item_amount | Reads the item amount in a troop's inventory slot
+troop_inventory_slot_get_item_max_amount | Reads the maximum amount an inventory slot can hold
+troop_inventory_slot_set_item_amount | Sets the item amount in a troop's inventory slot
+troop_is_guarantee_horse | Is the troop guaranteed to have a horse?
+troop_is_guarantee_ranged | Is the troop guaranteed to use ranged weapons?
+troop_is_hero | Is the troop a hero or special character?
+troop_is_mounted | Is the troop mounted?
+troop_is_wounded | Is the hero wounded?
+troop_join | Joins a specific troop to the player
+troop_join_as_prisoner | Adds a troop to the party as a prisoner
+troop_loot_troop | Transfers loot from one troop to another with a probability
+troop_raise_attribute | Increases a troop's attribute by the specified amount
+troop_raise_proficiency | Raises a troop's weapon proficiency
+troop_raise_proficiency_linear | Raises weapon proficiencies linearly without the weapon master skill limit
+troop_raise_skill | Increases a troop's skill by the given amount
+troop_remove_gold | Removes the specified amount of gold from a troop
+troop_remove_item | Removes an item from a troop's inventory
+troop_remove_items | Removes items from a troop's inventory and writes their cost to reg0
+troop_set_age | Sets a troop's age between 0 and 100
+troop_set_auto_equip | Enables or disables auto-equipping for a troop
+troop_set_class | Sets a troop's class to the specified value
+troop_set_face_key_from_current_profile | Sets a troop's face key from the player's current profile
+troop_set_face_keys | Applies face data from a string to a troop
+troop_set_faction | Sets the faction a troop belongs to
+troop_set_health | Sets a troop's relative health between 0 and 100
+troop_set_inventory_slot | Assigns a value to a specific slot in a troop's inventory
+troop_set_inventory_slot_modifier | Sets the modifier of a troop's inventory slot
+troop_set_name | Sets a troop's name from a string number
+troop_set_note_available | Sets whether a troop's note is available
+troop_set_plural_name | Sets a troop's plural name
+troop_set_slot | Writes a value to a numbered slot on a troop/character definition
+troop_set_type | Sets a troop's gender or type (command code 1505)
+troop_slot_eq | Does the troop's slot equal the given value?
+troop_slot_ge | Is the troop record's slot greater than or equal to the given value?
+troop_sort_inventory | Sorts the items in a troop's inventory
+troops_can_join | Can the troops join?
+troops_can_join_as_prisoner | Can the troops join as prisoners?
+try_begin | Begins a conditional try block
+try_end | Closes the try block
+try_for_agents | Loops over agents, optionally using a position and radius
+try_for_parties | Loops over parties
+try_for_players | Loops over players and can accept skip_server
+try_for_prop_instances | Loops through scene prop instances, or those of one prop ID
+try_for_range | Loops from the lower bound up to, but excluding, the upper bound
+try_for_range_backwards | Loops backward from the upper bound down to the lower bound
+tutorial_box | Deprecated tutorial box; use dialog_box instead
+tutorial_message | Shows or hides a tutorial/hint message on screen
+tutorial_message_set_background | Turns the tutorial message background on or off
+tutorial_message_set_center_justify | Sets whether the tutorial message is center-justified; nonzero centers it
+tutorial_message_set_position | Sets the tutorial message's position on the screen
+tutorial_message_set_size | Sets the tutorial message box's width and height
+unlock_achievement | Marks an achievement as unlocked
+val_abs | Replaces a value with its absolute value
+val_add | Adds one value to another value
+val_and | Intersects the bits of two values with bitwise AND
+val_clamp | Clamps a value between the lower bound and upper bound minus one
+val_div | Divides a destination value by another value
+val_lshift | Shifts a value's bits left by the given amount
+val_max | Chooses the larger of two values
+val_min | Selects the smaller of two values
+val_mod | Sets a value to the remainder of division
+val_mul | Multiplies a value by another value
+val_or | Combines the bits of two values with bitwise OR
+val_rshift | Shifts a number's bits to the right
+val_sub | Adds an operand to a destination value

@@ -561,7 +561,7 @@ impl<'n> Block<'n, '_> {
         match (&field.is, sure) {
             (Is::Thing(_), _) if matches!(value, Expr::Int(n) if *n != -1) => Err(format!("`{shown}` holds {what}, not a number; `none` is no {}", field.is_word())),
             (Is::Thing(kind), Some(sure)) if type_meant(&sure) != kind => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
-            (_, Some(sure)) => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
+            (Is::Number | Is::Flag, Some(sure)) => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
             _ => Ok(()),
         }
     }

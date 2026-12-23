@@ -3620,7 +3620,7 @@ impl Vm {
                 require_arity(op, 2)?;
                 let pty = self.read_val(locals, &op.args[1]);
                 let companions = name == "party_get_free_companions_capacity";
-                let v = self.party_free_capacity(pty, companions);
+                let v = self.asked_free_capacity(pty, companions, 0).unwrap_or_else(|| self.party_free_capacity(pty, companions));
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
@@ -6878,6 +6878,25 @@ impl Vm {
             list.remove(idx);
         }
         removed
+    }
+
+    /// Free room in the player's own party, as the module's `game_get_party_companion_limit` (or `…_prisoner_limit`)
+    /// tells it by its trigger result; `None` for another party, or when the host has set a capacity.
+    fn asked_free_capacity(&mut self, party: i64, companions: bool, depth: usize) -> Option<i64> {
+        // `p_main_party` is the first party (module_parties.py)
+        let st = self.party_ref(party);
+        if party != 0 || (if companions { st.companion_capacity } else { st.prisoner_capacity }) != 0 {
+            return None;
+        }
+        let script = if companions { "game_get_party_companion_limit" } else { "game_get_party_prisoner_limit" };
+        let ops = self.scripts.get(script).cloned()?;
+        let (regs, strings) = (self.regs, self.strings.clone());
+        let result = std::mem::take(&mut self.trigger_result);
+        let done = self.exec_script(&ops, &[], depth + 1);
+        let limit = std::mem::replace(&mut self.trigger_result, result);
+        (self.regs, self.strings) = (regs, strings);
+        done.ok()?;
+        Some((limit - self.roster_total(!companions, party)).max(0))
     }
 
     /// Free room in the host-seeded capacity for `party`: capacity minus the

@@ -182,6 +182,22 @@ pub(super) fn order_records(
     OrderedRecords { values: ordered, dumped, filled, appended_new }
 }
 
+/// What `order.lock` says of the last build: the number each record of a table had.
+fn last_order(dir: &Path) -> HashMap<String, HashMap<String, usize>> {
+    let mut out: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    let mut table = String::new();
+    for line in std::fs::read_to_string(dir.join("order.lock")).unwrap_or_default().lines() {
+        if let Some(name) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
+            table = name.to_owned();
+        } else if let Some((name, at)) = line.strip_prefix('"').and_then(|line| line.split_once("\" = "))
+            && let Ok(at) = at.trim().parse()
+        {
+            out.entry(table.clone()).or_default().insert(name.to_owned(), at);
+        }
+    }
+    out
+}
+
 /// The talk lines in the order the game goes through them: it takes the first line of a state whose condition
 /// holds, and nothing refers to a line by its number.
 ///
@@ -639,6 +655,7 @@ pub fn load_with_owners_names_and_lords(
 
     // talk comes last: a line may wait for somebody the project adds
     let (talk, others): (Vec<&Schema>, Vec<&Schema>) = schemas.iter().partition(|schema| schema.table == "dialogs");
+    let kept = last_order(dir);
     for schema in others.into_iter().chain(talk) {
         let mut table_records = by_table.remove(&schema.table).unwrap_or_default();
         let lock_ids = lock.tables.get(&schema.table).cloned().unwrap_or_default();
@@ -699,6 +716,10 @@ pub fn load_with_owners_names_and_lords(
             let player = atlas.constant("plyr").and_then(|constant| constant.value.as_u64()).unwrap_or(0);
             result.insert(schema.table.clone(), order_dialogs(&native, table_records, player, &mut errors));
             continue;
+        }
+        // a new record comes behind those a saved game knows, wherever its file stands
+        if let Some(known) = kept.get(&schema.table) {
+            table_records.iter_mut().for_each(|record| record.seq = known.get(&record.id).copied().unwrap_or(known.len() + record.seq));
         }
         let native_one = |id: &String| lock_ids.contains(id);
         let (placed, table_records): (Vec<Parsed>, Vec<Parsed>) = table_records.into_iter().partition(|record| record.place.is_some() && !native_one(&record.id));

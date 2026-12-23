@@ -8,9 +8,16 @@ var
 
 quest CarryLetter;
 begin
-  name := 'Carry a letter';
-  description := 'A merchant gave you a sealed letter. It has to be there within ten days.';
-  group := AllQuests;                     // so the game counts its days
+  name := 'Carry a letter to {letterTo.name}';
+  description := 'A merchant gave you a sealed letter for {letterTo.name}. {letterPay} denars are waiting there.';
+  days := 10;
+  reward := letterPay;
+
+  on finish do
+    inc(currentTown.lord.faction.relation(PlayerFaction), 1);
+
+  on fail do
+    message('The letter comes too late now. Nobody will pay for it.', red);
 end;
 
 extend menu Town;
@@ -23,9 +30,7 @@ begin
 
   option HandOverLetter 'Hand over the letter.' when CarryLetter.active and currentTown = letterTo do
   begin
-    inc(Player.gold, letterPay);
-    inc(currentTown.lord.faction.relation(PlayerFaction), 1);
-    CarryLetter.endQuest;
+    CarryLetter.finish;
     message('The merchant counts out {letterPay} denars.');
     Town.jump;
   end;
@@ -53,7 +58,6 @@ begin
 
   option TakeLetter 'Take the letter.' do
   begin
-    CarryLetter.expirationDays := 10;
     CarryLetter.start(currentTown.elder);
     message('The letter goes to {letterTo.name}.');
     Town.jump;

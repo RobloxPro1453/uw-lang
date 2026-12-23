@@ -259,7 +259,7 @@ fn std_param_units(params: &[String]) -> Vec<Option<String>> {
 
 /// `uw words --core`: every word of the core language as JSON lines, for editors: the vocabulary the compiler
 /// itself uses (kit words from `kit-meta/easy`, mechanism words from `kit-meta/core`), each with the kit's
-/// Turkish notes (`kit-meta/aciklama`), and the standard library's functions with their comments.
+/// notes (`kit-meta/easy/op-meanings.txt`), and the standard library's functions with their comments.
 ///
 /// Every line carries the same widened schema (older fields keep their meaning and types):
 /// `path`, `subject`, `name`, `params`, `uses`, `unit`, `set_unit` (the setter's unit when it has
@@ -300,7 +300,7 @@ fn core_words() -> ExitCode {
         let steps = prop.get.iter().chain(&prop.set).chain(&prop.cond).chain(&prop.run);
         let on_object = steps.clone().any(|step| step.args.iter().any(|arg| arg == "{object}"));
         let native = steps.map(|step| step.op.clone()).next().unwrap_or_default();
-        let (note, long) = uw_core::lower::kit::op_doc(&native).unwrap_or(("", ""));
+        let (note, long) = (uw_core::lower::kit::op_note(&native).unwrap_or_default(), "");
         // The kit's trap notes about the operation (L3k), for the editor hover.
         let traps = trap_strs(&native);
         let positions: Vec<&str> = uses.clone();
@@ -336,7 +336,7 @@ fn core_words() -> ExitCode {
         let (subject, name) = split_easy(&op.easy);
         let inputs: Vec<String> = op.inputs().map(|param| param.name.clone()).collect();
         let inner: Vec<String> = inputs.iter().map(|param| format!("{{{param}}}")).collect();
-        let (note, long) = uw_core::lower::kit::op_doc(&op.native).unwrap_or(("", ""));
+        let (note, long) = (uw_core::lower::kit::op_note(&op.native).unwrap_or_default(), "");
         let outputs: Vec<serde_json::Value> = op
             .params
             .iter()
