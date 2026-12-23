@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use uw_core::pascal::{camel, Error};
 
 /// Where a picture is shown, which is what its size on the screen follows from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// one wide, as high as the picture asks for: what a screen's code sizes itself
     Free,
@@ -19,7 +19,7 @@ pub enum Shape {
     Flag,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Picture {
     /// as the project says it, from the project's folder or its `assets`
     pub file: String,
@@ -44,7 +44,7 @@ impl Picture {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Setting {
     pub name: String,
     pub value: String,
@@ -52,13 +52,27 @@ pub struct Setting {
     pub line: usize,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Extras {
     /// each once, with the file and line that says it first
+    #[serde(with = "pairs")]
     pub pictures: BTreeMap<Picture, (PathBuf, usize)>,
     pub settings: Vec<Setting>,
     /// those code speaks of: they need a record
     meshes: BTreeSet<Picture>,
+}
+
+/// A map as a list: JSON has only texts for keys.
+mod pairs {
+    use super::{BTreeMap, PathBuf, Picture};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &BTreeMap<Picture, (PathBuf, usize)>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(map)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<Picture, (PathBuf, usize)>, D::Error> {
+        Vec::deserialize(from).map(|pairs: Vec<_>| pairs.into_iter().collect())
+    }
 }
 
 const ENDINGS: [&str; 6] = [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds"];
@@ -71,6 +85,14 @@ pub fn is_picture(text: &str) -> bool {
 impl Extras {
     /// Takes the pictures and the `game` card out of a file's plain text. Every other line stays where it was.
     pub fn take(&mut self, plain: &str, file: &Path) -> Result<String, Error> {
+        let low = plain.to_ascii_lowercase();
+        let ends = ENDINGS.map(|end| format!("{end}\""));
+        let pictured = |low: &str| ends.iter().any(|end| low.contains(end.as_str()));
+        // most files have neither
+        let any = pictured(&low);
+        if !any && !plain.contains("game {") {
+            return Ok(plain.to_owned());
+        }
         let mut out = String::with_capacity(plain.len());
         let mut card = false;
         for (n, line) in plain.split('\n').enumerate() {
@@ -83,7 +105,7 @@ impl Extras {
                 card = false;
             } else if card {
                 self.setting(line, file, n + 1)?;
-            } else if ENDINGS.iter().any(|end| line.to_ascii_lowercase().contains(&format!("{end}\""))) {
+            } else if any && pictured(&line.to_ascii_lowercase()) {
                 self.line(line, file, n + 1, &mut out);
             } else {
                 out.push_str(line);

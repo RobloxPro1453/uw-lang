@@ -38,10 +38,23 @@ pub(crate) fn to_raw(ops: Vec<Op>) -> Vec<RawOp> {
     ops.into_iter().map(|op| RawOp { code: op.code, args: op.args.into_iter().map(arg).collect() }).collect()
 }
 
+/// All the game's code: where each block is, and its operations (which `Block::ops` no longer has).
+fn code_of(atlas: &Atlas) -> Vec<(Block, Vec<Op>)> {
+    let arg = |arg| match arg {
+        RawArg::Int(n) => Arg::Int(n),
+        RawArg::Str(s) => Arg::Str(s),
+    };
+    let own = |ops: Vec<RawOp>| ops.into_iter().map(|op| Op { code: op.code, args: op.args.into_iter().map(arg).collect() }).collect();
+    uw_decomp::extract::all(atlas).into_iter().map(|mut block| { let ops = own(std::mem::take(&mut block.ops)); (block, ops) }).collect()
+}
+
 /// The writer and reader of this atlas, knowing what every Native script calls its parameters.
 pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
+    native_with(atlas, &code_of(atlas))
+}
+
+fn native_with<'a>(atlas: &'a Atlas, blocks: &[(Block, Vec<Op>)]) -> Option<Native<'a>> {
     let mut native = Native::new(atlas)?;
-    let blocks: Vec<(Block, Vec<Op>)> = uw_decomp::extract::all(atlas).into_iter().map(|block| { let ops = to_native(&block.ops); (block, ops) }).collect();
     native.set_flags(blocks.iter().map(|(_, ops)| ops.as_slice()));
     let scripts = blocks.iter().filter_map(|(block, ops)| Some((script_of(block, &atlas.tables[&block.table].entries[block.index])?.to_owned(), ops.clone())));
     native.set_stops(&scripts.collect::<Vec<_>>());
@@ -57,7 +70,7 @@ pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
 
 /// Gives the atlas UW's own names ([`native::speak`]).
 pub fn speak(atlas: &mut Atlas) {
-    let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
+    let blocks: Vec<Vec<Op>> = code_of(atlas).into_iter().map(|(_, ops)| ops).collect();
     native::speak(atlas, &blocks);
 }
 
@@ -159,10 +172,10 @@ fn script_of<'e>(block: &Block, entry: &'e Entry) -> Option<&'e str> {
 /// Where the operation blocks of every record are.
 type Paths = BTreeMap<(String, usize), Vec<Vec<usize>>>;
 
-fn block_paths(atlas: &Atlas) -> Paths {
+fn block_paths(blocks: &[(Block, Vec<Op>)]) -> Paths {
     let mut paths = Paths::new();
-    for block in uw_decomp::extract::all(atlas) {
-        paths.entry((block.table, block.index)).or_default().push(block.path);
+    for (block, _) in blocks {
+        paths.entry((block.table.clone(), block.index)).or_default().push(block.path.clone());
     }
     paths
 }
@@ -194,11 +207,24 @@ fn same_record(want: &Json, got: &Json, path: &mut Vec<usize>, blocks: &[Vec<usi
     }
 }
 
+/// What [`Reads`] is kept as.
+const READS: &str = "reads.json";
+
 /// Which registers the game's blocks and texts count on.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Reads {
+    #[serde(serialize_with = "within", deserialize_with = "shared")]
     registers: std::sync::Arc<Registers>,
     /// what the talk lines of a state read: their conditions and what they say
     states: HashMap<String, HashSet<Reg>>,
+}
+
+fn within<S: serde::Serializer>(registers: &std::sync::Arc<Registers>, to: S) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&**registers, to)
+}
+
+fn shared<'de, D: serde::Deserializer<'de>>(from: D) -> Result<std::sync::Arc<Registers>, D::Error> {
+    serde::Deserialize::deserialize(from).map(std::sync::Arc::new)
 }
 
 /// One record's code for the record printer.
@@ -483,6 +509,8 @@ pub struct Project<'a> {
     native: Native<'a>,
     /// the kit's schemas, with the types this text shows (`project_ty`)
     schemas: Vec<Schema>,
+    /// the game's code
+    blocks: Vec<(Block, Vec<Op>)>,
     paths: Paths,
     /// (table, record id) -> Native's records of that name
     entries: HashMap<(&'a str, String), Vec<&'a Entry>>,
@@ -505,11 +533,14 @@ pub struct Project<'a> {
     slips: std::sync::OnceLock<HashSet<Op>>,
     /// text of a block -> the registers its texts may not have
     avoid: std::sync::Mutex<HashMap<String, HashSet<Reg>>>,
+    /// where to keep what the game's code reads, for the next time
+    kept: Option<crate::kept::Place>,
 }
 
 impl<'a> Project<'a> {
     fn new(atlas: &'a Atlas, schemas: &[Schema]) -> Result<Project<'a>, String> {
-        let native = native(atlas).ok_or("this atlas has no operations")?;
+        let blocks = code_of(atlas);
+        let native = native_with(atlas, &blocks).ok_or("this atlas has no operations")?;
         let mut entries: HashMap<(&str, String), Vec<&Entry>> = HashMap::new();
         for schema in schemas {
             let Some((table, rows)) = atlas.tables.get_key_value(&schema.table) else { continue };
@@ -523,7 +554,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), slips: Default::default(), avoid: Default::default(), extended: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(&blocks), blocks, kept: None, entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), fields: Vec::new(), reads: Default::default(), changed: Default::default(), warned: Default::default(), slips: Default::default(), avoid: Default::default(), extended: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -610,8 +641,7 @@ impl<'a> Project<'a> {
                 errors.push(format!("{}: line {line}: {message}", file.display()));
             }
         }
-        let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
-        project.native.be_strict(blocks.iter().map(Vec::as_slice));
+        project.native.be_strict(project.blocks.iter().map(|(_, ops)| ops.as_slice()));
         uw_atlas::pace::mark("what the project adds is known");
         // whatever else is wrong, a field that was told is known: the mistake shows once
         match crate::fields::give(dir, &mut project.native, sources, files) {
@@ -619,6 +649,11 @@ impl<'a> Project<'a> {
             Err(more) => errors.extend(more),
         }
         Ok((project, errors))
+    }
+
+    /// Where to keep, from one time to the next, what is the same as long as the game is.
+    pub fn keep_in(&mut self, place: Option<crate::kept::Place>) {
+        self.kept = place;
     }
 
     /// Where the modder's own fields are kept, for `fields.lock`.
@@ -675,10 +710,10 @@ impl<'a> Project<'a> {
             .map(|(record, (_, (script, ops)))| Known { script: script.clone(), ops: ops.clone(), shown: HashSet::new(), record })
             .collect();
         // a changed script may be called through Native's own
-        blocks.extend(uw_decomp::extract::all(self.atlas).iter().enumerate().filter_map(|(n, block)| {
+        blocks.extend(self.blocks.iter().enumerate().filter_map(|(n, (block, ops))| {
             let entry = &self.atlas.tables[&block.table].entries[block.index];
             let script = script_of(block, entry).filter(|script| !scripts.contains(script))?;
-            Some(Known { script: Some(script.to_owned()), ops: to_native(&block.ops), shown: HashSet::new(), record: changed.len() + n })
+            Some(Known { script: Some(script.to_owned()), ops: ops.clone(), shown: HashSet::new(), record: changed.len() + n })
         }));
         let registers = Registers::new(&self.native, &blocks);
         let mut avoid = self.avoid.lock().expect("no reader panicked");
@@ -831,6 +866,10 @@ impl<'a> Project<'a> {
     fn reads(&self) -> &Reads {
         self.reads.get_or_init(|| {
             uw_atlas::pace::mark("until a record of the game's was changed");
+            if let Some(reads) = self.kept.as_ref().and_then(|place| place.last(READS)) {
+                uw_atlas::pace::mark("what the game's code reads is as it was");
+                return reads;
+            }
             let mut texts: HashMap<&str, HashSet<Reg>> = HashMap::new();
             let lines = self.atlas.tables.get("dialogs").map(|table| table.entries.as_slice()).unwrap_or(&[]);
             let word = |entry: &'a Entry, n: usize| at_path(&entry.value, &[n]).and_then(Json::as_str).unwrap_or("");
@@ -838,10 +877,10 @@ impl<'a> Project<'a> {
                 texts.entry(word(entry, 1)).or_default().extend(mentioned(word(entry, 3)));
             }
             let mut records: HashMap<(&str, usize), usize> = HashMap::new();
-            let blocks = uw_decomp::extract::all(self.atlas);
-            let known: Vec<Known> = blocks
+            let known: Vec<Known> = self
+                .blocks
                 .iter()
-                .map(|block| {
+                .map(|(block, ops)| {
                     let next = records.len();
                     let record = *records.entry((block.table.as_str(), block.index)).or_insert(next);
                     let entry = &self.atlas.tables[&block.table].entries[block.index];
@@ -850,7 +889,7 @@ impl<'a> Project<'a> {
                     if block.table == "dialogs" {
                         out.extend(texts.get(word(entry, 4)).into_iter().flatten());
                     }
-                    Known { script: script_of(block, entry).map(str::to_owned), ops: to_native(&block.ops), shown: out, record }
+                    Known { script: script_of(block, entry).map(str::to_owned), ops: ops.clone(), shown: out, record }
                 })
                 .collect();
             uw_atlas::pace::mark("the game's code is at hand");
@@ -865,7 +904,11 @@ impl<'a> Project<'a> {
                 }
                 states.entry(word(entry, 1).to_owned()).or_default().extend(registers.reads_first(&self.native, &ops));
             }
-            Reads { registers: std::sync::Arc::new(registers), states }
+            let reads = Reads { registers: std::sync::Arc::new(registers), states };
+            if let Some(place) = &self.kept {
+                place.keep(READS, &reads);
+            }
+            reads
         })
     }
 
@@ -873,9 +916,9 @@ impl<'a> Project<'a> {
     fn native_locals(&self) -> &HashSet<String> {
         self.locals.get_or_init(|| {
             let mut out = HashSet::new();
-            for block in uw_decomp::extract::all(self.atlas) {
-                for arg in block.ops.iter().flat_map(|op| &op.args) {
-                    if let RawArg::Str(text) = arg
+            for (_, ops) in &self.blocks {
+                for arg in ops.iter().flat_map(|op| &op.args) {
+                    if let Arg::Str(text) = arg
                         && let Some(name) = text.strip_prefix(':')
                     {
                         for short in [name.strip_suffix("_no"), name.strip_suffix("_id")].into_iter().flatten() {

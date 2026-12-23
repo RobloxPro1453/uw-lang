@@ -1891,36 +1891,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(parsed)
 }
 
-/// What the tables were made from: every project file's path, size and time, the atlas and this program.
-fn stamp(dir: &Path, atlas: Option<&Path>) -> Option<String> {
-    use std::hash::{Hash, Hasher};
-    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                if entry.file_name() != "target" {
-                    walk(&entry.path(), found)?;
-                }
-            } else {
-                found.push(entry.path());
-            }
-        }
-        Ok(())
-    }
-    let mut files = Vec::new();
-    walk(dir, &mut files).ok()?;
-    files.sort();
-    files.push(atlas?.to_owned());
-    files.push(std::env::current_exe().ok()?);
-    let mut hash = std::hash::DefaultHasher::new();
-    for file in files {
-        let about = std::fs::metadata(&file).ok()?;
-        (file, about.len(), about.modified().ok()?).hash(&mut hash);
-    }
-    Some(format!("{:016x}", hash.finish()))
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
 struct Tables {
     records: BTreeMap<String, Vec<Json>>,
     /// Where each record is written.
@@ -1932,18 +1902,7 @@ struct Tables {
 /// The project's final tables, with its `owner` and `lord` lines applied as the build applies them.
 fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String> {
     use crate::build_project::{load_records_with_owners_names_and_lords, project_atlas, LoadFailure};
-    let atlas_file = atlas.clone().or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from)).or_else(crate::find_atlas);
     let (atlas, schemas) = project_atlas(dir, atlas)?;
-    // Reading a whole module takes far longer than playing it, so the tables of an unchanged project are kept.
-    let kept = dir.join("target").join("uw-play").join("tables.json");
-    let stamp = stamp(dir, atlas_file.as_deref());
-    if let (Some(stamp), Ok(text)) = (&stamp, std::fs::read_to_string(&kept))
-        && let Some((first, rest)) = text.split_once('\n')
-        && first == stamp
-        && let Ok(tables) = serde_json::from_str(rest)
-    {
-        return Ok((atlas, tables));
-    }
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
     let (mut records, owners, _, lords, report) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
@@ -1951,12 +1910,7 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;
-    let tables = Tables { records, places: report.places, vars: report.vars };
-    // only a speed-up: a folder that cannot be written to is no reason to stop
-    if let (Some(stamp), Some(folder), Ok(tables)) = (stamp, kept.parent(), serde_json::to_string(&tables)) {
-        let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&kept, format!("{stamp}\n{tables}")));
-    }
-    Ok((atlas, tables))
+    Ok((atlas, Tables { records, places: report.places, vars: report.vars }))
 }
 
 /// A game that has just begun.
@@ -1995,21 +1949,32 @@ fn cmd_here(args: &[String]) -> ExitCode {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
+    uw_atlas::pace::mark("the tables are final");
     let mut theirs = Theirs { records: robot::Mine::of(&atlas, &records).records, old: BTreeSet::new(), missed: BTreeSet::new() };
     if theirs.records.contains("script_game_start") {
         // what the game's own part of it does wrong, it does without the mod too
-        let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
-        let game = begin(world, vm, true).now.vm.host;
-        if let Some(game) = game {
-            theirs.missed = game.unmodelled.values().chain(game.recorded.values()).flatten().cloned().collect();
-            theirs.old = game.problems.into_iter().map(|p| (p.record, p.message)).collect();
+        let (place, name) = (crate::kept::of_the_game(&args.dir), format!("begun-{}.json", args.seed));
+        if let Some((missed, old)) = place.as_ref().and_then(|place| place.last(&name)) {
+            (theirs.missed, theirs.old) = (missed, old);
+        } else {
+            let (world, vm) = load(atlas.clone(), &robot::game(&atlas), args.seed, false);
+            if let Some(game) = begin(world, vm, true).now.vm.host {
+                theirs.missed = game.unmodelled.values().chain(game.recorded.values()).flatten().cloned().collect();
+                theirs.old = game.problems.into_iter().map(|p| (p.record, p.message)).collect();
+            }
+            if let Some(place) = place {
+                place.keep(&name, &(&theirs.missed, &theirs.old));
+            }
         }
     }
+    uw_atlas::pace::mark("what the game does by itself is known");
     let (mut world, vm) = load(atlas, &records, args.seed, args.strict);
     world.vars = vars;
+    uw_atlas::pace::mark("the world is there");
     println!("Loaded {} in {:.1} s.", args.dir.display(), started.elapsed().as_secs_f64());
     let begun = std::time::Instant::now();
     let mut play = begin_for(Some(theirs), world, vm, false);
+    uw_atlas::pace::mark("the game has begun");
     println!("New game started ({:.1} s). Type help for the commands.", begun.elapsed().as_secs_f64());
 
     let typed = script.is_none() && std::io::stdin().is_terminal();

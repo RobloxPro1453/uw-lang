@@ -318,6 +318,11 @@ impl Atlas {
         self.ref_to_name = pairs.iter().map(|(name, reference)| (reference.clone(), name.clone())).collect();
     }
 
+    /// The game names that are set, in a fixed order.
+    pub fn game_names(&self) -> BTreeMap<&str, &str> {
+        self.name_to_ref.iter().map(|(name, reference)| (name.as_str(), reference.as_str())).collect()
+    }
+
     /// Adds one game name (`elite_crossbowman` -> `trp_elite_crossbowman`) next to the ones
     /// [`Atlas::set_game_names`] installed: a record the mod itself makes is named like a Native
     /// one (T-092).
