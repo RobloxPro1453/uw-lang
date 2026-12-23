@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- **New: screens without counting.** `column`, `row` and `page` (tabs) place the parts. Lists are sorted with `by`, get headings with `under`, and a line when empty with `empty`; two may be seen at once.
+- A part on top of a list, or a list off the screen, is told with its line. New piece: `uw add ledger`.
+- The editor offers and explains the words of quests, talk points, missions and text variables; hover on a word of UW says what it is, with an example, and everything the editor shows is English.
+- Mistakes the game punishes are marked as warnings while you type. A quest, menu, screen or text variable in a file you have not saved is known in your other files.
+- The language server no longer stops when the first word of a file is wrong.
+- `uw play`: resting in a menu lets the hours pass and brings the menu back; `expect item` counts a whole stack; `expect menu` knows your own screens; `talk KingHarlaus` works as you write the name.
+- `uw build` and `uw play` do less repeated work after a change; the built files are the same.
 - **New: the editor knows your mod.** After a dot, in a card and inside `{…}` it offers your own procedures, fields, menus and quests first, from unsaved files too.
 - Go to definition, find references, rename, hover, signature help and symbol search work across files; rename refuses the game's names and what a saved game keeps.
 - The editor shows several mistakes at once, with fixes: did-you-mean, `:=`, a missing `;`, `then` or `end;`, or making the missing procedure, menu or screen. Opening a project is about four times faster.

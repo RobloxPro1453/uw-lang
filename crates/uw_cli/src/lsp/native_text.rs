@@ -143,6 +143,12 @@ impl Opened {
                     native.add_field(uw_core::native::read::Field { slot: spare, ..field });
                 }
             }
+            // a text the save keeps is the name of a troop of its own
+            for decl in file.decls.iter().filter(|decl| decl.kind == "var" && !decl.list && matches!(decl.is.as_str(), "text" | "string")) {
+                let holder = uw_core::native::read::text_holder(&decl.name);
+                things.add("troop", &holder);
+                native.add_record(&format!("trp_{holder}"));
+            }
             for decl in &file.decls {
                 if decl.is_procedure() {
                     let script = things.text_script(&decl.name).unwrap_or(&decl.name).to_owned();
@@ -158,6 +164,20 @@ impl Opened {
                     && let Some(tag) = self.atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
                 {
                     native.add_record(&format!("{tag}_{}", decl.name));
+                }
+            }
+            // a quest, a screen or a card of the project's own kind is more than its name
+            for text in Opened::stands_for(&self.cards, file) {
+                things.add_pascal(&text, &|kind| kind_meant(kind).to_owned());
+                let code = Code::read(&text);
+                for item in code.items.iter().filter(|item| !item.extend) {
+                    let Some(name) = item.name.map(|name| code.word(name)) else { continue };
+                    if item.is_procedure() {
+                        let script = things.text_script(&name).unwrap_or(&name).to_owned();
+                        native.set_script(&script, item.params().map(|var| var.name.clone()).collect());
+                    } else if let Some(tag) = self.schemas.iter().find(|schema| schema.kind == kind_meant(&item.kind)).and_then(|schema| self.atlas.tables.get(&schema.table)?.ref_tag.as_deref()) {
+                        native.add_record(&format!("{tag}_{name}"));
+                    }
                 }
             }
         }
@@ -210,7 +230,10 @@ impl Opened {
             if n > 0 && busy() {
                 return None;
             }
-            let (found, stopped) = self.check(path, &rest);
+            let (mut found, stopped) = self.check(path, &rest);
+            // what is only warned of holds for the text as it is, not for one with lines left out
+            let warned: Vec<Diag> = found.extract_if(.., |diag| diag.severity > 1).collect();
+            out.extend(warned.into_iter().filter(|_| n == 0));
             let code = Code::read(&rest);
             let mut more = false;
             for mut diag in found {
@@ -300,6 +323,18 @@ impl Opened {
         out
     }
 
+    /// What the cards of a file stand for, as far as they can be read. A quest that is not written to its end yet is
+    /// one all the same.
+    fn stands_for(cards: &Cards, file: &super::index::File) -> Vec<String> {
+        let mut cards = cards.clone();
+        cards.forget(&file.path);
+        let mut lay = |text: &str| cards.learn(&file.path, text, &source::taken).and_then(|rest| cards.lay(&file.path, &rest)).map(|(_, made)| made.into_iter().map(|one| one.text).collect::<Vec<_>>());
+        lay(&file.text).unwrap_or_else(|_| {
+            let quests = file.decls.iter().filter(|decl| decl.kind == "quest" && !decl.game);
+            quests.filter_map(|decl| lay(&format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)).ok()).flatten().collect()
+        })
+    }
+
     /// What the compiler finds, and whether it could not read on past that.
     fn check(&self, path: &Path, text: &str) -> (Vec<Diag>, bool) {
         // the plain text keeps every statement on its line
@@ -378,6 +413,16 @@ impl Opened {
         let mut pieces = talk::pieces(&plain, &talks);
         let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));
         moments::Moments::open(&self.folder).number(&mut nameless.collect::<Vec<_>>());
+        let place = |piece: &talk::Piece, said: &str| {
+            let line = piece.start;
+            match laid.iter().find(|(lines, _)| lines.contains(&line)) {
+                Some((_, used)) => diag(text, *used, &format!("line 1: {}", extended.said(format!("{here}{}", piece.at_line(said))))),
+                None => {
+                    let said = extended.said(format!("{here}{}", piece.at_line(said)));
+                    diag(text, 1, said.strip_prefix(&here).unwrap_or(&said))
+                }
+            }
+        };
         for piece in pieces {
             let piece = match piece {
                 Ok(piece) => piece,
@@ -394,15 +439,11 @@ impl Opened {
             }
             match self.schemas.iter().find(|schema| schema.kind == kind) {
                 Some(schema) => {
-                    if let Err(error) = project.check(schema, &uw_decomp::project::bare(&piece, schema)) {
-                        let line = piece.start;
-                        match laid.iter().find(|(lines, _)| lines.contains(&line)) {
-                            Some((_, used)) => out.push(diag(text, *used, &format!("line 1: {}", extended.said(format!("{here}{}", piece.at_line(&error)))))),
-                            None => {
-                                let error = extended.said(format!("{here}{}", piece.at_line(&error)));
-                                out.push(diag(text, 1, error.strip_prefix(&here).unwrap_or(&error)));
-                            }
-                        }
+                    let checked = project.check(schema, &uw_decomp::project::bare(&piece, schema));
+                    let warned = project.take_warnings();
+                    match checked {
+                        Err(error) => out.push(place(&piece, &error)),
+                        Ok(()) => out.extend(warned.iter().map(|warning| Diag { severity: 2, ..place(&piece, warning) })),
                     }
                 }
                 None => {
@@ -417,9 +458,11 @@ impl Opened {
                 let lines = piece.start..piece.start + piece.text.lines().count();
                 let kind = piece.text.split_whitespace().next().unwrap_or("");
                 let Some(schema) = self.schemas.iter().find(|schema| schema.kind == kind).filter(|_| extended.stands_in(file, lines, path)) else { continue };
-                if let Err(error) = project.check(schema, &uw_decomp::project::bare(&piece, schema)) {
-                    let error = extended.said(format!("{}: {}", file.display(), piece.at_line(&error)));
-                    out.extend(error.strip_prefix(&here).map(|error| diag(text, 1, error)));
+                let checked = project.check(schema, &uw_decomp::project::bare(&piece, schema));
+                let warned = project.take_warnings().into_iter().map(|warning| (2, warning));
+                for (severity, said) in checked.err().map(|error| (1, error)).into_iter().chain(warned) {
+                    let said = extended.said(format!("{}: {}", file.display(), piece.at_line(&said)));
+                    out.extend(said.strip_prefix(&here).map(|said| Diag { severity, ..diag(text, 1, said) }));
                 }
             }
         }

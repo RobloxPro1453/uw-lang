@@ -271,6 +271,60 @@ end;
 `number`, `checkbox` ve `choice` adını verdiğin değişkeni değiştirir; `choice`ta ilk seçenek 0'dır. `edit Player.name;`
 oyuncuya bir ad yazdırır.
 
+Neyin nerede duracağını saymana gerek yok:
+
+```uw
+screen Atlas;
+begin
+  label 'Calradia' size 2;
+
+  page 'Towns'
+  begin
+    list place in towns by place.prosperity do
+    begin
+      label '{place.name}' at 0 under 'Town';
+      label '{place.prosperity}' at 400 under 'Wealth';
+    end;
+  end;
+
+  page 'Me'
+  begin
+    column width 300
+    begin
+      label 'Purse';
+      label '{Player.gold} denars';
+    end;
+    column
+    begin
+      label 'Towns with nobody in them';
+      list place in towns where place.lord < 0 empty 'There are none.' do
+      begin
+        label '{place.name}';
+      end;
+    end;
+  end;
+
+  row
+  begin
+    button 'Rest' do
+      close;
+    button 'Done' do
+      close;
+  end;
+end;
+```
+
+- `column begin … end;`: art arda gelen sütunlar yan yana durur, eni paylaşır. `width 300` birine kendi enini verir,
+  `left` parçalarını sol kenarından başlatır.
+- `row begin … end;`: tek tek parçalar yan yana.
+- `page 'Ad' begin … end;`: art arda gelen sayfaların sekmeleri olur. İlk açılan birincisidir; seçilen sayfa, ekran açık
+  kaldıkça seçili kalır.
+- Sütunda ve sayfada `list` üstündekinin altına yerleşir; boyu 300'dür, `size (400, 200)` ile değişir.
+- `by place.prosperity` en yükseği başa koyar, `by 0 - place.prosperity` en düşüğü. `under 'Town'` satırların o parçasının
+  üstündeki başlıktır; `empty 'There are none.'` hiç satır yokken görünür.
+
+Aynı anda en çok iki liste görünebilir. Ekrandan taşan ya da listenin üstüne binen parça, satırıyla söylenir.
+
 ## Yeni şeyler
 
 ```uw

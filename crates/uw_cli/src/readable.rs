@@ -530,6 +530,7 @@ impl<'a> Project<'a> {
         let mut files = Vec::new();
         uw_files(dir, &mut files).map_err(|e| vec![e])?;
         let sources = uw_decomp::project::source::Sources::open(dir, &files);
+        uw_atlas::pace::mark("the project's files are plain text");
         let (project, errors) = Project::of(dir, atlas, schemas, &files, &sources).map_err(|e| vec![e])?;
         if errors.is_empty() { Ok(project) } else { Err(errors) }
     }
@@ -537,6 +538,7 @@ impl<'a> Project<'a> {
     /// The same from files that were read already, and what is wrong in them: an editor goes on with what can be read.
     pub fn of(dir: &Path, atlas: &'a Atlas, schemas: &[Schema], files: &[std::path::PathBuf], sources: &uw_decomp::project::source::Sources) -> Result<(Project<'a>, Vec<String>), String> {
         let mut project = Project::new(atlas, schemas)?;
+        uw_atlas::pace::mark("Native's code is known");
         project.loose = uw_decomp::project::source::is_pascal(dir);
         for line in std::fs::read_to_string(dir.join(SUMS)).unwrap_or_default().lines() {
             let mut words = line.split(' ');
@@ -608,6 +610,7 @@ impl<'a> Project<'a> {
         }
         let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
         project.native.be_strict(blocks.iter().map(Vec::as_slice));
+        uw_atlas::pace::mark("what the project adds is known");
         // whatever else is wrong, a field that was told is known: the mistake shows once
         match crate::fields::give(dir, &mut project.native, sources, files) {
             Ok(fields) => project.fields = fields,
@@ -819,6 +822,7 @@ impl<'a> Project<'a> {
 
     fn reads(&self) -> &Reads {
         self.reads.get_or_init(|| {
+            uw_atlas::pace::mark("until a record of the game's was changed");
             let mut texts: HashMap<&str, HashSet<Reg>> = HashMap::new();
             let lines = self.atlas.tables.get("dialogs").map(|table| table.entries.as_slice()).unwrap_or(&[]);
             let word = |entry: &'a Entry, n: usize| at_path(&entry.value, &[n]).and_then(Json::as_str).unwrap_or("");
@@ -841,7 +845,9 @@ impl<'a> Project<'a> {
                     Known { script: script_of(block, entry).map(str::to_owned), ops: to_native(&block.ops), shown: out, record }
                 })
                 .collect();
+            uw_atlas::pace::mark("the game's code is at hand");
             let registers = Registers::new(&self.native, &known);
+            uw_atlas::pace::mark("what the game's code reads is known");
             let mut states: HashMap<String, HashSet<Reg>> = HashMap::new();
             for entry in lines {
                 let cond = at_path(&entry.value, &[2]).and_then(uw_decomp::parse_ops).unwrap_or_default();

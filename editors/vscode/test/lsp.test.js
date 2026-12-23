@@ -21,9 +21,9 @@ async function check(name, fn) {
 }
 
 (async () => {
-  await check('uw yoksa mesaj Türkçe ve İngilizce kısa bir bildirimdir', () => {
+  await check('uw yoksa mesaj kısa ve İngilizcedir', () => {
     const message = ext.missingUwMessage('uw');
-    assert.ok(message.includes("uw bulunamadı"), message);
+    assert.ok(message.includes("uw not found"), message);
     assert.ok(message.includes('uw not found'), message);
     assert.ok(message.includes('uw.path'), message);
   });

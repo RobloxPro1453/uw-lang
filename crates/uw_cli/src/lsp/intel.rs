@@ -94,7 +94,7 @@ pub(super) fn keyword_candidates(fragment: &str) -> Vec<Candidate> {
             Candidate {
                 label: keyword.name.clone(),
                 kind: if is_type { 25 } else { 14 }, // TypeParameter / Keyword
-                detail: if is_type { "UW temel tür".to_owned() } else { "UW anahtar kelime".to_owned() },
+                detail: if is_type { "a kind of UW's own".to_owned() } else { "a word of UW".to_owned() },
                 insert_text: None,
                 documentation: Some(docs::keyword_markdown(keyword)),
                 sort_text: Some(format!("2_{}", keyword.name)),

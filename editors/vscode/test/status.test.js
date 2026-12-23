@@ -55,50 +55,50 @@ function fakeVscode() {
   await check('başlangıç metni UW, ipucu dil sunucusu/derleme/tıklama satırlarını taşır', () => {
     const view = ext.renderStatus({});
     assert.strictEqual(view.text, 'UW');
-    assert.ok(view.tooltip.includes('UW dil sunucusu: kapalı'), view.tooltip);
-    assert.ok(view.tooltip.includes('Derleme: hazır'), view.tooltip);
-    assert.ok(view.tooltip.includes('Tıkla: projeyi denetle'), view.tooltip);
+    assert.ok(view.tooltip.includes('UW language server: off'), view.tooltip);
+    assert.ok(view.tooltip.includes('Build: ready'), view.tooltip);
+    assert.ok(view.tooltip.includes('Click to check the project'), view.tooltip);
   });
 
-  await check('uw bulunamadı: durum çubuğu uyarı simgesi ve çözüm ipucu gösterir', () => {
+  await check('uw not found: durum çubuğu uyarı simgesi ve çözüm ipucu gösterir', () => {
     const view = ext.renderStatus({ missingTool: true, command: 'uw' });
-    assert.strictEqual(view.text, '$(warning) UW: uw bulunamadı');
+    assert.strictEqual(view.text, '$(warning) UW: uw not found');
     assert.ok(view.tooltip.includes('target/debug/uw'), view.tooltip);
     assert.ok(view.tooltip.includes('uw.path'), view.tooltip);
-    assert.ok(view.tooltip.includes('UW dil sunucusu: uw bulunamadı'), view.tooltip);
+    assert.ok(view.tooltip.includes('UW language server: uw not found'), view.tooltip);
   });
 
-  await check('derleme durumu: derleniyor… / derlendi / derleme başarısız', () => {
-    assert.strictEqual(ext.renderStatus({ build: 'running' }).text, '$(sync~spin) UW: derleniyor…');
-    assert.strictEqual(ext.renderStatus({ build: 'ok' }).text, '$(check) UW: derlendi');
-    assert.strictEqual(ext.renderStatus({ build: 'failed' }).text, '$(error) UW: derleme başarısız');
-    assert.ok(ext.renderStatus({ build: 'ok' }).tooltip.includes('Derleme: derlendi'));
-    assert.ok(ext.renderStatus({ build: 'running' }).tooltip.includes('Derleme: derleniyor…'));
-    assert.ok(ext.renderStatus({ build: 'failed' }).tooltip.includes('Derleme: başarısız'));
+  await check('derleme durumu: building… / built / build failed', () => {
+    assert.strictEqual(ext.renderStatus({ build: 'running' }).text, '$(sync~spin) UW: building…');
+    assert.strictEqual(ext.renderStatus({ build: 'ok' }).text, '$(check) UW: built');
+    assert.strictEqual(ext.renderStatus({ build: 'failed' }).text, '$(error) UW: build failed');
+    assert.ok(ext.renderStatus({ build: 'ok' }).tooltip.includes('Build: built'));
+    assert.ok(ext.renderStatus({ build: 'running' }).tooltip.includes('Build: building…'));
+    assert.ok(ext.renderStatus({ build: 'failed' }).tooltip.includes('Build: failed'));
   });
 
   await check('hata sayısı ve uyarılar derleme durumuyla birlikte gösterilir', () => {
-    assert.strictEqual(ext.renderStatus({ errors: 0 }).text, '$(check) UW: 0 hata');
-    assert.strictEqual(ext.renderStatus({ errors: 3 }).text, '$(error) UW: 3 hata');
-    assert.strictEqual(ext.renderStatus({ errors: 2, warnings: 1 }).text, '$(error) UW: 2 hata, 1 uyarı');
+    assert.strictEqual(ext.renderStatus({ errors: 0 }).text, '$(check) UW: 0 errors');
+    assert.strictEqual(ext.renderStatus({ errors: 3 }).text, '$(error) UW: 3 errors');
+    assert.strictEqual(ext.renderStatus({ errors: 2, warnings: 1 }).text, '$(error) UW: 2 errors, 1 warnings');
     assert.strictEqual(
       ext.renderStatus({ build: 'ok', errors: 2, warnings: 1 }).text,
-      '$(check) UW: derlendi · 2 hata, 1 uyarı',
+      '$(check) UW: built · 2 errors, 1 warnings',
     );
     assert.strictEqual(
       ext.renderStatus({ build: 'failed', errors: 1, warnings: 0 }).text,
-      '$(error) UW: derleme başarısız · 1 hata',
+      '$(error) UW: build failed · 1 errors',
     );
-    assert.strictEqual(ext.renderStatus({ errors: 0, warnings: 2 }).text, '$(check) UW: 0 hata, 2 uyarı');
-    assert.ok(ext.renderStatus({ errors: 1, warnings: 0 }).tooltip.includes('Sorunlar: 1 hata, 0 uyarı'));
+    assert.strictEqual(ext.renderStatus({ errors: 0, warnings: 2 }).text, '$(check) UW: 0 errors, 2 warnings');
+    assert.ok(ext.renderStatus({ errors: 1, warnings: 0 }).tooltip.includes('Problems: 1 errors, 0 warnings'));
   });
 
   await check('denetim sürerken dönüş simgesi görünür', () => {
-    assert.strictEqual(ext.renderStatus({ check: 'running' }).text, '$(sync~spin) UW: denetleniyor…');
-    assert.ok(ext.renderStatus({ check: 'running' }).tooltip.includes('Denetim: sürüyor…'));
+    assert.strictEqual(ext.renderStatus({ check: 'running' }).text, '$(sync~spin) UW: checking…');
+    assert.ok(ext.renderStatus({ check: 'running' }).tooltip.includes('Check: running…'));
   });
 
-  await check('createStatusBar: solda 100 öncelikli öğe, tıklayınca UW: Projeyi denetle, dispose edilir', () => {
+  await check('createStatusBar: solda 100 öncelikli öğe, tıklayınca UW: Check the project, dispose edilir', () => {
     const env = fakeVscode();
     const status = ext.createStatusBar(env.vscode, env.context);
     assert.strictEqual(env.items.length, 1);
@@ -108,26 +108,26 @@ function fakeVscode() {
     assert.strictEqual(item.name, 'UW');
     assert.strictEqual(item.command, 'uw.checkProject');
     assert.strictEqual(item.text, 'UW');
-    assert.ok(item.tooltip.includes('Derleme: hazır'));
+    assert.ok(item.tooltip.includes('Build: ready'));
     assert.strictEqual(item.shown, 1, 'status item shown once');
     assert.ok(env.context.subscriptions.includes(item), 'status item disposed with the extension');
     assert.strictEqual(typeof item.dispose, 'function');
 
     status.setBuild('running');
-    assert.strictEqual(item.text, '$(sync~spin) UW: derleniyor…');
+    assert.strictEqual(item.text, '$(sync~spin) UW: building…');
     status.setBuild('ok');
     status.setCounts(2, 1);
-    assert.strictEqual(item.text, '$(check) UW: derlendi · 2 hata, 1 uyarı');
+    assert.strictEqual(item.text, '$(check) UW: built · 2 errors, 1 warnings');
     status.setBuild('failed');
-    assert.strictEqual(item.text, '$(error) UW: derleme başarısız · 2 hata, 1 uyarı');
+    assert.strictEqual(item.text, '$(error) UW: build failed · 2 errors, 1 warnings');
     status.setCheck('running');
     status.setCheck('idle');
     status.setLsp('running');
-    assert.ok(item.tooltip.includes('UW dil sunucusu: çalışıyor'));
+    assert.ok(item.tooltip.includes('UW language server: running'));
     status.setCommand('C:/tools/uw.exe');
-    assert.ok(item.tooltip.includes('Komut: C:/tools/uw.exe'));
+    assert.ok(item.tooltip.includes('Command: C:/tools/uw.exe'));
     status.setMissingTool(true, 'uw');
-    assert.strictEqual(item.text, '$(warning) UW: uw bulunamadı');
+    assert.strictEqual(item.text, '$(warning) UW: uw not found');
     assert.strictEqual(status.state.lsp, 'missing');
     status.setMissingTool(false, 'uw');
     assert.strictEqual(status.state.lsp, 'off');
@@ -135,7 +135,7 @@ function fakeVscode() {
     status.setMissingTool(false);
     assert.strictEqual(status.state.command, 'uw', 'empty command keeps the last one');
     status.update({ build: 'ok', errors: 0, warnings: 0 });
-    assert.strictEqual(item.text, '$(check) UW: derlendi · 0 hata');
+    assert.strictEqual(item.text, '$(check) UW: built · 0 errors');
   });
 
   await check('createStatusBar: VS Code API yoksa sessizce çalışır', () => {
@@ -143,7 +143,7 @@ function fakeVscode() {
     assert.strictEqual(status.item, null);
     status.setBuild('ok');
     status.setCounts(1, 0);
-    assert.strictEqual(status.text(), '$(check) UW: derlendi · 1 hata');
+    assert.strictEqual(status.text(), '$(check) UW: built · 1 errors');
     assert.strictEqual(status.state.errors, 1);
   });
 

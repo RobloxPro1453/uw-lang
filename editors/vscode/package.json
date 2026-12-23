@@ -24,23 +24,23 @@
     "commands": [
       {
         "command": "uw.checkProject",
-        "title": "UW: Projeyi denetle"
+        "title": "UW: Check the project"
       },
       {
         "command": "uw.fixImports",
-        "title": "UW: İçe aktarmaları düzelt"
+        "title": "UW: Fix imports"
       },
       {
         "command": "uw.build",
-        "title": "UW: Derle"
+        "title": "UW: Build"
       },
       {
         "command": "uw.log",
-        "title": "UW: Oyun günlüğü"
+        "title": "UW: Game log"
       },
       {
         "command": "uw.report",
-        "title": "UW: Rapor"
+        "title": "UW: Report"
       }
     ],
     "configuration": {
@@ -49,12 +49,12 @@
         "uw.path": {
           "type": "string",
           "default": "uw",
-          "description": "TR: `uw` komutunun yolu; `uw lsp` dil sunucusu, durum çubuğu ve komut paleti bunu kullanır. PATH'teyse `uw` bırakın; PATH'te yoksa çalışma alanında `target/debug/uw(.exe)` (sonra `target/release/uw(.exe)`) aranır ve hiçbiri yoksa uyarı gösterilir. Başka yerdeyse tam yolu yazın (ör. %USERPROFILE%\\.cargo\\bin\\uw.exe). EN: Path to the `uw` command used by `uw lsp`, the status bar and the palette commands. Leave `uw` when it is on PATH; otherwise the workspace's `target/debug/uw(.exe)` and `target/release/uw(.exe)` are tried, and a warning is shown when nothing is found. Give the full path when it lives elsewhere."
+          "description": "Path to the `uw` command used by `uw lsp`, the status bar and the palette commands. Leave `uw` when it is on PATH; otherwise the workspace's `target/debug/uw(.exe)` and `target/release/uw(.exe)` are tried, and a warning is shown when nothing is found. Give the full path when it lives elsewhere."
         },
         "uw.lsp.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "TR: `uw lsp` dil sunucusunu stdio üzerinden başlat: tanılar, tamamlama, hover, imza yardımı, tanıma git, anahat, referanslar, yeniden adlandırma, kod eylemleri, çalışma alanı sembolleri ve semantic tokens. Kapalıysa ya da `uw` bulunamazsa renklendirme, snippet'ler ve yedek tek seferlik CLI yardımcıları çalışmaya devam eder. EN: Start the `uw lsp` language server over stdio: diagnostics, completion, hover, signature help, go-to-definition, outline, references, rename, code actions, workspace symbols and semantic tokens. When off or when `uw` cannot be found, highlighting, snippets and the fallback one-shot CLI helpers keep working."
+          "description": "Start the `uw lsp` language server over stdio: diagnostics, completion, hover, signature help, go-to-definition, outline, references, rename, code actions, workspace symbols and semantic tokens. When off or when `uw` cannot be found, highlighting, snippets and the fallback one-shot CLI helpers keep working."
         }
       }
     },

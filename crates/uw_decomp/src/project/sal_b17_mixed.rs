@@ -201,6 +201,7 @@ pub fn load_mixed_warning(
         BaseMode::NativeExport => {
             let super::load::Loaded { records, owners, names, lords, removed, copies, places, warnings } =
                 super::load::load_warning(atlas, schemas, dir, parse, warned)?;
+            uw_atlas::pace::mark("the tables are in order");
             let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), copies, places, warnings, ..Default::default() };
             for schema in schemas {
                 let count = records.get(&schema.table).map_or(0, Vec::len);

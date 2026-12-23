@@ -111,12 +111,12 @@ pub struct StdModule {
 }
 
 impl StdModule {
-    /// One-line hint for completion (`Standart kütüphane — min, max, ...`).
+    /// One-line hint for completion (`Standard library — min, max, ...`).
     pub fn detail(&self) -> String {
         if self.items.is_empty() {
-            "Standart kütüphane".to_owned()
+            "Standard library".to_owned()
         } else {
-            format!("Standart kütüphane — {}", self.items.join(", "))
+            format!("Standard library — {}", self.items.join(", "))
         }
     }
 }
@@ -405,7 +405,6 @@ pub struct CoreWord {
     pub kit: bool,
     pub note: String,
     pub long: String,
-    pub traps: Vec<String>,
     pub outputs: Vec<Value>,
     pub channels: Vec<String>,
     pub label: String,
@@ -483,7 +482,6 @@ fn parse_core_value(value: &Value) -> Option<CoreWord> {
         kit: value_bool(value, "kit"),
         note,
         long,
-        traps: value_strs(value, "traps"),
         outputs: value
             .get("outputs")
             .and_then(Value::as_array)
@@ -633,7 +631,6 @@ mod tests {
         assert_eq!(words[0].head, "agent.health");
         assert_eq!(words[0].completion_kind, 5);
         assert_eq!(words[0].detail, "reads health");
-        assert_eq!(words[0].traps, ["tuzak-1 #2: trap"]);
         assert_eq!(words[1].head, "math.clamp");
         assert_eq!(words[1].completion_kind, 3);
         assert_eq!(words[1].positions, ["call"]);

@@ -34,6 +34,9 @@ pub struct Trap {
     /// the only triggers of the other tables they work in
     #[serde(default)]
     pub only_on: Vec<f64>,
+    /// the one thing of the game it is about
+    #[serde(default)]
+    pub thing: Option<String>,
     pub what: String,
     pub instead: String,
 }
@@ -135,7 +138,7 @@ pub fn look(native: &Native, ops: &[Op], stands: &Stands) -> Vec<Found> {
             "store_div" | "val_div" | "store_mod" | "val_mod" if number(args.last()) == Some(0) => add("divide-by-zero", at, ""),
             "call_script" if depth == 0 && !may_stop && stands.script == Some(named(args.first()).as_str()) => add("calls-itself", at, &bare(&named(args.first()))),
             "jump_to_menu" if depth == 0 && !may_stop && stands.opens == Some(named(args.first()).as_str()) => add("menu-opens-itself", at, ""),
-            "add_gold_to_party" if named(args.get(1)) == "p_main_party" => add("gold-to-player-party", at, ""),
+            "add_gold_to_party" if TRAPS.iter().any(|trap| trap.id == "gold-to-player-party" && trap.thing.as_deref() == Some(named(args.get(1)).as_str())) => add("gold-to-player-party", at, ""),
             "troop_is_wounded" => {
                 let troop = named(args.first());
                 let hero = native.atlas().constants.iter().find(|constant| constant.name == "tf_hero").and_then(|constant| constant.value.as_i64());

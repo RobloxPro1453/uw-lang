@@ -1,0 +1,84 @@
+// A ledger of Calradia: its towns, the richest first, and its kingdoms, each on a page of its own.
+
+record Town;
+  noted: boolean;                         // you want to keep an eye on it
+end;
+
+record Faction;
+  townsHeld: integer;
+end;
+
+var
+  notedTowns: integer;
+
+extend menu Camp;
+begin
+  option OpenLedger 'Open the ledger of Calradia.' do
+    CalradiaLedger.start;
+end;
+
+screen CalradiaLedger;
+begin
+  on open do
+    CountTowns;
+
+  label 'The ledger of Calradia' size 2;
+
+  page 'Towns'
+  begin
+    list town in towns by town.prosperity size (900, 380) do
+    begin
+      label '{town.name}' at 0 under 'Town';
+      label '{town.faction.name}' at 250 under 'Held by';
+      label '{town.prosperity}' at 550 under 'Wealth';
+      link 'Note it' at 720 when not town.noted do
+      begin
+        town.noted := true;
+        CountTowns;
+      end;
+      link 'Forget it' at 720 color red when town.noted do
+      begin
+        town.noted := false;
+        CountTowns;
+      end;
+    end;
+  end;
+
+  page 'Kingdoms'
+  begin
+    column width 560 left
+    begin
+      label 'Who holds the most';
+      list realm in npcKingdoms by realm.townsHeld do
+      begin
+        label '{realm.name}' at 0 under 'Kingdom';
+        label '{realm.townsHeld}' at 400 under 'Towns';
+      end;
+    end;
+    column
+    begin
+      label 'Towns you have noted';
+      list town in towns when town.noted empty 'None yet.' do
+      begin
+        label '{town.name}';
+      end;
+    end;
+  end;
+
+  button 'Done' at (850, 40) do
+    close;
+  label 'Noted: {notedTowns}' at (120, 50);
+end;
+
+procedure CountTowns;
+begin
+  notedTowns := 0;
+  for realm in npcKingdoms do
+    realm.townsHeld := 0;
+  for town in towns do
+  begin
+    inc(town.faction.townsHeld);
+    if town.noted then
+      inc(notedTowns);
+  end;
+end;

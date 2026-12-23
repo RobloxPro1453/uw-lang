@@ -10,7 +10,8 @@
 //! Assumptions about the engine (the kit does not settle them):
 //! - a simple trigger first fires one interval after the start; a trigger with interval 0 (every frame in the
 //!   game) fires once per hour here;
-//! - after a menu option that opens nothing, the same menu is shown again without running its opening block;
+//! - after a menu option that opens nothing, the same menu is shown again without running its opening block; when
+//!   the option rests, the hours pass before that, unless something opens meanwhile;
 //! - `start_map_conversation` begins in `event_triggered` from a trigger (module_dialogs.py) and in `start` from a menu.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,7 +51,8 @@ test     expect <thing> <op> <value>   (= != < > <= >=)
          expect text \"...\", expect no text \"...\", expect option \"...\", expect menu = <name>
          things: gold, gold of X, $global, reg0, hours, day, relation A and B, troops X, item X,
          size of <party>, skill <name> of X, slot <n> of X, problems,
-         quest X (0 not taken, 1 active, 2 succeeded, 3 failed)
+         quest X (0 not taken, 1 active, 2 succeeded, 3 failed);
+         item X counts all of them you carry; menu can be a screen of the mod too
          in a scene: health of player (percent), hitpoints of X, speed of X, team of X, enemies, allies, kills,
          agents of <troop>, seconds; X is player, enemy, ally, a troop or an agent's number
          a line that begins with # is a note
@@ -649,7 +651,9 @@ impl World {
         let typed = typed.trim().trim_matches('"');
         let word = plain(typed);
         let in_tables = |id: &str| tables.iter().any(|t| self.names.get(*t).is_some_and(|list| list.iter().any(|n| n == id)));
-        for name in [typed, word.as_str()] {
+        // `KingHarlaus`, as the modder's own text has it, is `king_harlaus`
+        let own = uw_core::pascal::snake(typed);
+        for name in [typed, word.as_str(), own.as_str()] {
             if let Some(reference) = self.atlas.reference_for(name)
                 && in_tables(reference)
             {
@@ -1020,7 +1024,7 @@ impl Play {
                 self.listen();
                 self.run(&format!("{} option {}", menu.name, option.name), &option.consequence);
                 if !self.follow(Some(id), false, 0) {
-                    self.show_menu();
+                    self.rest_in(id);
                 }
                 self.rest();
                 Ok(())
@@ -1189,6 +1193,19 @@ impl Play {
             self.say(format!("(resting for {hours} hours)"));
             self.wait(hours);
         }
+    }
+
+    /// An option of menu `id` opened nothing: the hours it asked to rest pass, then the menu is there again.
+    fn rest_in(&mut self, id: usize) {
+        if self.now.rest > 0 {
+            self.now.screen = Screen::Map;
+            self.rest();
+            if self.stopped.is_some() || !matches!(self.now.screen, Screen::Map) {
+                return;
+            }
+            self.now.screen = Screen::Menu { id, options: Vec::new() };
+        }
+        self.show_menu();
     }
 
     fn wait(&mut self, hours: i64) {
@@ -1360,7 +1377,8 @@ impl Play {
             }
             ("item", name) if !name.is_empty() => {
                 let id = world.find(name, &["items"])?.1;
-                return Ok(vm.troop_state(0).inventory.values().filter(|slot| slot.item == id).count() as i64);
+                // what a record gives its troop has no number of its own: it is one
+                return Ok(vm.troop_state(0).inventory.values().filter(|slot| slot.item == id).map(|slot| slot.amount.max(1)).sum());
             }
             ("size", name) if !name.is_empty() => {
                 let id = world.find(name, &["parties"])?.1;
@@ -1521,6 +1539,17 @@ impl Play {
         let (thing, right) = (words[..at].join(" "), words[at + 1..].join(" "));
         if matches!(self.now.screen, Screen::Scene { .. }) && Play::asks_fight(words[0]) && self.var(words[0]).is_none() {
             self.enter()?;
+        }
+        if thing == "menu" && matches!(words[at], "=" | "==" | "is" | "!=") && right != "none" && self.world.find(&right, &["menus"]).is_err() {
+            // a screen of the mod's own is asked for like a menu
+            if let Ok((_, wanted)) = self.world.find(&right, &["presentations"]) {
+                let open = self.now.vm.current_presentation.filter(|_| matches!(self.now.screen, Screen::Drawn { .. }));
+                if (open == Some(wanted)) == (words[at] != "!=") {
+                    return Ok(());
+                }
+                let there = open.map_or_else(|| "it is not open".to_owned(), |id| format!("the screen {} is open", self.world.name_at("presentations", id)));
+                return Err(format!("expected {rest}, but {there}"));
+            }
         }
         let left = self.value(&thing)?;
         let value = match thing.as_str() {
@@ -2041,13 +2070,13 @@ pub(super) mod tests {
                 op("change_screen_return", 2040, false), op("change_screen_mission", 2048, false), op("set_jump_mission", 1911, false),
                 op("assign", 2133, false), op("store_add", 2120, false), op("start_quest", 1280, false),
                 op("all_enemies_defeated", 1003, true), op("str_store_troop_name", 2322, false), op("start_map_conversation", 1025, false),
-                op("strange_operation", 9999, false), op("strange_condition", 9998, true), op("store_div", 2123, false),
+                op("troop_add_items", 1535, false), op("strange_operation", 9999, false), op("strange_condition", 9998, true), op("store_div", 2123, false),
                 op("store_script_param", 23, false), op("rest_for_hours", 1030, false), op("troop_equip_items", 1726, false),
             ],
             "tables": {
                 "troops": table(Some("trp")), "menus": table(Some("mnu")), "scripts": table(Some("script")), "strings": table(Some("str")),
                 "quests": table(Some("qst")), "dialogs": table(None), "simple_triggers": table(None), "triggers": table(None),
-                "mission_templates": table(Some("mt")), "factions": table(Some("fac")), "parties": table(Some("p")),
+                "items": table(Some("itm")), "mission_templates": table(Some("mt")), "factions": table(Some("fac")), "parties": table(Some("p")),
             },
         });
         let atlas = Atlas::from_str(&atlas.to_string()).unwrap();
@@ -2062,6 +2091,7 @@ pub(super) mod tests {
                 ["main_party", "Main Party", 0, 0, 0, "fac_ours", 0, 0, 0, [1, 2], [["trp_player", 1, 0]]],
                 ["hut", "The Hut", 0, 0, 0, "fac_ours", 0, 0, 0, [3, 4.5], [["trp_lender", 1, 0]]],
             ],
+            "items": [["bread", "Bread", [], 0, 0, 10, 0, 0]],
             "strings": [["welcome", "Welcome, {playername}!"]],
             "quests": [["pay_back", "Pay {s1} back", 0, ""]],
             "scripts": [
@@ -2146,6 +2176,34 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn an_option_that_rests_lets_the_hours_pass_and_the_menu_comes_back() {
+        let (atlas, mut records) = module();
+        let options = records.get_mut("menus").unwrap()[0][5].as_array_mut().unwrap();
+        options.push(json!(["doze", [], "Doze", [[1030, 30, 5, 0]]]));
+        // somebody comes to talk after a day
+        records.get_mut("simple_triggers").unwrap().push(json!([40.0, [[1025, "trp_lender"]]]));
+        records.get_mut("dialogs").unwrap().push(json!([1, "event_triggered", [], "Wake up!", "ask", []]));
+        let (world, vm) = load(atlas, &records, 1, false);
+        let mut play = Play::new(world, vm);
+        play.quiet = true;
+        all(&mut play, &["menu hut", "pick doze", "expect hours = 30", "expect $days = 1", "expect menu = hut", "expect text \"Doze\""]);
+        // what opens meanwhile stays open, and the clock stops there
+        all(&mut play, &["pick doze", "expect hours = 40", "expect menu = none", "expect text \"Wake up!\"", "expect text \"stopped after 10 of 30 hours\""]);
+    }
+
+    #[test]
+    fn a_stack_counts_and_names_are_understood_as_the_mod_writes_them() {
+        let mut play = game(false);
+        all(&mut play, &["expect item Bread = 0", "do troop_add_items player bread 5", "expect item Bread = 5"]);
+        play.world = {
+            let (mut atlas, records) = module();
+            atlas.set_game_names(&[("king_of_huts".to_owned(), "trp_lender".to_owned())]);
+            Rc::new(load(atlas, &records, 1, false).0)
+        };
+        all(&mut play, &["talk KingOfHuts", "expect text \"Coins, sir?\""]);
+    }
+
+    #[test]
     fn a_conversation_runs_the_chosen_answer() {
         let mut play = game(false);
         all(&mut play, &["talk lender", "bye"]);
@@ -2175,9 +2233,10 @@ pub(super) mod tests {
         let (world, vm) = load(atlas, &records, 1, false);
         let theirs = Theirs { records: BTreeSet::from(["prsnt_bank_book".to_owned()]), old: BTreeSet::new(), missed: BTreeSet::new() };
         let mut play = begin_for(Some(theirs), world, vm, true);
-        all(&mut play, &["menu hut", "pick book", "expect text \"== BankBook ==\"", "pick pay", "expect gold = 105", "expect text \"Coins: 105\"", "put 3 40", "expect $chosen = 40"]);
+        all(&mut play, &["menu hut", "pick book", "expect text \"== BankBook ==\"", "expect menu = BankBook", "expect menu = bank_book", "pick pay", "expect gold = 105", "expect text \"Coins: 105\"", "put 3 40", "expect $chosen = 40"]);
         assert!(play.command("put 3 60").unwrap_err().contains("from 0 to 50"));
-        all(&mut play, &["pick shut", "expect menu = hut", "pick book", "wait 2 seconds", "leave", "expect menu = hut"]);
+        assert!(play.command("expect menu != BankBook").is_err());
+        all(&mut play, &["pick shut", "expect menu = hut", "expect menu != BankBook", "pick book", "wait 2 seconds", "leave", "expect menu = hut"]);
     }
 
     #[test]
