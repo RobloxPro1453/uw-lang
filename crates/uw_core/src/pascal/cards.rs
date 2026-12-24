@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use super::front::{Front, Knows, Said, Laid, Reading, Wrong};
 use super::token::{camel, next, snake, text_end, Error, Token};
 
 #[derive(Debug, Clone)]
@@ -23,9 +24,12 @@ pub(super) struct Kind {
 /// The kinds of card a project has made.
 #[derive(Debug, Clone, Default)]
 pub struct Cards {
+    /// by name; when several files tell one, the first by path counts
     pub(super) kinds: BTreeMap<String, Kind>,
+    /// the kinds that do not count
+    more: Vec<(String, Kind)>,
     /// the names of the game's own things: a quest not among them is the modder's
-    theirs: std::collections::HashSet<String>,
+    theirs: std::sync::Arc<std::collections::HashSet<String>>,
     /// the cards of those kinds, by file
     pub(super) rows: Vec<super::rows::Row>,
     /// `const ports = [Tihr, Praven];`: the lists a mod has under a name, asked like the cards of a kind (`rows.rs`)
@@ -83,8 +87,9 @@ pub(super) fn pieces(text: &str, from: usize, first: usize) -> Vec<Piece> {
             line += rest[..len].matches('\n').count();
             at += len;
         } else if c == '\'' || c == '"' {
-            let len = text_end(rest, true).unwrap_or_else(|| rest.find('\n').unwrap_or(rest.len()));
-            out.push(Piece { token: Token::Text(rest[1..len.max(2) - 1].to_owned()), at: at..at + len, line });
+            // one that is still being written goes to the end of its line
+            let (len, inside) = text_end(rest, true).map_or_else(|| rest.find('\n').map_or((rest.len(), rest.len()), |n| (n, n)), |len| (len, len - 1));
+            out.push(Piece { token: Token::Text(rest[1..inside].to_owned()), at: at..at + len, line });
             at += len;
         } else if let Some((token, len)) = next(rest, text[..at].chars().next_back()).filter(|_| !c.is_whitespace()) {
             out.push(Piece { token, at: at..at + len, line });
@@ -108,7 +113,7 @@ pub(super) fn is(piece: Option<&Piece>, sign: &str) -> bool {
 }
 
 /// The first piece behind the `end` of the `begin` at `from`.
-fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
+pub(super) fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
     let mut depth = 0;
     for (n, piece) in pieces.iter().enumerate().skip(from) {
         match word(piece).map(str::to_ascii_lowercase).as_deref() {
@@ -125,12 +130,16 @@ fn past_end(pieces: &[Piece], from: usize) -> Option<usize> {
     None
 }
 
+/// Where the piece ends, with the `;` behind it.
+pub(super) fn behind(pieces: &[Piece], last: usize) -> usize {
+    pieces.get(last + 1).filter(|next| is(Some(next), ";")).unwrap_or(&pieces[last]).at.end
+}
+
 /// Takes a part out of a text; what follows it stays on its line.
 pub(super) fn blank(text: &mut String, part: Range<usize>) {
-    let lines: String = text[part.clone()].chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
     // as many bytes as there were, so the places of the others stay
-    let lines = lines + &" ".repeat(part.len());
-    text.replace_range(part.clone(), &lines[..part.len()]);
+    let lines: String = text[part.clone()].bytes().map(|b| if b == b'\n' { '\n' } else { ' ' }).collect();
+    text.replace_range(part, &lines);
 }
 
 /// The lines whose first word is `word`: where they start, and which they are.
@@ -144,83 +153,156 @@ fn lines_of<'t>(text: &'t str, meant: &'t dyn Fn(&str) -> bool) -> impl Iterator
     })
 }
 
+/// The step of `front.rs`: the kinds of card a file tells, and its lists.
+pub(super) fn learn(front: &mut Front, reading: &Reading, laid: &Laid) -> Result<(), Error> {
+    front.cards.learn(reading.file, &laid.text, &|word| reading.game.begins(word))
+}
+
+impl Knows for Cards {
+    fn told_by(&self, file: &Path) -> Vec<Said> {
+        let told = |name: &str, all: String| Said { name: name.to_owned(), all, elsewhere: true };
+        let kinds = self.kinds.iter().chain(self.more.iter().map(|(name, kind)| (name, kind))).filter(|(_, kind)| kind.file == file);
+        let mut out: Vec<Said> = kinds.map(|(name, kind)| told(name, format!("{:?} {:?} {}", kind.says, kind.own, kind.body))).collect();
+        out.extend(self.lists.iter().filter(|(_, list)| list.file == file).map(|(name, list)| told(name, format!("{:?}", list.items))));
+        // who asks for a card asks by its kind, or by its own name
+        for (n, row) in self.rows.iter().enumerate().filter(|(_, row)| row.file == file) {
+            out.extend([row.kind.as_str(), &snake(&row.name)].map(|name| told(name, format!("{n} {} {:?}", row.name, row.says))));
+        }
+        out
+    }
+}
+
+/// The text without the kinds and without the cards, and what those stand for.
+pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wrong> {
+    let cards = &front.cards;
+    let rest = kinds_in(file, &laid.text, &mut |name, line, _| {
+        let more = cards.more.iter().filter(|(more, _)| *more == name).map(|(_, kind)| kind);
+        if let Some(other) = cards.kinds.get(&name).into_iter().chain(more).find(|kind| kind.file != file) {
+            laid.also.push(Error { line, message: format!("there is already a kind of card called `{}`{}", camel(&name, false), also_in(file, Some(&other.file))) });
+        }
+        Ok(())
+    })?;
+    // a quest that has the name of a troop of the game's is new all the same
+    let own = front.names.apart_in(file);
+    (laid.text, laid.made) = if own.is_empty() {
+        cards.lay(file, &rest)?
+    } else {
+        let mut cards = cards.clone();
+        std::sync::Arc::make_mut(&mut cards.theirs).retain(|name| !own.contains(name.as_str()));
+        cards.lay(file, &rest)?
+    };
+    Ok(())
+}
+
+/// `, in workshop.uw`: the other file that tells the same.
+pub(super) fn also_in(file: &Path, other: Option<&PathBuf>) -> String {
+    let name = other.filter(|other| *other != file).and_then(|other| other.file_name());
+    name.map_or(String::new(), |name| format!(", in {}", name.to_string_lossy()))
+}
+
+/// Tells of every `card …` in a file, its name and the line it begins in, and gives the text without them.
+fn kinds_in(file: &Path, text: &str, found: &mut dyn FnMut(String, usize, Kind) -> Result<(), Error>) -> Result<String, Error> {
+    let mut out = text.to_owned();
+    for (start, first) in lines_of(text, &|word| word.eq_ignore_ascii_case("card")) {
+        let wrong = |line: usize, message: String| Err(Error { line, message });
+        let pieces = pieces(text, start, first);
+        let Some(name) = pieces.get(1).and_then(word).map(snake) else {
+            return wrong(first, "a kind of card needs a name: `card Guard(level);`".into());
+        };
+        let mut says = Vec::new();
+        let mut n = 2;
+        if is(pieces.get(n), "(") {
+            n += 1;
+            while let Some(one) = pieces.get(n).and_then(word) {
+                let from = n + 2;
+                n += 1;
+                let mut usual = None;
+                if is(pieces.get(n), ":=") {
+                    n = value_end(&pieces, from);
+                    usual = Some(said(text, &pieces[from..n]));
+                }
+                says.push((snake(one), usual));
+                if !is(pieces.get(n), ",") {
+                    break;
+                }
+                n += 1;
+            }
+            if !is(pieces.get(n), ")") {
+                return wrong(pieces.get(n).map_or(first, |piece| piece.line), "what a card says is told like this: `card Guard(level, wage := 10);`".into());
+            }
+            n += 1;
+        }
+        if is(pieces.get(n), ";") {
+            n += 1;
+        }
+        // `card Prey(what, meat);` alone: a table of the modder's, asked with `Prey[n].what`
+        if !pieces.get(n).and_then(word).is_some_and(|word| word.eq_ignore_ascii_case("begin")) && is(pieces.get(n - 1), ";") {
+            blank(&mut out, start..pieces[n - 1].at.end);
+            found(name, first, Kind { file: file.to_path_buf(), says, body: String::new(), line: pieces[n - 1].line, own: None })?;
+            continue;
+        }
+        let end = pieces.get(n).and_then(word).filter(|word| word.eq_ignore_ascii_case("begin")).and_then(|_| past_end(&pieces, n));
+        let Some(end) = end else {
+            return wrong(first, format!("what a `{}` is made of stands between `begin` and `end;` below this", camel(&name, false)));
+        };
+        let inside = &pieces[n + 1..end - 1];
+        let own = inside.windows(2).find_map(|two| match (word(&two[0]), word(&two[1])) {
+            (Some(kind), Some("Self")) if !matches!(kind, "with" | "do" | "if" | "in" | "then" | "not" | "and" | "or") => Some(snake(kind)),
+            _ => None,
+        });
+        // whole lines, so what is wrong in one is found again
+        let (from, line) = (pieces[n].at.end, pieces[n].line);
+        let body = text[from..pieces[end - 1].at.start].to_owned();
+        blank(&mut out, start..behind(&pieces, end - 1));
+        found(name, first, Kind { file: file.to_path_buf(), says, body, line, own })?;
+    }
+    Ok(out)
+}
+
 impl Cards {
     /// `things`: everything the game itself has.
     pub fn of_game(things: &super::Things) -> Cards {
-        Cards { theirs: things.names().map(str::to_owned).collect(), ..Cards::default() }
+        Cards { theirs: std::sync::Arc::new(things.names().map(str::to_owned).collect()), ..Cards::default() }
     }
 
-    /// Forgets what was read from a file.
-    pub fn forget(&mut self, file: &Path) {
-        self.kinds.retain(|_, kind| kind.file != file);
-        self.lists.retain(|_, list| list.file != file);
-    }
-
-    /// Reads the `card …` of a file and gives its text without them. `taken`: words that begin something already.
-    pub fn learn(&mut self, file: &Path, text: &str, taken: &dyn Fn(&str) -> bool) -> Result<String, Error> {
-        let mut out = text.to_owned();
+    /// Remembers the `card …` and the lists of a file, in place of what it told before. `taken`: words that begin
+    /// something already.
+    pub(super) fn learn(&mut self, file: &Path, text: &str, taken: &dyn Fn(&str) -> bool) -> Result<(), Error> {
         self.learn_lists(file, text);
-        for (start, first) in lines_of(text, &|word| word.eq_ignore_ascii_case("card")) {
-            let wrong = |line: usize, message: String| Err(Error { line, message });
-            let pieces = pieces(text, start, first);
-            let Some(name) = pieces.get(1).and_then(word).map(snake) else {
-                return wrong(first, "a kind of card needs a name: `card Guard(level);`".into());
-            };
-            if taken(&name) || self.kinds.contains_key(&name) {
-                return wrong(first, format!("there is already a kind of card called `{}`", camel(&name, false)));
+        let mut before: Vec<(String, Kind)> = self.kinds.extract_if(.., |_, kind| kind.file == file).collect();
+        before.extend(self.more.extract_if(.., |(_, kind)| kind.file == file));
+        let (mut now, mut wrong) = (Vec::<(String, Kind)>::new(), None);
+        let read = kinds_in(file, text, &mut |name, line, kind| {
+            if taken(&name) || now.iter().any(|(there, _)| *there == name) {
+                wrong.get_or_insert(Error { line, message: format!("there is already a kind of card called `{}`", camel(&name, false)) });
+            } else {
+                now.push((name, kind));
             }
-            let mut says = Vec::new();
-            let mut n = 2;
-            if is(pieces.get(n), "(") {
-                n += 1;
-                while let Some(one) = pieces.get(n).and_then(word) {
-                    let from = n + 2;
-                    n += 1;
-                    let mut usual = None;
-                    if is(pieces.get(n), ":=") {
-                        n = value_end(&pieces, from);
-                        usual = Some(said(text, &pieces[from..n]));
-                    }
-                    says.push((snake(one), usual));
-                    if !is(pieces.get(n), ",") {
-                        break;
-                    }
-                    n += 1;
-                }
-                if !is(pieces.get(n), ")") {
-                    return wrong(pieces.get(n).map_or(first, |piece| piece.line), "what a card says is told like this: `card Guard(level, wage := 10);`".into());
-                }
-                n += 1;
-            }
-            if is(pieces.get(n), ";") {
-                n += 1;
-            }
-            // `card Prey(what, meat);` alone: a table of the modder's, asked with `Prey[n].what`
-            if !pieces.get(n).and_then(word).is_some_and(|word| word.eq_ignore_ascii_case("begin")) && is(pieces.get(n - 1), ";") {
-                blank(&mut out, start..pieces[n - 1].at.end);
-                self.kinds.insert(name, Kind { file: file.to_path_buf(), says, body: String::new(), line: pieces[n - 1].line, own: None });
-                continue;
-            }
-            let end = pieces.get(n).and_then(word).filter(|word| word.eq_ignore_ascii_case("begin")).and_then(|_| past_end(&pieces, n));
-            let Some(end) = end else {
-                return wrong(first, format!("what a `{}` is made of stands between `begin` and `end;` below this", camel(&name, false)));
-            };
-            let inside = &pieces[n + 1..end - 1];
-            let own = inside.windows(2).find_map(|two| match (word(&two[0]), word(&two[1])) {
-                (Some(kind), Some("Self")) if !matches!(kind, "with" | "do" | "if" | "in" | "then" | "not" | "and" | "or") => Some(snake(kind)),
-                _ => None,
-            });
-            // whole lines, so what is wrong in one is found again
-            let (from, line) = (pieces[n].at.end, pieces[n].line);
-            let body = text[from..pieces[end - 1].at.start].to_owned();
-            blank(&mut out, start..pieces[end - 1].at.end + usize::from(is(pieces.get(end), ";")));
-            self.kinds.insert(name, Kind { file: file.to_path_buf(), says, body, line, own });
+            Ok(())
+        });
+        if read.is_err() {
+            // somebody is typing in it; its cards are still there
+            before.retain(|(name, _)| !now.iter().any(|(there, _)| there == name));
+            now.append(&mut before);
         }
-        Ok(out)
+        self.more.extend(now);
+        self.more.sort_by(|(_, a), (_, b)| a.file.cmp(&b.file));
+        // the first by path counts
+        for (name, kind) in std::mem::take(&mut self.more).into_iter().chain(std::mem::take(&mut self.kinds)) {
+            match self.kinds.get_mut(&name) {
+                Some(first) if kind.file < first.file => self.more.push((name, std::mem::replace(first, kind))),
+                Some(_) => self.more.push((name, kind)),
+                None => drop(self.kinds.insert(name, kind)),
+            }
+        }
+        if let Some(wrong) = wrong {
+            return Err(wrong);
+        }
+        read.map(drop)
     }
 
     /// The text without the cards of these kinds and without its screens, and what each stands for.
-    pub fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
+    pub(super) fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
         let (rest, mut screens) = super::screens::lay(file, text)?;
         let (rest, own) = self.lay_own(file, &rest)?;
         screens.extend(own);
@@ -300,7 +382,7 @@ impl Cards {
                     }
                     n += 1;
                 }
-                end = pieces[last].at.end + usize::from(is(pieces.get(past), ";"));
+                end = behind(&pieces, last);
                 if more.is_some() {
                     parts.into_iter().for_each(|part| blank(&mut out, part));
                 }
@@ -439,7 +521,8 @@ mod tests {
 
     fn cards() -> (Cards, String) {
         let mut cards = Cards::default();
-        let rest = cards.learn(Path::new("guard.uw"), GUARD, &|word| word == "troop").unwrap();
+        cards.learn(Path::new("guard.uw"), GUARD, &|word| word == "troop").unwrap();
+        let rest = kinds_in(Path::new("guard.uw"), GUARD, &mut |_, _, _| Ok(())).unwrap();
         (cards, rest)
     }
 

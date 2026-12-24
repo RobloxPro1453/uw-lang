@@ -1224,7 +1224,10 @@ mod tests {
         let read = |table: &str, field: &str| -> String {
             let text = std::fs::read_to_string(dir.join(table))
                 .unwrap_or_else(|e| panic!("{table} reads: {e}"))
-                .replace("\r\n", "\n");
+                .lines()
+                .filter(|line| !line.starts_with("called = "))
+                .collect::<Vec<_>>()
+                .join("\n");
             let key = format!("name = \"{field}\"\nty = \"");
             let start = text
                 .find(&key)

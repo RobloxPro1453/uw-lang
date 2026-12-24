@@ -16,6 +16,7 @@
     "guven": "yuksek"
   },
   "game_get_use_string": {
+    "answer": "text",
     "ne_zaman": "Motor bir sahne nesnesinin kullanım bilgisi metnini istediğinde çağırır.",
     "motor_verir": [
       {
@@ -38,6 +39,7 @@
     "guven": "yuksek"
   },
   "game_quick_start": {
+    "answer": "none",
     "ne_zaman": "Tutorial, çok oyunculu veya custom battle modu hazırlanırken motor çağırır (kit yorumu).",
     "motor_verir": [],
     "motor_bekler": [
@@ -54,6 +56,7 @@
     "guven": "yuksek"
   },
   "game_set_multiplayer_mission_end": {
+    "answer": "none",
     "ne_zaman": "Çok oyunculu bir harita istemcide (sunucuda değil) bittiğinde motor çağırır.",
     "motor_verir": [],
     "motor_bekler": [
@@ -70,6 +73,7 @@
     "guven": "yuksek"
   },
   "game_enable_cheat_menu": {
+    "answer": "none",
     "ne_zaman": "Konsoldan \"cheatmenu\" komutu girildiğinde motor çağırır (kit yorumu).",
     "motor_verir": [
       {
@@ -92,6 +96,7 @@
     "guven": "orta"
   },
   "game_get_console_command": {
+    "answer": "text",
     "ne_zaman": "Özel (dedicated) sunucuda konsoldan bir komut girildiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -151,6 +156,7 @@
     "guven": "yuksek"
   },
   "game_event_simulate_battle": {
+    "answer": "number",
     "ne_zaman": "Oyuncu haritadayken motor iki parti arasındaki savaşı simüle ettiğinde çağırır.",
     "motor_verir": [
       {
@@ -205,6 +211,7 @@
     "guven": "orta"
   },
   "game_get_item_buy_price_factor": {
+    "answer": "number",
     "ne_zaman": "Motor bir eşyanın alış fiyatını hesaplamak istediğinde çağırır.",
     "motor_verir": [
       {
@@ -227,6 +234,7 @@
     "guven": "yuksek"
   },
   "game_get_item_sell_price_factor": {
+    "answer": "number",
     "ne_zaman": "Motor bir eşyanın satış fiyatını hesaplamak istediğinde çağırır.",
     "motor_verir": [
       {
@@ -303,6 +311,7 @@
     "guven": "yuksek"
   },
   "game_get_troop_wage": {
+    "answer": "number",
     "ne_zaman": "Motor bir askerin haftalık ücretini hesaplamak istediğinde çağırır.",
     "motor_verir": [
       {
@@ -330,6 +339,7 @@
     "guven": "orta"
   },
   "game_get_total_wage": {
+    "answer": "number",
     "ne_zaman": "Parti penceresinde gösterilecek toplam ücret istendiğinde motor çağırır.",
     "motor_verir": [],
     "motor_bekler": [
@@ -346,6 +356,7 @@
     "guven": "orta"
   },
   "game_get_join_cost": {
+    "answer": "number",
     "ne_zaman": "Bir askeri partisine katmanın bedeli sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -368,6 +379,7 @@
     "guven": "orta"
   },
   "game_get_upgrade_xp": {
+    "answer": "number",
     "ne_zaman": "Bir askerin üst kademeye çıkması için gereken tecrübe sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -390,6 +402,7 @@
     "guven": "orta"
   },
   "game_get_upgrade_cost": {
+    "answer": "number",
     "ne_zaman": "Bir askeri yükseltmenin para bedeli sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -412,6 +425,7 @@
     "guven": "orta"
   },
   "game_get_prisoner_price": {
+    "answer": "number",
     "ne_zaman": "Bir esirin satış fiyatı sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -434,6 +448,7 @@
     "guven": "orta"
   },
   "game_check_prisoner_can_be_sold": {
+    "answer": "number",
     "ne_zaman": "Bir askerin esir olarak satılıp satılamayacağı sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -456,6 +471,7 @@
     "guven": "orta"
   },
   "game_get_morale_of_troops_from_faction": {
+    "answer": "number",
     "ne_zaman": "Bir fraksiyonun askerlerinin moral katkısı sorulduğunda motor çağırır (yorum: \"This script is called from the game engine\").",
     "motor_verir": [
       {
@@ -522,6 +538,7 @@
     "guven": "orta"
   },
   "game_get_statistics_line": {
+    "answer": "text",
     "ne_zaman": "Savaş sonrası istatistik sayfası açıldığında motor çağırır.",
     "motor_verir": [
       {
@@ -544,6 +561,7 @@
     "guven": "yuksek"
   },
   "game_get_date_text": {
+    "answer": "text",
     "ne_zaman": "Oyun içi tarih ekranda gösterilecekken motor çağırır.",
     "motor_verir": [
       {
@@ -566,6 +584,7 @@
     "guven": "orta"
   },
   "game_get_money_text": {
+    "answer": "text",
     "ne_zaman": "Bir para miktarı ekranda gösterilecekken motor çağırır.",
     "motor_verir": [
       {
@@ -588,6 +607,7 @@
     "guven": "yuksek"
   },
   "game_get_party_companion_limit": {
+    "answer": "number",
     "ne_zaman": "Bir partinin yoldaş (companion) sınırı sorulduğunda motor çağırır.",
     "motor_verir": [],
     "motor_bekler": [
@@ -604,6 +624,7 @@
     "guven": "orta"
   },
   "game_reset_player_party_name": {
+    "answer": "none",
     "ne_zaman": "Oyuncunun adı değiştiğinde motor çağırır.",
     "motor_verir": [],
     "motor_bekler": [
@@ -620,6 +641,7 @@
     "guven": "yuksek"
   },
   "game_get_troop_note": {
+    "answer": "text",
     "ne_zaman": "Not defterinde bir askerin sayfası istenildiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -651,6 +673,7 @@
     "guven": "yuksek"
   },
   "game_get_center_note": {
+    "answer": "text",
     "ne_zaman": "Not defterinde bir yerleşimin (şehir/kale/köy) sayfası istenildiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -682,6 +705,7 @@
     "guven": "yuksek"
   },
   "game_get_faction_note": {
+    "answer": "text",
     "ne_zaman": "Not defterinde bir birliğin/fraksiyonun sayfası istenildiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -713,6 +737,7 @@
     "guven": "yuksek"
   },
   "game_get_quest_note": {
+    "answer": "text",
     "ne_zaman": "Bir görevin notu istendiğinde motor çağırır (kit yorumu).",
     "motor_verir": [
       {
@@ -740,6 +765,7 @@
     "guven": "yuksek"
   },
   "game_get_info_page_note": {
+    "answer": "text",
     "ne_zaman": "Bir bilgi sayfasının (info page) notu istendiğinde motor çağırır (kit yorumu).",
     "motor_verir": [
       {
@@ -767,6 +793,7 @@
     "guven": "yuksek"
   },
   "game_get_scene_name": {
+    "answer": "text",
     "ne_zaman": "Bir sahnenin adı gerektiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -789,6 +816,7 @@
     "guven": "orta"
   },
   "game_get_mission_template_name": {
+    "answer": "text",
     "ne_zaman": "Bir mission template'in adı gerektiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -848,6 +876,7 @@
     "guven": "orta"
   },
   "game_get_cheat_mode": {
+    "answer": "number",
     "ne_zaman": "Motor hile modunun açık olup olmadığını öğrenmek istediğinde çağırır (yorum yok, kanıt gövde).",
     "motor_verir": [],
     "motor_bekler": [
@@ -942,6 +971,7 @@
     "guven": "yuksek"
   },
   "game_multiplayer_server_option_for_mission_template_to_string": {
+    "answer": "text",
     "ne_zaman": "Sunucu ayarları ekranında bir seçeneğin değeri metin olarak gösterilecekken motor çağırır.",
     "motor_verir": [
       {
@@ -974,6 +1004,7 @@
     "guven": "yuksek"
   },
   "game_multiplayer_event_duel_offered": {
+    "answer": "none",
     "ne_zaman": "Çok oyunculuda bir karakter oyuncuya düello teklif ettiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -1016,6 +1047,7 @@
     "guven": "yuksek"
   },
   "game_multiplayer_get_game_type_mission_template": {
+    "answer": "number",
     "ne_zaman": "Bir çok oyunculu oyun türü için mission template sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -1038,6 +1070,7 @@
     "guven": "yuksek"
   },
   "game_get_party_prisoner_limit": {
+    "answer": "number",
     "ne_zaman": "Bir partinin esir sınırı sorulduğunda motor çağırır.",
     "motor_verir": [
       {
@@ -1060,6 +1093,7 @@
     "guven": "orta"
   },
   "game_get_item_extra_text": {
+    "answer": "text",
     "ne_zaman": "Bir eşyanın özellikleri gösterilirken motor çağırır.",
     "motor_verir": [
       {
@@ -1096,6 +1130,7 @@
     "guven": "yuksek"
   },
   "game_on_disembark": {
+    "answer": "none",
     "ne_zaman": "Oyuncu gemisiyle kıyıya vardığında motor çağırır.",
     "motor_verir": [
       {
@@ -1118,6 +1153,7 @@
     "guven": "orta"
   },
   "game_context_menu_get_buttons": {
+    "answer": "none",
     "ne_zaman": "Oyuncu haritada bir partinin üzerine sağ tıkladığında motor çağırır.",
     "motor_verir": [
       {
@@ -1140,6 +1176,7 @@
     "guven": "yuksek"
   },
   "game_event_context_menu_button_clicked": {
+    "answer": "none",
     "ne_zaman": "Oyuncu sağ tık menüsündeki bir butona tıkladığında motor çağırır.",
     "motor_verir": [
       {
@@ -1167,6 +1204,7 @@
     "guven": "yuksek"
   },
   "game_get_skill_modifier_for_troop": {
+    "answer": "number",
     "ne_zaman": "Bir askerin beceri değiştiricisi (modifier) gerektiğinde motor çağırır.",
     "motor_verir": [
       {
@@ -1192,5 +1230,32 @@
       "module_scripts.py:13964"
     ],
     "guven": "yuksek"
+  },
+  "game_check_party_sees_party": {
+    "answer": "number",
+    "ne_zaman": "Bir parti başka bir partinin görüş menziline girdiğinde motor çağırır (kitte yorum satırı olarak durur; Native tanımlamaz).",
+    "motor_verir": [
+      {"kanal": "store_script_param_1", "ad": "gören parti", "tur": "party"},
+      {"kanal": "store_script_param_2", "ad": "görülen parti", "tur": "party"}
+    ],
+    "motor_bekler": [
+      {"kanal": "set_trigger_result", "anlam": "1 = görür, 0 = görmez"}
+    ],
+    "native_ne_yapar": "Native'de yok; kitin yorumdaki örneği hep 1 verir.",
+    "kanit": ["module_scripts.py:13984", "module_scripts.py:13987"],
+    "guven": "orta"
+  },
+  "game_get_party_speed_multiplier": {
+    "answer": "number",
+    "ne_zaman": "Motor bir partinin haritadaki hızını hesaplarken çağırır (kitte yorum satırı olarak durur; Native tanımlamaz).",
+    "motor_verir": [
+      {"kanal": "store_script_param_1", "ad": "parti", "tur": "party"}
+    ],
+    "motor_bekler": [
+      {"kanal": "set_trigger_result", "anlam": "hız çarpanı, yüzde olarak (100 = hız değişmez)"}
+    ],
+    "native_ne_yapar": "Native'de yok; kitin yorumdaki örneği hep 100 verir.",
+    "kanit": ["module_scripts.py:13995", "module_scripts.py:13998"],
+    "guven": "orta"
   }
 }

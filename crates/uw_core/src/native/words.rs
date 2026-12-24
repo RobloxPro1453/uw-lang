@@ -395,7 +395,7 @@ impl Words {
 
     /// True for a name a local may not take: it already starts a path (`party.…`, `math.…`).
     pub fn is_head(&self, name: &str) -> bool {
-        self.heads.contains_key(name) || self.subjects.contains(name)
+        self.heads.contains_key(name) || self.subjects.contains(name) || super::read::is_called(name)
     }
 }
 
@@ -471,6 +471,7 @@ fn slot_space(kind: &str) -> &str {
 /// hint: it chooses between the meanings of one word, and an unclear one is an error, never a guess.
 pub fn kind_of_name(name: &str) -> Option<&'static str> {
     let word = name
+        .trim_end_matches(crate::pascal::names::OWN)
         .split('_')
         .rev()
         .map(|part| part.trim_end_matches(|c: char| c.is_ascii_digit()))

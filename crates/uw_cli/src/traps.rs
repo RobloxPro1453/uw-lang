@@ -3,7 +3,7 @@
 use serde_json::Value as Json;
 use uw_core::native::tidy::Exact;
 use uw_core::native::traps::{self, Found, Stands};
-use uw_core::native::{Native, Op, read};
+use uw_core::native::{Arg, Native, Op, answers, read};
 use uw_decomp::records::{self, Schema};
 
 use crate::readable::{Project, from_json, to_raw};
@@ -79,6 +79,17 @@ pub(crate) fn look(project: &Project, schema: &Schema, text: &str, script: Optio
             }
             if !warned.contains(&said) {
                 warned.push(said);
+            }
+        }
+    }
+    for (block, ops) in blocks {
+        for (line, name) in answers::never_asked(block) {
+            let theirs = block.lines().nth(line).is_some_and(|said| exact.line(said).is_some());
+            // a variable of the whole mod or of the game is asked for elsewhere
+            let local = format!(":{name}");
+            let is_local = ops.iter().flat_map(|op| &op.args).any(|arg| matches!(arg, Arg::Str(said) if *said == local));
+            if !theirs && is_local {
+                warned.push(format!("line {}: `{name}` is given a value here, and nothing asks for it afterwards", line_of(block, line as u32 + 1)));
             }
         }
     }

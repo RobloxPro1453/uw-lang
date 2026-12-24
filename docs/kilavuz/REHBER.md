@@ -85,7 +85,9 @@ begin
 end;
 ```
 
-Sayılar tamsayıdır: `div` böler, `mod` kalanı verir. `var`da verilen değer yeni oyun başlarken konur; mod eklenmeden
+`integer` tamsayıdır: `div` böler, `mod` kalanı verir. `real` kesirlidir, üç basamağı tutulur: `rate: real := 1.5`, `rate * 3`,
+`7 / 2` 3.5'tir, `sqrt(rate)`, derece olarak `sin(30)`. Ekranda `{rate}` ile görünür, kayıtta kalır; tam sayı istenen yerde
+yuvarlanır: `Player.gold := round(30 * rate)`. `var`da verilen değer yeni oyun başlarken konur; mod eklenmeden
 önce kaydedilmiş oyunda 0'dır.
 
 `var motto: text;` yazı tutar, kayıtta da kalır: `motto := 'Yaşasın {Player.name}!';`. Bütün modun tek değişkenidir; liste
@@ -233,6 +235,82 @@ end;
 
 `procedure` iş yapar, `function` cevap verir. İlk değeri öne de yazabilirsin: `Player.reward(100)`.
 
+Bir yordama verilen değişken değişmiş olarak geri dönebilir (`var`), bir değer boş bırakılabilir (`:=`), bir yordamın içinde başka bir yordam durabilir:
+
+```uw
+procedure Share(all: integer; var mine, theirs: integer; parts: integer := 2);
+begin
+  mine := all div parts;
+  theirs := all - mine;
+end;
+
+procedure Loot(gold: integer);
+var
+  mine, theirs: integer;
+
+  procedure Take(much: integer);
+  begin
+    inc(gold, much);            // the variables of the one around it are its own, too
+  end;
+
+begin
+  Take(50);
+  Share(gold, mine, theirs);
+  message('{mine} for you, {theirs} for your men.');
+  Share(gold, mine, theirs, parts := 3);
+end;
+```
+
+`var` olan yere değer değil değişken yazılır; geri gelen ona konur. `parts := 3` hangi değeri verdiğini adıyla söyler, değer çoksa okuması kolaylaşır. İçteki yordam `begin`'in üstünde durur ve dıştakinin değişkenlerini kullanıp değiştirir. Öbür dosyalar onu bilmez; hata iletisinde ve `uw play`'de adı `LootTake` diye geçer. Dıştakinin yazısını gösterebilir, değiştiremez.
+
+Bir değişken yordam da tutabilir; sonra çalıştırırsın ya da birkaçı arasından seçersin:
+
+```uw
+type Judge = function(who: Troop): integer;
+
+var
+  judge: Judge;
+
+function ByRank(who: Troop): integer;
+begin
+  return who.level;
+end;
+
+function ByPurse(who: Troop): integer;
+begin
+  return who.gold;
+end;
+
+procedure Weigh(who: Troop);
+begin
+  judge := ByRank;
+  if Player.gold > 1000 then
+    judge := ByPurse;
+  if judge <> none then
+    message('{who.name} is worth {judge(who)}.');
+end;
+```
+
+`type Deed = procedure(place: Town);` cevap vermeyen bir yordamdır. Böyle bir yordam başka bir yordama verilebilir (`Try(ByRank)`), `record` alanında durabilir, listesi gezilebilir (`for deed in [Pay, Rest] do`). Boş kalmış olabilecek yerde önce `none` mı diye sor.
+
+Kendi şeylerine istediğin adı ver. Oyunda aynı adda bir şey varsa senin dosyalarında seninki geçerlidir; oyun kendininkini kullanmayı sürdürür:
+
+```uw
+type Order = (Hold, Charge);
+
+var
+  names: integer;
+
+procedure Say(order: Order);
+begin
+  inc(names);
+  if order = Charge then
+    message('{names}: {String.Charge}');
+end;
+```
+
+`String.Charge` oyununkidir, türüyle söylenir; `game.currentTown` oyunun bir değişkenidir. Büyük küçük harf burada önemlidir: `const charge = 7;` yazdıysan `charge` senin, `Charge` oyunundur. Yalnız dilin kendi sözcükleri (`begin` gibi) ad olamaz.
+
 ## Oyunun hesapladığını değiştirmek
 
 Fiyatlar, maaşlar ve sınırlar oyunun birer fonksiyonudur. `extend` birine satır ekler; satırların, cevap verilmeden hemen
@@ -251,6 +329,8 @@ begin
 end;
 ```
 
+Oyun ya sayı ister ya yazı: `result := 150;` ya da `result := 'Gold';`. Yanlışını verirsen `uw check` söyler. Oyunun cevap istemediği yerde sayıyı kendi değişkeninde tut.
+
 Fonksiyonlar modunun `functions` klasöründedir. Oyunun orada zaten yazılı satırlarını değiştirmek için dosyasını düzenle.
 
 ## Zaman ve olaylar
@@ -268,6 +348,10 @@ every 3 hours when Player.gold < 10 do
 
 Bir olayın verdiklerine ad koyabilirsin, ne oldukları kendiliğinden bilinir: `on agentKilledOrWounded(dead, killer) do`,
 sonra `dead.troop.name`.
+
+Bu adlardan birini değiştirmek oyunda bir şey yapmaz, `uw check` bunu söyler. Vuruş ayrıdır:
+`on agentHit(victim, attacker, damage) when attacker.troop = Player do damage := damage * 2;` seni iki kat sert vurdurur,
+`damage := 0` vuruşu durdurur. Oyunun da dinlediği bir tuşu (`on tabPressed do`) `result := 1` ondan saklar.
 
 Haritada olanları oyun kendi yordamlarında yapar. Onlara satır ekle:
 

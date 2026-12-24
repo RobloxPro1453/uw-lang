@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use super::cards::{blank, is, pieces, word, Piece};
+use super::front::{Front, Knows, Laid, Reading, Said, Wrong};
 use super::token::{snake, Error, Token};
 
 /// One field, or one variable of the whole mod.
@@ -29,6 +30,13 @@ pub struct Told {
     pub is: String,
     /// where a list begins and ends: numbers, or names of constants
     pub bounds: Option<(String, String)>,
+}
+
+impl Told {
+    /// A text of the whole mod: it stands in the name of a troop, which one file has for all.
+    fn is_kept_text(&self) -> bool {
+        self.of.is_none() && self.bounds.is_none() && matches!(self.is.as_str(), "text" | "string")
+    }
 }
 
 /// Pascal's `const` with several under it is a `const` for each, every one on its own line.
@@ -58,8 +66,39 @@ fn const_block(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// The step of `front.rs`: the fields and variables a file tells. They stand in the order of the files' paths.
+pub(super) fn learn(front: &mut Front, reading: &Reading, laid: &Laid) -> Result<(), Error> {
+    let (_, told) = taken_out(reading.file, &laid.text)?;
+    front.fields.retain(|one| one.file != reading.file);
+    let at = front.fields.partition_point(|one| one.file.as_path() < reading.file);
+    front.fields.splice(at..at, told);
+    Ok(())
+}
+
+impl Knows for Vec<Told> {
+    fn told_by(&self, file: &Path) -> Vec<Said> {
+        let told = |one: &Told| Said { name: one.name.clone(), all: format!("{:?} {} {:?}", one.of, one.is, one.bounds), elsewhere: one.is_kept_text() };
+        self.iter().filter(|one| one.file == file).map(told).collect()
+    }
+}
+
+/// The text without them. A text the mod keeps is the name of a troop of its own, which stands behind the last line of
+/// the first file that tells it.
+pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wrong> {
+    let (mut text, told) = taken_out(file, &laid.text)?;
+    for one in told.iter().filter(|one| one.is_kept_text()) {
+        let first = front.fields.iter().find(|known| known.of.is_none() && known.name == one.name);
+        if first.is_none_or(|first| first.file == file) {
+            let holder = super::camel(&crate::native::read::text_holder(&one.name), true);
+            text.push_str(&format!("\n\ntroop {holder};\nbegin\n  name := ' ';\n  pluralName := ' ';\n  flags := [hero, inactive];\n  faction := Commoners;\nend;\n"));
+        }
+    }
+    laid.text = text;
+    Ok(())
+}
+
 /// Takes every `record …; … end;` and the mod's own `var` out of a file; what follows stays on its line.
-pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
+fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
     let whole = const_block(text);
     let text = whole.as_deref().unwrap_or(text);
     let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
@@ -177,7 +216,7 @@ pub fn learn(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                         }
                     }
                     said.iter_mut().for_each(|one| one.name = in_talk(one));
-                    add(&mut told, said);
+                    told = once(&[told, said].concat());
                 }
                 head = false;
             }
@@ -204,12 +243,10 @@ fn in_talk(one: &Told) -> String {
     format!("{}_{}_in_talk", one.name, one.is)
 }
 
-/// Adds what is told; the talks may tell the same.
-pub fn add(all: &mut Vec<Told>, told: Vec<Told>) {
-    for one in told {
-        let shared = one.name.ends_with("_in_talk") && all.iter().any(|other| other.of.is_none() && other.name == one.name);
-        all.extend((!shared).then_some(one));
-    }
+/// All that is told, each once: the talks may tell the same.
+pub(super) fn once(told: &[Told]) -> Vec<Told> {
+    let mut seen = std::collections::HashSet::new();
+    told.iter().filter(|one| one.of.is_some() || seen.insert(&one.name) || !one.name.ends_with("_in_talk")).cloned().collect()
 }
 
 /// `text` with the variables of a talk under the names the mod keeps them by; not `.lord`, a word of something else.
@@ -332,7 +369,7 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> Result<(String, Vec<String>), String> {
-        let (rest, told) = learn(Path::new("own.uw"), text).map_err(|e| e.to_string())?;
+        let (rest, told) = taken_out(Path::new("own.uw"), text).map_err(|e| e.to_string())?;
         assert_eq!(rest.lines().count(), text.lines().count());
         let said = told.iter().map(|one| {
             let list = one.bounds.as_ref().map_or(String::new(), |(low, high)| format!("[{low}..{high}]"));

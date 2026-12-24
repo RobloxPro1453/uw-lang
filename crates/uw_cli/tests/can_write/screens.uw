@@ -1,0 +1,526 @@
+// What the player sees and touches: screens and huds.
+
+//# a screen with words and a button
+//# state: ok
+//# built: presentations.txt prsnt_hello has 910 3 * * 16
+//# built: presentations.txt prsnt_hello has 940 2
+//# built: presentations.txt prsnt_hello has -62.000000 .. 902 1 0
+screen Hello;
+begin
+  label 'Welcome, {Player.name}.' size 2;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Open the welcome.' do
+    Hello.start;
+end;
+
+//# a slider that changes a number
+//# state: ok
+//# built: presentations.txt prsnt_wages has 914 3 * 0 100
+//# built: presentations.txt prsnt_wages has -62.000000 .. 500 3 0 *
+var
+  wageShare: integer := 30;
+
+screen Wages;
+begin
+  slider wageShare from 0 to 100;
+  label '{wageShare} percent';
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Set the wages.' do
+    Wages.start;
+end;
+
+//# a list of the towns
+//# state: missing 25
+screen TownBook;
+begin
+  list place in towns by place.prosperity do
+    label '{place.name}: {place.prosperity}';
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Open the book of towns.' do
+    TownBook.start;
+end;
+
+//# a list of the towns, with a begin and an end
+//# state: ok
+//# built: presentations.txt prsnt_town_book2 has 945 1 .. 6 3 * 648518346341351445 648518346341351467
+screen TownBook2;
+begin
+  list place in towns by place.prosperity do
+  begin
+    label '{place.name}';
+    label '{place.prosperity}' at 400;
+  end;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Open the second book of towns.' do
+    TownBook2.start;
+end;
+
+//# a list of what I carry
+//# state: missing 23
+screen Pack;
+begin
+  list thing in Player.inventory do
+  begin
+    label '{thing.name}';
+  end;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look into the pack.' do
+    Pack.start;
+end;
+
+//# a list of one's own
+//# state: missing 9
+var
+  rumours: list[20] of text;
+
+screen Rumours;
+begin
+  list one in rumours do
+  begin
+    label '{one}';
+  end;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Hear the rumours.' do
+    Rumours.start;
+end;
+
+//# parts made in a loop
+//# state: missing 15
+screen Chess;
+begin
+  for n := 0 to 7 do
+    image WhitePlane at (100 + n * 90, 300) size (80, 80);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Play.' do
+    Chess.start;
+end;
+
+//# a part that is only there sometimes
+//# state: ok
+//# built: presentations.txt has 32 2 * 10000 947 2 * 1 5 0 947 2 * 0
+screen Purse;
+begin
+  label 'You are rich.' when Player.gold > 10000;
+  label 'You are poor.' when Player.gold <= 10000;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look into the purse.' do
+    Purse.start;
+end;
+
+//# a part that is only there sometimes, with an if
+//# state: missing 15
+screen Mirror;
+begin
+  if Player.isFemale then
+    label 'A lady.'
+  else
+    label 'A gentleman.';
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look into the mirror.' do
+    Mirror.start;
+end;
+
+//# a bar over the fight
+//# state: ok
+//# built: presentations.txt prsnt_wind_bar has 915 3 * 0 100
+//# built: presentations.txt prsnt_wind_bar has -61.000000 .. 927 2
+//# built: mission_templates.txt mst_lead_charge has 0.000000 0.000000 0.000000 2 2147484551 1 * 2147484551 1 * 1 900 1 *
+var
+  windLeft: integer := 70;
+
+hud WindBar over LeadCharge;
+begin
+  bar windLeft from 0 to 100 at (40, 90) size (200, 18) color green;
+end;
+
+//# a hud on the map
+//# state: missing 25
+hud DayBar over map;
+begin
+  label 'Day {game.currentDay}' at (40, 700);
+end;
+
+//# a hud that follows somebody in the fight
+//# state: missing 25
+hud Names over ArenaMeleeFight;
+begin
+  for one in agents do
+    label '{one.name}' at one;
+end;
+
+//# a picture that is pressed
+//# state: ok
+//# built: presentations.txt has -62.000000 .. 31 2 * * 1106
+screen Shield;
+begin
+  image PicMbWarrior_1 at (500, 400) do
+    message('He nods.');
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look at the shield.' do
+    Shield.start;
+end;
+
+//# a picture that is drawn with the mouse to another place
+//# state: missing 25
+var
+  stoneX, stoneY: integer;
+
+screen StoneGame;
+begin
+  image PicMbWarrior_1 at (stoneX, stoneY) on drag do
+  begin
+    stoneX := mouse.x;
+    stoneY := mouse.y;
+  end;
+end;
+
+extend menu Camp;
+begin
+  option 'Move the stones.' do
+    StoneGame.start;
+end;
+
+//# a key on a screen
+//# state: missing 25
+//# built: presentations.txt prsnt_riddle has 71 1 48
+screen Riddle;
+begin
+  label 'Press B.';
+  every frame do
+    if key.b.clicked then
+      close;
+end;
+
+extend menu Camp;
+begin
+  option 'Hear a riddle.' do
+    Riddle.start;
+end;
+
+//# a key on a screen, looked at in short steps
+//# state: missing 25
+//# built: presentations.txt prsnt_riddle2 has 71 1 48
+screen Riddle2;
+begin
+  label 'Press B.';
+  every 0.1 seconds do
+    if key.b.clicked then
+      close;
+end;
+
+extend menu Camp;
+begin
+  option 'Hear another riddle.' do
+    Riddle2.start;
+end;
+
+//# a key on a screen, by the event the game has
+//# state: ok
+//# built: presentations.txt prsnt_riddle3 has -61.000000 .. 71 1 48
+presentation Riddle3 like GameCredits;
+begin
+  on presentationRun(time) do
+    if key.b.clicked then
+      message('You found it.');
+end;
+
+extend menu Camp;
+begin
+  option 'Hear the third riddle.' do
+    Riddle3.start;
+end;
+
+//# something moves on a screen
+//# state: missing 25
+var
+  walkerX: integer;
+
+screen Walker;
+begin
+  on open do
+    walkerX := 0;
+  label 'o' at (walkerX, 400);
+  every frame do
+    if walkerX < 900 then
+      inc(walkerX, 5);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Watch the walker.' do
+    Walker.start;
+end;
+
+//# something moves on a screen, once a second
+//# state: ok
+//# built: presentations.txt has -61.000000 .. 2105 2 * 25 500 3
+var
+  snailX: integer;
+
+screen Snail;
+begin
+  on open do
+    snailX := 0;
+  label 'o' at (snailX, 400);
+  every 1 second do
+    inc(snailX, 25);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Watch the snail.' do
+    Snail.start;
+end;
+
+//# somebody's face
+//# state: ok
+//# built: presentations.txt prsnt_faces has 939 4 * -1 * 360287970189639890
+screen Faces;
+begin
+  portrait KingHarlaus at (500, 400);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look at the king.' do
+    Faces.start;
+end;
+
+//# somebody's face, as large as a list or a bar is told
+//# state: missing 24
+//# told: size
+screen BigFace;
+begin
+  portrait KingHarlaus at (500, 400) size (300, 300);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look closely at the king.' do
+    BigFace.start;
+end;
+
+//# an item's picture with its tip
+//# state: ok
+//# built: presentations.txt prsnt_blade has 950 2 * 288230376151712178
+screen Blade;
+begin
+  image SwordMedievalA at (500, 400) tip SwordMedievalA;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look at the blade.' do
+    Blade.start;
+end;
+
+//# choosing one of several
+//# state: ok
+//# built: presentations.txt prsnt_paths has 916 1 .. 931 2 * * 931 2 * * 931 2
+//# built: presentations.txt prsnt_paths has -62.000000 .. 500 3 0 *
+var
+  chosenPath: integer;
+
+screen Paths;
+begin
+  choice chosenPath of 'The sword', 'The purse', 'The word';
+  button 'That one' do
+  begin
+    if chosenPath = 1 then
+      inc(Player.gold, 100);
+    close;
+  end;
+end;
+
+extend menu Camp;
+begin
+  option 'Choose a path.' do
+    Paths.start;
+end;
+
+//# choosing one of the towns
+//# state: missing 15
+var
+  chosenTown: Town;
+
+screen WhichTown;
+begin
+  choice chosenTown of towns;
+  button 'That one' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Choose a town.' do
+    WhichTown.start;
+end;
+
+//# writing something down
+//# state: ok
+//# built: presentations.txt prsnt_notes has 919 1
+//# built: presentations.txt prsnt_notes has -62.000000 .. 1501 2
+var
+  noteText: text := 'Nothing yet.';
+
+screen Notes;
+begin
+  edit noteText;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Write a note.' do
+    Notes.start;
+end;
+
+//# one screen leads to another
+//# state: ok
+//# built: presentations.txt prsnt_first_page has -62.000000 .. 900 1
+//# built: presentations.txt prsnt_second_page has -62.000000 .. 900 1
+screen FirstPage;
+begin
+  button 'Go on' do
+    SecondPage.start;
+end;
+
+screen SecondPage;
+begin
+  button 'Go back' do
+    FirstPage.start;
+end;
+
+extend menu Camp;
+begin
+  option 'Open the first page.' do
+    FirstPage.start;
+end;
+
+//# pages with columns
+//# state: ok
+//# built: presentations.txt prsnt_almanac has 912 3 * * 16 .. 912 3 * * 16
+//# built: presentations.txt prsnt_almanac has -60.000000 .. 6 3 * 648518346341351445 648518346341351467
+//# built: presentations.txt prsnt_almanac has -62.000000 .. 2133 2 * 1 .. 2133 2 * 2
+screen Almanac;
+begin
+  page 'Towns'
+  begin
+    list place in towns do
+    begin
+      label '{place.name}';
+    end;
+  end;
+  page 'Me'
+  begin
+    column width 300
+    begin
+      label 'Purse';
+    end;
+    column
+    begin
+      label '{Player.gold}';
+    end;
+  end;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Open the almanac.' do
+    Almanac.start;
+end;
+
+//# a picture that grows and fades
+//# state: missing 25
+screen Fading;
+begin
+  image PicMbWarrior_1 at (500, 400) alpha 50;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Watch it fade.' do
+    Fading.start;
+end;
+
+//# a sound when it opens
+//# state: ok
+//# built: presentations.txt prsnt_ringing has -60.000000 .. 600 1 1152921504606846979
+screen Ringing;
+begin
+  on open do
+    play.sound(Gong);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Ring.' do
+    Ringing.start;
+end;

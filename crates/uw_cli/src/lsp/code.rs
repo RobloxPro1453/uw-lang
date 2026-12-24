@@ -24,6 +24,8 @@ pub(super) struct Token {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Role {
     Param,
+    /// a procedure inside this one; `is` says which of the two
+    Inner,
     Local,
     /// a loop's, or one that is only given a value
     Loop,
@@ -271,6 +273,17 @@ impl Code {
         if word == "var" {
             return self.told(n + 1, to, Role::Local, vars).max(n + 1);
         }
+        // one inside another: what it takes is known in it
+        let inner = matches!(word.as_str(), "procedure" | "function") && !self.word(n + 1).is_empty();
+        if inner {
+            vars.push(Var { name: self.word(n + 1), token: n + 1, is: word.clone(), list: false, role: Role::Inner, value: None });
+        }
+        if inner && self.is(n + 2, "(") {
+            let from = vars.len();
+            let end = self.told(n + 3, to, Role::Param, vars) + 1;
+            vars[from..].iter_mut().for_each(|var| var.role = Role::Local);
+            return end;
+        }
         let var = |token: usize, is: &str, value| Var { name: self.word(token), token, is: is.to_owned(), list: false, role: Role::Loop, value };
         if matches!(word.as_str(), "for" | "list") && n + 2 < to && !self.word(n + 1).is_empty() {
             if self.is(n + 2, ":=") {
@@ -318,7 +331,7 @@ impl Code {
         let mut waiting = Vec::new();
         while n < to && !self.is(n, ")") {
             let word = self.word(n);
-            if word.is_empty() || matches!(word.as_str(), "begin" | "end") && role != Role::Param {
+            if word.is_empty() || matches!(word.as_str(), "begin" | "end" | "procedure" | "function") && role != Role::Param {
                 // a `record` may have a `begin`
                 if word == "begin" && role == Role::Field {
                     n += 1;
@@ -330,6 +343,8 @@ impl Code {
                 n += 1;
                 continue;
             }
+            // `var gained: integer`
+            n += usize::from(role == Role::Param && matches!(word.as_str(), "var" | "out" | "const") && !self.word(n + 1).is_empty());
             waiting.push(n);
             n += 1;
             if self.is(n, ",") {

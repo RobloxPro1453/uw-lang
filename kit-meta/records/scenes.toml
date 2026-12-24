@@ -69,6 +69,7 @@ source = "module_scenes.py:21"
 # names it, so the position stays `field_11`; absent from every other scene record.
 [[fields]]
 name = "field_11"
+called = "outer_terrain"
 ty = "text"
 optional = true
 source = "process_scenes.py:20"

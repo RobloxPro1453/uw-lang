@@ -213,13 +213,18 @@ pub(super) fn make(code: &Code, line: usize, message: &str, is: &dyn Fn(usize, u
 
 /// A `begin` nobody ends shows only where the next procedure begins: the line it is missed in, and which one it is.
 pub(super) fn unclosed(code: &Code, line: usize, message: &str) -> Option<(usize, String)> {
-    if !message.starts_with("`begin` cannot hold a block") {
+    let stands = message.contains("` cannot stand here: a ");
+    if !stands && !message.starts_with("`begin` cannot hold a block") {
         return None;
     }
     let (_, end) = code_of(code, line);
     let next = code.item_at(end)?;
     let item = code.items.iter().rfind(|item| item.to == next.from)?;
     let edge = |token: usize| code.place(code.tokens[token].start).1 == 0;
+    // one further in is meant to stand inside
+    if stands && !edge(next.from) {
+        return None;
+    }
     let mut open: Vec<usize> = Vec::new();
     for n in item.from..item.to {
         match code.word(n).as_str() {
@@ -275,18 +280,26 @@ pub(super) fn item_around(code: &Code, line: usize) -> Option<(usize, usize)> {
 pub(super) fn statement(code: &Code, line: usize) -> Option<(usize, usize, Vec<String>)> {
     let on: Vec<usize> = (0..code.tokens.len()).filter(|n| code.tokens[*n].line == line).collect();
     let (first, last) = (*on.first()?, *on.last()?);
-    // the first word of a file begins no statement
-    if first == 0 {
+    // the first line of a card or a procedure is no statement: what stands below it would belong to nothing
+    if first == 0 || code.items.iter().any(|item| item.from == first) {
         return None;
     }
-    let whole = code.begins(first) && code.is(last, ";") && !on[..on.len() - 1].iter().any(|n| code.is(*n, ";"));
+    let whole = (code.begins(first) || code.word(first - 1) == "var") && code.is(last, ";") && !on[..on.len() - 1].iter().any(|n| code.is(*n, ";"));
     // the one statement of an `if` cannot go
-    let alone = !(code.is(first - 1, ";") || code.word(first - 1) == "begin");
-    let opens = on.iter().any(|n| matches!(code.word(*n).as_str(), "begin" | "end" | "do" | "then" | "else" | "until" | "case" | "of" | "var"));
-    if !whole || alone || opens {
+    let alone = !(code.is(first - 1, ";") || matches!(code.word(first - 1).as_str(), "begin" | "var"));
+    let opens = on.iter().any(|n| matches!(code.word(*n).as_str(), "begin" | "end" | "else" | "until" | "case" | "var"));
+    // a `var` of the whole mod tells one at least
+    let only = code.word(first - 1) == "var" && !(code.word(last + 1) == "begin" || code.is(last + 2, ":") || code.is(last + 2, ","));
+    if !whole || alone || opens || only {
         return None;
     }
-    let gives = on.iter().filter(|n| code.is(**n + 1, ":=")).map(|n| code.word(*n)).collect();
+    // `Player.gold := 5` gives no name a value
+    let named = |n: usize| code.is(n + 1, ":=") && code.begins(n) && code.word(first) != "with";
+    let mut gives: Vec<String> = on.iter().filter(|n| named(**n)).map(|n| code.word(*n)).collect();
+    // `best, worst: list of Town;` tells two
+    if let Some(told) = on.iter().position(|n| code.is(*n, ":")) {
+        gives.extend(on[..told].iter().map(|n| code.word(*n)).filter(|word| !word.is_empty()));
+    }
     Some((code.tokens[first].start, code.tokens[last].end, gives))
 }
 

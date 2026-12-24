@@ -459,9 +459,9 @@ pub fn load_warning(
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(usize, &PathBuf, Vec<_>)> = Vec::new();
-    let sources = super::source::Sources::open(dir, &files);
-    errors.extend(sources.twice.iter().cloned());
-    warnings.extend(sources.extended.clashes.iter().cloned());
+    let sources = super::source::Sources::open(dir, &files, Some(atlas));
+    errors.extend(sources.also.iter().chain(&sources.twice).cloned());
+    warnings.extend(sources.extended.clashes.iter().chain(&sources.notes).cloned());
     let mut texts: Vec<(&PathBuf, &str)> = Vec::new();
     for file in &files {
         match sources.text(file) {

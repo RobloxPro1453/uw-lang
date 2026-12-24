@@ -3,7 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use uw_core::native::{answers, says};
 use uw_core::pascal::{self, Made, Things};
+
+use crate::records::form::one_name;
 
 /// Lines that now stand in another file than the one they were written in.
 #[derive(Debug, Clone, PartialEq)]
@@ -317,10 +320,14 @@ fn a_kind(kind: &str) -> String {
     format!("{} {}", if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }, pascal::camel(super::kind_said(kind), false))
 }
 
-/// What a line answers with: `return a`, or `game.trigger_result = a`, which hands the answer to the game.
-fn answered(line: &str) -> Option<&str> {
+/// What a line answers with: `return a`, or `game.trigger_result = a` and `game.result_string = a`, which hand the
+/// answer to the game. `text`: a text is asked for, and the trigger's result only says something of it.
+fn answered(line: &str, text: bool) -> Option<&str> {
     let line = line.trim();
-    if line == "return" { Some("") } else { line.strip_prefix("return ").or_else(|| line.strip_prefix("game.trigger_result = ")) }
+    if text {
+        return line.strip_prefix("game.result_string = ");
+    }
+    if line == "return" { Some("") } else { line.strip_prefix("return ").or_else(|| line.strip_prefix("game.trigger_result = ")).or_else(|| line.strip_prefix("game.result_string = ")) }
 }
 
 fn is_result(word: &str) -> bool {
@@ -360,12 +367,22 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
         let body: Vec<&str> = wish.body.iter().map(String::as_str).collect();
         let code = wish.kind == "script";
         let pieces = if code { vec![Part { first: 0, end: body.len(), word: String::new(), block: true }] } else { parts(&body) };
+        // the steps of an animation are one thing: whoever says one says them all
+        if wish.kind == "animation" && pieces.iter().any(|piece| piece.word == "step") {
+            let all: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let from = all.iter().position(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)).expect("found above");
+            let old: Vec<(usize, usize)> = card_end(&all, from).map_or(Vec::new(), |end| parts(&all[from + 1..end]).iter().filter(|part| part.word == "step").map(|part| (from + 1 + part.first, part.end - part.first)).collect());
+            for (at, count) in old.into_iter().rev() {
+                lines.drain(at..at + count);
+                out.moves(&file, at, 0, count, made.written(&wish.file, wish.line));
+            }
+        }
         for piece in pieces {
             let all: Vec<&str> = lines.iter().map(String::as_str).collect();
             let from = all.iter().position(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)).expect("found above");
             let Some(end) = card_end(&all, from) else { break };
             let there = parts(&all[from + 1..end]);
-            let same: Vec<&Part> = there.iter().filter(|part| !piece.word.is_empty() && part.word == piece.word).collect();
+            let same: Vec<&Part> = there.iter().filter(|part| !piece.word.is_empty() && (part.word == piece.word || one_name(&wish.kind, &part.word) == one_name(&wish.kind, &piece.word))).collect();
             // `level := 9` stands among a troop's attributes
             let said: Vec<usize> = (piece.first..piece.end).filter(|n| !body[*n].trim().is_empty() && !body[*n].trim().starts_with("//")).collect();
             if let (true, [line]) = (same.is_empty() && !code, said.as_slice())
@@ -383,27 +400,39 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 out.gives(&wish, &piece, made);
             }
             let mut kept = None;
+            let text = code && matches!(answers::of_script(&wish.name), Some(answers::Asked::Text { .. }));
             // where a function answers last, and with what
             let ending = there.last().filter(|_| code).map(|last| (from + 1 + last.first, last));
-            let answer = ending.as_ref().and_then(|(first, last)| (*first..from + 1 + last.end).find_map(|at| Some((at, answered(all[at])?))));
+            let answer = ending.as_ref().and_then(|(first, last)| (*first..from + 1 + last.end).find_map(|at| Some((at, answered(all[at], text)?))));
             let nested = answer.is_some_and(|(at, _)| all[at].starts_with("     "));
             let asked = body.iter().position(|line| code && answering(line, "") != *line);
-            if let (true, Some(line)) = (nested, asked) {
+            // an answer given once more, after all of the game's, is the one that counts
+            let given_anew = nested && !answer.is_some_and(|(at, _)| all[at].trim().starts_with("return")) && body.iter().all(|line| answering(line, "") == *line || line.trim().strip_prefix("reg0 = ").is_some_and(|value| answering(value, "") == value));
+            if let (true, Some(line)) = (nested && !given_anew, asked) {
                 let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
                 own.1 = Err(made.said(format!("{}: line {}: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in {}", wish.file.display(), wish.line + line, file.display())));
                 return;
             }
             // `result` is the answer, whatever the game's own lines call it
             let given = answer.map(|(_, given)| given.to_owned()).filter(|given| !nested && asked.is_some() && !given.is_empty() && !is_result(given));
+            // a name the function itself gives a value; another one is a variable of the whole game, which stays as it is
+            let own = |name: &str| says(all[from], name) || all[from + 1..end].iter().any(|line| line.trim_start().strip_prefix(name).is_some_and(|rest| rest.starts_with(" =")));
             let given = match given {
-                Some(name) if !name.starts_with(|c: char| c.is_ascii_digit()) && !matches!(name.as_str(), "true" | "false") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => Some(name),
+                Some(name) if own(&name) && !name.starts_with(|c: char| c.is_ascii_digit()) && !matches!(name.as_str(), "true" | "false") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => Some(name),
                 Some(value) => {
                     // `return 0`: the answer is kept first, so that it can be changed
                     let (at, _) = answer.expect("it is given there");
-                    let gives = if all[at].trim().starts_with("return") { "    return reg0" } else { "    game.trigger_result = reg0" };
-                    kept = Some((at, format!("    reg0 = {value}"), gives));
-                    None
+                    // a text is kept in a register for texts
+                    let (register, gives) = match all[at].trim() {
+                        line if line.starts_with("return") => ("reg0", "    return reg0"),
+                        line if line.starts_with("game.result_string") => ("s0", "    game.result_string = s0"),
+                        _ => ("reg0", "    game.trigger_result = reg0"),
+                    };
+                    kept = Some((at, format!("    {register} = {value}"), gives));
+                    (register == "s0").then(|| register.to_owned())
                 }
+                // the text stands in `s0` when the game has said all of its own
+                None if text && !nested && asked.is_some() => Some("s0".to_owned()),
                 None => None,
             };
             let opens = |line: &str| line.trim() == "on open {";
@@ -413,7 +442,7 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 // a menu opens once: what is said goes after what the game does there
                 (first, last) = (mine + 1, piece.end - 1);
                 (from + open.end, 0)
-            } else if let ([was], false) = (same.as_slice(), piece.block || piece.word == "spawn") {
+            } else if let ([was], false) = (same.as_slice(), piece.block || matches!(piece.word.as_str(), "spawn" | "step")) {
                 // a value said again is the new one
                 (from + 1 + was.first, was.end - was.first)
             } else if piece.word == "option" {
@@ -445,12 +474,23 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
 /// Added to the number of a line that is said as the modder wrote it.
 pub const AS_WRITTEN: usize = 1_000_000;
 
+/// `k.uw: line 16: …`, where that is the line as it is written: [`Extended::said`] is not to look for it in the plain
+/// text of a file that could be read.
+pub fn as_written(error: String) -> String {
+    let Some((file, rest)) = error.split_once(": line ") else { return error };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    match rest[..digits].parse::<usize>() {
+        Ok(line) if line <= AS_WRITTEN => format!("{file}: line {}{}", line + AS_WRITTEN, &rest[digits..]),
+        _ => error,
+    }
+}
+
 impl Extended {
     /// Keeps where an `extend` gives a value or an option, and tells when another file already did.
     fn gives(&mut self, wish: &Wish, part: &Part, made: &Extended) {
         let said = wish.body[part.first..part.end].iter().map(|line| line.trim()).filter(|line| !line.is_empty() && !line.starts_with("//")).collect::<Vec<_>>().join("\n");
         let option = part.word == "option";
-        if part.block && !option || part.word == "spawn" {
+        if part.block && !option || matches!(part.word.as_str(), "spawn" | "step") {
             // these stand beside each other
             return;
         }
@@ -705,8 +745,15 @@ mod tests {
         let wage = "fn wage(who) {\n    result = a\n    game.trigger_result = result\n}\n";
         let (game, ..) = run(wage, "extend fn wage {\n    result *= 2\n}\n");
         assert_eq!(game, "fn wage(who) {\n    result = a\n    result *= 2\n    game.trigger_result = result\n}\n");
-        let (game, ..) = run(&wage.replace("result = result", "result = shown"), "extend fn wage {\n    result = max(result, who.result)\n}\n");
+        let (game, ..) = run(&wage.replace("result = result", "result = shown").replace("  result = a", "  shown = a"), "extend fn wage {\n    result = max(result, who.result)\n}\n");
         assert!(game.contains("    shown = max(shown, who.result)\n    game.trigger_result = shown\n"), "{game}");
+        // a variable of the whole game is read for the answer, never changed with it
+        let (game, ..) = run("fn cheat() {\n    return cheat_mode\n}\n", "extend fn cheat {\n    reg0 = 1\n}\n");
+        assert_eq!(game, "fn cheat() {\n    reg0 = cheat_mode\n    reg0 = 1\n    return reg0\n}\n");
+        // a text the game gives in several places is given once more, after them
+        let lines = "fn game_get_statistics_line(n) {\n    if n == 0 {\n        game.result_string = \"a\"\n    }\n}\n";
+        let (game, ..) = run(lines, "extend fn game_get_statistics_line {\n    reg0 = \"b\"\n}\n");
+        assert!(game.ends_with("    }\n    reg0 = \"b\"\n}\n"), "{game}");
         let (game, _, extended) = run(&wage.replace("result = result", "result = 0"), "extend fn wage {\n    result = 5\n}\n");
         assert_eq!(game, "fn wage(who) {\n    result = a\n    reg0 = 0\n    result = 5\n    game.trigger_result = reg0\n}\n");
         assert_eq!(extended.said("camp.uw: line 4: bad".into()), "own.uw: line 2: bad");

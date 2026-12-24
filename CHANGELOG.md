@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+- **Every mistake at once.** `uw check` tells all that is wrong in your files, each with its line (up to 25), instead of the first one of each. What only follows from another mistake is not told.
+- A value of the wrong kind in a card is a mistake: a text for a number, a town for a kingdom (``` `faction` takes a faction, and `Praven` is a party```), `flags := 'a'`. Before, the game read rubbish.
+- A mistake in a `var` is told in its own line, and `with X do` says what to write instead.
+- Numbers with a fraction: `rate: real := 1.5;` as a variable, a field, a parameter and an answer, `7 / 2` is 3.5, with `sqrt`, `sin`, `cos`, `tan`, `round` and `trunc`; `{rate}` shows it as it is written. What counts whole ones refuses a fraction and says `round(…)`. `/` on whole numbers no longer means `div`.
+- **New: call your things what you like.** `var names`, `type Orders = (Hold, Charge);` or a parameter `prop` work though the game has these names too. In your files yours come first; the game's is `game.currentTown`, or said with its kind: `String.Charge`.
+- What you answer the game with is checked: a number where it asks for a text is a mistake that shows the line to write, and `result := …` where it asks nothing is one too. An answer given in any way (`return`, `inc(result)`, a named value such as `damage`) reaches the game.
+- **Fixed: `/` in a place or a width of a screen** (`at (rent / 2, 20)`) is rounded instead of being a thousand times too large, `p.x += 1` beside `p.x := 2.5` adds one and not a thousandth, and what you let the game count in holds after a question that was answered with no.
+- **New: procedures with everything Pascal gives them.** `procedure Share(all: integer; var mine, theirs: integer; parts: integer := 2)`: a `var` comes back changed, a value with `:=` may be left out, `Share(90, a, b, parts := 3)` says which one it gives. A procedure may stand inside another and use its variables. `type Judge = function(who: Troop): integer;` lets a variable, a field, a list or another procedure hold a procedure: `judge(Ymira)`. The variable form was tried in `uw play`, not yet in the game itself.
+- `uw play`: `run X` wants the whole name and says the nearest one; before, it ran the first that began so.
+- `file := 'horn.ogg'`, `volume := 9` and `priority := 5` in a card of a sound.
+- A name with a letter the game's files cannot have (`var şans`) is told how to be written: `sans`. Texts take any letter, as before.
+- The editor now says what the build says: a refused variable, field or constant, a kind told in two files, and a mistake inside a kind of card are marked on the line where they stand.
+- **Fixed: `ş`, `İ` or an emoji outside a text** made `uw check` and the editor fall. No text makes them fall now (100,000 broken ones were tried), a file from Windows reads the same as any other, and `end ;` ends like `end;`.
+- The steps you give an animation with `like` or `extend` are all it has; before, one took the place of one and more were added.
+- **New: no field of the game is a number any more.** `field_3` of a sound is `files`, of a page of information `text`; a step of an animation reads `step := (duration: 3.0; resource: animHuman; firstFrame: 50; …)`, and a skin has its name. The old names are still read. A new `scene` asks only for what it needs.
+- **Fixed: `damage := damage * 2` in `on agentHit(victim, attacker, damage)`** built and did nothing. It changes the blow now, and so does `result := …` in the events the game takes an answer from; anywhere else changing what the game only tells you is a mistake with its line. `when damage > 5` may ask for what the event gives.
+- **Fixed: a text the game asks for** (`extend function GameGetMoneyText; begin result := '{result}!'; end;`) reaches it, and an event of a fight written outside any `mission` is a mistake instead of a line nobody hears.
+- `uw check` tells of a variable that is given a value nobody asks for; a build tells of procedures nothing calls.
+- **Fixed for safety:** the archives `uw setup` and `uw self-update` unpack have a limit in size, and the packages with known holes are gone.
 - **New: a kind of your own.** `type Sky = (Clear, Rainy, HeavyStorm);` gives names to numbers: `sky: Sky := Clear;`, `case sky of`, `Random(Sky)`, `Sky.count`, `for each in Sky do`, and `{Sky[sky]}` shows `Heavy storm`. Editors know the names too.
 - New piece: `uw add workshop`, a workshop in any town that earns by the week and can grow.
 - A `screen` takes `title := 'X';`, and a `bar` takes `min` and `max` as well as `from` and `to`.

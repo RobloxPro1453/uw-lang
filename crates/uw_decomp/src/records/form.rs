@@ -5,7 +5,9 @@
 //! `on before_mission_start { … }` and `every 1 second { … }`, a dialog line says who answers what. A field
 //! that holds its usual value is left out. [`super::parse_with_blocks`] reads both forms.
 
+use uw_core::native::answers;
 use super::*;
+use std::collections::HashMap;
 
 /// What the printer needs from the one who knows the operations.
 pub trait Blocks {
@@ -129,6 +131,7 @@ pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
             }
         }
     }
+    let corner = |at: i32| Value::Tuple(vec![Value::Int(at.to_string()), Value::Int(at.to_string())]);
     let known = [
         ("troops", "plural_name", name),
         ("troops", "face_code", Some(Value::Int("0".into()))),
@@ -137,6 +140,14 @@ pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
         ("factions", "ranks", Some(Value::List(Vec::new()))),
         ("map_icons", "sound", Some(Value::Int("0".into()))),
         ("presentations", "background_mesh", Some(Value::Int("0".into()))),
+        ("skins", "skeleton_name", Some(Value::Str("skel_human".into()))),
+        ("skins", "scale", Some(Value::Float("1.0".into()))),
+        // what most of Native's own places inside a house say
+        ("scenes", "body_name", Some(Value::Str("none".into()))),
+        ("scenes", "min_position", Some(corner(-100))),
+        ("scenes", "max_position", Some(corner(100))),
+        ("scenes", "water_level", Some(Value::Int("-100".into()))),
+        ("scenes", "terrain_code", Some(Value::Str("0".into()))),
         ("mission_templates", "mission_type", Some(Value::Int("-1".into()))),
         ("mission_templates", "description", Some(Value::Str(String::new()))),
     ];
@@ -149,8 +160,121 @@ pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
     }
 }
 
+fn usual_of(field: &Field, at: usize) -> Option<Value> {
+    fn value(usual: &toml::Value) -> Option<Value> {
+        match usual {
+            toml::Value::Integer(n) => Some(Value::Int(n.to_string())),
+            toml::Value::Array(items) => Some(Value::Tuple(items.iter().map(value).collect::<Option<_>>()?)),
+            _ => None,
+        }
+    }
+    let first = field.pieces.len().checked_sub(field.usual.len())?;
+    value(field.usual.get(at.checked_sub(first)?)?)
+}
+
+/// `[3.0, anim_human, 50, 52]` with the names of its parts. What is as usual stays out, but the last one says how
+/// long the list is.
+fn with_names(field: &Field, value: Value) -> Value {
+    if field.pieces.is_empty() {
+        return value;
+    }
+    let tuple = matches!(value, Value::Tuple(_));
+    match value {
+        // more than one of them
+        Value::List(items) if items.iter().any(|item| matches!(item, Value::List(_) | Value::Tuple(_))) && items.iter().all(|item| matches!(item, Value::List(_) | Value::Tuple(_))) => {
+            Value::List(items.into_iter().map(|item| with_names(field, item)).collect())
+        }
+        Value::List(items) | Value::Tuple(items) => {
+            let named = || {
+                let last = items.len().checked_sub(1)?;
+                let needed = (field.pieces.len() - field.usual.len()).max(field.least);
+                if items.len() < needed || items.len() > field.pieces.len() || tuple != field.ty.contains("tuple:") {
+                    return None;
+                }
+                let said = items.iter().enumerate().filter(|(at, item)| *at == last || usual_of(field, *at).as_ref() != Some(*item));
+                Some(Value::Struct(said.map(|(at, item)| (field.pieces[at].clone(), item.clone())).collect()))
+            };
+            named().unwrap_or(if tuple { Value::Tuple(items) } else { Value::List(items) })
+        }
+        other => other,
+    }
+}
+
+/// The other way round: `(first: 50; last: 52; …)` as the list the game has.
+pub(super) fn without_names(field: &Field, value: Value) -> Result<Value, String> {
+    if field.pieces.is_empty() {
+        return Ok(value);
+    }
+    match value {
+        Value::Struct(pairs) => {
+            let mut parts: Vec<Option<Value>> = vec![None; field.pieces.len()];
+            for (name, value) in pairs {
+                let Some(at) = field.pieces.iter().position(|piece| *piece == name) else {
+                    let there: Vec<String> = field.pieces.iter().map(|piece| format!("`{piece}`")).collect();
+                    return Err(format!("has no part `{name}`; there is {}", there.join(", ")));
+                };
+                if parts[at].replace(value).is_some() {
+                    return Err(format!("says `{name}` twice"));
+                }
+            }
+            let needed = (field.pieces.len() - field.usual.len()).max(field.least);
+            parts.truncate(needed.max(parts.iter().rposition(Option::is_some).map_or(0, |last| last + 1)));
+            let mut whole = Vec::with_capacity(parts.len());
+            for (at, part) in parts.into_iter().enumerate() {
+                whole.push(part.or_else(|| usual_of(field, at)).ok_or_else(|| format!("needs `{}` as well", field.pieces[at]))?);
+            }
+            Ok(if field.ty.contains("tuple:") { Value::Tuple(whole) } else { Value::List(whole) })
+        }
+        Value::List(items) if field.again && !items.is_empty() && items.iter().all(|item| matches!(item, Value::Struct(_) | Value::List(_) | Value::Tuple(_))) => {
+            Err(format!("is one of them; write `{0} := (…);` for the first and `{0} := (…);` for the next", field.called.as_ref().unwrap_or(&field.name)))
+        }
+        Value::List(items) => Ok(Value::List(items.into_iter().map(|item| without_names(field, item)).collect::<Result<_, _>>()?)),
+        other => Ok(other),
+    }
+}
+
+/// The tables whose fields have a better name than the kit gives them.
+const CALLED: &[&str] = &[
+    include_str!("../../../../kit-meta/records/animations.toml"),
+    include_str!("../../../../kit-meta/records/info_pages.toml"),
+    include_str!("../../../../kit-meta/records/particle_systems.toml"),
+    include_str!("../../../../kit-meta/records/scenes.toml"),
+    include_str!("../../../../kit-meta/records/sounds.toml"),
+    include_str!("../../../../kit-meta/records/strings.toml"),
+];
+
+/// The one name of a field: `per_second` for the kit's `number_particles_per_second`, `files` for `field_3` of a sound.
+pub(crate) fn one_name<'w>(kind: &str, word: &'w str) -> &'w str {
+    static BOOK: std::sync::OnceLock<HashMap<(String, String), String>> = std::sync::OnceLock::new();
+    let book = BOOK.get_or_init(|| {
+        let schemas = CALLED.iter().map(|text| Schema::from_toml(text).expect("the metadata of this repository has a test"));
+        schemas.flat_map(|schema| schema.fields.into_iter().filter_map(move |field| Some(((schema.kind.clone(), field.name), field.called?)))).collect()
+    });
+    book.get(&(kind.to_owned(), word.to_owned())).map_or(word, String::as_str)
+}
+
+/// The field that has a group of flags called `word`, and how the names in that group begin: `volume 9`.
+pub(super) fn one_flag<'s>(schema: &'s Schema, word: &str) -> Option<(usize, &'s uw_atlas::schema::FlagEnum)> {
+    schema.fields.iter().enumerate().find_map(|(at, field)| Some((at, field.enums.iter().find(|group| group.said.as_deref() == Some(word))?)))
+}
+
+/// Whether a record of this kind takes `word`, by any of its names.
+pub(crate) fn takes(schema: &Schema, word: &str) -> bool {
+    one_flag(schema, word).is_some()
+        || one_of_many(schema, word).is_some()
+        || schema.fields.iter().any(|field| field.name == word || field.called.as_deref() == Some(word) || field.name.strip_prefix(&*schema.kind) == Some(&format!("_{word}")))
+}
+
+/// `file` where a sound has `files`: the one there is.
+pub(super) fn one_of_many(schema: &Schema, word: &str) -> Option<usize> {
+    schema.fields.iter().position(|field| field.ty.starts_with("list:") && field.called.as_deref().and_then(|many| many.strip_suffix('s')) == Some(word))
+}
+
 /// `troop_flags` of a troop reads as `flags`.
 pub(crate) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
+    if let Some(called) = &field.called {
+        return called;
+    }
     let short = field.name.strip_prefix(schema.kind.as_str()).and_then(|rest| rest.strip_prefix('_'));
     short.filter(|short| schema.fields.iter().all(|other| other.name != *short)).unwrap_or(&field.name)
 }
@@ -483,7 +607,7 @@ impl Form<'_, '_> {
         let mut menu = self.menu(values);
         for (i, value) in values.iter().enumerate() {
             let field = schema.fields.get(i);
-            if i == 0 && field.is_some_and(|f| f.name == "id") && value.as_str() == Some(&bare) {
+            if i == 0 && field.is_some_and(|f| short_name(schema, f) == "id") && value.as_str().is_some_and(|id| id == bare || id == printed_id(Some(self.atlas), schema, &bare)) {
                 continue;
             }
             if self.holds_triggers(i, value) {
@@ -630,7 +754,10 @@ impl Form<'_, '_> {
         let field = self.schema.fields.get(i);
         let name = match field {
             Some(field) => short_name(self.schema, field).to_owned(),
-            None => format!("field_{}", i + 1),
+            None => match self.schema.fields.last().filter(|last| last.again) {
+                Some(last) => short_name(self.schema, last).to_owned(),
+                None => format!("field_{}", i + 1),
+            },
         };
         self.out.push_str(&format!("{INDENT}{name} "));
         if self.paths.iter().any(|path| path.first() == Some(&i)) {
@@ -652,7 +779,10 @@ impl Form<'_, '_> {
         {
             shown = Value::Ident(hex(text));
         }
-        let shown = self.named(shown, &mut vec![i]);
+        let mut shown = self.named(shown, &mut vec![i]);
+        if let Some(field) = field.or_else(|| self.schema.fields.last().filter(|last| last.again)) {
+            shown = with_names(field, shown);
+        }
         layout(&shown, 1, name.len() + 1, &mut self.out);
         self.out.push('\n');
     }
@@ -769,6 +899,43 @@ fn handed_over(moment: &str) -> &'static [String] {
         read.into_iter().map(|(name, about)| (name, about["params"].as_array().map(|given| given.iter().map(kind).collect()).unwrap_or_default())).collect()
     });
     book.get(moment).map_or(&[], Vec::as_slice)
+}
+
+/// The kit's book of moments.
+fn moment_book() -> &'static std::collections::HashMap<String, Json> {
+    static BOOK: std::sync::OnceLock<std::collections::HashMap<String, Json>> = std::sync::OnceLock::new();
+    BOOK.get_or_init(|| serde_json::from_str(include_str!("../../../../kit-meta/anlam/kancalar/ti.json")).expect("ti.json has a test"))
+}
+
+/// Which of the values of a moment the game takes back: its place from 1, or 0 when only a `result` is asked for.
+fn takes_back(moment: &str) -> Option<usize> {
+    Some(moment_book().get(moment)?["answer"].as_u64()? as usize)
+}
+
+/// Where a moment that never comes on the map belongs.
+fn only_in(moment: &str) -> Option<&'static str> {
+    let about = moment_book().get(moment)?;
+    // the kit's header sets no limit for a few of them
+    if about["anywhere"] == true {
+        return None;
+    }
+    Some(match about["tablolar"][0].as_str()? {
+        "mission_templates" => "a fight: `extend mission LeadCharge; begin on … do …; end;` for the battles in the field",
+        "scene_props" => "a prop: `sceneProp … like …; begin on … do …; end;`",
+        "items" => "an item: `item … like …; begin on … do …; end;`",
+        "map_icons" => "a map icon: `mapIcon … like …; begin on … do …; end;`",
+        "presentations" => "a `screen`",
+        _ => return None,
+    })
+}
+
+/// The lines before a block that say what the moment asks for, where the block has to do with it.
+fn asked(moment: &str, names: &[String], text: &str) -> String {
+    let says = |name: &str| uw_core::native::says(text, name);
+    if !says("reg0") && !says("return") && !text.contains("trigger") && !text.contains("result_string") && !names.iter().any(|name| says(name)) {
+        return String::new();
+    }
+    answers::marks(takes_back(moment), names)
 }
 
 /// [`given_lines`] for a moment of the game, with what each is where its name does not say so.
@@ -995,9 +1162,14 @@ impl<'t> Parser<'t, '_> {
 
     /// [`Parser::code`] for a text that `first`, lines the file has no place for, go before.
     fn code_after(&mut self, first: &str, text: &str, (line, col): (usize, usize)) -> Result<Value, String> {
-        if first.is_empty() {
+        let marks = match &self.moment {
+            Some((moment, names)) => asked(moment, names, text),
+            None => String::new(),
+        };
+        if first.is_empty() && marks.is_empty() {
             return self.code(None, text, (line, col));
         }
+        let first = &format!("{marks}{first}");
         // a `when` at the start has to stay there
         let more = first.matches('\n').count();
         let joined = match text.strip_prefix("when ") {
@@ -1150,6 +1322,11 @@ impl<'t> Parser<'t, '_> {
             match constant {
                 Some(constant) => {
                     moment = &constant.name;
+                    if matches!(table, "simple_triggers" | "triggers")
+                        && let Some(place) = only_in(moment)
+                    {
+                        return Err(format!("line {line}: nobody would hear of `on {}` here, on the map; it is said inside {place}", uw_core::pascal::camel(&name, false)));
+                    }
                     from_json(&constant.value)
                 }
                 None if name.starts_with("key.") || name.starts_with("key_") || name.contains("press") => {
@@ -1194,7 +1371,14 @@ impl<'t> Parser<'t, '_> {
                 }
             }
         }
-        let given = given_at(moment, &given);
+        self.moment = Some((moment.to_owned(), given.clone()));
+        let out = self.trigger_rest(interval, &given_at(moment, &given), kind);
+        self.moment = None;
+        out
+    }
+
+    /// A trigger from behind its moment on.
+    fn trigger_rest(&mut self, interval: Value, given: &str, kind: Trigger) -> Result<Value, String> {
         let zero = || Value::Int("0".into());
         let (mut delay, mut again) = (zero(), zero());
         if kind == Trigger::Full {
@@ -1208,26 +1392,46 @@ impl<'t> Parser<'t, '_> {
             }
         }
         if kind == Trigger::Full {
-            let (cond, body) = self.arm(&given)?;
+            // a condition that asks for what the game hands over (`when damage > 5`) stands in the body: only there
+            // the names are known. A trigger that rests after its turn would then rest without having had one.
+            let mark = self.mark();
+            if self.take("when") {
+                let cond = self.when_code()?;
+                let names = self.moment.iter().flat_map(|(_, names)| names);
+                if names.into_iter().any(|name| uw_core::native::says(&cond.text, name)) {
+                    if [&delay, &again].iter().any(|time| !matches!(time, Value::Int(n) if n == "0")) {
+                        return Err(format!("line {}: a trigger that waits or runs `once` cannot ask here for what the game hands over; ask with `if` inside it", cond.at.0));
+                    }
+                    let body = self.asked_body(given, Some(cond))?;
+                    return Ok(Value::Tuple(vec![interval, delay, again, empty_block(), body]));
+                }
+                self.back(mark);
+            }
+            let (cond, body) = self.arm(given)?;
             return Ok(Value::Tuple(vec![interval, delay, again, cond, body]));
         }
         // this kind has one block: what it asks stands at its start
         let cond = if self.take("when") { Some(self.when_code()?) } else { None };
+        let body = self.asked_body(given, cond)?;
+        Ok(Value::Tuple(vec![interval, body]))
+    }
+
+    /// The one block of a trigger, with what was asked before it as its first lines.
+    fn asked_body(&mut self, given: &str, cond: Option<Code>) -> Result<Value, String> {
         self.expect('{')?;
         let at = (self.line, self.col);
         let text = self.block_text()?;
-        let body = match cond {
-            None => self.code_after(&given, &text, at)?,
+        match cond {
+            None => self.code_after(given, &text, at),
             Some(cond) => {
                 // the lines between the two keep their places
                 let gap = at.0.saturating_sub(cond.at.0 + cond.text.matches('\n').count()).saturating_sub(usize::from(text.starts_with('\n')));
                 let joined = format!("{}{}\n{text}", cond.text, "\n".repeat(gap));
                 let shift = usize::from(!text.starts_with('\n') && gap == 0);
                 let joined = if text.starts_with('\n') { joined.replacen(&format!("\n{text}"), &text, 1) } else { joined };
-                self.code_after(&given, &joined, (cond.at.0 - shift.min(cond.at.0 - 1), cond.at.1))?
+                self.code_after(given, &joined, (cond.at.0 - shift.min(cond.at.0 - 1), cond.at.1))
             }
-        };
-        Ok(Value::Tuple(vec![interval, body]))
+        }
     }
 
     /// A `spawn` line, its first word read.
@@ -1548,4 +1752,20 @@ pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schem
     }
     let Some(kind) = trigger_of(&schema.table).filter(|_| matches!(word, "on" | "every")) else { return Ok(None) };
     Ok(Some((field("triggers").unwrap_or(next), p.trigger(atlas, word, kind, &schema.table)?, true)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_table_with_better_names_is_known() {
+        let all = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records")).expect("the folder is there");
+        let texts = all.map(|file| std::fs::read_to_string(file.expect("a file").path()).expect("reads").replace("\r\n", "\n"));
+        for text in texts.filter(|text| text.contains("\ncalled = ")) {
+            assert!(CALLED.iter().any(|known| known.replace("\r\n", "\n") == text), "not in CALLED: {}", &text[..200]);
+        }
+        assert_eq!(one_name("sound", "field_3"), "files");
+        assert_eq!(one_name("troop", "flags"), "flags");
+    }
 }

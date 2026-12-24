@@ -5,10 +5,13 @@
 //! A slot nobody has set is 0, and 0 is a thing of the game too (the player is troop 0). So a field that holds a
 //! thing keeps its number plus one: 0 is empty, and reads as -1, which is `none`.
 
+use std::collections::HashSet;
+
 use std::borrow::Cow;
 
 use super::super::words::{space_of_kind, type_meant};
 use super::super::Native;
+use super::real::{into_real, is_real, Of};
 use super::{uw_nearest, Block, Cond, Expr, Kind, Res, Role};
 use crate::pascal::{camel, fields::Told};
 
@@ -22,6 +25,8 @@ const LONGEST: i64 = 10_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Is {
     Number,
+    /// a number with a fraction, in thousandths
+    Real,
     /// yes or no
     Flag,
     /// a `troop`, a `party` …
@@ -52,6 +57,7 @@ impl Field {
     pub fn is_word(&self) -> &str {
         match &self.is {
             Is::Number => "integer",
+            Is::Real => "real",
             Is::Flag => "boolean",
             Is::Text => "text",
             Is::Thing(kind) => kind,
@@ -71,7 +77,7 @@ impl Field {
 }
 
 impl Native<'_> {
-    /// What the modder told, checked; its slot is still to be given.
+    /// What the modder told, checked; its slot is still to be given. That it is told twice is not looked at.
     pub fn field_told(&self, told: &Told) -> Result<Field, String> {
         let shown = camel(&told.name, false);
         let of = match &told.of {
@@ -92,7 +98,7 @@ impl Native<'_> {
                     return Err(format!("a {kind} of the game already has `.{shown}`; pick another name"));
                 }
             }
-            None if self.is_taken(&told.name) || self.constant(&told.name).is_some() => {
+            None if self.is_the_games(&told.name) || self.constant(&told.name).is_some() => {
                 return Err(format!("`{shown}` already means something in the game; pick another name"));
             }
             None if self.game_calls(&told.name) => {
@@ -102,14 +108,15 @@ impl Native<'_> {
         }
         let is = match told.is.as_str() {
             "integer" | "number" => Is::Number,
+            "real" => Is::Real,
             "boolean" => Is::Flag,
             "text" | "string" if told.of.is_none() && told.bounds.is_none() => Is::Text,
             "text" | "string" => return Err(format!("`{shown}` cannot hold texts: a saved game keeps a text only in a variable of the whole mod, `var {shown}: text;`")),
-            "real" | "position" | "pos" => {
+            "position" | "pos" => {
                 return Err(format!("`{shown}` cannot hold a {}: a saved game keeps whole numbers, yes or no (`boolean`), and things (`Troop`, `Town` …)", told.is));
             }
             word => match type_meant(word) {
-                kind if self.words.is_head(kind) && (self.words.heads.contains_key(kind) || space_of_kind(kind).is_some()) => Is::Thing(kind.to_owned()),
+                kind if self.words.is_head(kind) && (super::is_called(kind) || self.words.heads.contains_key(kind) || space_of_kind(kind).is_some()) => Is::Thing(kind.to_owned()),
                 _ => return Err(format!("nothing is a `{}`; a field is an integer, a boolean, a Troop, a Town, a Faction, an Item …", camel(word, true))),
             },
         };
@@ -151,22 +158,39 @@ impl Native<'_> {
     }
 
     /// Does the game's code call a variable of its own this, as it is written here?
-    fn game_calls(&self, name: &str) -> bool {
-        fn any(value: &serde_json::Value, name: &str) -> bool {
+    pub fn game_calls(&self, name: &str) -> bool {
+        fn all(value: &serde_json::Value, out: &mut HashSet<String>) {
             match value {
-                serde_json::Value::String(text) => text.strip_prefix(':').is_some_and(|local| local == name || local.strip_suffix("_no").or(local.strip_suffix("_id")) == Some(name)),
-                serde_json::Value::Array(items) => items.iter().any(|item| any(item, name)),
-                serde_json::Value::Object(map) => map.values().any(|item| any(item, name)),
-                _ => false,
+                serde_json::Value::String(text) => {
+                    let Some(local) = text.strip_prefix(':') else { return };
+                    for name in [Some(local), local.strip_suffix("_no").or(local.strip_suffix("_id"))].into_iter().flatten() {
+                        if !out.contains(name) {
+                            out.insert(name.to_owned());
+                        }
+                    }
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|item| all(item, out)),
+                serde_json::Value::Object(map) => map.values().for_each(|item| all(item, out)),
+                _ => {}
             }
         }
-        self.atlas.tables.values().flat_map(|table| &table.entries).any(|entry| any(&entry.value, name))
+        let calls = self.game_calls.get_or_init(|| {
+            let mut out = HashSet::new();
+            self.atlas.tables.values().flat_map(|table| &table.entries).for_each(|entry| all(&entry.value, &mut out));
+            out
+        });
+        calls.contains(name)
+    }
+
+    /// Takes the modder's fields and variables out, to give them anew.
+    pub fn take_fields(&mut self) -> Vec<Field> {
+        std::mem::take(&mut self.fields)
     }
 }
 
 /// The troop whose name a text of the mod is.
 pub fn text_holder(name: &str) -> String {
-    format!("uw_text_{name}")
+    format!("uw_text_{}", crate::pascal::names::as_said(name))
 }
 
 /// `x + 1`: a thing as a field keeps it.
@@ -191,7 +215,7 @@ impl<'n> Block<'n, '_> {
     }
 
     fn answers_alone(&self, name: &str) -> bool {
-        self.strict() && !self.is_set(name) && self.native.script_params(name).is_some_and(<[String]>::is_empty) && self.name(name).is_err()
+        self.strict() && !self.is_local(name) && self.native.needs(name) == Some(0) && self.name(name).is_err()
     }
 
     /// `someone.heal(5)` is `Heal(someone, 5)`: a procedure or function whose first value is such a thing is said after
@@ -212,7 +236,7 @@ impl<'n> Block<'n, '_> {
             let params = native.script_params(name)?;
             let count = args.len() + 1;
             let key = name.to_lowercase();
-            if params.len() != count && !native.calls.get(&key).is_some_and(|known| known.contains(&count)) {
+            if !(native.needs(name)?..=params.len()).contains(&count) && !native.calls.get(&key).is_some_and(|known| known.contains(&count)) {
                 return None;
             }
             let told = native.script_kinds.get(&key).and_then(|kinds| kinds.first()?.as_deref());
@@ -230,9 +254,54 @@ impl<'n> Block<'n, '_> {
         Some(Expr::Call(Box::new(Expr::Name(script)), args))
     }
 
+    /// A call of a procedure with all it is given; `first`: whose it is, before the dot.
+    fn whole_call(&self, call: Expr, first: Option<&Expr>, said: &[(Option<String>, Expr)]) -> Res<Expr> {
+        let Expr::Call(callee, args) = call else { return Ok(call) };
+        let script = match &*callee {
+            Expr::Name(name) if self.native.atlas.op(name).is_none() => name,
+            Expr::Dot(head, name) if super::is_script_head(head) => name,
+            _ => return Ok(Expr::Call(callee, args)),
+        };
+        let said: Vec<&Expr> = first.into_iter().chain(said.iter().map(|(_, arg)| arg)).collect();
+        let args = self.all_given(script, &said, args)?;
+        Ok(Expr::Call(callee, args))
+    }
+
+    /// The kind of thing a field, or a place of a list, holds.
+    pub(super) fn field_of(&self, expr: &Expr) -> Res<Option<String>> {
+        let list = if let Expr::Slot(list, _) = expr { list } else { expr };
+        Ok(if matches!(list, Expr::Name(_) | Expr::Dot(..)) { self.whose(list)? } else { None }.map(|(_, field)| field.is_word().to_owned()))
+    }
+
+    /// `value`, of which `now` is what the block knows, on its way into `place`.
+    fn into_place(&self, place: &Expr, value: &Expr, now: Expr) -> Res<Expr> {
+        let kind = match place {
+            Expr::Name(name) if name == "reg0" => self.returning.clone().filter(|kind| super::is_called(kind)),
+            place => self.runs(place)?,
+        };
+        match kind {
+            Some(kind) => self.wanted(&kind, value, now),
+            None => Ok(now),
+        }
+    }
+
     /// A value with what is the modder's own in it as slots.
     pub(super) fn own_value<'e>(&self, expr: &'e Expr) -> Res<Cow<'e, Expr>> {
         if self.plain() { Ok(Cow::Borrowed(expr)) } else { self.value(expr).map(Cow::Owned) }
+    }
+
+    /// What a line runs; `Pay;` of a procedure that takes something says what is missing.
+    fn run_value(&self, expr: &Expr) -> Res<Expr> {
+        if let Some(script) = self.names_script(expr).filter(|script| self.native.needs(script).is_some_and(|needs| needs > 0)) {
+            self.fits(&script, self.native.script_params(&script).unwrap_or(&[]), &[])?;
+        }
+        // `deed;`: what a variable holds is run by its name
+        if let Expr::Name(_) = expr
+            && let Some(kind) = self.runs(expr)?
+        {
+            return self.through(&kind, expr, self.value(expr)?, Vec::new());
+        }
+        self.value(expr)
     }
 
     pub(super) fn own_cond<'e>(&self, cond: &'e Cond) -> Res<Cow<'e, Cond>> {
@@ -246,23 +315,31 @@ impl<'n> Block<'n, '_> {
         Ok(Cow::Owned(match line {
             Kind::Set(place, value) => match self.cell(place)? {
                 Some((cell, field)) => {
-                    let mut value = self.value(value)?;
-                    self.field_takes(field, &value)?;
+                    let mut value = self.into_place(place, value, self.value(value)?)?;
+                    if !super::is_called(field.is_word()) {
+                        self.field_takes(field, &value)?;
+                    }
                     if field.is == Is::Text {
                         value = self.in_a_text(value);
                     }
-                    Kind::Set(cell, if matches!(field.is, Is::Thing(_)) { kept(self.number(value)) } else { value })
+                    self.no_fraction(field, &value)?;
+                    Kind::Set(cell, match field.is {
+                        Is::Thing(_) => kept(self.number(value)),
+                        Is::Real => into_real(value),
+                        _ => value,
+                    })
                 }
-                None => Kind::Set(self.place_of(place)?, self.value(value)?),
+                None => Kind::Set(self.place_of(place)?, self.into_place(place, value, self.value(value)?)?),
             },
             Kind::Change(sign, place, value) => match self.cell(place)? {
+                Some((cell, Field { is: Is::Real, .. })) => Kind::Set(cell.clone(), into_real(Expr::Bin(if *sign == "/" { "/~" } else { sign }, Box::new(is_real(cell)), Box::new(self.value(value)?)))),
                 Some((_, field)) if field.is != Is::Number => return Err(format!("`{}` holds a {}, and only a number can be changed like this", camel(&field.name, false), field.is_word())),
                 Some((cell, _)) => Kind::Change(sign, cell, self.value(value)?),
                 None => Kind::Change(sign, self.place_of(place)?, self.value(value)?),
             },
-            Kind::Run(expr) => Kind::Run(self.value(expr)?),
-            Kind::Ask(expr) => Kind::Ask(self.value(expr)?),
-            Kind::Return(expr) => Kind::Return(self.value(expr)?),
+            Kind::Run(expr) => Kind::Run(self.run_value(expr)?),
+            Kind::Ask(expr) => Kind::Ask(self.run_value(expr)?),
+            Kind::Return(expr) => Kind::Return(self.into_place(&Expr::Name("reg0".to_owned()), expr, self.value(expr)?)?),
             Kind::Require(cond) => Kind::Require(self.asked(cond)?),
             Kind::Var(names) => {
                 if let Some((name, _)) = names.iter().find(|(name, _)| self.native.own_lists().any(|field| field.name == *name)) {
@@ -419,6 +496,7 @@ impl<'n> Block<'n, '_> {
                     let value = Expr::Bin("-", Box::new(cell), Box::new(Expr::Int(1)));
                     Expr::Call(Box::new(Expr::Name(kind.clone())), vec![(None, value)])
                 }
+                Is::Real => is_real(cell),
                 _ => cell,
             });
         }
@@ -428,17 +506,24 @@ impl<'n> Block<'n, '_> {
         let boxed = |expr: &Expr| self.value(expr).map(Box::new);
         Ok(match expr {
             Expr::Dot(..) => match self.place_of(expr)? {
-                Expr::Dot(object, word) => self.as_script(&object, &word, &[]).unwrap_or(Expr::Dot(object, word)),
+                Expr::Dot(object, word) => match (self.as_script(&object, &word, &[]), expr) {
+                    (Some(call), Expr::Dot(first, _)) => self.whole_call(call, Some(first), &[])?,
+                    _ => Expr::Dot(object, word),
+                },
                 other => other,
             },
             Expr::Slot(..) => self.place_of(expr)?,
-            Expr::Call(callee, args) => {
+            Expr::Call(callee, said) => {
+                let args = said;
                 let args: Vec<_> = args.iter().map(|(name, arg)| Ok((name.clone(), self.in_a_text(self.value(arg)?)))).collect::<Res<_>>()?;
+                if let Some(kind) = matches!(&**callee, Expr::Name(_) | Expr::Dot(..) | Expr::Slot(..)).then(|| self.runs(callee)).transpose()?.flatten() {
+                    return self.through(&kind, callee, self.value(callee)?, args);
+                }
                 let callee = match &**callee {
-                    Expr::Dot(object, word) => {
-                        let object = boxed(object)?;
+                    Expr::Dot(first, word) => {
+                        let object = boxed(first)?;
                         if let Some(call) = self.as_script(&object, word, &args) {
-                            return Ok(call);
+                            return self.whole_call(call, Some(first), said);
                         }
                         Expr::Dot(object, word.clone())
                     }
@@ -450,14 +535,16 @@ impl<'n> Block<'n, '_> {
                     }
                     other => other.clone(),
                 };
-                Expr::Call(Box::new(callee), args)
+                self.whole_call(Expr::Call(Box::new(callee), args), None, said)?
             }
             Expr::Bin(sign, a, b) => Expr::Bin(sign, boxed(a)?, boxed(b)?),
             Expr::Range(a, b) => Expr::Range(boxed(a)?, boxed(b)?),
             Expr::List(items) => Expr::List(items.iter().map(|item| self.value(item)).collect::<Res<_>>()?),
             // a function that takes nothing is asked by its name
-            Expr::Name(name) if self.answers_alone(name) => Expr::Call(Box::new(expr.clone()), Vec::new()),
-            Expr::Int(_) | Expr::Text(_) | Expr::Name(_) => expr.clone(),
+            Expr::Name(name) if self.answers_alone(name) => self.whole_call(Expr::Call(Box::new(expr.clone()), Vec::new()), None, &[])?,
+            // and one that takes something is itself the value: `judge := ByWealth`
+            Expr::Name(_) if let Some(script) = self.names_script(expr) => Expr::Dot(Box::new(Expr::Name("script".to_owned())), script),
+            Expr::Int(_) | Expr::Real(_) | Expr::Text(_) | Expr::Name(_) => expr.clone(),
         })
     }
 
@@ -571,17 +658,17 @@ impl<'n> Block<'n, '_> {
                 };
                 for (sign, own, other) in [(*sign, left, right), (turned, right, left)] {
                     if let Some((cell, field)) = self.cell(own)? {
-                        let other = self.value(other)?;
+                        let other = self.into_place(own, other, self.value(other)?)?;
                         // `lord >= 0`: is there anybody?
                         let anybody = matches!(sign, ">=" | "<" | ">" | "<=") && matches!(self.fold(&other), Some(-1 | 0));
-                        if !anybody {
+                        if !anybody && !super::is_called(field.is_word()) {
                             self.field_takes(field, &other)?;
                         }
                         let other = if matches!(field.is, Is::Thing(_)) { kept(self.number(other)) } else { other };
-                        return Ok(Cond::Compare(sign, cell, other));
+                        return Ok(Cond::Compare(sign, if field.is == Is::Real { is_real(cell) } else { cell }, other));
                     }
                 }
-                let (left, right) = (self.value(left)?, self.value(right)?);
+                let (left, right) = (self.into_place(right, left, self.value(left)?)?, self.into_place(left, right, self.value(right)?)?);
                 let said = |value: &Expr| matches!(value, Expr::Text(_)) || self.is_text(value) || matches!(value, Expr::Name(name) if matches!(self.register(name), Some((super::super::Register::Text, _))));
                 if !self.of_game && (said(&left) || said(&right)) {
                     return Err("two texts cannot be compared: the game has no question for that. Keep a number or a thing beside the text and ask about it; on a screen, `choice` gives a number".to_owned());
@@ -602,7 +689,7 @@ impl<'n> Block<'n, '_> {
                 Some((cell, _)) => Cond::Compare("!=", cell, Expr::Int(0)),
                 None => match self.value(expr)? {
                     // what a function answers is what is asked; the kit's own `cf_…` scripts fail instead of answering
-                    Expr::Call(callee, args) if matches!(&*callee, Expr::Name(name) if !name.starts_with("cf_") && self.native.atlas.op(name).is_none() && self.native.script_params(name).is_some()) => {
+                    Expr::Call(callee, args) if matches!(&*callee, Expr::Name(name) if super::given::is_run(name) || !name.starts_with("cf_") && self.native.atlas.op(name).is_none() && self.native.script_params(name).is_some()) => {
                         Cond::Compare("!=", Expr::Call(callee, args), Expr::Int(0))
                     }
                     value => Cond::Test(value),
@@ -619,6 +706,14 @@ impl<'n> Block<'n, '_> {
         }
     }
 
+    /// A number with a fraction only goes where one is kept.
+    fn no_fraction(&self, field: &Field, value: &Expr) -> Res<()> {
+        if self.fractions && field.is != Is::Real && self.real(value, false)?.1 == Of::Real {
+            return Err(super::real::too_fine(&format!("`{}`", camel(&field.name, false)), value));
+        }
+        Ok(())
+    }
+
     /// Can the field hold this? Only what is sure is refused.
     fn field_takes(&self, field: &Field, value: &Expr) -> Res<()> {
         // a variable of a talk is called as the modder wrote it
@@ -626,7 +721,7 @@ impl<'n> Block<'n, '_> {
         let shown = camel(shown, false);
         let what = match &field.is {
             Is::Thing(kind) => format!("a {kind}"),
-            Is::Number => "a number".to_owned(),
+            Is::Number | Is::Real => "a number".to_owned(),
             Is::Flag => "yes or no".to_owned(),
             Is::Text => {
                 return match self.plainly(value).filter(|got| got != "string") {
@@ -647,7 +742,7 @@ impl<'n> Block<'n, '_> {
         match (&field.is, sure) {
             (Is::Thing(_), _) if matches!(value, Expr::Int(n) if *n != -1) => Err(format!("`{shown}` holds {what}, not a number; `none` is no {}", field.is_word())),
             (Is::Thing(kind), Some(sure)) if type_meant(&sure) != kind => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
-            (Is::Number | Is::Flag, Some(sure)) => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
+            (Is::Number | Is::Real | Is::Flag, Some(sure)) => Err(format!("`{shown}` holds {what}, and this is a {sure}")),
             _ => Ok(()),
         }
     }

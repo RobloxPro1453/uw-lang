@@ -82,7 +82,9 @@ begin
 end;
 ```
 
-Numbers are whole: `div` divides, `mod` gives what is left. A value given in `var` is set when a new game begins; in a
+An `integer` is a whole number: `div` divides, `mod` gives what is left. A `real` has a fraction, three digits of it:
+`rate: real := 1.5`, `rate * 3`, `7 / 2` is 3.5, `sqrt(rate)`, `sin(30)` in degrees. It is shown as `{rate}` and kept in a saved
+game; where whole numbers are counted it is rounded: `Player.gold := round(30 * rate)`. A value given in `var` is set when a new game begins; in a
 game saved before the mod had it, it is 0.
 
 `var motto: text;` keeps a text, in the save too: `motto := 'For {Player.name}!';`. It is one variable of the whole mod, not
@@ -129,8 +131,7 @@ end;
 ```
 
 They count from 0. `Sky[sky]` is the name as a text (`Heavy storm`), `Sky.count` how many there are, `Random(Sky)` one of
-them, and `for each in Sky do` goes over them all. Fields and parameters may be of the kind too. A name the game has already, as
-`Rain`, is refused.
+them, and `for each in Sky do` goes over them all. Fields and parameters may be of the kind too.
 
 Give the things of the game fields of your own with `record`:
 
@@ -228,6 +229,87 @@ begin
 end;
 ```
 
+What a procedure takes may come back changed (`var`) or be left out (`:=`), and a procedure may stand inside another:
+
+```uw
+procedure Share(all: integer; var mine, theirs: integer; parts: integer := 2);
+begin
+  mine := all div parts;
+  theirs := all - mine;
+end;
+
+procedure Loot(gold: integer);
+var
+  mine, theirs: integer;
+
+  procedure Take(much: integer);
+  begin
+    inc(gold, much);            // the variables of the one around it are its own, too
+  end;
+
+begin
+  Take(50);
+  Share(gold, mine, theirs);
+  message('{mine} for you, {theirs} for your men.');
+  Share(gold, mine, theirs, parts := 3);
+end;
+```
+
+In place of a `var` stands a variable, never a value: it gets what comes back. `parts := 3` names what is given, which reads
+well where there are many. An inner procedure stands above the `begin`; the other files do not know it, and a mistake or
+`uw play` calls this one `LootTake`. It can show a text of the outer one, not change it.
+
+A variable can hold a procedure, to be run later or picked from several:
+
+```uw
+type Judge = function(who: Troop): integer;
+
+var
+  judge: Judge;
+
+function ByRank(who: Troop): integer;
+begin
+  return who.level;
+end;
+
+function ByPurse(who: Troop): integer;
+begin
+  return who.gold;
+end;
+
+procedure Weigh(who: Troop);
+begin
+  judge := ByRank;
+  if Player.gold > 1000 then
+    judge := ByPurse;
+  if judge <> none then
+    message('{who.name} is worth {judge(who)}.');
+end;
+```
+
+`type Deed = procedure(place: Town);` is one that answers nothing. A mod may hand one over (`Try(ByRank)`), keep it in a
+field of a `record` or go over a list of them (`for deed in [Pay, Rest] do`). Ask for `none` first where nobody may have given one.
+
+Call your things what you like. When the game has something of the same name, yours comes first in your files, and the game
+goes on using its own:
+
+```uw
+type Order = (Hold, Charge);
+
+var
+  names: integer;
+
+procedure Say(order: Order);
+begin
+  inc(names);
+  if order = Charge then
+    message('{names}: {String.Charge}');
+end;
+```
+
+`String.Charge` is the game's, said with its kind, and `game.currentTown` a variable of the game's. Here capitals matter: with
+`const charge = 7;`, `charge` is yours and `Charge` the game's. Only words of the language, like `begin`, cannot be names.
+
 ## Changing what the game works out
 
 Prices, wages and limits are functions of the game. `extend` adds lines to one, right before it gives its answer, and
@@ -246,6 +328,9 @@ begin
 end;
 ```
 
+The game asks for a number or for a text: `result := 150;` or `result := 'Gold';`, and `uw check` says when it is the wrong one. Where it asks
+nothing, keep numbers in a variable of your own.
+
 The functions are in the folder `functions` of the mod. To change the lines the game already has there, edit its file.
 
 ## Time and events
@@ -263,6 +348,10 @@ every 3 hours when Player.gold < 10 do
 
 What an event gives may be named, and what it is comes with it: `on agentKilledOrWounded(dead, killer) do`, then
 `dead.troop.name`.
+
+Changing one of these names does nothing in the game, and `uw check` says so. A blow is the exception:
+`on agentHit(victim, attacker, damage) when attacker.troop = Player do damage := damage * 2;` makes you hit twice as hard,
+and `damage := 0` stops the blow. A key the game listens to as well (`on tabPressed do`) is kept from it by `result := 1`.
 
 What happens on the map the game does in procedures of its own. Add your lines to them:
 
@@ -479,7 +568,8 @@ end;
 from their file, or turn the game's edit mode on and press Ctrl+E while you make a face. With `faceCode_2` too, each soldier gets a face between the two.
 
 A soldier carries his `inventory`, and becomes what `upgrade_1` and `upgrade_2` say. An item has its `value`, `kilos`,
-`swingDamage`, `bodyArmor`. When a word does not fit, `uw check` says which one does.
+`swingDamage`, `bodyArmor`. A sound of your own is `sound MyHorn; begin file := 'horn.ogg'; volume := 9; end;`, a step of an
+animation `step := (duration: 3.0; resource: animHuman; firstFrame: 50; lastFrame: 80)`. When a word does not fit, `uw check` says which one does.
 
 A kind of thing the game does not know is a `card`. You say once what each one has:
 

@@ -354,7 +354,7 @@ pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>) -> Result<(
         let mut mission = Mission { name: name.to_owned(), head: format!("{};", one_line(text, &pieces[..begin]).trim_end_matches(';')), line: n + 1, ..Mission::default() };
         read(text, &pieces, begin + 1, last, &mut mission)?;
         let (written, lines) = mission.write()?;
-        blank(&mut out, start..pieces[last].at.end + usize::from(is(pieces.get(last + 1), ";")));
+        blank(&mut out, start..super::cards::behind(&pieces, last));
         made.push(Made { card: format!("mission {name}"), used: n + 1, text: written, from: file.to_path_buf(), from_line: 1, lines: Some(lines), kind: String::new(), name: name.to_owned(), says: BTreeMap::new() });
     }
     Ok((out, made))
@@ -366,12 +366,14 @@ pub(super) fn said(tokens: Vec<(usize, Token)>, things: &Things) -> Result<Vec<(
         return Ok(tokens);
     }
     let sign = |n: usize, sign: &str| matches!(tokens.get(n), Some((_, Token::Sign(said))) if *said == sign);
+    // `mission.Duel.start`
+    let behind = |n: usize| n > 1 && sign(n - 1, ".") && matches!(&tokens[n - 2].1, Token::Word(head) if matches!(head.as_str(), "mission" | "missionTemplate"));
     let mut out: Vec<(usize, Token)> = Vec::with_capacity(tokens.len());
     let mut n = 0;
     while n < tokens.len() {
         let (line, token) = &tokens[n];
         let name = match token {
-            Token::Word(name) if sign(n + 1, ".") && (n == 0 || !sign(n - 1, ".")) && things.missions.contains(&snake(name)) => name,
+            Token::Word(name) if sign(n + 1, ".") && (n == 0 || !sign(n - 1, ".") || behind(n)) && things.missions.contains(&snake(name)) => name,
             _ => {
                 out.push(tokens[n].clone());
                 n += 1;
@@ -386,6 +388,9 @@ pub(super) fn said(tokens: Vec<(usize, Token)>, things: &Things) -> Result<Vec<(
         let sign_of = |sign: &'static str| (*line, Token::Sign(sign));
         let word_of = |word: String| (*line, Token::Word(word));
         let empty = sign(n + 3, "(") && sign(n + 4, ")");
+        if behind(n) && matches!(what.as_str(), "start" | "win" | "lose" | "won") {
+            out.truncate(out.len() - 2);
+        }
         match what.as_str() {
             "start" | "win" | "lose" => {
                 if sign(n + 3, "(") && !empty {

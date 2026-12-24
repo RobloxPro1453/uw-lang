@@ -71,6 +71,7 @@ pub(super) fn runs_on(line: &[Token], next: &Token) -> bool {
 /// `message` with the names in its backticks as the modder writes them: `swadian_fotman` as it stands in `line`, or
 /// elsewhere in the `file`, or as the game's things are called. A name that is like none is given the nearest one.
 pub fn told(message: &str, line: &str, file: &str, things: &Things) -> String {
+    let message = &*super::names::as_said(message);
     let parts: Vec<&str> = message.split('`').collect();
     // an operation goes by the kit's name
     if parts.len() < 3 || message.contains("operation") {
@@ -160,7 +161,6 @@ mod tests {
             ("  a++;", "line 3: `x++` is written `inc(x);`"),
             ("  a := 1;\n  if a = 1 then b := 2\n  elsif a = 2 then b := 3;", "line 5: `elsif` is written `else if`"),
             ("  if a := 5 then b := 1;", "line 3: `=` asks"),
-            ("  a := b * 1.5;", "line 3: the game counts in whole numbers"),
             ("  Pay(5)\n  a := 1;", "line 3: `;` is missing at the end of this line"),
             ("  a := 'x'\n  Pay(5);", "line 3: `;` is missing at the end of this line"),
             ("  for a of towns do Pay(5);", "line 3: `for … in …`"),

@@ -1,0 +1,456 @@
+// The heart of the hardest things mods are known for, none of it longer than fifteen lines. Where one of them is told
+// twice, the first is how a person would say it and the second is how it can be said today.
+
+//# where a missile strikes, fire breaks out
+//# state: missing 13
+extend item Arrows;
+begin
+  on missileHit(at, shooter) do
+    particle.burst(TorchFire, at, 30);
+end;
+
+//# where a missile strikes, fire breaks out, by the engine's own words
+//# state: ok
+//# built: item_kinds1.txt has 1969 3 * * 30
+extend item Bolts;
+begin
+  on missileHit(shooter) do
+  begin
+    var at: Position;
+    at := pos1;
+    particle_system_burst(TorchFire, at, 30);
+  end;
+end;
+
+//# magic that hurts everybody near
+//# state: missing 13
+extend mission TownFight;
+begin
+  every frame do
+    if key.m.clicked then
+      for one in agents where one.isEnemy and one.position.distanceTo(Player.agent.position) < 500 do
+        Player.agent.hit(one, 40);
+end;
+
+//# magic that hurts everybody near, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 71 1 50 .. 710 3 .. 500 .. 1722 3 * * 40
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.m.clicked then
+      for one in agents do
+        if one.isHuman and one.isAlive and not one.isAlly then
+          if one.position.distanceTo(game.playerAgentNo.position) < 500 then
+            agent_deliver_damage_to_agent(game.playerAgentNo, one, 40);
+end;
+
+//# my horsemen ride around the enemy
+//# state: missing 13
+extend mission VillageRaid;
+begin
+  every 5 seconds do
+  begin
+    var goal: Position := Player.agent.position;
+    goal.move(3000, 3000, 0);
+    for one in agents where one.isAlly and one.horse <> none do
+      one.moveTo(goal);
+  end;
+end;
+
+//# my horsemen ride around the enemy, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 720 2 * 3000 .. 1730
+extend mission LeadCharge;
+begin
+  every 5 seconds do
+  begin
+    var goal: Position;
+    goal := game.playerAgentNo.position;
+    goal.moveX(3000);
+    for one in agents do
+      if one.isAlly and one.horse >= 0 then
+        one.scriptedDestination(goal, 1, 1);
+  end;
+end;
+
+//# slow motion at the last blow
+//# state: missing 8 13 14
+extend mission BanditLair;
+begin
+  on agentKilledOrWounded(dead, killer) do
+  begin
+    mission.speed := 0.3;
+    wait 2 seconds;
+    mission.speed := 1;
+  end;
+end;
+
+//# slow motion while a key is down
+//# state: ok
+//# built: mission_templates.txt has 70 1 45 2003 1 .. 5 0 2003 1
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.x.isDown then
+      mission.timeSpeed := 30
+    else
+      mission.timeSpeed := 100;
+end;
+
+//# a camera that tells a story
+//# state: missing 14
+extend mission TownCenter;
+begin
+  every 1 second once do
+  begin
+    camera.lookAt(Player.agent);
+    wait 3 seconds;
+    camera.moveTo(entry(5), 4);
+    wait 4 seconds;
+    camera.free;
+  end;
+end;
+
+//# a camera that tells a story, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 2001 3 1 1000 0
+var
+  shot: integer;
+
+extend mission LeadCharge;
+begin
+  every 3 seconds do
+  begin
+    var from: Position;
+    inc(shot);
+    from := game.playerAgentNo.position;
+    from.moveZ(shot * 300);
+    if shot = 1 then mission_cam_set_mode(1, 1000, 0);
+    if shot < 4 then mission_cam_animate_to_position(from, 3000, 0);
+    if shot = 4 then mission_cam_set_mode(0, 1000, 0);
+  end;
+end;
+
+//# building a wall where I stand
+//# state: missing 13
+extend mission VillageTraining;
+begin
+  every frame do
+    if key.b.clicked and Player.gold >= 10 then
+    begin
+      dec(Player.gold, 10);
+      scene.spawnProp(Barrier_2m, Player.agent.position);
+    end;
+end;
+
+//# building a wall where I stand, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 71 1 48 .. 1970 1 * 1974 1
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.b.clicked and Player.gold >= 10 then
+    begin
+      var spot: Position;
+      dec(Player.gold, 10);
+      spot := game.playerAgentNo.position;
+      spot.moveY(200);
+      set_spawn_position(spot);
+      spawn_scene_prop(Barrel);
+    end;
+end;
+
+//# what was built stands there the next time too
+//# state: missing 9
+type Built = record at: Position; what: integer; end;
+
+var
+  walls: list[50] of Built;
+
+extend mission TownCenter;
+begin
+  every 1 second once do
+    for one in walls do
+      scene.spawnProp(one.what, one.at);
+end;
+
+//# a party of one's own that thinks for itself on the map
+//# state: ok
+//# built: simple_triggers.txt has 1.000000 .. 1640 2 * 1
+partyTemplate Pilgrims like Looters;
+begin name := 'Pilgrims'; end;
+
+var
+  pilgrims_1: Party := none;
+
+every 1 hour do
+  if pilgrims_1 = none then
+  begin
+    Suno.spawnAround(Pilgrims);
+    pilgrims_1 := result;
+  end
+  else if pilgrims_1.distanceTo(Praven) > 2 then
+  begin
+    pilgrims_1.aiBehavior := behavior.travelToParty;
+    pilgrims_1.aiObject := Praven;
+  end;
+
+//# an engine of war outside a siege
+//# state: missing 13
+sceneProp FieldCatapult like Barrel;
+begin
+  on scenePropUse(who, which) do
+  begin
+    var from: Position := which.position;
+    from.rotate(45, 0, 0);
+    missile.launch(who, from, 60, Stones);
+  end;
+end;
+
+//# an engine of war outside a siege, by the engine's own words
+//# state: ok
+//# built: scene_props.txt has spr_field_ballista
+//# built: scene_props.txt has 1829 7 * * 6000
+sceneProp FieldBallista;
+begin
+  flags := [];
+  meshName := 'barrel';
+  physicsObjectName := 'bobarrel';
+
+  on scenePropUse(who, which) do
+  begin
+    var from: Position;
+    from := which.position;
+    from.rotateX(30);
+    add_missile(who, from, 6000, HuntingBow, 0, Arrows, 0);
+  end;
+end;
+
+//# from wheat to flour to bread in every town
+//# state: ok
+//# played: run Bake; run Bake; expect text "Suno has 2 bread"
+record Town;
+  wheat, flour, bread: integer;
+end;
+
+procedure Bake;
+begin
+  for place in towns do
+  begin
+    inc(place.wheat, 3);
+    inc(place.flour, place.wheat div 3);
+    place.wheat := place.wheat mod 3;
+    inc(place.bread, place.flour);
+    place.flour := 0;
+  end;
+  message('Suno has {Suno.bread} bread');
+end;
+
+//# a family that has children
+//# state: ok
+//# played: run Wed; expect text "2 in the house"
+record Troop;
+  myFather, mySpouse: Troop;
+end;
+
+procedure Wed;
+var
+  house: integer := 0;
+begin
+  Alayen.mySpouse := Ymira;
+  Klethi.myFather := Alayen;
+  Katrin.myFather := Alayen;
+  for one in companions where one.myFather = Alayen do
+    inc(house);
+  message('{house} in the house');
+end;
+
+//# a family that has children, said with troops
+//# state: missing 9
+record Troop;
+  dad, mum: Troop;
+  children: list[8] of Troop;
+end;
+
+procedure Born(child, from: Troop);
+begin
+  child.dad := from;
+  from.children.add(child);
+end;
+
+//# a tree of trades to learn
+//# state: ok
+//# played: run Learn 2; expect text "Not yet"; run Learn 1; expect text "Apprentice is known"; run Learn 2; expect text "Smith is known"
+card Trade_1(title, needs);
+Trade_1 Apprentice; begin title := 'Apprentice'; needs := 0; end;
+Trade_1 Smith; begin title := 'Smith'; needs := 1; end;
+
+var
+  learnt: array[0..2] of boolean;
+
+procedure Learn(n: integer);
+begin
+  learnt[0] := true;
+  learnt[n] := learnt[Trade_1[n].needs];
+  if learnt[n] then
+    message('{Trade_1[n].title} is known')
+  else
+    message('Not yet');
+end;
+
+//# a tree of trades, each naming the one before it
+//# state: missing 24
+card Craft(title, needs);
+
+Craft Weaver;
+begin
+  title := 'Weaver';
+  needs := none;
+end;
+
+Craft Tailor;
+begin
+  title := 'Tailor';
+  needs := Weaver;
+end;
+
+procedure TailorNeeds;
+begin
+  message('{Tailor.needs.title}');
+end;
+
+//# a price that rises when much is bought
+//# state: ok
+//# played: run BuyGrain; run BuyGrain; expect text "The next costs 121"
+record Town;
+  grainPrice: integer;
+end;
+
+procedure BuyGrain;
+begin
+  if Suno.grainPrice = 0 then
+    Suno.grainPrice := 100;
+  dec(Player.gold, Suno.grainPrice);
+  Suno.grainPrice := Suno.grainPrice * 110 div 100;
+  message('The next costs {Suno.grainPrice}');
+end;
+
+//# a price that comes from what there is, not from a rule
+//# state: ok
+//# played: run PriceNow 4 16; expect reg0 = 200
+function PriceNow(stock, wanted: integer): integer;
+begin
+  return round(100 * sqrt(wanted / stock));
+end;
+
+//# a watch that changes at dusk and at dawn
+//# state: missing 24
+every day at 20 do
+  message('The night watch goes on the walls.');
+
+every day at 6 do
+  message('The night watch goes to bed.');
+
+//# a watch that changes at dusk and at dawn, by looking each hour
+//# state: ok
+//# built: simple_triggers.txt has 1.000000 .. 2273 0 2147484188 3 0 * 1 500 3 0 * 1 1106 1
+var
+  nightWatch: boolean;
+
+every 1 hour do
+  if game.isCurrentlyNight and not nightWatch then
+  begin
+    nightWatch := true;
+    message('The night watch goes on the walls.');
+  end
+  else if nightWatch and not game.isCurrentlyNight then
+    nightWatch := false;
+
+//# a ship that sails in the fight, with its men on it
+//# state: missing 13
+extend mission AiTraining;
+begin
+  every frame do
+    for ship in props of Raft do
+    begin
+      ship.position.move(0, 0.1, 0);
+      for one in agents where one.position.distanceTo(ship.position) < 5 do
+        one.position.move(0, 0.1, 0);
+    end;
+end;
+
+//# a ship that sails in the fight, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has  721 2 * 10 1860 3
+extend mission LeadCharge;
+begin
+  every 1 second do
+  begin
+    var there: Position;
+    for n := 0 to prop(Barrel).numInstances - 1 do
+    begin
+      var ship: Prop := prop(Barrel).instance(n);
+      there := ship.position;
+      there.moveY(10);
+      ship.animateToPosition(there, 100);
+    end;
+  end;
+end;
+
+//# a diary of what happened, that is kept in the save
+//# state: missing 9
+type Entry = record day: integer; words: text; end;
+
+var
+  diary: list[100] of Entry;
+
+procedure WriteDown(words: text);
+begin
+  diary.add(Entry(game.currentDay, words));
+  if diary.count = 100 then
+    diary.remove(1);
+end;
+
+//# a diary of numbers, that is kept in the save
+//# state: ok
+//# played: run NoteDay 4; run NoteDay 7; expect text "2 lines, the last is 7"
+var
+  noted: array[1..100] of integer;
+  notedCount: integer;
+
+procedure NoteDay(what: integer);
+begin
+  if notedCount < 100 then
+    inc(notedCount);
+  noted[notedCount] := what;
+  message('{notedCount} lines, the last is {noted[notedCount]}');
+end;
+
+//# a game on a board of squares
+//# state: missing 9
+//# played: run PlayRow; expect text "Won"
+var
+  field: array[1..3, 1..3] of integer;
+
+procedure PlayRow;
+begin
+  for n := 1 to 3 do
+    field[2, n] := 1;
+  if field[2, 1] + field[2, 2] + field[2, 3] = 3 then
+    message('Won');
+end;
+
+//# a game on a board of squares, counted out in one row
+//# state: ok
+//# played: run PlayRowToo; expect text "The row is won"
+var
+  cells: array[0..8] of integer;
+
+procedure PlayRowToo;
+begin
+  for n := 0 to 2 do
+    cells[1 * 3 + n] := 1;
+  if cells[3] + cells[4] + cells[5] = 3 then
+    message('The row is won');
+end;

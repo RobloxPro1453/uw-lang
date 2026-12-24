@@ -83,6 +83,43 @@ pub fn unopened(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>) -> Vec<Str
     out
 }
 
+/// One note for the procedures of the mod's own that nothing calls. `added`: the text of the pieces that were added,
+/// which may bring more than is used. The engine calls `game_…` itself.
+pub fn uncalled(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, added: &str) -> Option<String> {
+    fn called<'v>(value: &'v Json, out: &mut HashSet<&'v str>) {
+        match value {
+            Json::String(text) => out.extend(text.strip_prefix("script_")),
+            Json::Array(items) => items.iter().for_each(|item| called(item, out)),
+            Json::Object(map) => map.values().for_each(|item| called(item, out)),
+            _ => {}
+        }
+    }
+    let theirs: HashSet<&str> = atlas.tables.get("scripts")?.entries.iter().filter_map(|entry| entry.name.as_deref()).collect();
+    let words: HashSet<String> = added.split(|c: char| !c.is_alphanumeric() && c != '_').map(uw_core::pascal::snake).collect();
+    let piece = |name: &str| words.contains(uw_core::native::text_answer(name).map_or(name, |(short, _)| short));
+    let own: Vec<&str> = records.get("scripts")?.iter().filter_map(name_of).filter(|name| !theirs.contains(name) && !name.starts_with("game_") && !name.starts_with("wse_") && !piece(name)).collect();
+    if own.is_empty() {
+        return None;
+    }
+    let mut asked = HashSet::new();
+    for (table, records) in records {
+        for record in records {
+            // a procedure that calls itself is not called by that
+            let mut here = HashSet::new();
+            called(record, &mut here);
+            if table == "scripts" {
+                name_of(record).map(|name| here.remove(name));
+            }
+            asked.extend(here);
+        }
+    }
+    let idle: Vec<String> = own.into_iter().filter(|name| !asked.contains(name)).map(|name| format!("`{}`", uw_core::pascal::camel(&uw_core::pascal::names::as_said(uw_core::native::text_answer(name).map_or(name, |(short, _)| short)), true))).collect();
+    let more = idle.len().saturating_sub(5);
+    let said = idle.get(..5.min(idle.len()))?.join(", ");
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    (!idle.is_empty()).then(|| format!("note: nothing in the mod calls {said}{more}; the lines inside run only when they are called"))
+}
+
 /// A kind of card the game has no kind of record for.
 #[derive(Debug, Deserialize)]
 pub struct Kind {
@@ -233,6 +270,16 @@ fn gather(record: &mut String, schema: &Schema) {
     if changed {
         *record = lines.join("\n");
     }
+}
+
+/// The statement a word of a card stands for.
+pub(super) fn code_of(table: &str, id: &str, word: &str, value: &str) -> String {
+    format!("script uw_given() {{\n    {}.{id}.{word} = {value}\n}}", head(table))
+}
+
+/// Does the kind of card, or a list its things stand in, know the word?
+pub(super) fn is_told(kind: Option<&'static Kind>, word: &str) -> bool {
+    kind.is_some_and(|kind| kind.gives.iter().any(|given| given == word)) || book().list.iter().flat_map(|list| &list.beside).any(|beside| beside.property == word)
 }
 
 /// Takes the lines that are no field of the record out of its text.
@@ -498,7 +545,7 @@ impl Cards<'_> {
             for given in card.given.iter().filter(|given| !gives.contains(&given.word) && !partners.contains(&given.word.as_str())) {
                 let mut value = kinds(&given.value);
                 let text = value.starts_with('"').then(|| std::mem::replace(&mut value, "string.no_string".to_owned()));
-                let code = |value: &str| format!("script uw_given() {{\n    {}.{}.{} = {value}\n}}", head(&card.table), card.id, given.word);
+                let code = |value: &str| code_of(&card.table, &card.id, &given.word, value);
                 // `weight := 0.1`: that there is no such word matters more than how its value is written
                 let made = parse("script", &code(&value)).map_err(|message| parse("script", &code("1")).err().unwrap_or(message));
                 let mut statements = match made {
@@ -669,7 +716,7 @@ pub fn of_native(atlas: &Atlas, schemas: &[Schema], say: Say<'_>) -> HashMap<(St
 
 fn is_field(schema: &Schema, word: &str) -> bool {
     // `flags` is the kit's `troop_flags`
-    schema.fields.iter().any(|field| field.name == word || field.name.strip_prefix(&*schema.kind) == Some(&format!("_{word}")))
+    crate::records::form::takes(schema, word)
 }
 
 fn head(table: &str) -> &str {

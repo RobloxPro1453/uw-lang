@@ -324,16 +324,15 @@ end;
         ("faction MyLand;", "country MyLand;", "a file has no `country`"),
     ];
     std::fs::remove_file(dir.join("own.uw")).expect("remove");
-    for (n, (from, to, _)) in wrong.iter().enumerate() {
+    let wrong_file = dir.join("own_wrong.uw");
+    for (from, to, said) in wrong {
         assert!(own.contains(from), "{from}");
-        std::fs::write(dir.join(format!("own{n}.uw")), own.replacen(from, to, 1)).expect("write");
+        std::fs::write(&wrong_file, own.replacen(from, to, 1)).expect("write");
+        let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+        assert!(!ok, "{text}");
+        assert!(text.lines().any(|line| line.contains("own_wrong.uw: line ") && line.contains(said)), "`{said}` is not said:\n{text}");
     }
-    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
-    assert!(!ok, "{text}");
-    for (n, (.., said)) in wrong.iter().enumerate() {
-        assert!(text.lines().any(|line| line.contains(&format!("own{n}.uw: line ")) && line.contains(said)), "`{said}` is not said of own{n}.uw:\n{text}");
-        std::fs::remove_file(dir.join(format!("own{n}.uw"))).expect("remove");
-    }
+    std::fs::remove_file(&wrong_file).expect("remove");
 
     // so is a name nobody has, and everything that still uses what was taken out
     change(&dir.join("menus/camp.uw"), "campMode := true", "campMod := true");

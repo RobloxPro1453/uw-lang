@@ -156,7 +156,7 @@ impl Lower {
         self.count = inner.count;
         if inner.stay {
             // what a function is given stands first
-            let behind = usize::from(matches!(out.first(), Some(Node::Line(line)) if first(line) == "var"));
+            let behind = out.iter().take_while(|node| matches!(node, Node::Line(line) if matches!(first(line), "var" | "given"))).count();
             out.insert(behind, set(at, STAY, "1"));
             if !asked(&out, STAY) {
                 unset(&mut out, STAY);

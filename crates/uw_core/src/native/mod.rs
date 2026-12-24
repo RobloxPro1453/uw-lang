@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use uw_atlas::Atlas;
 
+pub mod answers;
 pub mod flow;
 pub mod read;
 pub mod shape;
@@ -20,6 +21,8 @@ pub mod tidy;
 pub mod traps;
 pub mod words;
 pub mod write;
+
+pub use write::says;
 
 use words::Words;
 
@@ -42,6 +45,8 @@ pub struct Op {
 pub struct Error {
     pub line: u32,
     pub message: String,
+    /// The line could be read, and what it gives the game is wrong: reading it in another way would only hide that.
+    pub judged: bool,
 }
 
 impl std::fmt::Display for Error {
@@ -82,6 +87,8 @@ pub struct Native<'a> {
     /// what the project itself adds: `trp_my_guard`, and its `const`s
     own: HashSet<String>,
     own_constants: HashMap<String, Arg>,
+    /// those of them with a fraction, kept in thousandths
+    real_constants: HashSet<String>,
     /// `const ports = [party.town_1, party.town_2]`, as written
     const_lists: HashMap<String, String>,
     /// what only ever is yes or no: globals by name, slots as `quest.12`
@@ -99,12 +106,18 @@ pub struct Native<'a> {
     script_kinds: HashMap<String, Vec<Option<String>>>,
     /// function -> the thing of the game it was told to answer with
     returns: HashMap<String, String>,
+    /// procedure -> those of its values that may be left out or come back
+    given: HashMap<String, Vec<read::Given>>,
+    /// functions of the mod: they answer
+    answering: HashSet<String>,
     /// script -> with how many values the game itself calls it
     calls: HashMap<String, HashSet<usize>>,
     /// what the modder gives the things of the game, and the mod's own lists
     fields: Vec<read::Field>,
     /// operation -> which of its operands take a position register, and which a text, a bit each ([`tidy`])
     takes: std::sync::OnceLock<HashMap<u64, (u32, u32)>>,
+    /// what the game's own code calls its variables, as they are written here
+    game_calls: std::sync::OnceLock<HashSet<String>>,
 }
 
 /// What a project adds to the game's own names, kept aside: an editor lays an unsaved file over it and takes it off.
@@ -113,10 +126,14 @@ pub struct Added {
     scripts: HashMap<String, Vec<String>>,
     own: HashSet<String>,
     own_constants: HashMap<String, Arg>,
+    /// those of them with a fraction, kept in thousandths
+    real_constants: HashSet<String>,
     const_lists: HashMap<String, String>,
     script_kinds: HashMap<String, Vec<Option<String>>>,
     returns: HashMap<String, String>,
     fields: Vec<read::Field>,
+    given: HashMap<String, Vec<read::Given>>,
+    answering: HashSet<String>,
 }
 
 /// A script called `…_to_s50` answers with the text it leaves in `s50`: the name without that, and the register.
@@ -189,7 +206,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, const_lists: HashMap::new(), words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new(), takes: Default::default() };
+        let mut native = Native { atlas, const_lists: HashMap::new(), words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), real_constants: HashSet::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), given: HashMap::new(), answering: HashSet::new(), calls: HashMap::new(), fields: Vec::new(), takes: Default::default(), game_calls: Default::default() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
@@ -209,6 +226,8 @@ impl<'a> Native<'a> {
 
     /// Tells what a script's parameters are called, so a call can write (and check) their names.
     pub fn set_script(&mut self, name: &str, params: Vec<String>) {
+        // a line that calls it says them as they were written
+        let params = params.into_iter().map(|param| crate::pascal::names::as_said(&param).into()).collect();
         self.scripts.insert(name.to_lowercase(), params);
     }
 
@@ -219,7 +238,7 @@ impl<'a> Native<'a> {
             None => drop(self.returns.remove(&name.to_lowercase())),
         }
         let Some(params) = self.script_params(name) else { return };
-        let kinds = params.iter().map(|param| told.iter().find(|(name, _)| name == param).map(|(_, kind)| kind.clone())).collect();
+        let kinds = params.iter().map(|param| told.iter().find(|(name, _)| crate::pascal::names::as_said(name) == *param).map(|(_, kind)| kind.clone())).collect();
         self.script_kinds.insert(name.to_lowercase(), kinds);
     }
 
@@ -255,16 +274,21 @@ impl<'a> Native<'a> {
             scripts: self.scripts.clone(),
             own: self.own.clone(),
             own_constants: self.own_constants.clone(),
+            real_constants: self.real_constants.clone(),
             const_lists: self.const_lists.clone(),
             script_kinds: self.script_kinds.clone(),
             returns: self.returns.clone(),
             fields: self.fields.clone(),
+            given: self.given.clone(),
+            answering: self.answering.clone(),
         }
     }
 
     /// Back to what was added then.
     pub fn set_added(&mut self, then: Added) {
-        let Added { scripts, own, own_constants, const_lists, script_kinds, returns, fields } = then;
+        let Added { scripts, own, own_constants, real_constants, const_lists, script_kinds, returns, fields, given, answering } = then;
+        (self.given, self.answering) = (given, answering);
+        self.real_constants = real_constants;
         (self.scripts, self.own, self.own_constants, self.const_lists) = (scripts, own, own_constants, const_lists);
         (self.script_kinds, self.returns, self.fields) = (script_kinds, returns, fields);
     }
@@ -343,9 +367,39 @@ impl<'a> Native<'a> {
             self.const_lists.insert(name.to_owned(), format!("[{}]", items.trim()));
             return Ok(());
         }
-        let value = read::constant_value(self, value)?;
+        self.real_constants.remove(name);
+        let value = match read::real_value(value, self.atlas.speaks()) {
+            Some(parts) => {
+                self.real_constants.insert(name.to_owned());
+                Arg::Int(parts)
+            }
+            None => read::constant_value(self, value)?,
+        };
         self.own_constants.insert(name.to_owned(), value);
         Ok(())
+    }
+
+    fn is_real_constant(&self, name: &str) -> bool {
+        self.real_constants.contains(name)
+    }
+
+    /// Does anything the project tells hold a number with a fraction?
+    fn has_reals(&self) -> bool {
+        let told = |kind: &Option<String>| kind.as_deref() == Some("real");
+        !self.real_constants.is_empty() || self.fields.iter().any(|field| field.is == read::Is::Real) || self.returns.values().any(|kind| kind == "real") || self.script_kinds.values().flatten().any(told)
+    }
+
+    /// The same for one the project had before, with another value; it keeps the old one when the new one is refused.
+    pub fn change_constant(&mut self, name: &str, value: &str) -> Result<(), String> {
+        let (one, list) = (self.own_constants.remove(name), self.const_lists.remove(name));
+        let real = self.real_constants.contains(name);
+        self.add_constant(name, value).inspect_err(|_| {
+            if real {
+                self.real_constants.insert(name.to_owned());
+            }
+            self.own_constants.extend(one.map(|value| (name.to_owned(), value)));
+            self.const_lists.extend(list.map(|items| (name.to_owned(), items)));
+        })
     }
 
     pub fn script_params(&self, name: &str) -> Option<&[String]> {
@@ -386,12 +440,31 @@ impl<'a> Native<'a> {
     /// A name a block cannot give one of its own variables, because it already means something in the game.
     /// A project's `const` is not such a name: a block that sets its own `wage` means that one, as in Python.
     fn is_taken(&self, name: &str) -> bool {
+        self.is_the_games(name) || self.fields.iter().any(|field| field.of.is_none() && field.name == name)
+    }
+
+    /// What a name means in the game's own code, wherever it stands.
+    pub fn means(&self, name: &str) -> Option<crate::pascal::names::Means> {
+        use crate::pascal::names::Means;
+        match () {
+            () if register(name).is_some() => Some(Means::Register),
+            () if self.atlas.global(name).is_some() => Some(Means::Variable),
+            () => self.is_the_games(name).then_some(Means::Other),
+        }
+    }
+
+    /// Does the game have such a thing (`menu`, `camp`)?
+    pub fn has_thing(&self, kind: &str, name: &str) -> bool {
+        self.reference_of(kind, name).is_some()
+    }
+
+    /// The same without the variables of the mod.
+    fn is_the_games(&self, name: &str) -> bool {
         syntax::KEYWORDS.contains(&name)
             || self.words.is_head(name)
             || self.atlas.global(name).is_some()
             || self.atlas.speaks() && uw_atlas::speech::is_list(name)
             || self.ranges.contains(name)
-            || self.fields.iter().any(|field| field.of.is_none() && field.name == name)
             || !self.own_constants.contains_key(name) && self.constant(name).is_some()
     }
 }
@@ -403,8 +476,14 @@ enum Register {
     Position,
 }
 
+/// `reg0` as the modder writes it in Pascal. `result` is the same register and becomes `reg0`; only that one is an answer.
+pub const BARE_REG0: &str = "reg00";
+
 /// `reg5`, `s12`, `pos1`.
 fn register(name: &str) -> Option<(Register, i64)> {
+    if name == BARE_REG0 {
+        return Some((Register::Reg, 0));
+    }
     let digits = name.find(|c: char| c.is_ascii_digit())?;
     let kind = match &name[..digits] {
         "reg" => Register::Reg,

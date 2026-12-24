@@ -597,12 +597,13 @@ const NOT_SAID: &str = "differs in something its text does not say";
 
 /// What is not the same in two records that read the same (`{!}` before a text says only that nobody translates it).
 fn values_apart(schema: Option<&Schema>, old: &Json, new: &Json) -> String {
+    let name = |field: &uw_atlas::schema::Field| field.called.clone().unwrap_or_else(|| field.name.clone());
     let parts = [old, new].map(|record| uw_decomp::items(record).cloned().unwrap_or_default());
     let fields = schema.into_iter().flat_map(|schema| &schema.fields);
     let apart: Vec<String> = fields.zip(parts[0].iter().zip(&parts[1])).filter(|(_, (a, b))| !compare::is_same(a, b)).map(|(field, (a, b))| match (a.as_str(), b.as_str()) {
-        (Some(a), Some(b)) => format!("{} {}", field.name, one_line(&format!("'{a}'"), &format!("'{b}'"))),
-        _ if a.is_number() && b.is_number() => format!("{} {a} -> {b}", field.name),
-        _ => format!("{NOT_SAID} ({})", field.name),
+        (Some(a), Some(b)) => format!("{} {}", name(field), one_line(&format!("'{a}'"), &format!("'{b}'"))),
+        _ if a.is_number() && b.is_number() => format!("{} {a} -> {b}", name(field)),
+        _ => format!("{NOT_SAID} ({})", name(field)),
     }).collect();
     joined(apart)
 }

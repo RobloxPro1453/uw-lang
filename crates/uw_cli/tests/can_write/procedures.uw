@@ -1,0 +1,476 @@
+// Procedures, functions, deciding and repeating.
+
+//# a function that answers with a number
+//# state: ok
+//# played: run AskToll; expect text "The toll is 30"
+function TollOf(place: Town): integer;
+begin
+  if place = Suno then
+    return 30;
+  return 10;
+end;
+
+procedure AskToll;
+begin
+  message('The toll is {TollOf(Suno)}.');
+end;
+
+//# a function's answer through its own name, as in Pascal
+//# state: missing 23
+//# played: run AskDouble; expect text "Twice is 14"
+function TwiceAs(n: integer): integer;
+begin
+  TwiceAs := n * 2;
+end;
+
+procedure AskDouble;
+begin
+  message('Twice is {TwiceAs(7)}.');
+end;
+
+//# a function that answers yes or no
+//# state: ok
+//# played: run AskOld; expect text "Not a veteran"
+function IsVeteran(who: Troop): boolean;
+begin
+  result := who.level > 30;
+end;
+
+procedure AskOld;
+begin
+  if not IsVeteran(Player) then
+    message('Not a veteran.');
+end;
+
+//# a function that answers with a text
+//# state: ok
+//# played: run AskSeason; expect text "It is spring"
+function Season: text;
+begin
+  return 'spring';
+end;
+
+procedure AskSeason;
+begin
+  message('It is {Season}.');
+end;
+
+//# a function that answers with a person
+//# state: ok
+//# played: run AskOwner; expect text "It belongs to Count Klargus."
+function OwnerOf(place: Town): Troop;
+begin
+  return place.lord;
+end;
+
+procedure AskOwner;
+begin
+  message('It belongs to {OwnerOf(Suno).name}.');
+end;
+
+//# a text handed to a procedure
+//# state: ok
+//# played: run CryTwice; expect text "To arms!"
+procedure Cry(words: text);
+begin
+  message(words);
+end;
+
+procedure CryTwice;
+begin
+  Cry('To arms!');
+end;
+
+//# written behind the thing it is about
+//# state: ok
+//# played: run CallBless; expect text "Player is blessed"
+procedure Bless(who: Troop);
+begin
+  message('{who.name} is blessed.');
+end;
+
+procedure CallBless;
+begin
+  Player.bless;
+end;
+
+//# a value that may be left out
+//# state: ok
+//# played: run PayAll; expect text "Paid 100"
+procedure PayOut(who: Troop; much: integer := 100);
+begin
+  message('Paid {much}.');
+end;
+
+procedure PayAll;
+begin
+  PayOut(Ymira);
+end;
+
+//# two results at once
+//# state: ok
+//# played: run ShareLoot; expect text "6 and 4"
+procedure Split(all: integer; var mine: integer; var yours: integer);
+begin
+  mine := all * 6 div 10;
+  yours := all - mine;
+end;
+
+procedure ShareLoot;
+var
+  a, b: integer;
+begin
+  Split(10, a, b);
+  message('{a} and {b}');
+end;
+
+//# a procedure inside a procedure
+//# state: ok
+//# played: run Outer; expect text "Inside 2"
+procedure Outer;
+var
+  n: integer;
+
+  procedure Inner;
+  begin
+    inc(n);
+  end;
+
+begin
+  Inner;
+  Inner;
+  message('Inside {n}');
+end;
+
+//# a procedure kept in a variable
+//# state: ok
+//# played: run UseJudge; expect text "1"
+type Judge = function(who: Troop): integer;
+
+function ByLevel(who: Troop): integer;
+begin
+  return who.level;
+end;
+
+procedure UseJudge;
+var
+  judge: Judge;
+begin
+  judge := ByLevel;
+  message('{judge(Player)}');
+end;
+
+//# a procedure handed to a procedure
+//# state: ok
+//# played: run GreetBoth; expect text "Hail Alayen"
+type Task = procedure(who: Troop);
+
+procedure Greet(who: Troop);
+begin
+  message('Hail {who.name}.');
+end;
+
+procedure ForBoth(what: Task);
+begin
+  what(Ymira);
+  what(Alayen);
+end;
+
+procedure GreetBoth;
+begin
+  ForBoth(Greet);
+end;
+
+//# a function that calls itself
+//# state: ok
+//# played: run AskProduct; expect text "It is 120"
+function Product(n: integer): integer;
+begin
+  if n <= 1 then
+    return 1;
+  return n * Product(n - 1);
+end;
+
+procedure AskProduct;
+begin
+  message('It is {Product(5)}.');
+end;
+
+//# a procedure used above the place it stands at
+//# state: ok
+//# played: run First; expect text "Second did it"
+procedure First;
+begin
+  Second;
+end;
+
+procedure Second;
+begin
+  message('Second did it.');
+end;
+
+//# if, else if, else
+//# state: ok
+//# played: run Weigh 50; expect text "middling"
+procedure Weigh(n: integer);
+begin
+  if n > 80 then
+    message('heavy')
+  else if n > 40 then
+    message('middling')
+  else
+    message('light');
+end;
+
+//# case with several values and a span
+//# state: ok
+//# played: run Hour 7; expect text "morning"
+procedure Hour(n: integer);
+begin
+  case n of
+    0..5: message('night');
+    6, 7, 8: message('morning');
+  else
+    message('day');
+  end;
+end;
+
+//# case with things of the game
+//# state: ok
+//# played: run KingOf; expect text "the old wolf"
+procedure KingOf;
+begin
+  case Praven.lord of
+    KingHarlaus: message('the old wolf');
+  else
+    message('somebody');
+  end;
+end;
+
+//# counting down
+//# state: ok
+//# played: run Launch; expect text "3"; expect text "1"
+procedure Launch;
+begin
+  for n := 3 downto 1 do
+    message('{n}');
+end;
+
+//# counting in steps
+//# state: ok
+//# played: run Tens; expect text "20 is reached"
+procedure Tens;
+var
+  n: integer;
+begin
+  n := 0;
+  while n < 20 do
+    n := n + 10;
+  message('{n} is reached');
+end;
+
+//# counting in steps, said in the head of the loop
+//# state: missing 23
+procedure TensAgain;
+begin
+  for n := 0 to 100 step 10 do
+    message('{n}');
+end;
+
+//# repeat until
+//# state: ok
+//# played: run Dig; expect text "Dug 3 deep"
+procedure Dig;
+var
+  deep: integer := 0;
+begin
+  repeat
+    inc(deep);
+  until deep = 3;
+  message('Dug {deep} deep.');
+end;
+
+//# a counter nobody gave a first value
+//# state: missing 23
+//# played: run DigOn; expect text "Dug 3"
+procedure DigOn;
+var
+  deep: integer;
+begin
+  for n := 1 to 3 do
+    inc(deep);
+  message('Dug {deep}');
+end;
+
+//# leaving a loop, and passing over one
+//# state: ok
+//# played: run Search; expect text "Found at 5"
+procedure Search;
+begin
+  for n := 1 to 100 do
+  begin
+    if n mod 5 <> 0 then
+      continue;
+    message('Found at {n}');
+    break;
+  end;
+end;
+
+//# all that fit
+//# state: ok
+//# played: run Poor; expect text "4 towns are Swadian."
+procedure Poor;
+var
+  n: integer := 0;
+begin
+  for place in towns where place.faction = Swadia do
+    inc(n);
+  message('{n} towns are Swadian.');
+end;
+
+//# how many fit, in one line
+//# state: missing 23
+procedure HowManyRich;
+begin
+  message('{count(towns where prosperity > 50)} rich towns.');
+end;
+
+//# the best of all
+//# state: missing 23
+procedure Richest;
+var
+  best: Town;
+begin
+  best := towns.best by prosperity;
+  message('{best.name}');
+end;
+
+//# is it one of these
+//# state: ok
+//# played: run IsPort; expect text "A port"
+procedure IsPort;
+var
+  place: Town := Tihr;
+begin
+  if place in [Sargoth, Tihr, Wercheg] then
+    message('A port.');
+end;
+
+//# everybody in my party
+//# state: missing 23
+procedure Muster;
+begin
+  for one in MainParty.troops do
+    message('{one.name}');
+end;
+
+//# every party on the map
+//# state: ok
+//# built: scripts.txt count_parties has 11 1 * 2105 2 * 1 3 0
+procedure CountParties;
+var
+  n: integer := 0;
+begin
+  for one in parties do
+    inc(n);
+  message('{n} parties.');
+end;
+
+//# every item I carry
+//# state: missing 23
+procedure ListPack;
+begin
+  for thing in Player.inventory do
+    message('{thing.name}');
+end;
+
+//# a procedure in a procedure
+//# state: ok
+//# played: run Feast; expect text "The bill is 26"
+procedure Feast;
+var
+  bill: integer;
+
+  procedure Course(price: integer);
+  begin
+    bill := bill + price * 2;
+  end;
+
+begin
+  Course(5);
+  Course(8);
+  message('The bill is {bill}.');
+end;
+
+//# a procedure that takes nothing, kept in a variable
+//# state: ok
+//# played: run DoIt; expect text "Done it is"
+type Deed = procedure;
+
+var
+  nextDeed: Deed;
+
+procedure Finish;
+begin
+  message('Done it is.');
+end;
+
+procedure DoIt;
+begin
+  nextDeed := Finish;
+  nextDeed;
+end;
+
+//# a procedure that calls itself keeps its own values
+//# state: ok
+//# played: run CountDown; expect text "3 2 1 0 1 2 3"
+procedure Walk(n: integer; var road: integer);
+begin
+  road := road * 10 + n;
+  if n > 0 then
+  begin
+    Walk(n - 1, road);
+    road := road * 10 + n;
+  end;
+end;
+
+procedure CountDown;
+var
+  road: integer;
+begin
+  Walk(3, road);
+  if road = 3210123 then
+    message('3 2 1 0 1 2 3');
+end;
+
+//# a value that is given by its name
+//# state: ok
+//# played: run Toll; expect text "Toll 7 5"
+procedure Ask(much: integer := 100; tip: integer := 5);
+begin
+  message('Toll {much} {tip}');
+end;
+
+procedure Toll;
+begin
+  Ask(tip := 1);
+  Ask(much := 7);
+end;
+
+//# values called like things the game has
+//# state: ok
+//# played: run Halve; expect text "Seven 3 1 5"
+procedure Halves(prop: integer; var names, order: integer; charge: integer := 5);
+begin
+  names := prop div 2;
+  order := prop mod 2;
+  message('Seven {names} {order} {charge}');
+end;
+
+procedure Halve;
+var
+  a, b: integer;
+begin
+  Halves(7, a, b);
+  message('Then {a} {b}');
+end;

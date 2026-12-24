@@ -7,10 +7,12 @@ id_prefix = "str_"
 
 [[fields]]
 name = "field_1"
+called = "id"
 ty = "text"
 source = "process_strings.py:14"
 
 [[fields]]
 name = "field_2"
+called = "text"
 ty = "text"
 source = "process_strings.py:14"

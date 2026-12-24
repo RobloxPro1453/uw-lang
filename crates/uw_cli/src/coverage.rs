@@ -14,8 +14,11 @@
 //! that proof is listed
 //! and does not count. A filled cell also listed in `docs/coverage-gold.txt` is gold (the in-game
 //! proofs).
+//!
+//! `can write: N of M` counts the snippets of `crates/uw_cli/tests/can_write/*.uw` whose state is `ok`; the test
+//! `can_write` proves that each state is so.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -30,7 +33,7 @@ const USAGE: &str = "usage:
       table x {new, like, override, disable, hook}, every ti_* hook kind, every game_* engine
       hook of kit-meta/hooks.toml and every operation name;
       --json: the same as one object (tables/hooks/game_hooks/ops {filled,total,percent,gold},
-      overall, gold_cells, empty, tags_without_proof);
+      overall, can_write {ok,total}, gold_cells, empty, tags_without_proof);
       --all: list the empty hook, game hook and op cells too (the empty table cells are always
       listed);
       --strict: exit nonzero when any covers tag has no proof (for CI gates);
@@ -48,9 +51,13 @@ const ACTIONS: [&str; 5] = ["new", "like", "override", "disable", "hook"];
 /// `ti_*` constants that are not hook kinds: timing values of a trigger.
 const NOT_HOOKS: [&str; 2] = ["ti_once", "ti_never"];
 
+/// How many probes are lowered together: a refused one costs the batch again in halves.
+const PROBES_AT_ONCE: usize = 128;
+
 /// Where the golden tests and the in-game proofs live, from the UW folder.
 const GOLDEN_REL: &str = "crates/uw_cli/tests/golden";
 const CORE_GOLDEN_REL: &str = "crates/uw_core/tests/golden";
+const CAN_WRITE_REL: &str = "crates/uw_cli/tests/can_write";
 const HOOKS_REL: &str = "kit-meta/hooks.toml";
 const GOLD_REL: &str = "docs/coverage-gold.txt";
 
@@ -124,6 +131,8 @@ struct Coverage {
     ops: Grid,
     /// The kit words of the core language.
     core: CoreWords,
+    /// How many snippets of `can_write/*.uw` can be written, of how many; `None` where the table is not.
+    can_write: Option<(usize, usize)>,
     /// `0.5 × tables + 0.3 × hooks + 0.2 × ops`, in percent.
     overall: f64,
     /// Filled cells that are also in the gold file, in grid order.
@@ -242,8 +251,12 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
         }
     };
-    let report = match measure(&atlas, &path, &golden, &gold, core_golden.as_deref(), &game_hooks, hooks_file.as_deref(), all) {
+    let mut report = match measure(&atlas, &path, &golden, &gold, core_golden.as_deref(), &game_hooks, hooks_file.as_deref(), all) {
         Ok(report) => report,
+        Err(message) => return crate::fail(&message),
+    };
+    report.can_write = match can_write(&home.join(CAN_WRITE_REL)) {
+        Ok(counted) => counted,
         Err(message) => return crate::fail(&message),
     };
     if json {
@@ -369,6 +382,7 @@ fn measure(
         game_hooks,
         ops,
         core,
+        can_write: None,
         overall,
         gold_cells,
         unproven,
@@ -381,6 +395,27 @@ fn measure(
     })
 }
 
+/// Counts the snippets of the table `tests/can_write.rs` holds to be true: those that are `ok`, and all of them.
+/// It ships with the repo only, so a missing folder counts nothing.
+fn can_write(folder: &Path) -> Result<Option<(usize, usize)>, String> {
+    if !folder.is_dir() {
+        return Ok(None);
+    }
+    let told = |path: &Path, err: std::io::Error| format!("{}: {err}", path.display());
+    let (mut can, mut of) = (0, 0);
+    for entry in std::fs::read_dir(folder).map_err(|err| told(folder, err))? {
+        let path = entry.map_err(|err| told(folder, err))?.path();
+        if path.extension().is_some_and(|ext| ext == "uw") {
+            let text = std::fs::read_to_string(&path).map_err(|err| told(&path, err))?;
+            for state in text.lines().filter_map(|line| line.strip_prefix("//# state:")) {
+                can += usize::from(state.trim() == "ok");
+                of += 1;
+            }
+        }
+    }
+    Ok(Some((can, of)))
+}
+
 /// Measures the core language's kit words against `atlas`: the Native names it can use, and how many
 /// of its probeable words lower.
 fn core_words(atlas: &Atlas) -> Result<CoreWords, String> {
@@ -391,22 +426,58 @@ fn core_words(atlas: &Atlas) -> Result<CoreWords, String> {
         .flat_map(|prop| prop.get.iter().chain(&prop.set).chain(&prop.cond).chain(&prop.run))
         .map(|step| step.op.as_str())
         .collect();
-    let mut words = 0;
-    let mut lowered = 0;
     let mut skipped = 0;
-    let mut failed = Vec::new();
+    let mut probes = Vec::new();
     for prop in data.properties.iter().filter(|prop| prop.kit) {
-        let Some(text) = probe(prop, atlas) else {
-            skipped += 1;
-            continue;
-        };
-        words += 1;
-        match lower_probe(&text, atlas, &data) {
-            Ok(()) => lowered += 1,
-            Err(message) => failed.push((prop.path.clone(), message)),
+        match probe(prop, atlas) {
+            Some(text) => probes.push((prop.path.as_str(), text)),
+            None => skipped += 1,
         }
     }
+    let texts: Vec<&str> = probes.iter().map(|(_, text)| text.as_str()).collect();
+    let refused = refused_probes(&texts, atlas, &data);
+    let words = probes.len();
+    let lowered = words - refused.len();
+    let failed = refused.into_iter().map(|(n, message)| (probes[n].0.to_owned(), message)).collect();
     Ok(CoreWords { words, reachable: reachable.len(), total: atlas.ops.len(), lowered, skipped, failed })
+}
+
+/// The probes that do not lower, by their place in `probes`, with what the compiler says of each.
+/// One lowering costs nearly the same for one file as for many, so they go in together. The files a
+/// refused batch names are lowered alone; where it names few of them its halves are tried, since one
+/// mistake may hide another. So a word is refused only for its own probe.
+fn refused_probes(probes: &[&str], atlas: &Atlas, data: &CoreData) -> BTreeMap<usize, String> {
+    let mut refused = BTreeMap::new();
+    let mut alone: Vec<usize> = Vec::new();
+    let mut files: BTreeMap<usize, uw_core::ast::File> = BTreeMap::new();
+    for (n, text) in probes.iter().enumerate() {
+        let name = format!("uw_probe_{n}");
+        match uw_core::parse(&name, &format!("{name}.uw"), &text.replace("uw_probe", &name)) {
+            Ok(file) => drop(files.insert(n, file)),
+            Err(_) => alone.push(n),
+        }
+    }
+    let mut todo: Vec<Vec<usize>> = files.keys().copied().collect::<Vec<_>>().chunks(PROBES_AT_ONCE).map(<[usize]>::to_vec).collect();
+    while let Some(batch) = todo.pop() {
+        let together: Vec<uw_core::ast::File> = batch.iter().map(|n| files[n].clone()).collect();
+        let Err(errors) = uw_core::lower::lower(&together, atlas, data) else { continue };
+        let at_fault: BTreeSet<&str> = errors.iter().map(|error| error.file.trim_end_matches(".uw")).collect();
+        let (named, rest): (Vec<usize>, Vec<usize>) = batch.iter().partition(|n| at_fault.contains(format!("uw_probe_{n}").as_str()));
+        if batch.len() == 1 {
+            alone.extend(batch);
+        } else if named.len() * 8 >= batch.len() {
+            alone.extend(named);
+            todo.extend((!rest.is_empty()).then_some(rest));
+        } else {
+            todo.extend(batch.chunks(batch.len().div_ceil(2)).map(<[usize]>::to_vec));
+        }
+    }
+    for n in alone {
+        if let Err(message) = lower_probe(probes[n], atlas, data) {
+            refused.insert(n, message);
+        }
+    }
+    refused
 }
 
 /// Subjects a probe can name as a typed function parameter (`fn uw_probe(v: prop) { … }`) when
@@ -791,6 +862,9 @@ impl Coverage {
             self.core.words,
             self.core.skipped
         );
+        if let Some((can, of)) = self.can_write {
+            let _ = writeln!(out, "can write: {can} of {of}");
+        }
         if self.all {
             for (word, error) in &self.core.failed {
                 // One line per failed word: a multi-line error's continuation lines would
@@ -835,6 +909,7 @@ impl Coverage {
                 "lowered": self.core.lowered,
                 "skipped": self.core.skipped,
             },
+            "can_write": self.can_write.map(|(can, of)| serde_json::json!({"ok": can, "total": of})),
             "gold_cells": self.gold_cells,
             "empty": self.empty(),
             "tags_without_proof": unproven,
@@ -1069,6 +1144,32 @@ mod tests {
         // still cannot be probed.
         let other = word("anim.x", &[("some_anim_get_x", &["{dest}", "{object}"])], &[], &[]);
         assert_eq!(probe(&other, &atlas), None);
+    }
+
+    #[test]
+    fn a_refused_probe_takes_no_other_with_it() {
+        let atlas = atlas();
+        let data = CoreData::builtin().expect("builtin CoreData");
+        let good = "fn uw_probe() {\n  let r = 0\n}\n";
+        let probes = [good, good, "var = = 1\n", good, "fn uw_probe() {\n  let r = no_such_word\n}\n"];
+        let refused = refused_probes(&probes, &atlas, &data);
+        assert_eq!(refused.keys().copied().collect::<Vec<_>>(), [2, 4], "{refused:?}");
+        assert!(refused[&4].contains("no_such_word"), "{refused:?}");
+        assert!(refused_probes(&[], &atlas, &data).is_empty());
+    }
+
+    #[test]
+    fn what_can_be_written_is_counted_from_the_states() {
+        let dir = std::env::temp_dir().join(format!("uw-can-write-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(can_write(&dir), Ok(None));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.uw"), "//# one\n//# state: ok\n//# two\n//# state: missing 5\n").unwrap();
+        std::fs::write(dir.join("b.uw"), "//# three\n//# state: ok\n").unwrap();
+        std::fs::write(dir.join("notes.txt"), "//# state: ok\n").unwrap();
+        let counted = can_write(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(counted, Ok(Some((2, 3))));
     }
 
     /// Probe programs are in-memory synthetic files: their diagnostics name `uw_probe.uw`

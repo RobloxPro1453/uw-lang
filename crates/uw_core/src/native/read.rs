@@ -4,11 +4,18 @@ use std::collections::{HashMap, HashSet};
 
 use super::syntax::{self, Cond, Expr, Kind, Stmt};
 use super::words::{kind_of_name, Part, Role, Word};
+use super::answers::{self, Asked, Asks};
 use super::flow::{strays, SPARE};
 use super::tidy::{alike, Exact, Reg, Registers, FIRST_NUMBER, FIRST_TEXT};
-use super::{register, Arg, Error, Native, Op, Register, REG0};
+use super::{register, Arg, BARE_REG0, Error, Native, Op, Register, REG0};
 
+mod answer;
+mod given;
 mod own;
+mod real;
+
+use answer::Answer;
+pub use given::{called, is_called, Given};
 pub use own::{Field, Is, text_holder};
 
 type Res<T> = Result<T, String>;
@@ -18,8 +25,17 @@ pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>
     read_exact(native, text, script, &Exact::default())
 }
 
+/// A message says `reg0` as the modder wrote it; `{reg00}` in a text is what they wrote.
+fn said_reg0(message: String) -> String {
+    if message.contains(&format!("{{{BARE_REG0}}}")) { message } else { message.replace(BARE_REG0, "reg0") }
+}
+
 /// The text's lines, with the lists a project has under a name (`const ports = […]`) standing where they are gone over.
 fn parse(native: &Native, text: &str) -> Result<Vec<Stmt>, (u32, String)> {
+    statements(native, text).map(super::answers::without_marks)
+}
+
+fn statements(native: &Native, text: &str) -> Result<Vec<Stmt>, (u32, String)> {
     let lists = &native.const_lists;
     if !lists.keys().any(|name| text.contains(name.as_str())) {
         return syntax::parse(text, native.atlas.speaks());
@@ -53,13 +69,14 @@ fn parse(native: &Native, text: &str) -> Result<Vec<Stmt>, (u32, String)> {
 
 /// [`read`], with Native's own operations for the lines of `exact` that still stand in the text.
 pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<Op>, Error> {
-    let stmts = parse(native, text).map_err(|(line, message)| Error { line, message })?;
-    let ops = compiled(native, text, &stmts, script, exact, &exact.names)?;
-    if let Some(known) = exact.block(text) {
+    let stmts = parse(native, text).map_err(|(line, message)| Error { line, message, judged: false })?;
+    let asks = Asks::new(native, text, script, exact);
+    let ops = compiled(native, text, &stmts, script, &asks, exact, &exact.names)?;
+    if let Some(known) = exact.block(super::answers::unmarked(text)) {
         return Ok(known.to_vec());
     }
     let Some(registers) = &exact.registers else { return Ok(ops) };
-    settled(native, text, &stmts, script, exact, registers).map(|own| {
+    settled(native, text, &stmts, script, &asks, exact, registers).map(|own| {
         let mut ops = own.unwrap_or(ops);
         // words nobody changed are still the game's own text, with its translations
         for arg in ops.iter_mut().flat_map(|op| &mut op.args) {
@@ -73,12 +90,23 @@ pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exa
     })
 }
 
-fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, exact: &Exact, names: &HashMap<String, Reg>) -> Result<Vec<Op>, Error> {
+fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, asks: &Asks, exact: &Exact, names: &HashMap<String, Reg>) -> Result<Vec<Op>, Error> {
+    compiled_as(native, text, stmts, script, asks, exact, names, false)
+}
+
+fn compiled_as(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, asks: &Asks, exact: &Exact, names: &HashMap<String, Reg>, units: bool) -> Result<Vec<Op>, Error> {
+    if let Some(message) = script.filter(|_| native.is_strict()).and_then(|script| answers::not_a_text(script).or_else(|| answers::not_a_real(script, stmts))) {
+        return Err(Error { line: 1, message, judged: true });
+    }
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    block.returning = script.and_then(|name| native.returns.get(&name.to_lowercase()).cloned());
     block.lines = text.lines().collect();
     block.exact = Some(exact);
+    block.script = script;
+    block.asks = asks.clone();
     block.registers = names.clone();
+    block.fractions = native.is_strict() && block.has_fractions(text);
     // scripts that call each other should not reach for the same one first
     let turn = script.map_or(0, |name| name.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into())));
     block.free.rotate_left(turn % FREE_TEXTS.len());
@@ -86,8 +114,20 @@ fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, e
     block.free.retain(|n| open(Reg::Text(*n)));
     block.free_positions.rotate_left(turn % OWN_POSITIONS.len());
     block.free_positions.retain(|n| open(Reg::Position(*n)));
+    block.units = units;
     block.foresee(stmts);
     block.body(stmts, script.is_some())?;
+    if let Some(script) = script {
+        block.hand_back(script)?;
+    }
+    if !units && block.mixed.get() == (true, true) {
+        return compiled_as(native, text, stmts, script, asks, exact, names, true);
+    }
+    let unread = || block.scratch.iter().find(|(op, _)| !answers::is_read_after(native, &block.ops, *op)).cloned();
+    if let Some((op, message)) = asks.idle(native, &block.ops).or_else(unread) {
+        block.ats.resize(block.ops.len(), block.at);
+        return Err(Error { line: block.ats[op], message, judged: true });
+    }
     let starts = block.starts(names);
     block.ops.splice(..0, starts);
     Ok(block.ops)
@@ -95,7 +135,7 @@ fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, e
 
 /// Two names Native's text has may stand for one register, one after the other. A changed text may need both at
 /// once: then one of them gets a place of its own. `None`: they are fine as they are.
-fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, exact: &Exact, registers: &Registers) -> Result<Option<Vec<Op>>, Error> {
+fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, asks: &Asks, exact: &Exact, registers: &Registers) -> Result<Option<Vec<Op>>, Error> {
     let mut names: HashMap<String, Reg> = exact.names.iter().filter(|(name, _)| super::write::says(text, name)).map(|(name, reg)| (name.clone(), *reg)).collect();
     if names.is_empty() {
         return Ok(None);
@@ -106,7 +146,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
     let mut as_ever: HashSet<String> = HashSet::new();
     let mut tried: HashMap<String, Vec<Reg>> = HashMap::new();
     loop {
-        let shared = compiled(native, text, stmts, script, &by_lines, &names)?;
+        let shared = compiled(native, text, stmts, script, asks, &by_lines, &names)?;
         let mut stray: Option<String> = None;
         let mut order: Vec<&String> = names.keys().collect();
         order.sort();
@@ -127,7 +167,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
                 back.insert(own(n, reg), reg);
             }
             let kept: HashSet<Reg> = some.iter().enumerate().filter(|(_, name)| exact.kept.contains(**name)).map(|(n, name)| own(n, names[*name])).collect();
-            let ops = compiled(native, text, stmts, script, &by_lines, &apart)?;
+            let ops = compiled(native, text, stmts, script, asks, &by_lines, &apart)?;
             let found = strays(native, &shared, &ops, &back, &kept, registers, &exact.outside);
             stray = some.iter().enumerate().find(|(n, name)| !exact.kept.contains(**name) && !as_ever.contains(**name) && found.contains(&own(*n, names[**name]))).map(|(_, name)| (*name).clone());
             if stray.is_some() {
@@ -156,7 +196,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
                     continue;
                 }
                 let what = if matches!(reg, Reg::Text(_)) { "texts" } else { "positions" };
-                Some(next.ok_or_else(|| Error { line: 1, message: format!("too many {what} are kept at once: there is no place left for `{name}`") })?)
+                Some(next.ok_or_else(|| Error { line: 1, message: format!("too many {what} are kept at once: there is no place left for `{name}`"), judged: false })?)
             }
         };
         match next {
@@ -167,7 +207,7 @@ fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, ex
     if moved.is_empty() {
         return Ok(None);
     }
-    compiled(native, text, stmts, script, &exact.without(&moved), &names).map(Some)
+    compiled(native, text, stmts, script, asks, &exact.without(&moved), &names).map(Some)
 }
 
 /// Does the game's own text of the record already read `name` where it may not have its value? Then a changed one
@@ -183,7 +223,7 @@ fn native_strays(native: &Native, script: Option<&str>, exact: &Exact, registers
         let mut apart = exact.names.clone();
         apart.insert(name.to_owned(), spare);
         let Ok(stmts) = parse(native, text) else { return false };
-        let read = |names: &HashMap<String, Reg>| compiled(native, text, &stmts, script, &by_lines, names);
+        let read = |names: &HashMap<String, Reg>| compiled(native, text, &stmts, script, &Asks::default(), &by_lines, names);
         let (Ok(shared), Ok(ops)) = (read(&exact.names), read(&apart)) else { return false };
         let back = HashMap::from([(spare, exact.names[name])]);
         strays(native, &shared, &ops, &back, &HashSet::new(), registers, &exact.outside).contains(&spare)
@@ -207,6 +247,8 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.lines = text.lines().collect();
     block.exact = Some(exact);
+    block.script = script;
+    block.asks = Asks::new(native, text, script, exact);
     block.registers = exact.names.clone();
     block.foresee(&stmts);
     if block.body(&stmts, script.is_some()).is_err() {
@@ -222,7 +264,7 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
             None if name.starts_with("g_") => format!("the game has no `{name}`; a new variable for the whole game is `global.{name}`"),
             None => continue,
         };
-        out.push((name.clone(), Error { line: *line, message }));
+        out.push((name.clone(), Error { line: *line, message, judged: false }));
     }
     out
 }
@@ -234,6 +276,8 @@ pub fn lined(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.lines = text.lines().collect();
     block.exact = Some(exact);
+    block.script = script;
+    block.asks = Asks::new(native, text, script, exact);
     block.registers = exact.names.clone();
     block.foresee(&stmts);
     if block.body(&stmts, script.is_some()).is_err() {
@@ -389,6 +433,14 @@ pub fn params(text: &str) -> Vec<String> {
     }
 }
 
+/// `const Speed = 1.5;` in thousandths.
+pub(super) fn real_value(text: &str, lists: bool) -> Option<i64> {
+    match syntax::parse_value(text, lists)? {
+        Expr::Real(n) => Some(n),
+        _ => None,
+    }
+}
+
 /// The value of a project's `const` line: a number, or a thing of the game (`troop.my_guard`).
 pub(super) fn constant_value(native: &Native, text: &str) -> Result<Arg, String> {
     let nothing = || format!("`{text}` is not a value a constant can have: write a number or a thing of the game");
@@ -409,6 +461,16 @@ pub(super) fn constant_value(native: &Native, text: &str) -> Result<Arg, String>
 pub(super) struct Block<'n, 'a> {
     native: &'n Native<'a>,
     exact: Option<&'n Exact>,
+    script: Option<&'n str>,
+    /// what the game asks the block for
+    asks: Asks,
+    /// numbers put into `result` where the game asks for none, right only when something reads them: the operation, and
+    /// what to say when nothing does
+    scratch: Vec<(usize, String)>,
+    /// the line was refused for what it gives, not for how it is written
+    judged: bool,
+    /// locals that hold the number of a text of the game
+    text_numbers: HashSet<String>,
     /// the text being read, for `exact`
     lines: Vec<&'n str>,
     pub ops: Vec<Op>,
@@ -446,6 +508,28 @@ pub(super) struct Block<'n, 'a> {
     free_positions: Vec<i64>,
     /// the line at hand is the game's own ([`Exact::own`])
     of_game: bool,
+    /// can anything here be a `real`? ([`real`])
+    fractions: bool,
+    /// locals that hold one, in thousandths
+    reals: HashSet<String>,
+    /// what the block was told to answer with
+    answer: Option<String>,
+    /// what the line at hand hands to the game has to be counted in thousandths
+    counts: std::cell::Cell<bool>,
+    /// the line being written lets the game count otherwise by itself
+    counted: bool,
+    /// what the modder's own lines set the game to count in
+    multiplier: Option<i64>,
+    /// with nothing said about it, the block lets the game count in thousandths; and hands it whole numbers too
+    mixed: std::cell::Cell<(bool, bool)>,
+    /// so those are whole ones of what a fraction is a part of: `p.y := 3` beside `p.x := 2.5`
+    units: bool,
+    /// the places something comes back to, as they are written
+    backs: std::cell::RefCell<Vec<Expr>>,
+    /// locals that something may come back to
+    handed: HashSet<String>,
+    /// the kind of what the block answers with
+    returning: Option<String>,
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
@@ -540,7 +624,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0, of_game: false }
+        Block { native, exact: None, script: None, asks: Asks::default(), scratch: Vec::new(), judged: false, text_numbers: HashSet::new(), lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0, of_game: false, fractions: false, reals: HashSet::new(), answer: None, counts: Default::default(), counted: false, multiplier: None, mixed: Default::default(), units: false, backs: Default::default(), handed: HashSet::new(), returning: None }
     }
 
     /// The register a name stands for.
@@ -557,7 +641,19 @@ impl<'n, 'a> Block<'n, 'a> {
     fn foresee(&mut self, stmts: &[Stmt]) {
         let mut other: HashSet<String> = HashSet::new();
         self.look(stmts, &mut other);
-        self.flags.retain(|name| !other.contains(name));
+        self.flags.retain(|name| !other.contains(name) && !self.handed.contains(name));
+    }
+
+    fn look_cond(&mut self, cond: &Cond) {
+        match cond {
+            Cond::And(parts) | Cond::Or(parts) => parts.iter().for_each(|part| self.look_cond(part)),
+            Cond::Not(inner) => self.look_cond(inner),
+            Cond::Compare(_, a, b) | Cond::In(a, b) => {
+                self.look_at(a);
+                self.look_at(b);
+            }
+            Cond::Test(expr) => self.look_at(expr),
+        }
     }
 
     fn look(&mut self, stmts: &[Stmt], other: &mut HashSet<String>) {
@@ -584,7 +680,12 @@ impl<'n, 'a> Block<'n, 'a> {
                         other.insert(name.clone());
                     }
                 }
-                Kind::Arms(arms) => arms.iter().for_each(|(_, body)| self.look(body, other)),
+                Kind::Arms(arms) => arms.iter().for_each(|(cond, body)| {
+                    if let Some(cond) = cond {
+                        self.look_cond(cond);
+                    }
+                    self.look(body, other);
+                }),
                 Kind::For { var, body, .. } => {
                     other.insert(var.clone());
                     self.look(body, other);
@@ -604,6 +705,11 @@ impl<'n, 'a> Block<'n, 'a> {
                 }
             }
             Expr::Call(callee, args) => {
+                if let Expr::Name(script) = &**callee
+                    && !self.native.given_of(script).is_empty()
+                {
+                    self.handed.extend(args.iter().filter_map(|(_, arg)| if let Expr::Name(name) = arg { Some(name.clone()) } else { None }));
+                }
                 self.look_at(callee);
                 args.iter().for_each(|(_, arg)| self.look_at(arg));
             }
@@ -709,7 +815,8 @@ impl<'n, 'a> Block<'n, 'a> {
             self.fills.clear();
             self.ats.resize(self.ops.len(), self.at);
             self.at = stmt.line;
-            let at = |message| Error { line: stmt.line, message };
+            self.judged = false;
+            let at = |message: String| Error { line: stmt.line, message: said_reg0(message), judged: false };
             match &stmt.kind {
                 Kind::Arms(arms) => {
                     for (n, (cond, body)) in arms.iter().enumerate() {
@@ -722,17 +829,22 @@ impl<'n, 'a> Block<'n, 'a> {
                             self.on_line(head.unwrap_or(0));
                         }
                         if let Some(cond) = cond {
-                            self.cond(&*self.own_cond(cond).map_err(at)?).map_err(at)?;
+                            let before = self.ops.len();
+                            self.cond_said(cond).map_err(at)?;
+                            self.hand_over(before).map_err(at)?;
                         }
                         self.body(body, last)?;
                     }
                     self.push(self.native.codes.try_end, Vec::new());
                 }
                 Kind::For { var, over, backwards, only, body } => {
-                    let over = self.own_value(over).map_err(at)?.into_owned();
+                    let mut over = self.own_value(over).map_err(at)?.into_owned();
+                    if self.fractions && !self.of_game {
+                        over = self.real(&over, false).map_err(at)?.0;
+                    }
                     self.loop_head(var, &over, *backwards).map_err(at)?;
                     if let Some(only) = only {
-                        self.cond(&*self.own_cond(only).map_err(at)?).map_err(at)?;
+                        self.cond_said(only).map_err(at)?;
                     }
                     self.repeated(body)?;
                     self.push(self.native.codes.try_end, Vec::new());
@@ -743,18 +855,29 @@ impl<'n, 'a> Block<'n, 'a> {
                 Kind::Params(_) if i > 0 || !self.ops.is_empty() => {
                     return Err(at("`params` is the first line of a script".to_owned()));
                 }
+                Kind::Return(_) if !last && matches!(self.asks.what, Some(Asked::Number { .. })) && self.script.is_none() => {
+                    return Err(at(format!("the answer to the game is given with `result` here: `result := {};`", self.shown_value(Some(&stmt.kind)))));
+                }
                 Kind::Return(_) if !last => {
                     return Err(at("`return` is the last thing a script does: nothing can come after it, and only a script has one".to_owned()));
                 }
                 _ => {
                     let before = self.ops.len();
-                    self.line(stmt).map_err(at)?;
+                    let answer = self.answer_at(&stmt.kind).map_err(|message| Error { judged: true, ..at(message) })?;
+                    if matches!(answer, Some(Answer::Done)) {
+                        continue;
+                    }
+                    if let Err(message) = self.line(stmt) {
+                        return Err(Error { judged: self.judged, ..at(message) });
+                    }
                     let line = self.lines.get(stmt.line as usize - 1);
                     if let Some(want) = line.and_then(|line| self.exact?.line(line))
                         && alike(self.native, want, &self.ops[before..])
                     {
                         self.ops.splice(before.., want.iter().cloned());
                     }
+                    self.after_answer(answer, before).map_err(at)?;
+                    self.hand_over(before).map_err(at)?;
                 }
             }
         }
@@ -769,9 +892,8 @@ impl<'n, 'a> Block<'n, 'a> {
                     self.fills.clear();
                     self.on_line(stmt.line as usize);
                     self.at = stmt.line;
-                    let at = |message| Error { line: stmt.line, message };
-                    let cond = self.own_cond(cond).map_err(at)?.into_owned();
-                    self.cond(&negated(&cond)).map_err(at)?;
+                    let at = |message: String| Error { line: stmt.line, message: said_reg0(message), judged: false };
+                    self.cond_said(&negated(cond)).map_err(at)?;
                 }
                 None => self.body(std::slice::from_ref(stmt), false)?,
             }
@@ -781,11 +903,21 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Any statement but the ones that hold a block.
     pub fn line(&mut self, stmt: &Stmt) -> Res<()> {
-        match &*self.own_line(&stmt.kind)? {
+        let line = self.own_line(&stmt.kind)?;
+        let line = self.real_line(line)?;
+        let from = self.ops.len();
+        self.counted = false;
+        self.in_thousandths(|block| block.plain_line(&line))?;
+        self.multiplier_said(from);
+        Ok(())
+    }
+
+    fn plain_line(&mut self, line: &Kind) -> Res<()> {
+        match line {
             Kind::Params(names) => self.params(names),
             Kind::Var(told) => {
                 for (name, word) in told {
-                    if matches!(word.as_str(), "integer" | "number" | "boolean") {
+                    if matches!(word.as_str(), "integer" | "number" | "boolean" | "real") {
                         self.numbers.insert(name.clone());
                         continue;
                     }
@@ -870,6 +1002,7 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         self.push(end, vec![]);
         self.set.insert(var.to_owned());
+        if things.iter().any(|thing| self.holds_text(thing)) { self.text_numbers.insert(var.to_owned()) } else { self.text_numbers.remove(var) };
         match kinds.swap_remove(0).filter(|kind| kinds.iter().all(|other| other.as_ref() == Some(kind))) {
             Some(kind) => self.kinds.insert(var.to_owned(), kind),
             None => self.kinds.remove(var),
@@ -959,6 +1092,7 @@ impl<'n, 'a> Block<'n, 'a> {
             },
             Expr::Dot(..) | Expr::Call(..) | Expr::List(_) if self.is_position(expr) => Some("pos".to_owned()),
             Expr::Dot(object, word) => match &**object {
+                Expr::Name(head) if head == "script" && !self.is_set(head) => self.native.called_like(word).or_else(|| Some(head.clone())),
                 Expr::Name(head) if self.native.words.heads.contains_key(head) && !self.is_set(head) => Some(head.clone()),
                 Expr::Name(head) if super::words::head_meant(head) != head && self.reference(head, word).is_some() => Some(super::words::head_meant(head).to_owned()),
                 _ => kind_of_name(word).map(str::to_owned),
@@ -966,6 +1100,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Call(callee, args) => match (&**callee, args.len()) {
                 (Expr::Name(kind), 1) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
                 (Expr::Dot(_, word), _) => kind_of_name(word).map(str::to_owned),
+                (Expr::Name(run), _) if given::is_run(run) => given::run_kind(run)?.1.filter(|kind| *kind != "integer").map(str::to_owned),
                 (Expr::Name(script), _) => self.native.returns.get(&script.to_lowercase()).cloned(),
                 _ => None,
             },
@@ -1205,6 +1340,7 @@ impl<'n, 'a> Block<'n, 'a> {
     fn fold(&self, expr: &Expr) -> Option<i64> {
         match expr {
             Expr::Int(n) => Some(*n),
+            Expr::Bin("/~", ..) => None,
             Expr::Name(name) if self.register(name).is_none() && !self.is_set(name) && self.native.atlas.global(name).is_none() => {
                 match self.native.constant(name)? {
                     Arg::Int(n) => Some(n),
@@ -1241,6 +1377,7 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         match expr {
             Expr::Int(n) => Ok(Arg::Int(*n)),
+            Expr::Real(_) => Err("only a whole number can stand here".to_owned()),
             Expr::Text(text) => Ok(Arg::Str(format!("@{}", self.text(text)?))),
             Expr::Name(name) => self.name(name),
             Expr::Dot(object, word) => {
@@ -1319,6 +1456,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     "*" => "store_mul",
                     "/" => "store_div",
                     "%" => "store_mod",
+                    "/~" => return Err("whole numbers are divided with `div`".to_owned()),
                     "|" => "store_or",
                     _ => "store_and",
                 };
@@ -1435,19 +1573,31 @@ impl<'n, 'a> Block<'n, 'a> {
                 Some(expr) => Some(self.own_value(&expr)?.into_owned()),
                 None => None,
             };
-            let found = found.filter(|expr| (!inside.contains('/') || inside.contains(" / ")) && self.is_ours(expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*%/[]".contains(c)));
+            let found = found.filter(|expr| (!inside.contains('/') || inside.contains(" / ") || inside.contains(" /~ ")) && self.is_ours(expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*%/[]~".contains(c)));
             let Some(value) = found else {
                 if !self.is_games(inside) {
                     return Err(self.not_known(inside));
+                }
+                if inside.contains("/~") {
+                    // no division: `{man / woman}` is the game's own
+                    out.push_str(&format!("{{{}", inside.replace("/~", "/")));
+                    rest = after;
+                    continue;
                 }
                 // the game's own; a choice may hold more of ours
                 out.push('{');
                 rest = &rest[open + 1..];
                 continue;
             };
-            let value = if choice.is_empty() { self.with_name(value, inside)? } else { value };
+            let (value, real) = if self.fractions && !self.of_game {
+                let (value, of) = self.real(&value, false)?;
+                (value, of == real::Of::Real && choice.is_empty())
+            } else {
+                (value, false)
+            };
+            let value = if choice.is_empty() && !real { self.with_name(value, inside)? } else { value };
             rest = after;
-            let words = self.is_text(&value);
+            let words = real || self.is_text(&value);
             if words && !choice.is_empty() {
                 return Err(format!("`{{{inside}?…}}` chooses by a number, and `{inside}` is a text"));
             }
@@ -1471,6 +1621,10 @@ impl<'n, 'a> Block<'n, 'a> {
                 continue;
             }
             self.fills.push(inside.to_owned());
+            if real {
+                self.write_real(&value, at as i64)?;
+                continue;
+            }
             if words && let Expr::Call(callee, _) = &value
                 && let Some(number) = script_text(self.native, callee)
                 && !rest.contains('(')
@@ -1536,7 +1690,7 @@ impl<'n, 'a> Block<'n, 'a> {
     fn is_games(&self, inside: &str) -> bool {
         let Some(marks) = self.native.marks.as_ref().filter(|_| self.strict()) else { return true };
         let of_two = inside.split_once('/').is_some_and(|(_, other)| !other.trim().starts_with(|c: char| c.is_ascii_digit()));
-        inside.trim().is_empty() || inside.starts_with('!') || of_two || inside == "playername" || register(inside).is_some() || marks.contains(inside)
+        inside.trim().is_empty() || inside.starts_with('!') || of_two || inside == "playername" || inside != BARE_REG0 && register(inside).is_some() || marks.contains(inside)
     }
 
     /// Why nothing can stand for `{inside}`.
@@ -1592,6 +1746,7 @@ impl<'n, 'a> Block<'n, 'a> {
             },
             Expr::Call(callee, args) => match &**callee {
                 Expr::Name(kind) if args.len() == 1 && self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
+                Expr::Name(run) if given::is_run(run) => given::run_kind(run)?.1.map(str::to_owned),
                 Expr::Name(script) => self.native.returns.get(&script.to_lowercase()).cloned(),
                 _ => None,
             },
@@ -1615,6 +1770,28 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         let value = if matches!(value, Expr::Name(_)) { Expr::Call(Box::new(Expr::Name(kind)), vec![(None, value)]) } else { value };
         Ok(Expr::Dot(Box::new(value), "name".to_owned()))
+    }
+
+    /// Is the value the number of a text of the game, or one worked out from it: `NoString + 2`?
+    fn holds_text(&self, value: &Expr) -> bool {
+        // `'a' + 'b'` is no text
+        let counts = |value: &Expr| !matches!(value, Expr::Text(_)) && self.holds_text(value);
+        match value {
+            Expr::Text(_) => true,
+            Expr::Name(name) if self.register(name).is_some() => false,
+            Expr::Name(name) if self.is_set(name) => self.text_numbers.contains(name),
+            Expr::Name(name) => self.is_text_constant(name),
+            Expr::Dot(head, word) => matches!(&**head, Expr::Name(head) if super::words::head_meant(head) == "string") && self.atom_is_plain(head, word),
+            // how far two of them are apart is a number
+            Expr::Bin("+", a, b) => counts(a) || counts(b),
+            Expr::Bin("-", a, b) => counts(a) && !self.holds_text(b),
+            _ => false,
+        }
+    }
+
+    /// `const Hi = 'x';`
+    fn is_text_constant(&self, name: &str) -> bool {
+        !self.is_set(name) && self.register(name).is_none() && self.native.atlas.global(name).is_none() && matches!(self.native.constant(name), Some(Arg::Str(value)) if value.starts_with('@') || value.starts_with("str_"))
     }
 
     /// Does the value go into a text register?
@@ -1820,6 +1997,16 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Expr::Name(name) = place {
             self.new_text(name, value)?;
         }
+        if self.strict()
+            && let Expr::Name(name) = place
+            && matches!(self.register(name), Some((Register::Text, _)))
+            && !self.is_text(value)
+            && !self.holds_text(value)
+            && (self.is_worked_out(value) || self.plainly(value).is_some_and(|kind| kind != "string"))
+        {
+            self.judged = true;
+            return Err(format!("a text is kept here, and this is a number: write it into a text, `'{}'`", answers::quoted(&self.shown_value(None))));
+        }
         // the value first: `x = x + 1` reads the old one, and a name is not set by its own line
         let kind = self.kind(value);
         let fresh = matches!(place, Expr::Name(name) if !self.is_set(name));
@@ -1831,7 +2018,13 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Name(name) => self.register(name).map(|(kind, _)| kind),
             _ => None,
         };
+        let holds_text = self.holds_text(value);
         match value {
+            // `words := n + firstName`: the number of the text is worked out first
+            Expr::Bin(..) if holds_text && register == Some(Register::Text) && self.strict() => {
+                let value = self.compute(value, None)?;
+                self.store(register, dest, value)?;
+            }
             Expr::Slot(..) => drop(self.compute(value, Some(dest))?),
             Expr::Bin(..) if self.fold(value).is_none() => drop(self.compute(value, Some(dest))?),
             Expr::Call(callee, _) if !matches!(&**callee, Expr::Name(name) if name == "kit" || self.is_cast(name)) => {
@@ -1855,6 +2048,7 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Expr::Name(name) = place {
             if register.is_none() && self.native.atlas.global(name).is_none() {
                 self.set.insert(name.clone());
+                if holds_text { self.text_numbers.insert(name.clone()) } else { self.text_numbers.remove(name) };
                 match kind {
                     Some(kind) => self.kinds.insert(name.clone(), kind),
                     None => self.kinds.remove(name),
@@ -1991,24 +2185,31 @@ impl<'n, 'a> Block<'n, 'a> {
         let kind = |n: usize| kinds.get(n).and_then(Option::as_deref);
         let called = || crate::pascal::camel(super::text_answer(script).filter(|_| self.native.text_of(script).is_some()).map_or(script, |(name, _)| name), true);
         if args.len() != params.len() && !self.native.calls.get(&key).is_some_and(|known| known.contains(&args.len())) {
-            let all: Vec<String> = params.iter().enumerate().map(|(n, name)| format!("{}{}", crate::pascal::camel(name, false), kind(n).map(|kind| format!(": {}", said_type(kind))).unwrap_or_default())).collect();
+            let all: Vec<String> = params.iter().enumerate().map(|(n, name)| format!("{}{}{}", crate::pascal::camel(name, false), kind(n).map(|kind| format!(": {}", said_type(kind))).unwrap_or_default(), self.native.left_out(script, name))).collect();
             let takes = match params.len() {
                 0 => "nothing between its parentheses".to_owned(),
-                1 => format!("one value ({})", all[0]),
-                n => format!("{n} values ({})", all.join("; ")),
+                n => {
+                    let needs = self.native.needs(script).unwrap_or(n);
+                    let many = match (needs, n) {
+                        (1, 1) => "one value".to_owned(),
+                        (needs, n) if needs == n => format!("{n} values"),
+                        (needs, n) => format!("{needs} to {n} values"),
+                    };
+                    format!("{many} ({})", all.join("; "))
+                }
             };
             return Err(format!("`{}` takes {takes}, and here {} given", called(), if args.len() == 1 { "1 is".to_owned() } else { format!("{} are", args.len()) }));
         }
         for (n, (label, arg)) in args.iter().enumerate() {
             let n = label.as_ref().and_then(|label| params.iter().position(|name| name == label)).unwrap_or(n);
-            let (Some(told), Some(got)) = (kind(n), self.plainly(arg)) else { continue };
+            let (Some(told), Some(got)) = (kind(n), self.plainly(Self::unmarked(arg).0)) else { continue };
             let want = match told {
                 "integer" | "number" | "boolean" => "integer",
                 "text" => "string",
                 told => super::words::type_meant(told),
             };
             // a thing is a number to the game, and `-1` is nobody
-            if got == want || want == "integer" && got != "string" || got == "integer" && want != "string" {
+            if got == want || is_called(want) || want == "integer" && got != "string" || got == "integer" && want != "string" {
                 continue;
             }
             return Err(format!("`{}` of `{}` is a {}, and this is a {}", crate::pascal::camel(&params[n], false), called(), said_type(told), said_kind(&got)));
@@ -2022,6 +2223,11 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Dot(head, name) if is_script_head(head) => name,
             _ => return Err("this is not something that can be called".to_owned()),
         };
+        if given::is_run(name) {
+            let given = self.placed(Vec::new(), args)?;
+            self.push(self.native.codes.call_script, given);
+            return Ok(());
+        }
         let Some(params) = self.native.script_params(name) else {
             let known = self
                 .native
@@ -2038,10 +2244,21 @@ impl<'n, 'a> Block<'n, 'a> {
             });
         };
         self.fits(name, params, args)?;
-        let given = self.placed(params.to_vec(), args)?;
+        let mut backs = Vec::new();
+        let mut plain = Vec::with_capacity(args.len());
+        for (n, (label, arg)) in args.iter().enumerate() {
+            let (value, back) = Self::unmarked(arg);
+            let Some(back) = back else {
+                plain.push((label.clone(), value.clone()));
+                continue;
+            };
+            backs.extend(label.clone().or_else(|| params.get(n).cloned()).map(|name| (name, back)));
+            plain.push((label.clone(), self.before_it(value)));
+        }
+        let given = self.placed(params.to_vec(), &plain)?;
         let script = Arg::Str(format!("script_{name}"));
         self.push(self.native.codes.call_script, std::iter::once(script).chain(given).collect());
-        Ok(())
+        self.take_back(name, &backs)
     }
 
     fn run(&mut self, expr: &Expr) -> Res<()> {
@@ -2291,6 +2508,7 @@ impl<'n, 'a> Block<'n, 'a> {
         };
         // the player is troop 0; the party 0 is only ever left there by nobody
         let sign = match kind.as_str() {
+            kind if is_called(kind) => ">= 0",
             "troop" | "faction" => ">= 0",
             "party" | "item" | "scene" | "quest" | "agent" => "> 0",
             _ => return None,
@@ -2418,7 +2636,8 @@ impl<'n, 'a> Block<'n, 'a> {
 /// A type as the modder writes it.
 fn said_type(word: &str) -> String {
     match word {
-        "integer" | "number" | "boolean" | "text" => word.to_owned(),
+        "integer" | "number" | "boolean" | "text" | "real" => word.to_owned(),
+        word if is_called(word) => given::shown(word).unwrap_or_default(),
         word => crate::pascal::camel(word, true),
     }
 }
@@ -2511,7 +2730,7 @@ fn mentions(expr: &Expr, place: &Arg, register: &dyn Fn(&str) -> Option<(Registe
             Arg::Int(n) => register(name).is_some_and(|(_, at)| at == *n || at + REG0 == *n),
         },
         Expr::Text(_) => true,
-        Expr::Int(_) => false,
+        Expr::Real(_) | Expr::Int(_) => false,
         Expr::Dot(object, word) => mentions(object, place) || matches!(place, Arg::Str(text) if text.get(1..) == Some(word)),
         Expr::Call(callee, args) => mentions(callee, place) || args.iter().any(|(_, arg)| mentions(arg, place)),
         Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => mentions(a, place) || mentions(b, place),

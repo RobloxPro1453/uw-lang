@@ -1,0 +1,229 @@
+// What the plan of 2026-12-23 found could not be written, in the words it was tried with. Where the plan has only a
+// part of a line, the least that makes it whole stands around it.
+
+//# a hit may be changed
+//# state: ok
+//# built: mission_templates.txt mst_bandit_lair has -28.000000 .. 2122 3 * * 2 2075 1 *
+extend mission BanditLair;
+begin
+  on agentHit(victim, attacker, damage) do damage := damage * 2;
+end;
+
+//# a variable called names
+//# state: ok
+//# mod: 2
+//# played: run CountNames; expect names = 4
+var names: integer;
+
+procedure CountNames;
+begin
+  names := 4;
+end;
+
+//# a variable called prop
+//# state: ok
+//# mod: 2
+//# played: run CountProps; expect prop = 6
+var prop: integer;
+
+procedure CountProps;
+begin
+  prop := 6;
+end;
+
+//# a word of one's own called Hold
+//# state: ok
+//# played: run StandStill; expect text "Hold it is"
+type Bearing = (Hold, Dodge);
+
+procedure StandStill;
+var how: Bearing := Hold;
+begin
+  message('{Bearing[how]} it is.');
+end;
+
+//# a word of one's own called Charge
+//# state: ok
+//# played: run WriteBill; expect text "Charge or Free"
+type Bill = (Charge, Free);
+
+procedure WriteBill;
+begin
+  message('{Bill[Charge]} or {Bill[Free]}.');
+end;
+
+//# a word of one's own called Night
+//# state: ok
+//# mod: 2
+//# played: run KeepWatch; expect text "Night it is"
+type Watch = (Day, Night);
+
+procedure KeepWatch;
+var who: Watch := Night;
+begin
+  message('{Watch[who]} it is.');
+end;
+
+//# a number with a fraction
+//# state: ok
+//# built: scripts.txt fraction has 2133 2 * 1500
+procedure Fraction;
+begin
+  a := 1.5;
+end;
+
+//# a board of eight by eight
+//# state: missing 9
+var squares: array[1..8, 1..8] of integer;
+
+//# a list in a procedure
+//# state: missing 9
+procedure Few;
+var some: array[1..8] of integer;
+begin
+  some[1] := 1;
+end;
+
+//# a list of texts
+//# state: missing 9
+var sayings: array[1..8] of text;
+
+//# a text for every town
+//# state: missing 9
+//# played: run CallSuno; expect text "Rosetown"
+record Town; pet: text; end;
+
+procedure CallSuno;
+begin
+  Suno.pet := 'Rosetown';
+  message(Suno.pet);
+end;
+
+//# a list that grows
+//# state: missing 9
+var met: list[50] of Troop;
+
+//# a record of one's own
+//# state: missing 9
+type Trade = record price: integer; place: Town; end;
+
+//# a sound of one's own
+//# state: ok
+//# built: sounds.txt has snd_my_horn 0 1
+sound MyHorn; begin file := 'horn.ogg'; end;
+
+//# how long a move takes
+//# state: missing 24
+extend animation Cheer;
+begin
+  duration := 0.5;
+end;
+
+//# the text of a page
+//# state: ok
+//# built: info_pages.txt has ip_horses Horses They_eat_grass.
+infoPage Horses;
+begin
+  name := 'Horses';
+  text := 'They eat grass.';
+end;
+
+//# a people of one's own
+//# state: ok
+//# built: skins.txt has orc 0
+skin Orc like Man; begin end;
+
+//# another procedure in the place of the game's
+//# state: missing 12
+override procedure EventPlayerDefeatedEnemyParty;
+begin
+  inc(Player.gold, 5);
+end;
+
+//# an option of the game taken out
+//# state: missing 12
+extend menu Camp;
+begin
+  remove option campAction;
+end;
+
+//# a menu of the game taken out
+//# state: missing 12
+remove menu CampCheat;
+
+//# the player in the fight
+//# state: missing 13
+extend mission TownFight;
+begin
+  every 1 second do Player.agent.hitPoints := 100;
+end;
+
+//# a thing put into the scene
+//# state: missing 13
+extend mission TownCenter;
+begin
+  every 1 second once do scene.spawnProp(BannerF06, Player.agent.position);
+end;
+
+//# a burst of fire
+//# state: missing 13
+extend mission AlleyFight;
+begin
+  on agentKilledOrWounded(dead, killer) do particle.burst(TorchFire, dead.position, 10);
+end;
+
+//# how fast the time of the fight goes
+//# state: missing 8 13
+extend mission BanditLair;
+begin
+  every 1 second once do mission.speed := 0.5;
+end;
+
+//# the left button of the mouse
+//# state: missing 13
+extend mission VillageRaid;
+begin
+  every frame do if key.leftMouse.clicked then message('Click.');
+end;
+
+//# what a party was made from
+//# state: missing 13
+procedure MadeFrom(party_1: Party);
+begin
+  if party_1.template = Looters then message('Looters.');
+end;
+
+//# waiting three seconds
+//# state: missing 14
+procedure Slowly;
+begin
+  message('One.');
+  wait 3 seconds;
+  message('Two.');
+end;
+
+//# three days from now
+//# state: missing 14
+procedure Later;
+begin
+  after 3 days do message('Now.');
+end;
+
+//# an option for each town
+//# state: missing 15
+extend menu Camp;
+begin
+  option for place in towns '{place.name}' do message('{place.name}');
+end;
+
+//# a model that does not exist
+//# state: missing 16
+//# told: my_horn
+item HornOfMine like Torch;
+begin
+  meshes := ['my_horn'];
+end;
+
+//# a message of one's own between the players
+//# state: missing 17
+message Tally(points: integer) to players;

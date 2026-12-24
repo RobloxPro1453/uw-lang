@@ -1832,7 +1832,13 @@ impl Play {
             },
             "run" => {
                 let mut words = rest.split_whitespace();
-                let (id, _) = self.world.find(words.next().unwrap_or_default(), &["scripts"])?;
+                let name = words.next().unwrap_or_default();
+                let (id, _) = self.world.find(name, &["scripts"])?;
+                let bare = |name: &str| name.trim_start_matches("script_").chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
+                // one that only begins like it is another procedure
+                if bare(&id) != bare(name) && uw_core::native::text_answer(id.trim_start_matches("script_")).is_none_or(|(own, _)| bare(own) != bare(name)) {
+                    return Err(format!("there is no procedure `{name}`; did you mean `{}`?", uw_core::pascal::camel(id.trim_start_matches("script_"), true)));
+                }
                 let params = words.map(|w| self.operand(w)).collect::<Result<Vec<_>, _>>()?;
                 self.listen();
                 let held = self.call(id.trim_start_matches("script_"), &params);

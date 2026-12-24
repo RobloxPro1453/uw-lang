@@ -418,7 +418,7 @@ pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>) -> Result<(
         let mut quest = Quest { name: name.to_owned(), head: format!("{};", one_line(text, &pieces[..begin]).trim_end_matches(';')), line: n + 1, ..Quest::default() };
         read(text, &pieces, begin + 1, last, &mut quest)?;
         let (written, lines) = quest.write()?;
-        blank(&mut out, start..pieces[last].at.end + usize::from(is(pieces.get(last + 1), ";")));
+        blank(&mut out, start..super::cards::behind(&pieces, last));
         made.push(Made { card: format!("quest {name}"), used: n + 1, text: written, from: file.to_path_buf(), from_line: 1, lines: Some(lines), kind: String::new(), name: name.to_owned(), says: BTreeMap::new() });
     }
     Ok((out, made))

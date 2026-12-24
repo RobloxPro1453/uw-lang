@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use uw_core::pascal::{self, Cards, Made, Things};
+use uw_atlas::Atlas;
+use uw_core::native::Native;
+use uw_core::pascal::names::{Game, Means};
+use uw_core::pascal::{self, each, Asked, Front, Made, Things};
 
 use super::extend::{self, Extended};
 use super::extras::Extras;
@@ -29,12 +32,14 @@ pub struct Sources {
     pub extras: Extras,
     /// what one file says of another one's things
     pub extended: Extended,
-    /// its own kinds of card
-    pub cards: Cards,
-    /// kinds of the mod's own: `type Sky = (Clear, Storm);`
-    pub types: pascal::types::Types,
-    /// what the modder gives the things of the game, and the mod's own lists
-    pub fields: Vec<pascal::fields::Told>,
+    /// what the game itself has, without the mod
+    pub game: Things,
+    /// what its files tell of each other: kinds, cards, fields
+    pub front: Front,
+    /// what is wrong in a file that could be read all the same, on its lines as they are written
+    pub also: Vec<String>,
+    /// what is right and may not be what was meant
+    pub notes: Vec<String>,
     /// what stands in two files
     pub twice: Vec<String>,
 }
@@ -48,6 +53,73 @@ pub fn taken(word: &str) -> bool {
         || super::cards::RECORDS.contains(&word)
 }
 
+/// What the names of the game are, for [`pascal::names`]. Without its atlas only its things are known.
+pub struct Theirs<'g> {
+    dir: PathBuf,
+    things: Things,
+    atlas: Option<&'g Atlas>,
+    native: Option<Native<'g>>,
+}
+
+impl<'g> Theirs<'g> {
+    pub fn new(dir: &Path, things: &Things, atlas: Option<&'g Atlas>) -> Theirs<'g> {
+        Theirs { dir: dir.to_owned(), things: things.clone(), atlas, native: atlas.and_then(Native::new) }
+    }
+}
+
+impl Theirs<'_> {
+    /// Is a thing of the game, of whatever kind, called that?
+    pub fn is_thing(&self, name: &str) -> bool {
+        self.things.kind(name).is_some()
+    }
+}
+
+impl Game for Theirs<'_> {
+    fn begins(&self, word: &str) -> bool {
+        taken(word)
+    }
+
+    fn means(&self, name: &str) -> Option<Means> {
+        self.native.as_ref()?.means(name)
+    }
+
+    fn calls(&self, name: &str) -> bool {
+        self.native.as_ref().is_some_and(|native| native.game_calls(name))
+    }
+
+    fn is_head(&self, word: &str) -> bool {
+        self.native.as_ref().is_some_and(|native| native.words().is_head(word))
+    }
+
+    fn has_word(&self, word: &str) -> bool {
+        self.native.as_ref().is_some_and(|native| native.words().plain_words("game").any(|known| known == word))
+    }
+
+    fn has(&self, kind: &str, name: &str) -> bool {
+        let meant = super::kind_meant(kind);
+        if matches!(kind, "procedure" | "function") {
+            return self.things.text_script(name).is_some() || self.atlas.is_some_and(|atlas| atlas.entries_named("scripts", name).next().is_some());
+        }
+        self.things.kind(name) == Some(meant) || self.native.as_ref().is_some_and(|native| native.has_thing(meant, name))
+    }
+
+    fn kind(&self, word: &str) -> String {
+        super::kind_meant(word).to_owned()
+    }
+
+    fn wrote(&self, file: &Path) -> bool {
+        // `troops/lords.uw`, `strings.uw`: a table of the game is one of them, or a folder
+        let first = file.strip_prefix(&self.dir).ok().and_then(|file| file.components().next()).and_then(|first| first.as_os_str().to_str());
+        first.map(|first| first.strip_suffix(".uw").unwrap_or(first)).is_some_and(|table| {
+            matches!(table, "functions" | "missions" | "talks" | "map_events") || self.atlas.is_some_and(|atlas| atlas.tables.contains_key(table))
+        })
+    }
+
+    fn wrote_nameless(&self, file: &Path) -> bool {
+        file.strip_prefix(&self.dir).is_ok_and(|file| file == Path::new("map_events.uw") || file.starts_with("talks"))
+    }
+}
+
 /// What was read last, and the text it was read from: a build asks twice for the same files.
 static LAST: std::sync::Mutex<Option<Last>> = std::sync::Mutex::new(None);
 
@@ -59,17 +131,19 @@ struct Last {
 }
 
 impl Sources {
-    pub fn open(dir: &Path, files: &[PathBuf]) -> std::sync::Arc<Sources> {
+    /// `atlas`: what the names of the game are looked up in; without it a mod's name that is the game's too is not told
+    /// from that, which does for what the pictures are taken from.
+    pub fn open(dir: &Path, files: &[PathBuf], atlas: Option<&Atlas>) -> std::sync::Arc<Sources> {
         use std::hash::{Hash, Hasher};
         let read = each(files.iter().collect(), &|file: &PathBuf| (file, raw(file)));
         let mut hasher = std::hash::DefaultHasher::new();
-        (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok()).hash(&mut hasher);
+        (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok(), atlas.is_some()).hash(&mut hasher);
         let key = hasher.finish();
         let mut last = LAST.lock().unwrap_or_else(|last| last.into_inner());
         if let Some(last) = last.as_ref().filter(|last| last.key == key) {
             return last.sources.clone();
         }
-        let sources = std::sync::Arc::new(Sources::read(dir, read));
+        let sources = std::sync::Arc::new(Sources::read(dir, read, atlas));
         *last = Some(Last { key, dir: dir.to_owned(), files: files.to_vec(), sources: sources.clone() });
         sources
     }
@@ -81,57 +155,39 @@ impl Sources {
         last.as_ref().filter(|last| last.dir == dir && last.files == files).map(|last| last.sources.clone())
     }
 
-    fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>) -> Sources {
+    fn read(dir: &Path, raw: Vec<(&PathBuf, Result<String, String>)>, atlas: Option<&Atlas>) -> Sources {
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), cards: Cards::default(), types: Default::default(), fields: Vec::new(), twice: Vec::new() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default(), extras: Extras::default(), extended: Extended::default(), game: Things::default(), front: Front::default(), also: Vec::new(), notes: Vec::new(), twice: Vec::new() };
         }
-        let mut types = pascal::types::Types::default();
         let mut things = Things::default();
         things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
-        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| types.learn(file, &text, &taken).and_then(|()| types.clash(file, &things)).map(|()| text).map_err(|e| format!("{}: {e}", file.display()))))).collect();
-        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.map(|text| types.plain(&text)))).collect();
-        let mut fields = Vec::new();
-        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| {
-            let (text, told) = pascal::fields::learn(file, &text).map_err(|e| format!("{}: {e}", file.display()))?;
-            // a text is kept as the name of a troop of its own
-            let mut text = text;
-            for one in told.iter().filter(|one| one.of.is_none() && one.bounds.is_none() && matches!(one.is.as_str(), "text" | "string") && !fields.iter().any(|known: &pascal::fields::Told| known.of.is_none() && known.name == one.name)) {
-                let holder = pascal::camel(&uw_core::native::read::text_holder(&one.name), true);
-                text.push_str(&format!("\n\ntroop {holder};\nbegin\n  name := ' ';\n  pluralName := ' ';\n  flags := [hero, inactive];\n  faction := Commoners;\nend;\n"));
-            }
-            pascal::fields::add(&mut fields, told);
-            Ok(text)
-        }))).collect();
-        let mut cards = Cards::of_game(&things);
-        let raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.learn(file, &text, &taken).map_err(|e| format!("{}: {e}", file.display()))))).collect();
+        things.settle();
+        let there: Vec<(&Path, &str)> = raw.iter().filter_map(|(file, text)| Some((file.as_path(), text.as_deref().ok()?))).collect();
+        let game = things.clone();
+        let (front, read) = Front::read_all(&there, &things, &Theirs::new(dir, &game, atlas));
+        let mut read = read.into_iter();
         let mut made: Vec<(usize, Made)> = Vec::new();
-        let raw: Vec<_> = raw.into_iter().enumerate().map(|(at, (file, text))| {
-            let laid = text.and_then(|text| cards.lay(file, &text).map_err(|e| format!("{}: {e}", file.display())));
-            (file, laid.map(|(text, all)| {
-                cards.count(file, &all);
-                made.extend(all.into_iter().map(|one| (at, one)));
-                text
+        let mut asked = Asked::new();
+        let mut also: Vec<String> = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
+        let mut raw: Vec<(&PathBuf, Result<String, String>)> = raw.iter().enumerate().map(|(at, (file, text))| {
+            let laid = text.as_ref().map_err(String::clone).and_then(|_| read.next().expect("each file has its answer").map_err(|wrong| extend::as_written(wrong.said(file))));
+            (*file, laid.map(|laid| {
+                made.extend(laid.made.into_iter().map(|one| (at, one)));
+                asked.extend(laid.asked);
+                also.extend(laid.also.iter().map(|error| extend::as_written(format!("{}: {error}", file.display()))));
+                notes.extend(laid.notes.iter().map(|note| format!("{}: {note}", file.display())));
+                laid.text
             }))
         }).collect();
-        // what is asked of all cards of a kind, now that each is known
-        let mut asked = pascal::Asked::new();
-        let mut raw: Vec<_> = raw.into_iter().map(|(file, text)| (file, text.and_then(|text| cards.ask(&text, &mut asked).map_err(|e| format!("{}: {e}", file.display()))))).collect();
-        for (at, one) in &mut made {
-            match cards.ask(&one.text, &mut asked) {
-                Ok(text) => one.text = text,
-                Err(e) => raw[*at].1 = Err(format!("{}: line {}: {}", one.from.display(), one.line(e.line), e.message)),
-            }
-        }
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         made.iter().for_each(|(_, one)| things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned()));
-        for (file, answer) in cards.answers(&asked, &things) {
-            let Some(at) = raw.iter().position(|(there, _)| **there == file) else { continue };
-            match answer {
-                Ok(one) => {
-                    things.add_pascal(&one.text, &|kind| super::kind_meant(kind).to_owned());
-                    made.push((at, one));
-                }
-                Err(error) => raw[at].1 = Err(error),
+        for answer in front.answers(&asked, &things) {
+            let Some(at) = raw.iter().position(|(there, _)| **there == answer.file) else { continue };
+            things.add_pascal(&answer.made.text, &|kind| super::kind_meant(kind).to_owned());
+            match answer.wrong {
+                None => made.push((at, answer.made)),
+                Some(error) => raw[at].1 = Err(extend::as_written(format!("{}: {error}", answer.file.display()))),
             }
         }
         let texts = each(raw, &|(file, text)| {
@@ -154,7 +210,7 @@ impl Sources {
         for (at, one) in &made {
             let (file, text) = &mut texts[*at];
             let laid = text.as_mut().ok().and_then(|text| extended.lay(file, text, one, &things).err());
-            laid.into_iter().for_each(|error| *text = Err(error));
+            laid.into_iter().for_each(|error| *text = Err(extend::as_written(error)));
         }
         let twice = extend::twice(&texts).into_iter().map(|error| extended.said(error)).collect();
         let extended = extend::put(&mut texts, extended);
@@ -168,7 +224,7 @@ impl Sources {
                 plain.push_str(&extras.records(file));
             }
         }
-        Sources { texts: texts.into_iter().collect(), things, extras, extended, cards, types, fields, twice }
+        Sources { texts: texts.into_iter().collect(), things, extras, extended, game, front, also, notes, twice }
     }
 
     /// The text of one of the files it was opened with.
@@ -214,16 +270,4 @@ pub fn to_pascal(dir: &Path) -> Result<(), String> {
     let toml = dir.join("uw.toml");
     let text = raw(&toml)?;
     super::write_file(&toml, &text.replacen("native_text = 3", "native_text = 4", 1))
-}
-
-/// Does `step` to each, on as many threads as the machine has.
-fn each<T: Send, U: Send>(items: Vec<T>, step: &(dyn Fn(T) -> U + Sync)) -> Vec<U> {
-    let threads = std::thread::available_parallelism().map_or(4, usize::from);
-    let size = items.len().div_ceil(threads).max(1);
-    let mut items = items.into_iter();
-    let parts: Vec<Vec<T>> = std::iter::from_fn(|| Some(items.by_ref().take(size).collect::<Vec<_>>()).filter(|part| !part.is_empty())).collect();
-    std::thread::scope(|scope| {
-        let running: Vec<_> = parts.into_iter().map(|part| scope.spawn(move || part.into_iter().map(step).collect::<Vec<_>>())).collect();
-        running.into_iter().flat_map(|thread| thread.join().expect("no step panics")).collect()
-    })
 }

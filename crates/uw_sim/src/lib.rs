@@ -778,6 +778,7 @@ impl stdfmt::Display for SimError {
         match self {
             SimError::UnsupportedOp(op) => write!(f, "unsupported op {op}"),
             SimError::InvalidRange { op, low, high } => write!(f, "op '{op}' needs low < high, got [{low}, {high})"),
+            SimError::UnknownScript(s) if s == "script id -1" => write!(f, "a procedure was run through a variable that holds none; ask first: `if judge <> none then`"),
             SimError::UnknownScript(s) => write!(f, "unknown script '{s}'"),
             SimError::BadArity { op, expected, got } => {
                 write!(f, "op '{op}' expects {expected} args, got {got}")

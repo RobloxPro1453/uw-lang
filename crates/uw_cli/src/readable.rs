@@ -1,6 +1,7 @@
 //! Native's operation blocks as text you can read and change (`uw_core::native`), for `uw new <mod>` and
 //! `uw build`, and the measure of how well that text carries them.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -96,8 +97,8 @@ fn write_together(native: &Native, entry: &Entry, path: &[usize], ops: &[Op], sc
 }
 
 /// Block text back as operations.
-fn read(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<RawOp>, String> {
-    native::read::read_exact(native, text, script, exact).map(to_raw).map_err(|e| e.to_string())
+fn read(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<RawOp>, native::Error> {
+    native::read::read_exact(native, text, script, exact).map(to_raw)
 }
 
 /// What the texts of a value fill in, its blocks left out.
@@ -503,6 +504,9 @@ pub fn write_sums(dir: &Path, text: &str) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// What a project adds to the game, see [`Project::added`].
+pub type Added = (uw_core::native::Added, Vec<String>);
+
 /// A project's records, read against Native.
 pub struct Project<'a> {
     atlas: &'a Atlas,
@@ -565,7 +569,7 @@ impl<'a> Project<'a> {
     pub fn open(dir: &Path, atlas: &'a Atlas, schemas: &[Schema]) -> Result<Project<'a>, Vec<String>> {
         let mut files = Vec::new();
         uw_files(dir, &mut files).map_err(|e| vec![e])?;
-        let sources = uw_decomp::project::source::Sources::open(dir, &files);
+        let sources = uw_decomp::project::source::Sources::open(dir, &files, Some(atlas));
         uw_atlas::pace::mark("the project's files are plain text");
         let (project, errors) = Project::of(dir, atlas, schemas, &files, &sources).map_err(|e| vec![e])?;
         if errors.is_empty() { Ok(project) } else { Err(errors) }
@@ -583,6 +587,7 @@ impl<'a> Project<'a> {
         }
         let mut errors = Vec::new();
         let mut constants = Vec::new();
+        errors.extend(sources.also.iter().cloned());
         errors.extend(crate::extras::problems(dir, &sources.extras));
         project.extended = sources.extended.clone();
         for file in files {
@@ -594,53 +599,13 @@ impl<'a> Project<'a> {
                     continue;
                 }
             };
-            for (n, line) in text.lines().enumerate() {
-                if let Some(rest) = line.strip_prefix("const ") {
-                    constants.push((file, n + 1, rest.split("//").next().unwrap_or(rest).to_owned()));
-                    continue;
-                }
-                let Some((kind, rest)) = line.split_once(' ') else { continue };
-                let kind = uw_decomp::project::kind_meant(kind);
-                let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else { continue };
-                let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                if id.is_empty() {
-                    continue;
-                }
-                if schema.table == "scripts" {
-                    let params = rest[id.len()..].trim_start().strip_prefix('(').and_then(|rest| rest.split_once(')'));
-                    let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
-                    // a script that fetches them late, or in another order, says them here and is still Native's own
-                    let whole = || {
-                        let lines: Vec<&str> = text.lines().skip(n).collect();
-                        let end = lines.iter().position(|line| *line == "}").map_or(lines.len(), |end| end + 1);
-                        let whole = format!("{} {}", schema.kind, &lines[..end].join("\n")[line.len() - rest.len()..]);
-                        let sum = if project.loose { loose_sum(&whole) } else { sum(&whole) };
-                        project.sums.contains_key(&(schema.table.as_str(), sum))
-                    };
-                    if project.native.script_params(&id).is_some_and(|known| *known != params) && !whole() {
-                        project.new_params.push(format!("{id}("));
-                    }
-                    project.native.set_script(&id, params);
-                    let first = text.lines().skip(n + 1).map(str::trim).find(|line| !line.is_empty());
-                    let told = first.and_then(|line| line.strip_prefix("var ")).unwrap_or_default().split(',');
-                    let told: Vec<(String, String)> = told.filter_map(|one| one.split_once('=')).map(|(name, kind)| (name.trim().to_owned(), kind.trim().to_owned())).collect();
-                    project.native.set_script_kinds(&id, &told);
-                }
-                if !project.entries.contains_key(&(schema.table.as_str(), id.clone()))
-                    && let Some(tag) = atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
-                    // `party praven` is Native's `p_town_6` under its game name
-                    && !atlas.reference_for(&id).is_some_and(|known| known.starts_with(&format!("{tag}_")))
-                {
-                    project.native.add_record(&format!("{tag}_{id}"));
-                }
-            }
+            constants.extend(project.adds(schemas, text).into_iter().map(|(line, text)| (file, line, text)));
         }
         for (file, line, text) in constants {
-            let added = match text.split_once('=') {
-                Some((name, value)) => project.native.add_constant(name.trim(), value.trim()),
-                None => Err("write a constant as `const name = 5`".to_owned()),
-            };
-            if let Err(message) = added {
+            let twice = text.split('=').next().is_some_and(|name| sources.front.names.is_twice(name.trim()));
+            if let Err(message) = project.add_constant(&text)
+                && !twice
+            {
                 errors.push(format!("{}: line {line}: {message}", file.display()));
             }
         }
@@ -652,6 +617,75 @@ impl<'a> Project<'a> {
             Err(more) => errors.extend(more),
         }
         Ok((project, errors))
+    }
+
+    /// What a file in the plain text adds: its records and what its scripts take. The constants, each with its line, come
+    /// when all files are known.
+    pub fn adds(&mut self, schemas: &[Schema], text: &str) -> Vec<(usize, String)> {
+        let atlas = self.atlas;
+        let mut constants = Vec::new();
+        for (n, line) in text.lines().enumerate() {
+            if let Some(rest) = line.strip_prefix("const ") {
+                constants.push((n + 1, rest.split("//").next().unwrap_or(rest).to_owned()));
+                continue;
+            }
+            let Some((kind, rest)) = line.split_once(' ') else { continue };
+            let kind = uw_decomp::project::kind_meant(kind);
+            let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else { continue };
+            let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if id.is_empty() {
+                continue;
+            }
+            if schema.table == "scripts" {
+                let params = rest[id.len()..].trim_start().strip_prefix('(').and_then(|rest| rest.split_once(')'));
+                let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
+                // a script that fetches them late, or in another order, says them here and is still Native's own
+                let whole = || {
+                    let lines: Vec<&str> = text.lines().skip(n).collect();
+                    let end = lines.iter().position(|line| *line == "}").map_or(lines.len(), |end| end + 1);
+                    let whole = format!("{} {}", schema.kind, &lines[..end].join("\n")[line.len() - rest.len()..]);
+                    let sum = if self.loose { loose_sum(&whole) } else { sum(&whole) };
+                    self.sums.contains_key(&(schema.table.as_str(), sum))
+                };
+                if self.native.script_params(&id).is_some_and(|known| *known != params) && !whole() {
+                    self.new_params.push(format!("{id}("));
+                }
+                self.native.set_script(&id, params);
+                let first = text.lines().skip(n + 1).map(str::trim).find(|line| !line.is_empty());
+                let told = first.and_then(|line| line.strip_prefix("var ")).unwrap_or_default().split(',');
+                let told: Vec<(String, String)> = told.filter_map(|one| one.split_once('=')).map(|(name, kind)| (name.trim().to_owned(), kind.trim().to_owned())).collect();
+                self.native.set_script_kinds(&id, &told);
+                let body = || text.lines().skip(n + 1).take_while(|line| *line != "}").map(str::trim);
+                let given = body().skip_while(|line| line.starts_with("var ")).map_while(native::read::Given::of).collect();
+                self.native.set_given(&id, given, body().any(|line| line.starts_with("return ") || line.starts_with("reg0 = ")));
+            }
+            if !self.entries.contains_key(&(schema.table.as_str(), id.clone()))
+                && let Some(tag) = atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
+                // `party praven` is Native's `p_town_6` under its game name
+                && !atlas.reference_for(&id).is_some_and(|known| known.starts_with(&format!("{tag}_")))
+            {
+                self.native.add_record(&format!("{tag}_{id}"));
+            }
+        }
+        constants
+    }
+
+    /// `name = 5` of a constant.
+    pub fn add_constant(&mut self, text: &str) -> Result<(), String> {
+        match text.split_once('=') {
+            Some((name, value)) => self.native.add_constant(name.trim(), value.trim()),
+            None => Err("write a constant as `const name = 5`".to_owned()),
+        }
+    }
+
+    /// What the project adds, to go back to: an editor's files say something else with each key.
+    pub fn added(&self) -> Added {
+        (self.native.added(), self.new_params.clone())
+    }
+
+    pub fn set_added(&mut self, (native, new_params): Added) {
+        self.native.set_added(native);
+        self.new_params = new_params;
     }
 
     /// Where to keep, from one time to the next, what is the same as long as the game is.
@@ -667,7 +701,7 @@ impl<'a> Project<'a> {
     /// The mod's own variables, for `uw play`.
     pub fn vars(&self) -> Vec<(String, i64, bool)> {
         let one = self.native.own_lists().filter(|field| field.bounds.is_none());
-        one.map(|field| (field.name.clone(), field.slot, matches!(field.is, native::read::Is::Thing(_)))).collect()
+        one.map(|field| (uw_core::pascal::names::as_said(&field.name).into(), field.slot, matches!(field.is, native::read::Is::Thing(_)))).collect()
     }
 
     fn blocks_of(&self, table: &str, index: usize) -> &[Vec<usize>] {
@@ -758,8 +792,10 @@ impl<'a> Project<'a> {
             }
             all.join(exact);
         }
-        let (id, value) = match self.compile(schema, text, &all) {
+        let judged = Cell::new(false);
+        let (id, value) = match self.compile_told(schema, text, &all, &judged) {
             Ok(got) => got,
+            Err(message) if judged.get() => return Err(message),
             // the record as `uw new` wrote it before may say the registers
             Err(message) => self.compile(schema, text, &Exact::default()).map_err(|_| message)?,
         };
@@ -795,6 +831,15 @@ impl<'a> Project<'a> {
     }
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
+        self.compile_told(schema, text, exact, &Cell::new(false))
+    }
+
+    /// `judged`: becomes true when it is refused for what a line gives the game ([`native::Error::judged`]).
+    fn compile_told(&self, schema: &Schema, text: &str, exact: &Exact, judged: &Cell<bool>) -> Result<(String, Json), String> {
+        let told = |error: native::Error| {
+            judged.set(error.judged);
+            error.to_string()
+        };
         let mut own = None;
         let mut starts = None;
         if schema.table == "menus"
@@ -823,8 +868,8 @@ impl<'a> Project<'a> {
             let ops = match avoid {
                 _ if apart.is_some() => apart.unwrap_or_default(),
                 Some(avoid) => read(&self.native, text, script.as_deref(), &exact.avoiding(avoid))
-                    .map_err(|e| format!("{e} (a script called here keeps texts of its own)"))?,
-                None => read(&self.native, text, script.as_deref(), exact)?,
+                    .map_err(|e| if e.judged { told(e) } else { format!("{e} (a script called here keeps texts of its own)") })?,
+                None => read(&self.native, text, script.as_deref(), exact).map_err(told)?,
             };
             if shows && let Some(RawOp { args, .. }) = ops.last() {
                 on_screen.extend(args.iter().filter_map(|arg| if let RawArg::Str(text) = arg { Some(mentioned(text)) } else { None }).flatten());
@@ -839,7 +884,7 @@ impl<'a> Project<'a> {
                 None => Ok(records::ops_to_json(&ops)),
             }
         };
-        let (id, mut value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
+        let ((id, mut value), unsaid) = records::parse_unfinished(self.atlas, schema, text, &mut compile)?;
         let warned = crate::traps::look(self, schema, text, script.as_deref(), exact, &value, &blocks)?;
         *self.warned.lock().expect("no reader panicked") = warned;
         if schema.table == "menus" {
@@ -856,14 +901,19 @@ impl<'a> Project<'a> {
             if self.native.is_own(&format!("{}_{name}", rows.ref_tag.as_deref().unwrap_or(""))) {
                 continue;
             }
-            let word = |line: &str| line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word == name);
+            let known = |word: &str| self.atlas.reference_for(word).is_some_and(|known| known == name);
+            let word = |line: &str| line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word == name || known(word));
             let line = text.lines().position(word).map_or(1, |line| line + 1);
+            // a thing there is, of another kind
+            if let (Some((of, _)), Some(called)) = (self.atlas.resolve_ref(name), self.atlas.game_name(name)) {
+                return Err(format!("line {line}: `{called}` is {}, and here belongs {}", uw_decomp::merge::a_kind(of), uw_decomp::merge::a_kind(table)));
+            }
             let names = rows.entries.iter().filter_map(|entry| self.atlas.game_name(entry.id.as_deref()?).or(entry.name.as_deref()));
             let near: Vec<String> = uw_atlas::near::near(name, names).iter().map(|name| format!("`{name}`")).collect();
             let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };
             return Err(format!("line {line}: nothing in {table} is called `{name}`{near}"));
         }
-        Ok((id, value))
+        unsaid.map_or(Ok((id, value)), Err)
     }
 
     fn reads(&self) -> &Reads {

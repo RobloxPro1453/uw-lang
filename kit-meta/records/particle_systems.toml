@@ -27,11 +27,13 @@ source = "module_particle_systems.py:18"
 # The kit spells this "Num particles per second" (module_particle_systems.py:20).
 [[fields]]
 name = "number_particles_per_second"
+called = "per_second"
 ty = "number_raw"
 source = "module_particle_systems.py:20"
 
 [[fields]]
 name = "particle_life"
+called = "life"
 ty = "number_milli"
 source = "module_particle_systems.py:21"
 
@@ -57,51 +59,61 @@ source = "module_particle_systems.py:25"
 
 [[fields]]
 name = "alpha_key_1"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:27"
 
 [[fields]]
 name = "alpha_key_2"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:27"
 
 [[fields]]
 name = "red_key_1"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:28"
 
 [[fields]]
 name = "red_key_2"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:28"
 
 [[fields]]
 name = "green_key_1"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:29"
 
 [[fields]]
 name = "green_key_2"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:29"
 
 [[fields]]
 name = "blue_key_1"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:30"
 
 [[fields]]
 name = "blue_key_2"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:30"
 
 [[fields]]
 name = "scale_key_1"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:31"
 
 [[fields]]
 name = "scale_key_2"
+pieces = ["time", "magnitude"]
 ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:31"
 

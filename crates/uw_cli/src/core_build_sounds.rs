@@ -98,7 +98,7 @@ pub fn referenced_audio_files(lowered: &uw_core::Lowered) -> Result<AudioRefs, S
 /// other tables reference no audio files and are ignored.
 fn collect(refs: &mut AudioRefs, table: &str, body: &str, origin: &str) -> Result<(), String> {
     let names = match table {
-        "sounds" => quoted_in_field(body, "field_3"),
+        "sounds" => [quoted_in_field(body, "field_3"), quoted_in_field(body, "files")].concat(),
         "music" => quoted_in_field(body, "track_file").into_iter().take(1).collect(),
         _ => return Ok(()),
     };
@@ -165,7 +165,9 @@ fn quoted_strings(text: &str) -> Vec<String> {
 /// strings inside its balanced brackets, for a scalar field
 /// (`track_file "…"`) the quoted strings following the field name.
 fn quoted_in_field(body: &str, field: &str) -> Vec<String> {
-    let Some(start) = body.find(field) else {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let alone = |at: usize| !body[..at].ends_with(word) && !body[at + field.len()..].starts_with(word);
+    let Some(start) = body.match_indices(field).map(|(at, _)| at).find(|at| alone(*at)) else {
         return Vec::new();
     };
     let rest = &body[start + field.len()..];
