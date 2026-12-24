@@ -3,12 +3,12 @@
 // index.css tokens, and live UW IntelliSense (Completion, Hover, Document
 // Symbols `Ctrl+Shift+O`, and `F12`/`Ctrl+Click` Go-to-Definition).
 
-import * as monaco from "monaco-editor/editor/editor.api";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 // Load Monaco's built-in editor UI contributions (Hover, Suggest, Parameter Hints,
 // Find/Replace, Folding, Comment toggle, GoToSymbol, GoToError, Bracket Matching,
 // Word Highlight, Snippets, and Codicons) without bundling unused TS/CSS/HTML workers.
-import "monaco-editor/features/register.all";
-import editorWorker from "monaco-editor/editor/editor.worker?worker";
+import "monaco-editor/esm/vs/editor/editor.all.js";
+import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { api, inTauri, type WorkspaceSymbol } from "./api";
 
 export const UW_LANG = "uw";

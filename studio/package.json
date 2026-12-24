@@ -19,7 +19,7 @@
     "dockview-react": "^8.11.1",
     "fabric": "^7.4.0",
     "lucide-react": "^0.469.0",
-    "monaco-editor": "^0.58.0",
+    "monaco-editor": "^0.52.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.187.0"

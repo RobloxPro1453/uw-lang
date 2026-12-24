@@ -7834,7 +7834,7 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 
 | License | Packages |
 |---|---|
-| `MIT` | 108 |
+| `MIT` | 105 |
 | `ISC` | 17 |
 | `Apache-2.0` | 3 |
 | `BSD-3-Clause` | 3 |
@@ -7842,7 +7842,6 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `MIT OR Apache-2.0` | 2 |
 | `(BSD-2-Clause OR MIT OR Apache-2.0)` | 1 |
 | `(MIT OR WTFPL)` | 1 |
-| `(MPL-2.0 OR Apache-2.0)` | 1 |
 | `0BSD` | 1 |
 | `Apache-2.0 OR MIT` | 1 |
 | `MIT-0` | 1 |
@@ -7884,8 +7883,6 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `@types/d3-zoom` | 3.0.9 | `MIT` | https://registry.npmjs.org/@types/d3-zoom/-/d3-zoom-3.0.9.tgz |
 | `@types/react` | 19.3.4 | `MIT` | https://registry.npmjs.org/@types/react/-/react-19.3.4.tgz |
 | `@types/react-dom` | 19.3.0 | `MIT` | https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz |
-| `@types/trusted-types` | 2.0.7 | `MIT` | https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz |
-| `@vscode/diff` | 0.0.2-145 | `MIT` | https://registry.npmjs.org/@vscode/diff/-/diff-0.0.2-145.tgz |
 | `@xyflow/react` | 12.12.1 | `MIT` | https://registry.npmjs.org/@xyflow/react/-/react-12.12.1.tgz |
 | `@xyflow/system` | 0.0.84 | `MIT` | https://registry.npmjs.org/@xyflow/system/-/system-0.0.84.tgz |
 | `agent-base` | 7.1.4 | `MIT` | https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz |
@@ -7917,7 +7914,6 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `dockview` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview/-/dockview-8.11.1.tgz |
 | `dockview-core` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview-core/-/dockview-core-8.11.1.tgz |
 | `dockview-react` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview-react/-/dockview-react-8.11.1.tgz |
-| `dompurify` | 3.4.17 | `(MPL-2.0 OR Apache-2.0)` | https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz |
 | `end-of-stream` | 1.4.5 | `MIT` | https://registry.npmjs.org/end-of-stream/-/end-of-stream-1.4.5.tgz |
 | `entities` | 9.0.0 | `BSD-2-Clause` | https://registry.npmjs.org/entities/-/entities-9.0.0.tgz |
 | `expand-template` | 2.0.3 | `(MIT OR WTFPL)` | https://registry.npmjs.org/expand-template/-/expand-template-2.0.3.tgz |
@@ -7936,11 +7932,10 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `jsdom` | 26.1.0 | `MIT` | https://registry.npmjs.org/jsdom/-/jsdom-26.1.0.tgz |
 | `lru-cache` | 10.4.3 | `ISC` | https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz |
 | `lucide-react` | 0.469.0 | `ISC` | https://registry.npmjs.org/lucide-react/-/lucide-react-0.469.0.tgz |
-| `marked` | 14.0.0 | `MIT` | https://registry.npmjs.org/marked/-/marked-14.0.0.tgz |
 | `mimic-response` | 3.1.0 | `MIT` | https://registry.npmjs.org/mimic-response/-/mimic-response-3.1.0.tgz |
 | `minimist` | 1.2.8 | `MIT` | https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz |
 | `mkdirp-classic` | 0.5.3 | `MIT` | https://registry.npmjs.org/mkdirp-classic/-/mkdirp-classic-0.5.3.tgz |
-| `monaco-editor` | 0.58.0 | `MIT` | https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.58.0.tgz |
+| `monaco-editor` | 0.52.2 | `MIT` | https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.52.2.tgz |
 | `ms` | 2.1.3 | `MIT` | https://registry.npmjs.org/ms/-/ms-2.1.3.tgz |
 | `napi-build-utils` | 2.0.0 | `MIT` | https://registry.npmjs.org/napi-build-utils/-/napi-build-utils-2.0.0.tgz |
 | `node-abi` | 3.107.0 | `MIT` | https://registry.npmjs.org/node-abi/-/node-abi-3.107.0.tgz |
