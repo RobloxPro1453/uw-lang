@@ -252,7 +252,7 @@ fn every_true_mistake_and_no_other() {
         // what somebody would write who knows other languages
         ("procedure Roll;\nvar dice: integer;\nbegin\n  dice := random(6);\n  case dice of\n    1: message('one');\n    2: Player.gld := 5;\n  end;\n  repeat\n    dice := dise - 1;\n  until dice < 0 or foo;\n  for i = 1 to 5 do\n    boo(dice);\nend;\n", &[("a.uw", 7, "`.gld`"), ("a.uw", 10, "`dise`"), ("a.uw", 11, "`foo`"), ("a.uw", 12, "`for i := 1 to 10 do`"), ("a.uw", 13, "`boo`")]),
         ("talk start with BlakKnight;\nbegin\n  say 'Hi {Player.nam}';\n  reply 'Fight.' when Player.levl > 5 do\n    goto fight;\nend;\n", &[("a.uw", 1, "`BlakKnight`"), ("a.uw", 3, "`.nam`"), ("a.uw", 4, "`.levl`"), ("a.uw", 5, "`fight`")]),
-        ("var\n  score;\n  names: list of integer;\n\nprocedure Add(n: integer);\nbegin\n  score := score + n;\n  unknwn := unknwn + 1;\nend;\n", &[("a.uw", 2, "`score: integer;`"), ("a.uw", 3, "`stock: array[1..5] of integer;`"), ("a.uw", 8, "`unknwn`")]),
+        ("var\n  score;\n  names: list of integer;\n\nprocedure Add(n: integer);\nbegin\n  score := score + n;\n  unknwn := unknwn + 1;\nend;\n", &[("a.uw", 2, "`score: integer;`"), ("a.uw", 8, "`unknwn`")]),
         ("item LongAxe like GreatAxe1;\nbegin\n  name := 'Long Axe';\n  swingDamage := 'heavy';\nend;\n", &[("a.uw", 1, "`GreatAxe1`"), ("a.uw", 4, "`swingDamage`")]),
         // right as it is
         ("party MyCamp like Praven;\nbegin\n  name := 'My Camp';\n  x := 5;\n  y := 7.5;\nend;\n", &[]),

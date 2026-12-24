@@ -90,8 +90,8 @@ end;
 yuvarlanır: `Player.gold := round(30 * rate)`. `var`da verilen değer yeni oyun başlarken konur; mod eklenmeden
 önce kaydedilmiş oyunda 0'dır.
 
-`var motto: text;` yazı tutar, kayıtta da kalır: `motto := 'Yaşasın {Player.name}!';`. Bütün modun tek değişkenidir; liste
-ya da `record` alanı olamaz. İki yazı karşılaştırılamaz, oyunda yolu yok: yanında bir sayı ya da şey tut.
+`var motto: text;` yazı tutar, kayıtta da kalır: `motto := 'Yaşasın {Player.name}!';`. Listede,
+`record` içinde ve her şehrin kendi alanında da yazı durabilir. İki yazı karşılaştırılamaz, oyunda yolu yok: yanında bir sayı ya da şey tut.
 
 Menünün yazısı menü açılırken hazırlanır. Bir seçenek onu değiştiriyorsa `OldMill.jump;` ile bitir.
 
@@ -113,6 +113,35 @@ begin
   stock[which] := 10;
 end;
 ```
+
+`list` söylediğin sayıya kadar büyür. Kendi `record`un birkaç değeri tek ad altında tutar; listede de durabilir:
+
+```uw
+type
+  Debt = record
+    who: Troop;
+    much: integer;
+    why: text;
+  end;
+
+var
+  debts: list[20] of Debt;
+  board: array[1..8, 1..8] of integer;
+
+procedure Lend(who: Troop; much: integer);
+begin
+  debts.add(Debt(who, much, 'a loan'));
+  debts.sort by much;
+  for debt in debts where debt.much = 0 do
+    debts.remove(debt);
+  message('{debts.count} owe you; {debts[1].who.name} for {debts[1].why}.');
+  board[2, 3] := much;
+end;
+```
+
+`debts.removeAt(1)`, `debts.clear`, `sort backwards`, `guests.has(Ymira)`, `if Ymira in guests` ve `Random(guests)` da
+çalışır. Dolu liste yenisini almaz. Olmayan bir yer 0 ya da boş yazı olarak okunur, oraya bir şey yazılmaz. Yordamın `var`ında da liste
+olabilir, yalnız yazı listesi olamaz. Bütün şehirlerin (ya da bütün askerlerin) bir alanında toplam 200 yazıya yer vardır.
 
 Bir sayı birkaç durumdan birini anlatıyorsa, `type` ile onlara ad ver:
 

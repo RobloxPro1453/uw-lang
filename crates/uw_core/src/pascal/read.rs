@@ -358,6 +358,9 @@ impl Reader<'_> {
         }
         let told = parameters(line.tokens, at)?.told;
         if let Some(value) = value {
+            if told.iter().any(|(_, kind)| kind.contains(' ')) {
+                return Self::error(at, "a list begins empty; what stands in it is given behind the `begin`");
+            }
             for (name, _) in &told {
                 let tokens = [&[Token::Word(name.clone())], &value[..]].concat();
                 begin.push(Node::Line(Line { at, tokens: self.code(&tokens, at)?, note: None }));
@@ -429,6 +432,21 @@ impl Reader<'_> {
         }
         let (mut line, end) = self.words()?;
         line.at = at;
+        // `runners.sort by level;`, `runners.sort by level backwards;`
+        if code && let Some(n) = (2..line.tokens.len()).find(|n| line.tokens[n - 1] == Token::Sign(".") && matches!(&line.tokens[*n], Token::Word(word) if word.eq_ignore_ascii_case("sort"))) {
+            let is = |token: Option<&Token>, said: &str| matches!(token, Some(Token::Word(word)) if word.eq_ignore_ascii_case(said));
+            if is(line.tokens.last(), "backwards") {
+                line.tokens.pop();
+                line.tokens[n] = Token::Word("sort_backwards".into());
+            }
+            if is(line.tokens.get(n + 1), "by") {
+                if line.tokens.len() == n + 2 {
+                    return Self::error(at, "say what the list is sorted by: `runners.sort by level;`");
+                }
+                line.tokens[n + 1] = Token::Sign("(");
+                line.tokens.push(Token::Sign(")"));
+            }
+        }
         // `for var i := 1 to 5 do`: it is told by that anyway
         if first == "for" && line.tokens.len() > 3 && matches!(line.tokens.get(1), Some(Token::Word(word)) if word.eq_ignore_ascii_case("var")) {
             line.tokens.remove(1);
@@ -795,7 +813,12 @@ fn parameters(tokens: Vec<Token>, at: usize) -> Result<Taken, Error> {
         }
         let value = one.iter().position(|token| matches!(token, Token::Sign(":=" | "="))).map(|n| one.split_off(n).split_off(1));
         let kind = one.iter().position(|token| *token == Token::Sign(":")).map(|n| one.split_off(n));
-        let kind = kind.and_then(|kind| kind.into_iter().find_map(|token| if let Token::Word(word) = token { Some(snake(&word)) } else { None }));
+        // `array[1..5] of integer` goes on as it is
+        let row = kind.as_ref().filter(|kind| matches!(kind.get(1), Some(Token::Word(word)) if word.eq_ignore_ascii_case("array") || word.eq_ignore_ascii_case("list") && kind.len() > 2)).map(|kind| plain::tokens(&kind[1..]));
+        if let (Some(row), true) = (&row, open.is_some()) {
+            return Err(Error { line: at, message: format!("a procedure is given single values, not a whole `{row}`; keep the list in a variable of the mod, which every procedure can use") });
+        }
+        let kind = row.or_else(|| kind?.into_iter().find_map(|token| if let Token::Word(word) = token { Some(snake(&word)) } else { None }));
         let names: Vec<String> = one.iter().filter_map(|token| if let Token::Word(name) = token { Some(snake(name)) } else { None }).collect();
         let back = matches!(mark.as_str(), "var" | "out");
         if let (true, Some(name)) = (back, names.first()) {

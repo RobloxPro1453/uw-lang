@@ -94,9 +94,16 @@ begin
 end;
 
 //# a list of one's own
-//# state: missing 9
+//# state: ok
+//# played: run HearTwo; camp; pick "Hear the rumours."; expect text "Suno burns"; expect text "Salt is dear"
 var
   rumours: list[20] of text;
+
+procedure HearTwo;
+begin
+  rumours.add('Suno burns');
+  rumours.add('Salt is dear');
+end;
 
 screen Rumours;
 begin

@@ -87,8 +87,8 @@ An `integer` is a whole number: `div` divides, `mod` gives what is left. A `real
 game; where whole numbers are counted it is rounded: `Player.gold := round(30 * rate)`. A value given in `var` is set when a new game begins; in a
 game saved before the mod had it, it is 0.
 
-`var motto: text;` keeps a text, in the save too: `motto := 'For {Player.name}!';`. It is one variable of the whole mod, not
-a list or a field of a `record`. Two texts cannot be compared, the game has no way to: keep a number or a thing beside it.
+`var motto: text;` keeps a text, in the save too: `motto := 'For {Player.name}!';`. A list, a `record` and what every town
+has may hold texts too. Two texts cannot be compared, the game has no way to: keep a number or a thing beside it.
 
 The text of a menu is worked out when the menu opens. If an option changes what it says, end with `OldMill.jump;`.
 
@@ -110,6 +110,37 @@ begin
   stock[which] := 10;
 end;
 ```
+
+A `list` grows, up to as many as you say. A `record` of your own holds several values under one name, and a list may hold
+records:
+
+```uw
+type
+  Debt = record
+    who: Troop;
+    much: integer;
+    why: text;
+  end;
+
+var
+  debts: list[20] of Debt;
+  board: array[1..8, 1..8] of integer;
+
+procedure Lend(who: Troop; much: integer);
+begin
+  debts.add(Debt(who, much, 'a loan'));
+  debts.sort by much;
+  for debt in debts where debt.much = 0 do
+    debts.remove(debt);
+  message('{debts.count} owe you; {debts[1].who.name} for {debts[1].why}.');
+  board[2, 3] := much;
+end;
+```
+
+`debts.removeAt(1)`, `debts.clear`, `sort backwards`, `guests.has(Ymira)`, `if Ymira in guests` and `Random(guests)` work
+as well. A full list takes no more. A place that is not there reads as 0, or as an empty text, and nothing is written.
+A procedure may have lists of its own in its `var`, but not of texts. All the towns together, or all the troops, have room for 200 texts in each
+of their fields.
 
 When a number stands for one of a few things, give them names with `type`:
 

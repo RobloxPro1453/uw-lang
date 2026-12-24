@@ -267,7 +267,8 @@ begin
 end;
 
 //# a family that has children, said with troops
-//# state: missing 9
+//# state: ok
+//# played: run BornOne; expect text "1 child of Ymira"
 record Troop;
   dad, mum: Troop;
   children: list[8] of Troop;
@@ -277,6 +278,12 @@ procedure Born(child, from: Troop);
 begin
   child.dad := from;
   from.children.add(child);
+end;
+
+procedure BornOne;
+begin
+  Born(Rolf, Ymira);
+  message('{Ymira.children.count} child of {Ymira.children[1].dad.name}');
 end;
 
 //# a tree of trades to learn
@@ -399,7 +406,8 @@ begin
 end;
 
 //# a diary of what happened, that is kept in the save
-//# state: missing 9
+//# state: ok
+//# played: run WriteTwo; expect text "2: it rained"
 type Entry = record day: integer; words: text; end;
 
 var
@@ -410,6 +418,13 @@ begin
   diary.add(Entry(game.currentDay, words));
   if diary.count = 100 then
     diary.remove(1);
+end;
+
+procedure WriteTwo;
+begin
+  WriteDown('we left');
+  WriteDown('it rained');
+  message('{diary.count}: {diary[2].words}');
 end;
 
 //# a diary of numbers, that is kept in the save
@@ -428,7 +443,7 @@ begin
 end;
 
 //# a game on a board of squares
-//# state: missing 9
+//# state: ok
 //# played: run PlayRow; expect text "Won"
 var
   field: array[1..3, 1..3] of integer;

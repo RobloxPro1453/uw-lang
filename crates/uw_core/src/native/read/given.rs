@@ -429,9 +429,13 @@ impl Block<'_, '_> {
 
     /// The first operation outside all blocks that can end the script.
     fn may_stop(&self) -> Option<usize> {
+        self.stops_at(&self.ops)
+    }
+
+    pub(super) fn stops_at(&self, ops: &[Op]) -> Option<usize> {
         let codes = &self.native.codes;
         let mut depth = 0i32;
-        self.ops.iter().position(|Op { code, args }| {
+        ops.iter().position(|Op { code, args }| {
             let Some(info) = self.native.op_of(*code) else { return false };
             if *code == codes.try_end {
                 depth -= 1;
