@@ -147,7 +147,7 @@ fn makes(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())).filter_map(|line| {
         let mut words = line.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
         let (kind, name) = (words.next()?, words.next()?);
-        (!matches!(kind, "extend" | "every" | "on" | "begin" | "end" | "record" | "talk")).then_some((kind, name))
+        (!matches!(kind, "extend" | "override" | "remove" | "every" | "on" | "begin" | "end" | "record" | "talk")).then_some((kind, name))
     })
 }
 

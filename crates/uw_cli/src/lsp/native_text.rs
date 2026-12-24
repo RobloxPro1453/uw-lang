@@ -16,6 +16,7 @@ use uw_decomp::records::Schema;
 use super::code::Code;
 use super::complete::{self, World};
 use super::index::{kind_meant, Decl, Index};
+use super::past::{self, Gone};
 use super::{mend, nav};
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
 use crate::readable::{Added, Project};
@@ -70,35 +71,55 @@ struct Opened {
     refused: Vec<(String, String, usize, String)>,
     /// the constants each of the files laid over it had when the project was read
     had: HashMap<String, BTreeSet<String>>,
+    /// the files that say something else by now than on the disk
+    typed: BTreeSet<String>,
+    /// what is told with a mistake in it, by the file that does
+    bad: Vec<(String, Gone)>,
+    /// the states of the game's own talks that somebody answers in
+    answered: BTreeSet<String>,
 }
 
+/// What was said of a piece of the plain text already: most of a file is the same when one line of it is left out.
+type Judged = HashMap<(String, String), (Result<(), String>, Vec<String>)>;
+
 /// How long all mistakes of one file are looked for: by who types, and by who asked for them.
-const WHILE_TYPING: std::time::Duration = std::time::Duration::from_millis(1500);
+const WHILE_TYPING: std::time::Duration = std::time::Duration::from_secs(3);
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// All that is wrong in the files the modder wrote, as an editor marks it: the file, the line and what it says. Those
-/// `first` is said of come first, for it takes no longer than a person waits.
-pub fn mistakes(folder: &Path, atlas: &Atlas, schemas: &[Schema], first: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, usize, String)> {
-    let begun = std::time::Instant::now();
+/// All that is wrong in the files the modder wrote, as an editor marks it: the file, the line and what it says, and
+/// whether every file was looked at. `known`: what a build has found (`k.uw: line 4: …`); those files come first, for it
+/// takes no longer than a person waits.
+pub fn mistakes(folder: &Path, atlas: &Atlas, schemas: &[Schema], known: &[(String, usize, String)]) -> (Vec<(PathBuf, usize, String)>, bool) {
+    let opening = std::time::Instant::now();
     // asked once, by a command that ends with what it says
     let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas.clone())), Vec::leak(schemas.to_vec()));
     let mut opened = Opened::read(folder, atlas, schemas);
+    opened.wrong = known.iter().map(|(file, line, message)| format!("{file}: line {line}: {message}")).collect();
     opened.typed_all();
+    let begun = std::time::Instant::now();
+    let first = |file: &Path| known.iter().any(|(known, ..)| *known == file.display().to_string());
     // what adds to the game's or happens on its own has no name to be known by
-    let adds = |text: &str| text.lines().any(|line| ["extend ", "every ", "on ", "remove "].iter().any(|word| line.starts_with(word)));
+    let adds = |text: &str| text.lines().any(|line| ["extend ", "every ", "on ", "remove ", "override "].iter().any(|word| line.starts_with(word)));
     let own: HashSet<&Path> = opened.index.own_files().map(|file| file.path.as_path()).collect();
     let mut files: Vec<(bool, &Path, &str)> = opened.index.files.values().map(|file| (!first(&file.path), file.path.as_path(), file.text.as_str())).collect();
     files.retain(|(later, path, text)| !later || own.contains(path) || adds(text));
-    files.sort();
-    let mut out = Vec::new();
+    // what is the modder's own before what only stands in a file of the game's
+    files.sort_by_key(|(later, path, _)| (*later, !own.contains(path), *path));
+    let (mut out, mut whole) = (Vec::new(), true);
     for (later, path, text) in files {
-        if later && begun.elapsed() > PATIENCE {
-            break;
+        if begun.elapsed() > PATIENCE || later && !own.contains(path) && opening.elapsed() > PATIENCE {
+            whole = false;
+            if later {
+                break;
+            }
+            // what the build has found is told in any case
+            out.extend(known.iter().filter(|(file, ..)| *file == path.display().to_string()).map(|(_, line, message)| (path.to_path_buf(), *line, message.clone())));
+            continue;
         }
         let found = opened.errors(path, text, PATIENCE, &mut || false).unwrap_or_default();
         out.extend(found.into_iter().filter(|diag| diag.severity == 1).map(|diag| (path.to_path_buf(), diag.line, diag.message)));
     }
-    out
+    (out, whole)
 }
 
 /// The projects that were opened in this window.
@@ -171,8 +192,12 @@ impl Opened {
         });
         let mut wrong: Vec<String> = wrong.into_iter().map(|error| sources.extended.said(error)).collect();
         wrong.extend(sources.twice.iter().cloned());
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), front: sources.front.clone(), first: sources.front.clone(), game: sources.game.clone(), theirs: source::Theirs::new(folder, &sources.game, Some(atlas)), index, changed: HashMap::new(), read: None, again: BTreeSet::new(), rough: false, refused: Vec::new(), had: HashMap::new() };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), front: sources.front.clone(), first: sources.front.clone(), game: sources.game.clone(), theirs: source::Theirs::new(folder, &sources.game, Some(atlas)), index, changed: HashMap::new(), read: None, again: BTreeSet::new(), rough: false, refused: Vec::new(), had: HashMap::new(), typed: BTreeSet::new(), bad: Vec::new(), answered: talk::answered(atlas) };
         out.read = out.things.clone().zip(out.project.as_ref().ok().map(|project| project.added()));
+        if pascal && !out.wrong.is_empty() {
+            out.typed_all();
+        }
+        out.bad = out.told_wrong();
         for file in files.iter().filter(|_| !pascal) {
             let Ok(text) = std::fs::read_to_string(file) else { continue };
             for head in headers(&text, schemas) {
@@ -192,6 +217,7 @@ impl Opened {
         if known.is_some_and(|file| file.text == text) {
             return false;
         }
+        self.typed.insert(key.clone());
         self.remember_constants(&key);
         let known = self.index.files.get(&key);
         if !self.changed.contains_key(&key) {
@@ -257,7 +283,7 @@ impl Opened {
                 // a quest or a mission that is not written to its end yet is one all the same
                 for decl in file.decls.iter().filter(|decl| !decl.game) {
                     let card = match decl.kind.as_str() {
-                        "quest" => format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written),
+                        "quest" => format!("quest {0};\nbegin\n  name := '{0}';\n  on start do\n  begin\n  end;\n  on finish do\n  begin\n  end;\n  on fail do\n  begin\n  end;\nend;\n", decl.written),
                         "mission" => format!("mission {0};\nbegin\n  scene := none;\nend;\n", decl.written),
                         // the names of a `type` that is not
                         "const" if !decl.is.is_empty() => {
@@ -311,6 +337,73 @@ impl Opened {
             native.add_field(uw_core::native::read::Field { slot, ..field });
         }
         self.things = Some(things);
+        self.bad = self.told_wrong();
+    }
+
+    /// What the files of the modder's tell with a mistake in it: nothing is known of these, and what is wrong where they
+    /// are used is no mistake of its own.
+    fn told_wrong(&self) -> Vec<(String, Gone)> {
+        let Ok(project) = &self.project else { return Vec::new() };
+        let native = project.native();
+        let mut out: Vec<(String, Gone)> = Vec::new();
+        let gone = |name: &str, line: usize| Gone { told: Some(line), ..Gone::everywhere(name) };
+        for (key, name, time, _) in &self.refused {
+            let line = self.index.files.get(key).and_then(|file| file.decls.iter().filter(|decl| decl.kind == "const" && decl.name == *name).nth(*time)).map(|decl| decl.line);
+            out.push((key.clone(), Gone { told: line, ..Gone::everywhere(name) }));
+        }
+        let told = self.front.told();
+        out.extend(crate::fields::found(native, &told, &self.front.names).1.iter().map(|(told, _)| (path_key(&told.file), gone(&told.name, told.line.saturating_sub(1)))));
+        let mut types: HashSet<&str> = HashSet::new();
+        for file in self.index.own_files() {
+            types.extend(self.front.types.names(&file.path).map(|(name, _)| name));
+        }
+        let is_kind = |kind: &str| {
+            matches!(kind, "" | "integer" | "number" | "boolean" | "real" | "text" | "string" | "position" | "pos" | "array" | "list" | "procedure" | "function") || types.contains(kind) || native.words().is_head(native::type_meant(kind))
+        };
+        for file in self.index.own_files() {
+            let key = path_key(&file.path);
+            for decl in file.decls.iter().filter(|decl| !decl.game) {
+                if !self.begins(&decl.kind) {
+                    out.push((key.clone(), gone(&decl.name, decl.line)));
+                }
+                if !decl.is_procedure() {
+                    continue;
+                }
+                for param in decl.params.iter().filter(|param| !is_kind(&snake(&param.is))) {
+                    out.push((key.clone(), Gone { of: Some(decl.name.clone()), ..gone(&param.name, decl.line) }));
+                }
+                if decl.answer.as_ref().is_some_and(|answer| !is_kind(answer)) {
+                    out.push((key.clone(), gone(&decl.name, decl.line)));
+                }
+            }
+            // `type Sky = [Dawn, Dusk];`
+            for (line, text) in file.text.lines().enumerate().filter(|(_, text)| text.get(..5).is_some_and(|word| word.eq_ignore_ascii_case("type "))) {
+                let name = snake(text[5..].trim_start().split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default());
+                if !name.is_empty() && !types.contains(name.as_str()) {
+                    out.push((key.clone(), gone(&name, line)));
+                }
+            }
+        }
+        out
+    }
+
+    /// Nobody knows a name the message is about, and the mod tells it all the same: what keeps it from being known is
+    /// told where it stands.
+    fn is_told(&self, message: &str) -> bool {
+        let Some(name) = message.split('`').nth(1).map(|name| snake(name.trim_matches(['{', '}']))) else { return false };
+        let mut called = self.index.called(&name).filter(|(_, decl)| !decl.game);
+        match message.strip_prefix("there is no ").and_then(|rest| rest.split_once(" called ")) {
+            Some(("script", _)) => called.any(|(_, decl)| decl.is_procedure()),
+            Some((kind, _)) => called.any(|(_, decl)| kind_meant(&decl.kind) == kind_meant(&kind.replace(' ', "_"))),
+            None if message.contains("` has no `.") => {
+                let field = message.split('`').nth(3).map(|name| snake(name.trim_matches('.'))).unwrap_or_default();
+                // `troop` has it when a troop does; of what is no kind of record nobody knows more
+                let whose = message.strip_prefix('`').and_then(|_| message.split('`').nth(1)).map(|name| uw_core::native::words::type_meant(&snake(name)).to_owned());
+                let whose = whose.filter(|kind| self.schemas.iter().any(|schema| schema.kind == *kind));
+                self.index.called(&field).any(|(_, decl)| !decl.game && decl.kind == "field" && whose.as_ref().is_none_or(|whose| uw_core::native::words::type_meant(&decl.of) == whose))
+            }
+            None => message.starts_with("nothing is called") && called.any(|(_, decl)| decl.kind != "field"),
+        }
     }
 
     /// Does the whole project have to be read again now that this file was saved? What a file names anew is known
@@ -349,54 +442,94 @@ impl Opened {
     /// `None` when `busy` said that something else is waiting.
     fn errors(&self, path: &Path, text: &str, wait: std::time::Duration, busy: &mut dyn FnMut() -> bool) -> Option<Vec<Diag>> {
         if self.things.is_none() {
-            return Some(self.check(path, text).0);
+            return Some(self.check(path, text, &mut Judged::new()).0);
         }
         let begun = std::time::Instant::now();
         let own = Code::read(text);
+        let key = path_key(path);
         let (mut rest, mut out) = (text.to_owned(), Vec::<Diag>::new());
-        // what the lines left out would have given a value
-        let mut gone: Vec<String> = Vec::new();
+        // what nothing is known of, for its own line is wrong, or was left out
+        let mut gone: Vec<Gone> = self.bad.iter().map(|(file, one)| Gone { told: one.told.filter(|_| *file == key), ..one.clone() }).collect();
+        // the fields a card has lost
+        let mut lost: Vec<String> = Vec::new();
         let mut seen: HashSet<(usize, String)> = HashSet::new();
-        for n in 0..40 {
+        // the lines something was found in, whatever came of it
+        let mut looked: HashSet<usize> = HashSet::new();
+        let mut judged = Judged::new();
+        for n in 0..200 {
             if n > 0 && busy() {
                 return None;
             }
-            let (mut found, stopped) = self.check(path, &rest);
+            let (mut found, stopped) = self.check(path, &rest, &mut judged);
             // what is only warned of holds for the text as it is, not for one with lines left out
             let warned: Vec<Diag> = found.extract_if(.., |diag| diag.severity > 1).collect();
             out.extend(warned.into_iter().filter(|_| n == 0));
-            let code = Code::read(&rest);
-            let mut more = false;
+            let (whole, mut more) = (Code::read(&rest), false);
             for mut diag in found {
-                if let Some((line, message)) = mend::unclosed(&code, diag.line.saturating_sub(1), &diag.message) {
-                    diag = self::diag(text, 1, &format!("line {}: {message}", line + 1));
+                looked.insert(diag.line);
+                let changed;
+                // the lines are the same, but one of them may have gone by now
+                let code = if more { changed = Code::read(&rest); &changed } else { &whole };
+                if let Some(missing) = past::unclosed(code, diag.line.saturating_sub(1)).filter(|_| stopped) {
+                    diag = self::diag(text, 1, &format!("line {}: {}", missing.line + 1, missing.message));
+                    rest = past::ended(&rest, &missing);
+                    more = true;
+                    if seen.insert((diag.line, diag.message.clone())) {
+                        out.push(diag);
+                    }
+                    continue;
                 }
-                let line = diag.line.saturating_sub(1);
-                let again = !seen.insert((diag.line, if stopped { String::new() } else { diag.message.clone() }));
+                let mut line = diag.line.saturating_sub(1);
+                // `procdure Pay;`: what stands in it can only be read once that is put right
+                if stopped && let Some((head, kind)) = past::kind_of(code, line).filter(|(_, kind)| !self.begins(kind)) {
+                    line = head;
+                    diag = self::diag(text, 1, &format!("line {}: {}", head + 1, self.no_kind(&kind)));
+                }
+                let again = seen.contains(&(diag.line, diag.message.clone())) || !seen.insert((diag.line, if stopped { String::new() } else { diag.message.clone() }));
                 // what a line left out has said is not missing
                 let unsaid = diag.message.contains(" still needs ");
                 if unsaid {
-                    for name in &gone {
+                    for name in &lost {
                         let said = format!("`{}`", camel(name, false));
                         diag.message = diag.message.replace(&format!("{said}, "), "").replace(&format!(", {said}"), "").replace(&format!("needs {said};"), "needs;");
                     }
                 }
-                let follows = if unsaid { diag.message.contains("needs;") } else { gone.iter().any(|name| diag.message.split('`').skip(1).step_by(2).any(|said| snake(said.trim_matches(['{', '}'])) == *name)) };
+                // said at the head of a loop, or in a line of a talk, of a name that stands in another
+                let moved = if stopped { None } else { past::line_of(&whole, line, &diag.message) };
+                if let Some(moved) = moved {
+                    line = moved;
+                    looked.insert(line + 1);
+                    diag = self::diag(text, 1, &format!("line {}: {}", line + 1, diag.message));
+                }
+                let bare = |message: &str| message.split("; ").next().unwrap_or(message).to_owned();
+                let again = again || out.iter().any(|one| one.severity == 1 && one.line == diag.line && bare(&one.message) == bare(&diag.message));
+                let follows = if unsaid { diag.message.contains("needs;") } else { past::follows(&whole, line, &diag.message, stopped, &gone) || self.is_told(&diag.message) };
                 // every line stays where it is, so what was found next to it still holds
-                let fix = if stopped && !again { mend::fixes(&code, line, &diag.message).into_iter().find(|fix| fix.sure) } else { None };
-                let new = match (fix, mend::statement(&code, line).filter(|_| !again && !unsaid)) {
-                    (Some(fix), _) => mend::with(&rest, &mend::in_place(&rest, fix.edit)),
-                    (None, Some((from, to, names))) => {
-                        gone.extend(names);
-                        mend::without(&rest, from, to)
+                let fix = if stopped && !again { mend::fixes(code, line, &diag.message).into_iter().find(|fix| fix.sure) } else { None };
+                let new = match fix {
+                    Some(fix) => {
+                        // with its `;` the line is as it was meant to be: what is wrong in it is another mistake
+                        if fix.edit.new == ";" {
+                            seen.remove(&(diag.line, String::new()));
+                        }
+                        seen.insert((diag.line, diag.message.clone()));
+                        Some(mend::with(&rest, &mend::in_place(&rest, fix.edit)))
                     }
-                    (None, None) => match mend::item_around(&code, line).filter(|_| stopped) {
-                        Some((from, to)) => mend::without(&rest, from, to),
-                        None => rest.clone(),
-                    },
+                    None if unsaid => None,
+                    None => {
+                        let before = gone.len();
+                        let new = past::look(code, line, &diag.message, stopped, &mut gone);
+                        // what a line gives to a variable of the mod tells nothing of it
+                        let known = |one: &Gone| one.told.is_none() && one.of.is_none() && self.index.called(&one.name).any(|(_, decl)| matches!(decl.kind.as_str(), "var" | "const"));
+                        let new_ones: Vec<Gone> = gone.split_off(before);
+                        gone.extend(new_ones.into_iter().filter(|one| !known(one)));
+                        lost.extend(gone[before..].iter().map(|one| one.name.clone()));
+                        new
+                    }
                 };
-                more |= new != rest;
-                rest = new;
+                if let Some(new) = new.filter(|new| *new != rest) {
+                    (rest, more) = (new, true);
+                }
                 if !again && !follows {
                     self.say_more(&own, &mut diag);
                     mend::mark(&own, &mut diag);
@@ -409,17 +542,34 @@ impl Opened {
             }
         }
         // what only shows with all files side by side stays until this one is changed
-        let key = path_key(path);
-        if !self.changed.contains_key(&key) && !self.again.contains(&key) {
+        if !self.typed.contains(&key) && !self.again.contains(&key) {
             let here = format!("{}: ", path.display());
-            let whole: Vec<Diag> = self.wrong.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, error)).collect();
-            out.extend(whole.into_iter().filter(|diag| !out.iter().any(|one: &Diag| one.line == diag.line)).collect::<Vec<_>>());
+            let folder = format!("{}{}", self.folder.display(), std::path::MAIN_SEPARATOR);
+            for diag in self.wrong.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, &error.replace(&folder, ""))) {
+                let bare = |message: &str| message.split("; ").next().unwrap_or(message).to_owned();
+                let told = looked.contains(&diag.line) || out.iter().any(|one| one.line == diag.line || bare(&one.message) == bare(&diag.message));
+                if !told && !past::follows(&own, diag.line.saturating_sub(1), &diag.message, false, &gone) && !self.is_told(&diag.message) {
+                    out.push(diag);
+                }
+            }
         }
         // beside a mistake, what is only odd is often odd because of it
         if out.iter().any(|diag| diag.severity == 1) {
             out.retain(|diag| diag.severity == 1);
         }
+        // a procedure inside one that lacks an `end` is known to nobody
+        if out.iter().any(|diag| diag.message.starts_with("`end` is missing for ")) {
+            let is_inside = |name: &str| (1..own.tokens.len()).any(|n| matches!(own.word(n - 1).as_str(), "procedure" | "function") && own.word(n) == name);
+            out.retain(|diag| !(diag.message.starts_with("nothing is called ") && diag.message.split('`').nth(1).is_some_and(|name| is_inside(&snake(name)))));
+        }
         out.sort_by_key(|diag| (diag.line, diag.column));
+        // the text took the bracket with it
+        let mut open = false;
+        out.retain(|diag| {
+            let bracket = open && diag.message.starts_with("a bracket is not closed before ");
+            open = diag.message.starts_with("this text has no closing ");
+            !bracket
+        });
         Some(out)
     }
 
@@ -487,7 +637,7 @@ impl Opened {
     }
 
     /// What the compiler finds, and whether it could not read on past that.
-    fn check(&self, path: &Path, text: &str) -> (Vec<Diag>, bool) {
+    fn check(&self, path: &Path, text: &str, judged: &mut Judged) -> (Vec<Diag>, bool) {
         // the plain text keeps every statement on its line
         let mut others = Vec::new();
         let mut extended = extend::Extended::default();
@@ -495,6 +645,8 @@ impl Opened {
         let mut laid: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
         // what is wrong and keeps nothing else from being read
         let mut out: Vec<Diag> = Vec::new();
+        // what stands in another file, too
+        let mut twice: Vec<String> = Vec::new();
         let plain = self.things.clone().map(|mut things| {
             let mut front = self.front.clone();
             // lines may be left out of this text, while those who call its procedures know it as it is
@@ -540,8 +692,15 @@ impl Opened {
                 let mut texts: Vec<(PathBuf, Result<String, String>)> = Vec::new();
                 let mut seen = BTreeSet::from([path_key(path)]);
                 let mut wanted = extend::targets(&plain);
-                while let Some((kind, name)) = wanted.pop() {
-                    for (file, text) in self.written(&kind, &name) {
+                if wanted.iter().any(|(kind, name)| self.written(kind, name).is_empty()) {
+                    let kind = |decl: &Decl| if decl.is_procedure() { "script".to_owned() } else { kind_meant(&decl.kind).to_owned() };
+                    extended.known = self.index.names().map(|(name, decl)| (kind(decl), name.to_owned())).collect();
+                }
+                // what another file takes out or puts in its place is not there as the game has it
+                let mut next: Vec<(&Path, &str)> = self.index.own_files().filter(|file| !pascal::change::whole(&file.text).is_empty()).map(|file| (file.path.as_path(), file.text.as_str())).collect();
+                while !next.is_empty() || !wanted.is_empty() {
+                    next.extend(wanted.pop().into_iter().flat_map(|(kind, name)| self.written(&kind, &name)));
+                    for (file, text) in std::mem::take(&mut next) {
                         if !seen.insert(path_key(file)) {
                             continue;
                         }
@@ -559,6 +718,8 @@ impl Opened {
                         texts.push((file.to_path_buf(), Ok(plain)));
                     }
                 }
+                // what a card is `like` is not in it yet, as in a build
+                twice = self.told_twice(path, &plain, &extended);
                 texts.push((path.to_path_buf(), Ok(plain)));
                 extended = extend::put(&mut texts, std::mem::take(&mut extended));
                 let own = texts.pop().expect("this file is the last").1;
@@ -595,7 +756,7 @@ impl Opened {
                 Some((_, used)) => self.place(path, text, &extended.said(format!("{here}{}", piece.at_line(said))), *used),
                 None => {
                     let said = extended.said(format!("{here}{}", piece.at_line(said)));
-                    diag(text, 1, said.strip_prefix(&here).unwrap_or(&said))
+                    self.as_written(text, diag(text, 1, said.strip_prefix(&here).unwrap_or(&said)))
                 }
             }
         };
@@ -607,9 +768,26 @@ impl Opened {
                 out.push(self.as_written(text, diag(text, 1, error.strip_prefix(&here).unwrap_or(&error))));
             }
         }
+        let mut judge = |schema: &Schema, text: String| {
+            let known = judged.entry((schema.kind.clone(), text)).or_insert_with_key(|(_, text)| (project.check(schema, text), project.take_warnings()));
+            known.clone()
+        };
+        // the fields of the mod's own that a card gives a value to
+        let beyond = |piece: &talk::Piece, schema: &Schema| -> Vec<String> {
+            let Some(script) = self.schemas.iter().find(|schema| schema.kind == "script") else { return Vec::new() };
+            let wrong = uw_decomp::project::beyond(piece, schema).into_iter().filter_map(|(line, code)| {
+                let error = project.check(script, &code).err()?;
+                let error = error.split_once(": ").filter(|(at, _)| at.starts_with("line ")).map_or(error.as_str(), |(_, rest)| rest);
+                Some(format!("line {line}: {error}"))
+            });
+            wrong.collect()
+        };
+        let heads: Vec<talk::Step> = pieces.iter().flatten().filter_map(talk::Step::of).collect();
         // a variable another file tells is no variable of the block, though it is refused there
         let told: BTreeSet<String> = self.front.told().into_iter().filter(|one| one.of.is_none()).map(|one| one.name).collect();
         let elsewhere = |said: &str| said.contains("nothing asks for it") && said.split('`').nth(1).is_some_and(|name| told.contains(&snake(name)));
+        let (wrong, gone) = uw_decomp::project::removed::told(self.atlas, self.schemas, &extended);
+        out.extend(said(&wrong));
         for piece in pieces {
             let piece = match piece {
                 Ok(piece) => piece,
@@ -624,42 +802,108 @@ impl Opened {
             if kind == "const" {
                 continue;
             }
+            out.extend(uw_decomp::project::removed::used(&gone, record).into_iter().map(|(line, uses)| place(&piece, &format!("line {}: {uses}", line + 1))));
             match self.schemas.iter().find(|schema| schema.kind == kind) {
                 Some(schema) => {
-                    let checked = project.check(schema, &uw_decomp::project::bare(&piece, schema));
-                    let warned = project.take_warnings();
-                    for (line, code) in uw_decomp::project::beyond(&piece, schema) {
-                        let script = self.schemas.iter().find(|schema| schema.kind == "script");
-                        let Some(Err(error)) = script.map(|script| project.check(script, &code)) else { continue };
-                        let error = error.split_once(": ").filter(|(at, _)| at.starts_with("line ")).map_or(error.as_str(), |(_, rest)| rest);
-                        out.push(place(&piece, &format!("line {line}: {error}")));
-                    }
+                    let (checked, warned) = judge(schema, uw_decomp::project::bare(&piece, schema));
+                    beyond(&piece, schema).iter().for_each(|error| out.push(place(&piece, error)));
                     match checked {
                         Err(error) => out.push(place(&piece, &error)),
                         Ok(()) => out.extend(warned.iter().filter(|said| !elsewhere(said)).map(|warning| Diag { severity: 2, ..place(&piece, warning) })),
                     }
                 }
                 None => {
-                    let known: Vec<&str> = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger")).map(kind_said).chain(["talk", "every", "on"]).collect();
                     let start = extended.said(format!("{here}line {start}: ")).strip_prefix(&here).and_then(|said| said.strip_prefix("line ")?.split(':').next()?.parse().ok()).unwrap_or(start);
-                    out.push(diag(text, start, &format!("line 1: `{kind}` is no kind of record; a file holds: {}", known.join(", "))));
+                    out.push(diag(text, start, &format!("line 1: {}", self.no_kind(kind))));
                 }
             }
+        }
+        out.extend(twice.iter().map(|said| self.as_written(text, diag(text, 1, said))));
+        for (line, said) in self.lost_talks(&heads) {
+            let said = extended.said(format!("{here}line {line}: {said}"));
+            out.push(self.as_written(text, diag(text, 1, said.strip_prefix(&here).unwrap_or(&said))));
         }
         for (plain, file) in &others {
             for piece in talk::pieces(plain, &talks).into_iter().flatten() {
                 let lines = piece.start..piece.start + piece.text.lines().count();
                 let kind = piece.text.split_whitespace().next().unwrap_or("");
                 let Some(schema) = self.schemas.iter().find(|schema| schema.kind == kind).filter(|_| extended.stands_in(file, lines, path)) else { continue };
-                let checked = project.check(schema, &uw_decomp::project::bare(&piece, schema));
-                let warned = project.take_warnings().into_iter().map(|warning| (2, warning));
-                for (severity, said) in checked.err().map(|error| (1, error)).into_iter().chain(warned) {
+                let (checked, warned) = judge(schema, uw_decomp::project::bare(&piece, schema));
+                let warned = warned.into_iter().map(|warning| (2, warning));
+                let beyond = beyond(&piece, schema).into_iter().map(|error| (1, error));
+                let uses = uw_decomp::project::removed::used(&gone, &piece.text).into_iter().map(|(line, uses)| (1, format!("line {}: {uses}", line + 1)));
+                for (severity, said) in checked.err().map(|error| (1, error)).into_iter().chain(beyond).chain(uses).chain(warned) {
                     let said = extended.said(format!("{}: {}", file.display(), piece.at_line(&said)));
                     out.extend(said.strip_prefix(&here).map(|said| Diag { severity, ..diag(text, 1, said) }));
                 }
             }
         }
         (out, false)
+    }
+
+    /// Can a thing in a file begin with this word?
+    fn begins(&self, word: &str) -> bool {
+        const PASCAL: [&str; 9] = ["procedure", "function", "const", "var", "record", "field", "type", "card", "game"];
+        const ALWAYS: [&str; 6] = ["extend", "override", "remove", "talk", "every", "on"];
+        ALWAYS.contains(&word) || self.things.is_some() && PASCAL.contains(&word) || self.schemas.iter().any(|schema| schema.kind == kind_meant(word)) || self.cards_know(word)
+    }
+
+    /// What there is in place of a kind nobody knows.
+    fn no_kind(&self, word: &str) -> String {
+        let of_the_game = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger" | "script")).map(kind_said);
+        let mut known: Vec<&str> = if self.things.is_some() { vec!["procedure", "function", "const", "var", "record", "type", "extend"] } else { vec!["fn"] };
+        known.extend(["talk", "every", "on", "override", "remove"].into_iter().chain(of_the_game));
+        let near = known.iter().copied().find(|kind| word.len() > 2 && kind.starts_with(word)).or_else(|| uw_atlas::near::near(word, known.iter().copied()).first().copied());
+        // as a file says them: `partyTemplate`
+        let shown = |word: &str| if self.things.is_some() { camel(word, false) } else { word.to_owned() };
+        let word = shown(word);
+        match near.map(shown) {
+            Some(near) => format!("`{word}` is no kind of record; did you mean `{near}`?"),
+            None => format!("`{word}` is no kind of record; a file holds: {}", known.into_iter().map(shown).collect::<Vec<_>>().join(", ")),
+        }
+    }
+
+    /// The things of this file that stand in another one, too, as a build says it.
+    fn told_twice(&self, path: &Path, plain: &str, extended: &extend::Extended) -> Vec<String> {
+        let mut out = Vec::new();
+        let here = format!("{}: ", path.display());
+        for line in plain.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_lowercase()) && line.ends_with('{')) {
+            let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|word| !word.is_empty());
+            let (Some(kind), Some(name)) = (words.next(), words.next()) else { continue };
+            if matches!(kind, "extend" | "talk" | "on" | "every") {
+                continue;
+            }
+            for (file, text) in self.written(if kind == "fn" { "script" } else { kind_meant(kind) }, &pascal::names::as_said(name)).into_iter().filter(|(file, _)| *file != path) {
+                let Some(other) = self.things.as_ref().and_then(|things| Some(pascal::read(&self.front.lay(file, text).ok()?.text, things).ok()?)) else { continue };
+                let mut both = [(path.to_path_buf(), Ok(plain.to_owned())), (file.to_path_buf(), Ok(other))];
+                both.sort_by(|(a, _), (b, _)| a.cmp(b));
+                let said = format!(" called `{name}`, ");
+                let wrong = extend::twice(&both).into_iter().filter(|error| error.starts_with(&here) && error.contains(&said));
+                out.extend(wrong.filter_map(|error| extended.said(error).strip_prefix(&here).map(|said| said.replace(&format!("{}{}", self.folder.display(), std::path::MAIN_SEPARATOR), ""))));
+            }
+        }
+        out
+    }
+
+    /// The lines of talk in this file that go on where nobody answers, and those nothing leads to.
+    fn lost_talks(&self, steps: &[talk::Step]) -> Vec<(usize, String)> {
+        if steps.is_empty() {
+            return Vec::new();
+        }
+        let (mut answered, mut led_to): (BTreeSet<String>, BTreeSet<String>) = (BTreeSet::new(), BTreeSet::new());
+        for file in self.index.own_files() {
+            answered.extend(file.decls.iter().filter(|decl| decl.kind == "talk").map(|decl| decl.name.clone()));
+            // a word behind `goto`, wherever it stands
+            for (at, word) in file.text.match_indices(|c: char| c.is_ascii_whitespace()).filter_map(|(at, _)| Some((at, file.text.get(at + 1..at + 5)?))) {
+                if word.eq_ignore_ascii_case("goto") {
+                    let to = file.text[at + 5..].trim_start().split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default();
+                    led_to.insert(snake(to));
+                }
+            }
+        }
+        answered.extend(steps.iter().map(|step| step.from.clone()));
+        led_to.extend(steps.iter().map(|step| step.to.clone()));
+        talk::lost(steps, &answered, &led_to, &self.answered)
     }
 
     /// What can stand at the end of `fragment` (`troop.arena_m`, `center.lo`, `give_ce`).

@@ -216,7 +216,7 @@ fn list_changes(dir: &Path, atlas: &Atlas, schemas: &[Schema]) -> ExitCode {
         Ok(loaded) => loaded,
         Err(LoadFailure::Words(message)) => return crate::fail(&message),
         Err(LoadFailure::Records(errors)) => {
-            for line in &errors {
+            for line in &crate::mistakes::shown(&errors) {
                 eprintln!("  {line}");
             }
             return crate::fail(&format!("{} problems in {}", errors.len(), dir.display()));

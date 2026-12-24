@@ -56,8 +56,14 @@ pub(super) fn foreign(tokens: &[(usize, Token)]) -> Result<(), Error> {
 pub(super) fn runs_on(line: &[Token], next: &Token) -> bool {
     let Token::Word(next) = next else { return false };
     let mut first = line.iter();
+    let alone = match line {
+        [Token::Word(word)] => word.eq_ignore_ascii_case("close"),
+        [Token::Word(word), _, ..] => word.eq_ignore_ascii_case("goto") || word.eq_ignore_ascii_case("return"),
+        _ => false,
+    };
     // a call or an assignment: `Pay(5)`, `place.gold := 5`
-    if !matches!(first.next(), Some(Token::Word(word)) if !carries_on(&word.to_ascii_lowercase())) || !matches!(first.next(), Some(Token::Sign("(" | "." | ":=" | "+=" | "-="))) {
+    let mut called = || matches!(first.next(), Some(Token::Word(word)) if !carries_on(&word.to_ascii_lowercase())) && matches!(first.next(), Some(Token::Sign("(" | "." | ":=" | "+=" | "-=")));
+    if !alone && !called() {
         return false;
     }
     let ended = match line.last() {
@@ -71,7 +77,46 @@ pub(super) fn runs_on(line: &[Token], next: &Token) -> bool {
 /// `message` with the names in its backticks as the modder writes them: `swadian_fotman` as it stands in `line`, or
 /// elsewhere in the `file`, or as the game's things are called. A name that is like none is given the nearest one.
 pub fn told(message: &str, line: &str, file: &str, things: &Things) -> String {
-    let message = &*super::names::as_said(message);
+    with_articles(&told_names(&super::names::unmarked(&super::names::as_said(message)), line, file, things))
+}
+
+/// `a Item` as `an Item`; what stands in backticks is left as it is.
+fn with_articles(message: &str) -> String {
+    let mut out = String::with_capacity(message.len() + 4);
+    for (n, part) in message.split('`').enumerate() {
+        if n > 0 {
+            // `is a `Integr``
+            if n % 2 == 1 && (out.ends_with(" a ") || out == "a ") && is_open(part) {
+                out.insert(out.len() - 1, 'n');
+            }
+            out.push('`');
+        }
+        if n % 2 == 1 {
+            out.push_str(part);
+            continue;
+        }
+        let mut words = part.split(' ').peekable();
+        let mut first = true;
+        while let Some(word) = words.next() {
+            if !first {
+                out.push(' ');
+            }
+            out.push_str(word);
+            if word == "a" && (!first || n == 0) && words.peek().is_some_and(|next| is_open(next)) {
+                out.push('n');
+            }
+            first = false;
+        }
+    }
+    out
+}
+
+/// Does it begin with a sound that wants `an`?
+fn is_open(word: &str) -> bool {
+    word.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O']) && !word.starts_with("one") && !["a", "an"].contains(&word)
+}
+
+fn told_names(message: &str, line: &str, file: &str, things: &Things) -> String {
     let parts: Vec<&str> = message.split('`').collect();
     // an operation goes by the kit's name
     if parts.len() < 3 || message.contains("operation") {
@@ -79,6 +124,13 @@ pub fn told(message: &str, line: &str, file: &str, things: &Things) -> String {
     }
     let words = |text: &'_ str| -> Vec<String> { text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|word| word.starts_with(char::is_alphabetic)).map(str::to_owned).collect() };
     let here = [words(line), words(file)].concat();
+    // `OuterInner` is what the procedure `Inner` inside `Outer` is called in the game
+    let procedures: Vec<&String> = here.windows(2).filter(|two| ["procedure", "function"].contains(&two[0].to_ascii_lowercase().as_str())).map(|two| &two[1]).collect();
+    let inner = |name: &str| {
+        let name = snake(name);
+        let ends = |one: &&&String| name.strip_suffix(&snake(one)).is_some_and(|outer| procedures.iter().any(|other| outer.strip_suffix('_').is_some_and(|outer| outer == snake(other) || outer.starts_with(&format!("{}_", snake(other))))));
+        procedures.iter().filter(ends).max_by_key(|one| one.len()).map(|one| one.to_string())
+    };
     let shown = |name: &str| match here.iter().find(|word| snake(word) == name) {
         Some(word) => word.clone(),
         None if things.text_name(name).is_some() => camel(things.text_name(name).unwrap_or(name), true),
@@ -90,8 +142,15 @@ pub fn told(message: &str, line: &str, file: &str, things: &Things) -> String {
         if n > 0 {
             out.push('`');
         }
-        // `s0` and `{…}` of the plain text would not help; what has a big letter is as the modder writes it already
-        if n % 2 == 0 || part.contains(char::is_uppercase) {
+        // `s0` and `{…}` of the plain text would not help
+        if n % 2 == 0 {
+            out.push_str(part);
+            continue;
+        }
+        // what has a big letter is a name already, which may have another one here
+        let named = part.contains(char::is_uppercase);
+        // a line to write instead is as it should be
+        if named && part.contains([' ', ';']) {
             out.push_str(part);
             continue;
         }
@@ -99,7 +158,14 @@ pub fn told(message: &str, line: &str, file: &str, things: &Things) -> String {
         while let Some(at) = rest.find(|c: char| c.is_ascii_alphabetic()) {
             let len = rest[at..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len() - at);
             out.push_str(&rest[..at]);
-            out.push_str(&shown(&rest[at..at + len]));
+            let name = &rest[at..at + len];
+            match here.iter().find(|word| named && snake(word) == snake(name)) {
+                _ if named && here.iter().any(|word| word == name) => out.push_str(name),
+                Some(word) if name.contains(char::is_uppercase) => out.push_str(word),
+                _ if named => out.push_str(&inner(name).unwrap_or_else(|| name.to_owned())),
+                None if inner(name).is_some() => out.push_str(&inner(name).unwrap_or_default()),
+                _ => out.push_str(&shown(name)),
+            }
             rest = &rest[at + len..];
         }
         out.push_str(rest);
@@ -147,6 +213,21 @@ fn nearest<'t>(wanted: &str, things: &'t Things) -> Vec<&'t str> {
 mod tests {
     use super::*;
     use crate::pascal::read;
+
+    #[test]
+    fn a_name_is_said_as_it_is_written() {
+        let things = Things::default();
+        let file = "procedure Outer;\n  procedure Inner(n: integer);\nbegin\n  GiveCenterToFactin(Praven, 3);\nend;\n";
+        let says = |message: &str| told(message, "  GiveCenterToFactin(Praven, 3);", file, &things);
+        assert!(says("there is no script called `giveCenterToFactin`").starts_with("there is no script called `GiveCenterToFactin`"));
+        assert_eq!(says("`n` of `OuterInner` is a integer, and this is a text"), "`n` of `Inner` is an integer, and this is a text");
+        let more = format!("{file}procedure Foo;\nbegin\nend;\nprocedure Bar;\n  procedure BarFoo;\n  begin\n  end;\nbegin\nend;\n");
+        assert_eq!(told("`n` of `BarBarFoo` is wrong", "", &more, &things), "`n` of `BarFoo` is wrong");
+        assert_eq!(says("nothing is a `Integr`; a one, a `Town`"), "nothing is an `Integr`; a one, a `Town`");
+        assert_eq!(says("`&Inner` stands here, `a && b`"), "`Inner` stands here, `a && b`");
+        // what is to be written stands as it does
+        assert_eq!(says("`x` is none: `record Praven; x: integer; end;`"), "`x` is none: `record Praven; x: integer; end;`");
+    }
 
     #[test]
     fn slips_say_what_to_write() {

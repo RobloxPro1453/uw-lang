@@ -192,4 +192,26 @@ impl Editor {
         }
         build.into_iter().collect()
     }
+
+    /// [`Editor::as_the_build`], and the same again from an editor that is opened when the files are on the disk already.
+    pub fn as_the_build_and_the_disk(&mut self, files: &[(&str, &str)]) -> Vec<String> {
+        let build = self.as_the_build(files);
+        for (file, text) in files {
+            std::fs::write(self.dir.join(file), text).expect("write");
+        }
+        let mut opened = Editor::open(&self.dir, &self.atlas);
+        let mut said = BTreeSet::new();
+        for (file, text) in files {
+            let told = opened.write(file, text).into_iter().map(|(line, message)| format!("{file}: line {line}: {message}"));
+            said.extend(told.map(|said| said.split("; did you mean").next().unwrap_or(&said).to_owned()));
+        }
+        // the folder belongs to this one
+        opened.dir = PathBuf::from("none/none");
+        drop(opened);
+        for (file, _) in files {
+            std::fs::remove_file(self.dir.join(file)).expect("remove");
+        }
+        assert_eq!(said.into_iter().collect::<Vec<_>>(), build, "opened with the files on the disk (left) and the build (right): {files:#?}");
+        build
+    }
 }

@@ -104,7 +104,7 @@ pub(super) fn one_line(text: &str, pieces: &[Piece]) -> String {
     out
 }
 
-fn read(text: &str, pieces: &[Piece], begin: usize, end: usize, quest: &mut Quest) -> Result<(), Error> {
+fn read(text: &str, pieces: &[Piece], begin: usize, end: usize, are: &dyn Fn(&str) -> Option<String>, quest: &mut Quest) -> Result<(), Error> {
     let name = quest.name.clone();
     let mut n = begin;
     while n < end {
@@ -144,12 +144,37 @@ fn read(text: &str, pieces: &[Piece], begin: usize, end: usize, quest: &mut Ques
                 "xp_reward" => "experience".to_owned(),
                 other => other.to_owned(),
             };
+            // the next line begins before this one ends
+            let mut depth = 0i32;
+            let next = (n + 2..past).find(|at| {
+                let outside = depth == 0;
+                depth += i32::from(["(", "["].iter().any(|sign| is(pieces.get(*at), sign))) - i32::from([")", "]"].iter().any(|sign| is(pieces.get(*at), sign)));
+                outside && *at > n + 2 && pieces[*at].line > pieces[at - 1].line && (matches!(low(pieces.get(*at)).as_str(), "on" | "every") || is(pieces.get(at + 1), ":="))
+            });
+            if let Some(next) = next {
+                return wrong(pieces[next - 1].line, "`;` is missing at the end of this line");
+            }
             let value = one_line(text, &pieces[n + 2..past]).trim_end_matches(';').to_owned();
             match field.as_str() {
                 field if HOLDS.iter().any(|(word, ..)| *word == field) => {
                     let number = matches!(field, "days" | "reward" | "experience");
                     if number && value.starts_with(['\'', '"']) {
                         return wrong(line, format!("`{field}` is a number: `{field} := 10;`"));
+                    }
+                    // the name of a thing, alone
+                    let thing = pieces.get(n + 2).and_then(word).filter(|_| value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+                    if let Some((name, is)) = thing.and_then(|name| Some((name, are(&snake(name))?))) {
+                        let is = is.replace('_', " ");
+                        match field {
+                            "name" | "description" => return wrong(line, format!("`{field}` is a text, which stands between quotes: `'{name}'`")),
+                            "giver" if is != "troop" => return wrong(line, format!("`giver` is a troop, and `{name}` is a {is}")),
+                            "giver" => {}
+                            _ => return wrong(line, format!("`{field}` is a number, and `{name}` is a {is}: `{field} := 10;`")),
+                        }
+                    }
+                    let bare = value.contains(' ') && value.starts_with(|c: char| c.is_ascii_alphabetic()) && value.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
+                    if matches!(field, "name" | "description") && (bare || value.starts_with(|c: char| c.is_ascii_digit())) {
+                        return wrong(line, format!("`{field}` is a text, which stands between quotes: `'{value}'`"));
                     }
                     if field == "days" && value.parse::<i64>().is_ok_and(|days| days < 1) {
                         return wrong(line, "a quest lasts at least one day; leave `days` out when there is no hurry");
@@ -380,8 +405,9 @@ impl Quest {
     }
 }
 
-/// The text without the modder's own quests, and what each stands for. `theirs`: the names the game has.
-pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>) -> Result<(String, Vec<Made>), Error> {
+/// The text without the modder's own quests, and what each stands for. `theirs`: the names the game has; `are`: what
+/// kind of thing a name is.
+pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>, are: &dyn Fn(&str) -> Option<String>) -> Result<(String, Vec<Made>), Error> {
     let mut out = text.to_owned();
     let mut made = Vec::new();
     let mut at = 0;
@@ -397,6 +423,8 @@ pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>) -> Result<(
         let mut depth = 0;
         let past = (begin..pieces.len()).find(|at| {
             match low(pieces.get(*at)).as_str() {
+                // `on begin do` is told of when it is read
+                "begin" if low(pieces.get(at - 1)) == "on" => {}
                 "begin" | "case" => depth += 1,
                 "end" => depth -= 1,
                 _ => {}
@@ -416,7 +444,7 @@ pub(super) fn lay(file: &Path, text: &str, theirs: &HashSet<String>) -> Result<(
             _ => {}
         }
         let mut quest = Quest { name: name.to_owned(), head: format!("{};", one_line(text, &pieces[..begin]).trim_end_matches(';')), line: n + 1, ..Quest::default() };
-        read(text, &pieces, begin + 1, last, &mut quest)?;
+        read(text, &pieces, begin + 1, last, are, &mut quest)?;
         let (written, lines) = quest.write()?;
         blank(&mut out, start..super::cards::behind(&pieces, last));
         made.push(Made { card: format!("quest {name}"), used: n + 1, text: written, from: file.to_path_buf(), from_line: 1, lines: Some(lines), kind: String::new(), name: name.to_owned(), says: BTreeMap::new() });
@@ -516,8 +544,30 @@ mod tests {
         HashSet::from(["deliver_message".to_owned()])
     }
 
+    fn are(name: &str) -> Option<String> {
+        [("praven", "party"), ("ymira", "troop")].iter().find(|(one, _)| *one == name).map(|(_, is)| (*is).to_owned())
+    }
+
     fn quest(inner: &str) -> Result<Made, String> {
-        lay(Path::new("a.uw"), &format!("quest Letter;\nbegin\n{inner}\nend;\n"), &game()).map(|(_, mut made)| made.remove(0)).map_err(|e| e.to_string())
+        lay(Path::new("a.uw"), &format!("quest Letter;\nbegin\n{inner}\nend;\n"), &game(), &are).map(|(_, mut made)| made.remove(0)).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_kind_is_told() {
+        for (line, wanted) in [
+            ("description := Praven;", "line 4: `description` is a text, which stands between quotes: `'Praven'`"),
+            ("description := Find the ring;", "line 4: `description` is a text, which stands between quotes: `'Find the ring'`"),
+            ("reward := Ymira;", "line 4: `reward` is a number, and `Ymira` is a troop: `reward := 10;`"),
+            ("days := Praven;", "line 4: `days` is a number, and `Praven` is a party: `days := 10;`"),
+            ("giver := Praven;", "line 4: `giver` is a troop, and `Praven` is a party"),
+            ("reward := 5\n  on start do A;", "line 4: `;` is missing at the end of this line"),
+            ("on begin do A;", "line 4: a quest has `on start do`"),
+        ] {
+            let said = quest(&format!("  name := 'A';\n  {line}")).unwrap_err();
+            assert!(said.starts_with(wanted), "{line}: {said}");
+        }
+        assert!(quest("  name := 'A';\n  giver := Ymira;\n  reward := prize;").is_ok());
+        assert!(quest("  name := 'A';\n  reward := Prize(\n    amount := 20);").map_or_else(|said| !said.contains("`;` is missing"), |_| true));
     }
 
     #[test]
@@ -535,7 +585,7 @@ mod tests {
         assert_eq!((made.line(at + 1), made.text.lines().count()), (10, made.lines.as_ref().unwrap().len()));
         // the game's own stay as they are, and so does everything when nobody knows them
         let theirs = "quest DeliverMessage;\nbegin\n  name := 'Deliver Message to {s13}';\nend;\n";
-        assert_eq!(lay(Path::new("a.uw"), theirs, &game()).unwrap(), (theirs.to_owned(), Vec::new()));
+        assert_eq!(lay(Path::new("a.uw"), theirs, &game(), &are).unwrap(), (theirs.to_owned(), Vec::new()));
     }
 
     #[test]
@@ -581,7 +631,7 @@ mod tests {
         assert!(error(&format!("{name}  on fail do\n    A;\n  on fail do\n    B;")).starts_with("line 6: `on fail do` stands in line 4 already"));
         assert!(error(&format!("{name}  name := 'B';")).contains("`name` is said twice, in line 3 too"));
         assert!(error(&format!("{name}  if a = 1 then\n    B;")).starts_with("line 4: `if` cannot stand in a quest"));
-        let theirs = lay(Path::new("a.uw"), "quest DeliverMessage;\nbegin\n  days := 5;\nend;\n", &game()).unwrap_err().to_string();
+        let theirs = lay(Path::new("a.uw"), "quest DeliverMessage;\nbegin\n  days := 5;\nend;\n", &game(), &are).unwrap_err().to_string();
         assert!(theirs.starts_with("line 3: `DeliverMessage` is one of the game's own quests"), "{theirs}");
     }
 

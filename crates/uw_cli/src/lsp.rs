@@ -36,6 +36,7 @@ mod index;
 mod inlay;
 mod intel;
 mod mend;
+mod past;
 mod native;
 mod native_text;
 pub use native_text::mistakes;

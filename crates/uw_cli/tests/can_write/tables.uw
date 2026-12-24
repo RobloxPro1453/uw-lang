@@ -37,8 +37,8 @@ begin
 end;
 
 //# animation: taking one out
-//# state: missing 12
-//# built: actions.txt lacks stand_staff
+//# state: ok
+//# told: engine
 remove animation StandStaff;
 
 //# talk: a new one
@@ -144,7 +144,7 @@ begin
 end;
 
 //# faction: taking one out
-//# state: missing 12
+//# state: ok
 //# built: factions.txt lacks fac_dark_knights
 remove faction DarkKnights;
 
@@ -181,7 +181,7 @@ begin
 end;
 
 //# info page: taking one out
-//# state: missing 12
+//# state: ok
 //# built: info_pages.txt lacks ip_military_campaigns
 remove infoPage MilitaryCampaigns;
 
@@ -222,7 +222,7 @@ begin
 end;
 
 //# item: taking one out
-//# state: missing 12
+//# state: ok
 //# built: item_kinds1.txt lacks itm_byzantion_helmet_a
 remove item ByzantionHelmet;
 
@@ -259,7 +259,7 @@ begin
 end;
 
 //# map icon: taking one out
-//# state: missing 12
+//# state: ok
 //# built: map_icons.txt lacks banner_08
 remove mapIcon Banner_08;
 
@@ -297,7 +297,10 @@ begin
 end;
 
 //# menu: changing an option
-//# state: missing 12
+//# state: ok
+//# built: menus.txt has mno_action_retire 0 Go_home_for_good.
+//# built: menus.txt lacks Retire_from_adventuring.
+//# played: menu camp_action; pick Go home; expect text "Home."
 extend menu CampAction;
 begin
   replace option actionRetire 'Go home for good.' do
@@ -313,14 +316,16 @@ begin
 end;
 
 //# menu: taking an option out
-//# state: missing 12
+//# state: ok
+//# mod: 2
+//# built: menus.txt lacks mno_action_retire
 extend menu CampAction;
 begin
   remove option actionRetire;
 end;
 
 //# menu: taking one out
-//# state: missing 12
+//# state: ok
 //# built: menus.txt lacks menu_notification_player_feast_in_progress
 remove menu NotificationPlayerFeastInProgress;
 
@@ -355,7 +360,7 @@ begin
 end;
 
 //# mesh: taking one out
-//# state: missing 12
+//# state: ok
 //# built: meshes.txt lacks mesh_arms_a05
 remove mesh ArmsA05;
 
@@ -400,7 +405,7 @@ begin
 end;
 
 //# mission: taking an event out
-//# state: missing 12
+//# state: ok
 //# built: mission_templates.txt mst_alley_fight lacks -21.000000
 extend mission AlleyFight;
 begin
@@ -408,7 +413,7 @@ begin
 end;
 
 //# mission: taking one out
-//# state: missing 12
+//# state: ok
 //# built: mission_templates.txt lacks mst_camera_test
 remove mission CameraTest;
 
@@ -445,7 +450,7 @@ begin
 end;
 
 //# music: taking one out
-//# state: missing 12
+//# state: ok
 //# built: music.txt lacks bandit_fight.ogg
 remove track BanditFight;
 
@@ -485,8 +490,8 @@ begin
 end;
 
 //# particles: taking them out
-//# state: missing 12
-//# built: particle_systems.txt lacks psys_game_water_splash_3
+//# state: ok
+//# told: engine
 remove particleSystem GameWaterSplash_3;
 
 //# party: a new one
@@ -525,8 +530,13 @@ begin
 end;
 
 //# party: taking one out
-//# state: missing 12
-//# built: parties.txt lacks p_four_ways_inn
+//# state: ok
+//# built: parties.txt lacks p_looter_spawn_point
+remove party LooterSpawnPoint;
+
+//# party: taking one out that the game's own code still uses
+//# state: ok
+//# told: game_event_party_encounter.uw: line
 remove party FourWaysInn;
 
 //# party template: a new one
@@ -564,7 +574,7 @@ begin
 end;
 
 //# party template: taking one out
-//# state: missing 12
+//# state: ok
 //# built: party_templates.txt lacks pt_forager_party
 remove partyTemplate ForagingParty;
 
@@ -609,7 +619,7 @@ begin
 end;
 
 //# light of the picture: taking one out
-//# state: missing 12
+//# state: ok
 //# built: postfx.txt lacks pfx_overcast
 remove postfxParam Overcast;
 
@@ -660,9 +670,9 @@ begin
 end;
 
 //# screen: taking one out
-//# state: missing 12
-//# built: presentations.txt lacks prsnt_marshall_selection
-remove presentation Marshall_selection;
+//# state: ok
+//# built: presentations.txt lacks prsnt_sliders
+remove presentation Sliders;
 
 //# quest: a new one
 //# state: ok
@@ -706,7 +716,7 @@ begin
 end;
 
 //# quest: taking one out
-//# state: missing 12
+//# state: ok
 //# built: quests.txt lacks qst_track_down_provocateurs
 remove quest TrackDownProvocateurs;
 
@@ -744,7 +754,7 @@ begin
 end;
 
 //# scene prop: taking one out
-//# state: missing 12
+//# state: ok
 //# built: scene_props.txt lacks spr_obstacle_fallen_tree_a
 remove sceneProp ObstacleFallenTreeA;
 
@@ -780,9 +790,9 @@ begin
 end;
 
 //# scene: taking one out
-//# state: missing 12
-//# built: scenes.txt lacks scn_town_7_arena
-remove scene Town_7Arena;
+//# state: ok
+//# built: scenes.txt lacks scn_reserved4
+remove scene Reserved4;
 
 //# procedure: a new one
 //# state: ok
@@ -805,7 +815,7 @@ begin
 end;
 
 //# procedure: adding lines after the game's
-//# state: missing 12
+//# state: ok
 //# built: scripts.txt event_player_defeated_enemy_party has 200 1 .. 2105 2 * 7773
 extend procedure EventPlayerDefeatedEnemyParty after;
 begin
@@ -813,24 +823,122 @@ begin
 end;
 
 //# procedure: adding lines before the game's
-//# state: missing 12
+//# state: ok
 //# built: scripts.txt event_player_defeated_enemy_party has 2105 2 * 7774 .. 200 1
 extend procedure EventPlayerDefeatedEnemyParty before;
 begin
   inc(Player.gold, 7774);
 end;
 
-//# procedure: another in its place
-//# state: missing 12
+//# procedure: another in its place, which still has the old one done
+//# state: ok
+//# played: run give_away; expect text "A new lord."; expect $of_whom = Swadia
+var ofWhom: Faction;
+
 override procedure GiveCenterToFaction;
 begin
   inherited;
   message('A new lord.');
 end;
 
+procedure GiveAway;
+begin
+  GiveCenterToFaction(Sargoth, Swadia);
+  ofWhom := Sargoth.faction;
+end;
+
+//# procedure: another in its place, and nothing of the old one
+//# state: ok
+//# mod: 2
+//# played: run EventPlayerDefeatedEnemyParty; expect gold = 5
+override procedure EventPlayerDefeatedEnemyParty;
+begin
+  inc(Player.gold, 5);
+end;
+
+//# function: another answer made of the old one
+//# state: ok
+//# played: run count_books; expect $books_now = 1000
+var booksNow: integer;
+
+override function GetTroopItemAmount(who, what);
+begin
+  result := inherited + 1000;
+end;
+
+procedure CountBooks;
+begin
+  booksNow := GetTroopItemAmount(Player, ManualOfArms);
+end;
+
+//# function: another only now and then
+//# state: ok
+//# played: run count_lands; expect $lands_now = 7; expect $lands_then > 0
+var landsNow, landsThen: integer;
+
+override function GetNumberOfHeroCenters(who);
+begin
+  if who = Player then
+  begin
+    result := 7;
+    exit;
+  end;
+  inherited;
+end;
+
+procedure CountLands;
+begin
+  landsNow := GetNumberOfHeroCenters(Player);
+  landsThen := GetNumberOfHeroCenters(KingHarlaus);
+end;
+
+//# procedure: the old one is given something else
+//# state: ok
+//# played: run win_renown; expect $won_now = 20
+var wonNow: integer;
+
+override procedure ChangeTroopRenown(who, much);
+begin
+  inherited(who, much * 2);
+end;
+
+procedure WinRenown;
+begin
+  wonNow := Player.renown;
+  ChangeTroopRenown(Player, 10);
+  wonNow := Player.renown - wonNow;
+end;
+
+//# procedure: called with other values than it is given
+//# state: ok
+//# told: GetTroopItemAmount(troopNo, itemNo)
+override function GetTroopItemAmount(who);
+begin
+  result := 1;
+end;
+
+//# procedure: `inherited` where nothing is overridden
+//# state: ok
+//# told: override
+procedure AsBefore;
+begin
+  inherited;
+end;
+
 //# procedure: taking one out
-//# state: missing 12
-remove procedure InitializeSceneMenus;
+//# state: ok
+//# built: scripts.txt lacks inflict_casualties_to_party
+remove procedure InflictCasualtiesToParty;
+
+//# kingdom: taking one out
+//# state: ok
+//# told: factionState.defeated
+remove kingdom Vaegirs;
+
+//# town: taking one out
+//# state: ok
+//# told: GiveCenterToFaction(Tihr, Other)
+remove town Tihr;
 
 //# what happens each time: a new one
 //# state: ok
@@ -900,7 +1008,7 @@ begin
 end;
 
 //# skill: taking one out
-//# state: missing 12
+//# state: ok
 //# built: skills.txt lacks skl_reserved_18
 remove skill Reserved_18;
 
@@ -939,8 +1047,8 @@ begin
 end;
 
 //# skin: taking one out
-//# state: missing 12
-//# built: skins.txt lacks woman
+//# state: ok
+//# told: skin `Woman`
 remove skin Woman;
 
 //# sound: a new one
@@ -975,7 +1083,7 @@ begin
 end;
 
 //# sound: taking one out
-//# state: missing 12
+//# state: ok
 //# built: sounds.txt lacks snd_money_paid
 remove sound MoneyPaid;
 
@@ -999,7 +1107,7 @@ extend string Yes += ' Of course.';
 extend string No := 'Never.';
 
 //# string: taking one out
-//# state: missing 12
+//# state: ok
 //# built: strings.txt lacks str_s7_raiders
 remove string S7Raiders;
 
@@ -1047,8 +1155,8 @@ begin
 end;
 
 //# tableau: taking one out
-//# state: missing 12
-//# built: tableau_materials.txt lacks tab_game_profile_window
+//# state: ok
+//# told: engine
 remove tableauMaterial GameProfileWindow;
 
 //# what happens once: a new one
@@ -1114,6 +1222,6 @@ begin
 end;
 
 //# troop: taking one out
-//# state: missing 12
+//# state: ok
 //# built: troops.txt lacks trp_guide
 remove troop QuickJimmy;

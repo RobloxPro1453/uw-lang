@@ -382,11 +382,21 @@ fn what_the_table_says_is_so() {
         }
     }
 
-    lab.put(&faults);
-    let (_, text) = lab.uw(&["check", "lab"]);
+    // `uw check` tells a screenful at a time: those it has told of are taken out until it says nothing new
+    let mut silent = faults.clone();
+    loop {
+        lab.put(&silent);
+        let (_, text) = lab.uw(&["check", "lab"]);
+        let is_told = |one: &&Snippet| text.lines().any(|line| line.contains(&one.file()) && line.contains(one.told.as_deref().unwrap_or_default()));
+        let before = silent.len();
+        silent.retain(|one| !is_told(one));
+        if silent.is_empty() || silent.len() == before {
+            break;
+        }
+    }
     for one in faults {
         let word = one.told.as_deref().unwrap_or_default();
-        let told = text.lines().any(|line| line.contains(&one.file()) && line.contains(word));
+        let told = !silent.iter().any(|left| std::ptr::eq(*left, one));
         match one.is_missing() {
             None if !told => mistakes.push(format!("{}\n    is `ok`, but `uw check` says nothing of `{word}`", one.at())),
             Some(_) if told => mistakes.push(format!("{}\n    is `missing`, but it works now: write `//# state: ok`", one.at())),

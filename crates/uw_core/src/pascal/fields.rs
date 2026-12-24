@@ -66,6 +66,46 @@ fn const_block(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// The text with blanks for what stands in `(* … *)`.
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let quoted = if matches!(c, '\'' | '"') { super::token::text_end(rest, true) } else { None };
+        let line = if rest.starts_with("//") { Some(rest.find('\n').unwrap_or(rest.len())) } else { None };
+        let len = match rest.strip_prefix("(*") {
+            Some(inside) => {
+                let len = inside.find("*)").map_or(rest.len(), |end| end + 4);
+                out.extend(rest[..len].chars().map(|c| if c == '\n' { c } else { ' ' }));
+                rest = &rest[len..];
+                continue;
+            }
+            None => quoted.or(line).unwrap_or(c.len_utf8()),
+        };
+        out.push_str(&rest[..len]);
+        rest = &rest[len..];
+    }
+    out
+}
+
+/// `most := 5;` under a `const`, which says it with `=`.
+fn const_given(text: &str) -> Option<Error> {
+    let mut inside = false;
+    let text = without_comments(text);
+    for (n, line) in text.lines().enumerate() {
+        let told = line.trim_start();
+        if told.len() == line.len() && !told.is_empty() && !told.starts_with("//") {
+            inside = told.get(..5).is_some_and(|word| word.eq_ignore_ascii_case("const")) && !told[5..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        }
+        let told = if told.len() == line.len() && inside { told.get(5..).unwrap_or_default().trim_start() } else { told };
+        let name = told.len() - told.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len();
+        if inside && name > 0 && told[name..].trim_start().starts_with(":=") {
+            return Some(Error { line: n + 1, message: format!("a constant is told with `=`: `{} = 5;`", &told[..name]) });
+        }
+    }
+    None
+}
+
 /// The step of `front.rs`: the fields and variables a file tells. They stand in the order of the files' paths.
 pub(super) fn learn(front: &mut Front, reading: &Reading, laid: &Laid) -> Result<(), Error> {
     let (_, told) = taken_out(reading.file, &laid.text)?;
@@ -99,6 +139,9 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
 
 /// Takes every `record …; … end;` and the mod's own `var` out of a file; what follows stays on its line.
 fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
+    if let Some(error) = const_given(text) {
+        return Err(error);
+    }
     let whole = const_block(text);
     let text = whole.as_deref().unwrap_or(text);
     let begins = |line: &str, with: &str| line.get(..with.len()).is_some_and(|start| start.eq_ignore_ascii_case(with)) && !line[with.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
@@ -149,11 +192,19 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
             }
             Some("var") => {
                 n += 1;
+                if let Some(name) = pieces.get(n).and_then(word).filter(|_| is(pieces.get(n + 1), ";")) {
+                    return Err(Error { line: pieces[n].line, message: format!("say what `{name}` is: `{name}: integer;`") });
+                }
                 if !tells(&pieces, n) {
                     return Err(Error { line: pieces[from].line, message: "a variable of the mod is told like this: `var prices: array[1..20] of integer;`".into() });
                 }
                 while tells(&pieces, n) {
                     n = one(&pieces, n, file, None, &mut told, Some((text, &mut starts)))?;
+                    // one that stands further in is one of them, too
+                    let further = pieces.get(n).is_some_and(|piece| text[..piece.at.start].ends_with([' ', '\t']));
+                    if let Some(name) = pieces.get(n).and_then(word).filter(|_| further && is(pieces.get(n + 1), ";")) {
+                        return Err(Error { line: pieces[n].line, message: format!("say what `{name}` is: `{name}: integer;`") });
+                    }
                 }
                 blank(&mut out, pieces[from].at.start..pieces[n - 1].at.end);
             }
@@ -314,6 +365,9 @@ fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut
         n += 7;
         kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
     }
+    if kind.eq_ignore_ascii_case("list") {
+        return Err(Error { line, message: "a list the mod keeps says how many there are: `stock: array[1..5] of integer;`".into() });
+    }
     n += 1;
     if is(pieces.get(n), ":=") || is(pieces.get(n), "=") {
         let Some((text, starts)) = starts.filter(|_| bounds.is_none()) else {
@@ -376,6 +430,16 @@ mod tests {
             format!("{} {}.{}{list}: {}", one.line, one.of.as_deref().unwrap_or(""), one.name, one.is)
         });
         Ok((rest.split_whitespace().collect::<Vec<_>>().join(" "), said.collect()))
+    }
+
+    #[test]
+    fn a_constant_is_not_given_a_value() {
+        let said = |text: &str| const_given(text).map(|error| error.to_string());
+        assert_eq!(said("const\n  least = 1;\n\n// more\n  most := 5;\n").as_deref(), Some("line 5: a constant is told with `=`: `most = 5;`"));
+        assert_eq!(said("const\n  most = 5; (* once it was\n  most := 6; *)\n"), None);
+        assert_eq!(said("const\n  sign = '(*';\n  most := 6;\n").as_deref(), Some("line 3: a constant is told with `=`: `most = 5;`"));
+        assert_eq!(said("const rent := 5;\n").as_deref(), Some("line 1: a constant is told with `=`: `rent = 5;`"));
+        assert_eq!(said("const\n  most = 5;\n\nprocedure P;\nbegin\n  x := 5;\nend;\n"), None);
     }
 
     #[test]

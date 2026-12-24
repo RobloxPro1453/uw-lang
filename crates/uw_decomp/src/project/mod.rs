@@ -3,6 +3,7 @@
 //! Export only: the folder is not compiled yet (that is P3b).
 
 pub mod cards;
+mod change;
 pub mod core_layout;
 pub mod layout;
 pub mod load;

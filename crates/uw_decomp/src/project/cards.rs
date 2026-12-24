@@ -585,7 +585,7 @@ impl Cards<'_> {
     /// Where the text stands that Native gives the same record for the same thing.
     fn said_by_native(&self, native: &[((String, usize), Json)], statements: &[Json], tables: &Tables) -> Option<usize> {
         let new = crate::items(statements.first()?)?;
-        let own = native.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
+        let own = native.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own.len() > 3 && own.get(..3) == new.get(..3))?;
         let (table, entry) = self.atlas.entry_by_id(own[3].as_str()?)?;
         let name = entry.name.as_deref().filter(|_| table == "strings")?;
         tables.get("strings")?.iter().position(|value| name_of(value) == Some(name))

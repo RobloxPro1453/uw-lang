@@ -380,6 +380,45 @@ end;
 
 `game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
 
+## Oyunda olanı değiştirmek
+
+Oyunun her şeyini kendi dosyandan değiştirebilirsin; oyunun dosyaları olduğu gibi kalır.
+
+```uw
+extend procedure ChangeTroopRenown after;
+begin
+  message('Your renown is {Player.renown}.');
+end;
+
+override procedure ChangePlayerHonor(change);
+begin
+  inherited(change * 2);
+end;
+```
+
+`extend` senin satırlarını oyununkilerden önce, cevap veriliyorsa cevaptan hemen önce çalıştırır. `after` yazarsan oyununkiler
+nasıl biterse bitsin, onlardan sonra çalışır. `override` seninkileri onların yerine koyar: `inherited` oyunun yaptığıdır, ona
+gelen değerlerle ya da senin verdiklerinle; cevabı da odur: `result := inherited * 2;`. Bir yordamın yerine iki ayrı dosyadan
+geçilemez, `uw check` iki dosyayı da söyler.
+
+```uw
+extend menu Camp;
+begin
+  remove option campAction;
+  replace option campWaitHere 'Sleep.' do
+    message('You sleep well.');
+end;
+
+extend mission LeadCharge;
+begin
+  remove on tabPressed;
+end;
+```
+
+Bir seçenek, oyunun dosyasındaki adıyla söylenir; yanlış yazarsan en yakını gösterilir. `remove menu CampCheat;`,
+`remove item ManualOfArms;` bir şeyi bütünüyle çıkarır, `uw check` onu hâlâ kullanan her satırı sayar. Krallıklar, şehirler ve
+lordlar oyunun saydığı şeylerdir, çıkmazlar; mesaj yerine ne yazacağını söyler.
+
 ## Ekranlar
 
 ```uw

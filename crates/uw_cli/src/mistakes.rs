@@ -9,28 +9,40 @@ use std::path::Path;
 /// More than that are not read by anybody.
 const MOST: usize = 25;
 
-/// `errors` (`<file>: line 4: …`) of the project, and what else is wrong in the files the modder wrote.
+/// `errors` (`<file>: line 4: …`) of the project, and what else is wrong in the files the modder wrote. Of what a build
+/// has found the editor's eyes leave out what only follows from another mistake.
 pub fn all(dir: &Path, atlas: &Atlas, schemas: &[Schema], errors: Vec<String>) -> Vec<String> {
-    let mut all: Vec<(String, usize, String)> = errors.into_iter().map(split).collect();
-    let wrong: Vec<String> = all.iter().map(|(file, ..)| file.clone()).collect();
-    let found = crate::lsp::mistakes(dir, atlas, schemas, &|file| wrong.contains(&file.display().to_string()));
+    let errors: Vec<(String, usize, String)> = errors.into_iter().map(split).collect();
+    let (found, whole) = crate::lsp::mistakes(dir, atlas, schemas, &errors);
     let found: Vec<_> = found.into_iter().map(|(file, line, message)| (file.display().to_string(), line, message)).map(|one| (split(format!("{}: line {}: {}", one.0, one.1, one.2)), one)).collect();
+    let mut all: Vec<(String, usize, String)> = errors.iter().filter(|(_, line, _)| *line == 0).cloned().collect();
     // a line that is only wrong because of another file has nothing more to say
     let away: Vec<(String, usize)> = found.iter().filter(|((file, line, _), here)| (file, line) != (&here.0, &here.1)).map(|(_, here)| (here.0.clone(), here.1)).collect();
-    for ((file, line, message), _) in found {
-        if !away.contains(&(file.clone(), line)) && !all.iter().any(|(other, at, _)| *other == file && *at == line) {
-            all.push((file, line, message));
+    for (one, _) in found {
+        if !away.contains(&(one.0.clone(), one.1)) && !all.contains(&one) {
+            all.push(one);
         }
+    }
+    // nothing that keeps a mod from being built may go untold
+    if all.is_empty() {
+        all = errors;
     }
     // what is said of no file in particular comes last
     all.sort_by(|a, b| (a.1 == 0, a).cmp(&(b.1 == 0, b)));
-    let left = all.len().saturating_sub(MOST);
-    all.truncate(MOST);
-    let mut said: Vec<String> = all.into_iter().map(|(file, line, message)| if line == 0 { message } else { format!("{file}: line {line}: {message}") }).collect();
-    if left > 0 {
-        said.push(format!("and {left} more"));
+    let said = all.into_iter().map(|(file, line, message)| if line == 0 { message } else { format!("{file}: line {line}: {message}") }).collect();
+    if !whole {
+        eprintln!("  there may be more: some files were not looked at, for it took too long; put these right and ask again");
     }
     said
+}
+
+/// As many of them as a person reads, and how many more there are.
+pub fn shown(errors: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = errors.iter().take(MOST).cloned().collect();
+    if errors.len() > MOST {
+        out.push(format!("and {} more", errors.len() - MOST));
+    }
+    out
 }
 
 /// What is no `<file>: line 4: …` has no file and stays whole. Where a card is used that is wrong in itself, the

@@ -419,7 +419,8 @@ impl<'a> Native<'a> {
     }
 
     pub fn script_params(&self, name: &str) -> Option<&[String]> {
-        self.scripts.get(&name.to_lowercase()).map(Vec::as_slice)
+        // the game's own lines, once a mod has put others in their place, are given the same
+        self.scripts.get(&name.to_lowercase()).or_else(|| self.scripts.get(&read::woven::once_called(&name.to_lowercase())?)).map(Vec::as_slice)
     }
 
     fn is_flag(&self, code: u64, flag: u64) -> bool {

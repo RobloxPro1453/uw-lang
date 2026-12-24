@@ -133,24 +133,6 @@ end;
 //# built: skins.txt has orc 0
 skin Orc like Man; begin end;
 
-//# another procedure in the place of the game's
-//# state: missing 12
-override procedure EventPlayerDefeatedEnemyParty;
-begin
-  inc(Player.gold, 5);
-end;
-
-//# an option of the game taken out
-//# state: missing 12
-extend menu Camp;
-begin
-  remove option campAction;
-end;
-
-//# a menu of the game taken out
-//# state: missing 12
-remove menu CampCheat;
-
 //# the player in the fight
 //# state: missing 13
 extend mission TownFight;

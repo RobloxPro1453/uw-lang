@@ -25,6 +25,18 @@ pub fn as_said(text: &str) -> std::borrow::Cow<'_, str> {
     if text.contains(OWN) { text.replace(OWN, "").into() } else { text.into() }
 }
 
+/// Without the mark of a name that is one though it is a word, too: `&Procedure`.
+pub(super) fn unmarked(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        if c != '&' || !rest.peek().is_some_and(char::is_ascii_alphabetic) || out.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '&') {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// What a name means in the game's own code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Means {
@@ -179,7 +191,7 @@ fn heads(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())).filter_map(|line| {
         let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '&'))).filter(|word| !word.is_empty());
         let first = words.next()?;
-        (!["begin", "end", "else"].iter().any(|word| first.eq_ignore_ascii_case(word))).then(|| (first, words.next().unwrap_or_default()))
+        (!["begin", "end", "else"].iter().any(|word| first.eq_ignore_ascii_case(word))).then(|| (first, words.next().unwrap_or(&line[line.len()..])))
     })
 }
 
@@ -379,6 +391,21 @@ impl Names {
         (out, hidden)
     }
 
+    /// What a card of the mod's own kind `kind` makes.
+    fn made_by(&self, kind: &str) -> Option<&str> {
+        self.makes.values().flatten().find(|(card, _)| card == kind).map(|(_, made)| made.as_str())
+    }
+
+    /// What kind of thing the mod has under this name, `None` in it for a value; `None` when it has nothing.
+    pub(super) fn is(&self, name: &str) -> Option<Option<String>> {
+        let one = self.own.get(&snake(name))?.first()?;
+        Some(match &one.sort {
+            // `guard RedJack;` is the troop it makes
+            Sort::Thing { kind, is, .. } => Some(self.made_by(kind).unwrap_or(is).to_owned()),
+            _ => None,
+        })
+    }
+
     /// Is it said already that the mod has two of this name?
     pub fn is_twice(&self, name: &str) -> bool {
         self.own.get(&snake(&as_said(name))).is_some_and(|all| all.iter().filter(|one| one.sort == Sort::Value).count() > 1)
@@ -563,8 +590,7 @@ impl<'w> Walk<'w> {
             _ if !own.apart => None,
             Sort::Thing { kind, is, theirs: None } => {
                 // `guard RedJack;` is the troop it makes
-                let made = names.makes.values().flatten().find(|(card, _)| card == kind).map(|(_, made)| made.as_str());
-                let is = made.unwrap_or(is);
+                let is = names.made_by(kind).unwrap_or(is);
                 (!is.is_empty()).then(|| format!("{}.{written}", camel(is, false)))
             }
             _ => Some(format!("{written}{OWN}")),
@@ -1251,6 +1277,12 @@ mod tests {
     fn a_quest_that_is_called_like_a_text_is_a_new_one() {
         let laid = lay(&[("mine/a.uw", "quest Hold;\nbegin\n  name := 'Hold on';\n  days := 5;\nend;\n\nprocedure Go;\nbegin\n  Hold.start;\nend;\n")]).remove(0).unwrap();
         assert!(laid.text.contains("  quest.Hold.start;") && laid.made[0].text.contains("if not quest.Hold.active then"), "{laid:?}");
+    }
+
+    #[test]
+    fn what_comes_back_from_a_procedure_is_no_name() {
+        let text = "procedure Halves(all: integer; var a, b: integer);\nbegin\n  a := all div 2;\nend;\n";
+        assert!(lay(&[("mine/a.uw", text)]).remove(0).is_ok());
     }
 
     #[test]

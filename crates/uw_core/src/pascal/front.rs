@@ -179,6 +179,8 @@ macro_rules! steps {
 }
 
 steps! {
+    /// `override`, `remove` and their like are an `extend` with a word in it for the steps behind this one
+    change: (),
     /// a procedure inside another one stands alone
     inner: Inner,
     /// what the mod calls its things, and which of that the game has too; the steps behind it need not care

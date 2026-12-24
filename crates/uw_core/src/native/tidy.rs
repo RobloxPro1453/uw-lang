@@ -371,7 +371,7 @@ fn outer_loop(native: &Native, ops: &[Op]) -> Option<usize> {
     open.into_iter().flatten().next()
 }
 
-fn every_position() -> impl Iterator<Item = Reg> {
+pub(super) fn every_position() -> impl Iterator<Item = Reg> {
     (0..REGISTERS).map(Reg::Position)
 }
 
@@ -697,6 +697,11 @@ impl Registers {
             }
         }
         out
+    }
+
+    /// Is it one of the game's own scripts, looked at when this was learned?
+    pub(super) fn knows(&self, script: &str) -> bool {
+        self.needs.contains_key(script)
     }
 
     /// What `script_x` and the scripts it calls give another value.

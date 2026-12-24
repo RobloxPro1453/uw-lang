@@ -1,5 +1,5 @@
-//! What an editor does with a mistake: marks the word it is about, looks past it for the next one, and offers to
-//! put it right.
+//! What an editor does with a mistake: marks the word it is about, and offers to put it right. `past.rs` looks past it
+//! for the next one.
 
 use serde_json::{json, Value};
 use uw_core::native::words as native;
@@ -56,6 +56,11 @@ fn name_in(code: &Code, line: usize, name: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// Where the word a message is about stands in the line.
+pub(super) fn place_of(code: &Code, line: usize, message: &str) -> Option<usize> {
+    wrong_name(message).and_then(|name| name_in(code, line, name)).map(|(from, _)| from)
+}
+
 /// Marks the word a message is about, where it can be found in its line.
 pub(super) fn mark(code: &Code, diag: &mut Diag) {
     let line = diag.line.saturating_sub(1);
@@ -82,6 +87,15 @@ pub(super) fn fixes(code: &Code, line: usize, message: &str) -> Vec<Fix> {
         if let Some(token) = sign("==") {
             fix("Write `=`".into(), token.start, token.end, "=", true);
         }
+    } else if message.starts_with("a constant is told with `=`") {
+        if let Some(token) = sign(":=") {
+            fix("Write `=`".into(), token.start, token.end, "=", true);
+        }
+    } else if message.starts_with("this text ends before") {
+        let text = code.tokens.windows(2).find(|two| two[0].line == line && two[0].kind == Kind::Text && two[0].end == two[1].start && two[1].kind == Kind::Word);
+        if let Some([text, _]) = text {
+            fix("Write the `'` twice".into(), text.end, text.end, "'", true);
+        }
     } else if message.starts_with("`<>` asks") {
         if let Some(token) = sign("!=") {
             fix("Write `<>`".into(), token.start, token.end, "<>", true);
@@ -93,25 +107,22 @@ pub(super) fn fixes(code: &Code, line: usize, message: &str) -> Vec<Fix> {
     } else if message.starts_with("`then` is missing") {
         fix("Write `then`".into(), end, end, " then", true);
     } else if message.starts_with("`do` is missing") {
-        fix("Write `do`".into(), end, end, " do", true);
+        // `option 'Leave';`
+        let last = code.tokens.iter().rfind(|token| token.line == line).filter(|token| &code.text[token.start..token.end] == ";");
+        fix("Write `do`".into(), last.map_or(end, |token| token.start), end, " do", true);
     } else if message.starts_with("`end` is missing") {
-        let item = code.item_at(end.max(1)).filter(|item| item.to > item.from + 3);
-        // the last `end;` at the edge closes the whole, so one inside is missing
-        let whole = item.map(|item| item.to - 2).filter(|last| code.word(*last) == "end" && code.place(code.tokens[*last].start).1 == 0);
-        match (whole, item) {
-            (Some(last), _) => {
-                let after = code.tokens[last - 1].end;
-                fix("Write the missing `end;`".into(), after, after, "\n  end;", true);
-            }
-            (None, item) => {
-                let after = item.map_or(code.text.trim_end().len(), |item| code.tokens[item.to - 1].end);
-                fix("Write the missing `end;`".into(), after, after, "\nend;", true);
-            }
+        if let Some(missing) = super::past::unclosed(code, line) {
+            let edit = super::past::end_of(&missing);
+            fix("Write the missing `end;`".into(), edit.from, edit.to, &edit.new, true);
         }
     } else if let Some(token) = message.starts_with("this text has no closing").then(|| code.tokens.iter().find(|token| token.line == line && token.kind == Kind::Text && !closed(code, token.start, token.end))).flatten() {
         let quote = &code.text[token.start..token.start + 1];
         let body = code.text[token.start..token.end].trim_end();
-        let at = token.start + body.trim_end_matches(';').len();
+        let mut body = body.trim_end_matches(';');
+        // `message('Hello);`
+        let is_open = code.text[from..token.start].matches('(').count() > code.text[from..token.start].matches(')').count();
+        body = body.strip_suffix(')').filter(|_| is_open).unwrap_or(body);
+        let at = token.start + body.len();
         fix(format!("Close the text with `{quote}`"), at, at, quote, true);
     }
     for (wrong, right) in [("&&", "and"), ("||", "or")] {
@@ -211,38 +222,6 @@ pub(super) fn make(code: &Code, line: usize, message: &str, is: &dyn Fn(usize, u
     }
 }
 
-/// A `begin` nobody ends shows only where the next procedure begins: the line it is missed in, and which one it is.
-pub(super) fn unclosed(code: &Code, line: usize, message: &str) -> Option<(usize, String)> {
-    let stands = message.contains("` cannot stand here: a ");
-    if !stands && !message.starts_with("`begin` cannot hold a block") {
-        return None;
-    }
-    let (_, end) = code_of(code, line);
-    let next = code.item_at(end)?;
-    let item = code.items.iter().rfind(|item| item.to == next.from)?;
-    let edge = |token: usize| code.place(code.tokens[token].start).1 == 0;
-    // one further in is meant to stand inside
-    if stands && !edge(next.from) {
-        return None;
-    }
-    let mut open: Vec<usize> = Vec::new();
-    for n in item.from..item.to {
-        match code.word(n).as_str() {
-            "begin" | "case" => open.push(n),
-            "end" => {
-                let closes = open.pop()?;
-                // the `end` at the edge is meant for the `begin` at the edge
-                if edge(n) && !edge(closes) && !open.is_empty() {
-                    open = vec![closes];
-                }
-            }
-            _ => {}
-        }
-    }
-    let begin = code.tokens[*open.first()?].line + 1;
-    Some((code.tokens[item.to - 1].line, format!("`end` is missing for the `{}` in line {begin}", code.word(open[0]))))
-}
-
 /// The text with the change made.
 pub(super) fn with(text: &str, edit: &Edit) -> String {
     format!("{}{}{}", &text[..edit.from], edit.new, &text[edit.to..])
@@ -260,47 +239,6 @@ pub(super) fn in_place(text: &str, edit: Edit) -> Edit {
         None if rest.trim().is_empty() => edit,
         None => Edit { new: edit.new.replace('\n', " "), ..edit },
     }
-}
-
-/// The text without a piece; every line and every place behind it stays where it is.
-pub(super) fn without(text: &str, from: usize, to: usize) -> String {
-    let gone: String = text[from..to].bytes().map(|b| if b == b'\n' { '\n' } else { ' ' }).collect();
-    format!("{}{gone}{}", &text[..from], &text[to..])
-}
-
-/// The item a line is in, from its first byte to its last.
-pub(super) fn item_around(code: &Code, line: usize) -> Option<(usize, usize)> {
-    let (_, end) = code_of(code, line);
-    let end = if end == code.offset(line, 0) { code.offset(line, 0) + 1 } else { end };
-    let item = code.item_at(end)?;
-    Some((code.tokens[item.from].start, code.tokens.get(item.to.checked_sub(1)?)?.end)).filter(|(from, to)| from < to)
-}
-
-/// A whole statement on a line of its own, so that the others mean the same without it; and the names it gives a value.
-pub(super) fn statement(code: &Code, line: usize) -> Option<(usize, usize, Vec<String>)> {
-    let on: Vec<usize> = (0..code.tokens.len()).filter(|n| code.tokens[*n].line == line).collect();
-    let (first, last) = (*on.first()?, *on.last()?);
-    // the first line of a card or a procedure is no statement: what stands below it would belong to nothing
-    if first == 0 || code.items.iter().any(|item| item.from == first) {
-        return None;
-    }
-    let whole = (code.begins(first) || code.word(first - 1) == "var") && code.is(last, ";") && !on[..on.len() - 1].iter().any(|n| code.is(*n, ";"));
-    // the one statement of an `if` cannot go
-    let alone = !(code.is(first - 1, ";") || matches!(code.word(first - 1).as_str(), "begin" | "var"));
-    let opens = on.iter().any(|n| matches!(code.word(*n).as_str(), "begin" | "end" | "else" | "until" | "case" | "var"));
-    // a `var` of the whole mod tells one at least
-    let only = code.word(first - 1) == "var" && !(code.word(last + 1) == "begin" || code.is(last + 2, ":") || code.is(last + 2, ","));
-    if !whole || alone || opens || only {
-        return None;
-    }
-    // `Player.gold := 5` gives no name a value
-    let named = |n: usize| code.is(n + 1, ":=") && code.begins(n) && code.word(first) != "with";
-    let mut gives: Vec<String> = on.iter().filter(|n| named(**n)).map(|n| code.word(*n)).collect();
-    // `best, worst: list of Town;` tells two
-    if let Some(told) = on.iter().position(|n| code.is(*n, ":")) {
-        gives.extend(on[..told].iter().map(|n| code.word(*n)).filter(|word| !word.is_empty()));
-    }
-    Some((code.tokens[first].start, code.tokens[last].end, gives))
 }
 
 /// A code action of the editor's.

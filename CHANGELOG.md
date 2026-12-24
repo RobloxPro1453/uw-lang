@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **New: change the game from a file of your own.** `override procedure X;` stands in place of the game's, with `inherited` for what it did; `extend procedure X after;` runs once the game's lines are over; `remove option`, `replace option … ` and `remove on …` inside an `extend`; `remove menu X;` takes a whole thing out and names every line that still uses it. Two mods that override one procedure are told when they are put together.
 - **Every mistake at once.** `uw check` tells all that is wrong in your files, each with its line (up to 25), instead of the first one of each. What only follows from another mistake is not told.
 - A value of the wrong kind in a card is a mistake: a text for a number, a town for a kingdom (``` `faction` takes a faction, and `Praven` is a party```), `flags := 'a'`. Before, the game read rubbish.
 - A mistake in a `var` is told in its own line, and `with X do` says what to write instead.

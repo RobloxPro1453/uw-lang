@@ -291,6 +291,7 @@ impl Lower {
                 out.extend(self.loops.iter().flat_map(|one| [set(at, &one.turn, "0"), set(at, &one.more, "0")]));
                 out.push(set(at, STAY, "0"));
             }
+            ("exit", 4..) if line.tokens[1] == Token::Sign("(") => return wrong("`exit` takes nothing with it; an answer is given like this: `return 5;`"),
             ("inc" | "dec", 4..) if line.tokens[1] == Token::Sign("(") && line.tokens.last() == Some(&Token::Sign(")")) => {
                 let sign = Token::Sign(if first(&line) == "inc" { "+=" } else { "-=" });
                 let inside = &line.tokens[2..line.tokens.len() - 1];

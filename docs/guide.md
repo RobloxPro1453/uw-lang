@@ -381,6 +381,45 @@ end;
 
 `game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
 
+## Changing what the game has
+
+Your own files can change anything of the game's; its files stay as they are.
+
+```uw
+extend procedure ChangeTroopRenown after;
+begin
+  message('Your renown is {Player.renown}.');
+end;
+
+override procedure ChangePlayerHonor(change);
+begin
+  inherited(change * 2);
+end;
+```
+
+`extend` runs your lines ahead of the game's, or right before it answers. With `after` they run when the game's are over,
+however they ended. `override` puts yours in their place: `inherited` is what the game did, with the values it was given or
+with yours, and it has the answer too: `result := inherited * 2;`. Two overrides of one procedure cannot both run, and
+`uw check` names the two files.
+
+```uw
+extend menu Camp;
+begin
+  remove option campAction;
+  replace option campWaitHere 'Sleep.' do
+    message('You sleep well.');
+end;
+
+extend mission LeadCharge;
+begin
+  remove on tabPressed;
+end;
+```
+
+An option is called by its name in the game's file; a wrong one is answered with the nearest. `remove menu CampCheat;`,
+`remove item ManualOfArms;` take a whole thing out, and `uw check` lists every line that still uses it. Kingdoms, towns and
+lords are counted on by the game and stay; the message says what to write instead.
+
 ## Screens
 
 ```uw

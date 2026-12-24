@@ -144,14 +144,16 @@ begin
 end;
 
 //# an option of the game taken out
-//# state: missing 12
+//# state: ok
+//# built: menus.txt lacks mno_village_reports
 extend menu Village;
 begin
   remove option villageReports;
 end;
 
 //# an option of the game that does something else now
-//# state: missing 12
+//# state: ok
+//# built: menus.txt has mno_village_buy_food .. Buy_food_from_the_elder. 1 1106
 extend menu Village;
 begin
   replace option villageBuyFood 'Buy food from the elder.' do
@@ -159,9 +161,34 @@ begin
 end;
 
 //# a menu of the game taken out
-//# state: missing 12
+//# state: ok
 //# built: menus.txt lacks menu_captivity_avoid_wilderness
 remove menu CaptivityAvoidWilderness;
+
+//# a menu of the game taken out, and the option that opens it
+//# state: ok
+//# built: menus.txt lacks menu_camp_cheat
+//# built: menus.txt lacks mno_camp_cheat
+//# played: menu camp; expect option "Resume"
+remove menu CampCheat;
+
+extend menu Camp;
+begin
+  remove option campCheat;
+end;
+
+//# a menu of the game taken out while an option opens it
+//# state: ok
+//# told: CampAction
+remove menu CampAction;
+
+//# an option of the game that is not there
+//# state: ok
+//# told: did you mean `option campWaitHere`?
+extend menu Camp;
+begin
+  remove option campWait;
+end;
 
 //# a talk with everybody of one kind
 //# state: ok
