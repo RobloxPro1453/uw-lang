@@ -11,13 +11,14 @@ use super::{register, Arg, BARE_REG0, Error, Native, Op, Register, REG0};
 
 mod answer;
 mod given;
+mod lists;
 mod own;
 mod real;
 pub mod woven;
 
 use answer::Answer;
 pub use given::{called, is_called, Given};
-pub use own::{Field, Is, text_holder};
+pub use own::{Field, Is, text_holder, text_runs, texts_taken};
 
 type Res<T> = Result<T, String>;
 
@@ -121,6 +122,7 @@ fn compiled_as(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>
     if let Some(script) = script {
         block.hand_back(script)?;
     }
+    block.with_room()?;
     if !units && block.mixed.get() == (true, true) {
         return compiled_as(native, text, stmts, script, asks, exact, names, true);
     }
@@ -535,6 +537,8 @@ pub(super) struct Block<'n, 'a> {
     handed: HashSet<String>,
     /// the kind of what the block answers with
     returning: Option<String>,
+    /// the lists and records of the block itself
+    here: lists::Here,
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
@@ -629,7 +633,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, script: None, asks: Asks::default(), scratch: Vec::new(), judged: false, text_numbers: HashSet::new(), lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0, of_game: false, fractions: false, reals: HashSet::new(), answer: None, counts: Default::default(), counted: false, multiplier: None, mixed: Default::default(), units: false, backs: Default::default(), handed: HashSet::new(), returning: None }
+        Block { native, exact: None, script: None, asks: Asks::default(), scratch: Vec::new(), judged: false, text_numbers: HashSet::new(), lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), told: HashMap::new(), numbers: HashSet::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, ats: Vec::new(), given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0, of_game: false, fractions: false, reals: HashSet::new(), answer: None, counts: Default::default(), counted: false, multiplier: None, mixed: Default::default(), units: false, backs: Default::default(), handed: HashSet::new(), returning: None, here: lists::Here::default() }
     }
 
     /// The register a name stands for.
@@ -822,6 +826,10 @@ impl<'n, 'a> Block<'n, 'a> {
             self.at = stmt.line;
             self.judged = false;
             let at = |message: String| Error { line: stmt.line, message: said_reg0(message), judged: false };
+            if let Some(lines) = self.list_line(&stmt.kind, stmt.line).map_err(at)? {
+                self.body(&lines, false)?;
+                continue;
+            }
             match &stmt.kind {
                 Kind::Arms(arms) => {
                     if self.fractions {
@@ -849,6 +857,9 @@ impl<'n, 'a> Block<'n, 'a> {
                     }
                 }
                 Kind::For { var, over, backwards, only, body } => {
+                    if self.over_a_list(var, over, *backwards, only.as_ref(), body, stmt.line)? {
+                        continue;
+                    }
                     let mut over = self.own_value(over).map_err(at)?.into_owned();
                     let mut counted = None;
                     if self.fractions && !self.of_game {
@@ -859,10 +870,14 @@ impl<'n, 'a> Block<'n, 'a> {
                         self.may_count_otherwise(body);
                     }
                     self.loop_head(var, &over, *backwards).map_err(at)?;
+                    let inside = self.is_inside(var, &over, body);
                     if let Some(only) = only {
                         self.cond_said(only).map_err(at)?;
                     }
                     self.repeated(body)?;
+                    if inside {
+                        self.no_more_inside();
+                    }
                     self.push(self.native.codes.try_end, Vec::new());
                     if counted == Some(true) {
                         self.reals.remove(var);
@@ -1521,6 +1536,8 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             Expr::Dot(object, word) => self.get(object, word, &[], dest),
             Expr::Call(callee, args) => match &**callee {
+                Expr::Name(name) if name == lists::WITHIN => self.place_within(args, dest),
+                Expr::Name(name) if name == own::TEXT_AT || name == own::TEXT_TO => self.text_place(args, name == own::TEXT_TO),
                 Expr::Dot(object, word) if !is_script_head(object) => self.get(object, word, args, dest),
                 Expr::Name(name) if self.native.atlas.op(name).is_some() => {
                     let dest = dest.unwrap_or_else(|| self.temp());
@@ -2383,6 +2400,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Cond::In(value, Expr::List(items)) => self.cond(&one_of(value, items)?),
             Cond::And(parts) => parts.iter().try_for_each(|part| self.cond(part)),
             Cond::Not(inner) => match &**inner {
+                Cond::Test(Expr::Call(callee, args)) if is_has(callee) => self.has(args, true),
                 Cond::Not(twice) => self.cond(twice),
                 Cond::In(value, Expr::List(items)) => self.cond(&Cond::Not(Box::new(one_of(value, items)?))),
                 Cond::And(parts) => self.cond(&Cond::Or(parts.iter().map(negated).collect())),
@@ -2412,6 +2430,9 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             Cond::Test(expr) if self.is_script_test(cond) => {
                 let Expr::Call(callee, args) = expr else { unreachable!("is_script_test looked") };
+                if is_has(callee) {
+                    return self.has(args, false);
+                }
                 self.call(callee, args)
             }
             other => self.one(other, false),
@@ -2728,8 +2749,13 @@ fn flatten(parts: &[Cond], out: &mut Vec<Cond>) {
     }
 }
 
+fn is_has(callee: &Expr) -> bool {
+    matches!(callee, Expr::Name(name) if name == lists::HAS)
+}
+
 fn calls_something(expr: &Expr) -> bool {
     match expr {
+        Expr::Call(callee, args) if matches!(&**callee, Expr::Name(name) if name == lists::WITHIN) => args.iter().any(|(_, arg)| calls_something(arg)),
         Expr::Call(..) => true,
         Expr::Dot(object, _) => calls_something(object),
         Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => calls_something(a) || calls_something(b),

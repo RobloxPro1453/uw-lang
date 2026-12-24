@@ -361,7 +361,27 @@ impl Parser {
             loop {
                 let name = self.name()?;
                 self.need("=")?;
-                told.push((name, self.name()?));
+                let kind = self.name()?;
+                // `few = array[1..5] of integer`: how it is made is read by whoever keeps it
+                let mut whole = kind.clone();
+                if kind == "array" || kind == "list" && !matches!(self.peek(), Tok::Sign(",") | Tok::Line | Tok::End) {
+                    let mut open = 0;
+                    loop {
+                        match self.peek().clone() {
+                            Tok::Line | Tok::End => break,
+                            Tok::Sign(",") if open == 0 => break,
+                            Tok::Sign(sign) => {
+                                open += i32::from(sign == "[") - i32::from(sign == "]");
+                                whole.push_str(sign);
+                            }
+                            Tok::Word(word) => whole = format!("{whole} {word}"),
+                            Tok::Int(n) => whole = format!("{whole}{n}"),
+                            _ => return Err(self.error("a list is told like this: `few: array[1..5] of integer`")),
+                        }
+                        self.at += 1;
+                    }
+                }
+                told.push((name, whole));
                 if !self.sign(",") {
                     return Ok(Kind::Var(told));
                 }
@@ -624,8 +644,13 @@ impl Parser {
                     other => Box::new(other),
                 };
                 let slot = self.deeper(Parser::sum)?;
-                self.need("]")?;
                 out = Expr::Slot(object, Box::new(slot));
+                // `board[2, 3]`
+                while self.sign(",") {
+                    let next = self.deeper(Parser::sum)?;
+                    out = Expr::Slot(Box::new(out), Box::new(next));
+                }
+                self.need("]")?;
             } else if self.sign("(") {
                 let mut args = Vec::new();
                 self.lines();

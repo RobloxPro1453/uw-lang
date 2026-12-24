@@ -12,8 +12,8 @@ use std::borrow::Cow;
 use super::super::words::{space_of_kind, type_meant};
 use super::super::Native;
 use super::real::{into_real, is_real, Of};
-use super::{uw_nearest, Block, Cond, Expr, Kind, Res, Role};
-use crate::pascal::{camel, fields::Told};
+use super::{uw_nearest, Arg, Block, Cond, Expr, Kind, Res, Role};
+use crate::pascal::{camel, fields::{Told, ASTRAY, EMPTY}};
 
 /// A mod's own lists are kept on the player, the one troop every mod and every saved game has.
 const HOLDER: (&str, i64) = ("troop", 0);
@@ -43,6 +43,10 @@ pub struct Field {
     pub is: Is,
     /// a list's first and last place
     pub bounds: Option<(i64, i64)>,
+    /// the same of its other sides: `array[1..8, 1..8]`
+    pub across: Vec<(i64, i64)>,
+    /// how many there are changes: it has one place more than it holds, for what is on its way
+    pub grows: bool,
     /// the slot of its value, or of its first one
     pub slot: i64,
 }
@@ -66,13 +70,43 @@ impl Field {
 
     /// `array[1..5] of integer, kept on the party`
     pub fn said(&self) -> String {
-        let list = self.bounds.map_or(String::new(), |(low, high)| format!("array[{low}..{high}] of "));
+        let list = match self.bounds {
+            None => String::new(),
+            Some((_, high)) if self.grows => format!("list[{}] of ", high - 1),
+            Some(first) => {
+                let sides: Vec<String> = std::iter::once(&first).chain(&self.across).map(|(low, high)| format!("{low}..{high}")).collect();
+                format!("array[{}] of ", sides.join(", "))
+            }
+        };
         let of = self.of.as_ref().map_or("the mod's own".to_owned(), |of| format!("yours, kept on the {of}"));
         format!("{list}{}, {of}", camel(self.is_word(), matches!(self.is, Is::Thing(_))))
     }
 
     fn slots(&self) -> std::ops::RangeInclusive<i64> {
-        self.slot..=self.slot + self.bounds.map_or(0, |(low, high)| high - low)
+        self.slot..=self.slot + self.len() - 1
+    }
+
+    /// How many slots it takes.
+    pub fn len(&self) -> i64 {
+        self.bounds.iter().chain(&self.across).map(|(low, high)| high - low + 1).product()
+    }
+
+    /// The places of its row of slots, as `fields.lock` has them; a grid's are counted from 0.
+    pub fn places(&self) -> Option<(i64, i64)> {
+        if self.across.is_empty() { self.bounds } else { Some((0, self.len() - 1)) }
+    }
+
+    /// `list of integer`: another shape is another field, as the old values would stand elsewhere.
+    pub fn kept_as(&self) -> String {
+        match self.bounds {
+            None => self.is_word().to_owned(),
+            Some(_) if self.grows => format!("growing list of {}", self.is_word()),
+            Some(_) if self.across.is_empty() => format!("list of {}", self.is_word()),
+            Some((low, _)) => {
+                let across: Vec<String> = self.across.iter().map(|(low, high)| format!("{low}..{high}")).collect();
+                format!("list from {low} by {} of {}", across.join(" by "), self.is_word())
+            }
+        }
     }
 }
 
@@ -80,6 +114,8 @@ impl Native<'_> {
     /// What the modder told, checked; its slot is still to be given. That it is told twice is not looked at.
     pub fn field_told(&self, told: &Told) -> Result<Field, String> {
         let shown = camel(&told.name, false);
+        // `deal.price` is the price of `deal`
+        let first = told.name.split('.').next().unwrap_or_default();
         let of = match &told.of {
             None => None,
             Some(of) => {
@@ -92,16 +128,16 @@ impl Native<'_> {
         };
         match &of {
             Some(kind) => {
-                let word = self.words.all().any(|word| word.word == told.name && word.has_object() && word.subject == *kind);
-                let slot = self.words.slot(Some(kind), &told.name).is_some_and(|(space, _)| Some(&*space) == space_of_kind(kind));
-                if word || slot || told.name == "slots" {
+                let word = self.words.all().any(|word| word.word == first && word.has_object() && word.subject == *kind);
+                let slot = self.words.slot(Some(kind), first).is_some_and(|(space, _)| Some(&*space) == space_of_kind(kind));
+                if word || slot || first == "slots" {
                     return Err(format!("a {kind} of the game already has `.{shown}`; pick another name"));
                 }
             }
-            None if self.is_the_games(&told.name) || self.constant(&told.name).is_some() => {
+            None if self.is_the_games(first) || self.constant(first).is_some() => {
                 return Err(format!("`{shown}` already means something in the game; pick another name"));
             }
-            None if self.game_calls(&told.name) => {
+            None if self.game_calls(first) => {
                 return Err(format!("the game's own code uses `{shown}` for something of its own; pick another name: `{}`", camel(&format!("my_{}", told.name), false)));
             }
             None => {}
@@ -110,8 +146,8 @@ impl Native<'_> {
             "integer" | "number" => Is::Number,
             "real" => Is::Real,
             "boolean" => Is::Flag,
-            "text" | "string" if told.of.is_none() && told.bounds.is_none() => Is::Text,
-            "text" | "string" => return Err(format!("`{shown}` cannot hold texts: a saved game keeps a text only in a variable of the whole mod, `var {shown}: text;`")),
+            "text" | "string" if of.as_deref() == Some("agent") => return Err(format!("`{shown}` cannot be a text: too many agents come and go in a battle. Give it to their troop: `record Troop; {shown}: text; end;`")),
+            "text" | "string" => Is::Text,
             "position" | "pos" => {
                 return Err(format!("`{shown}` cannot hold a {}: a saved game keeps whole numbers, yes or no (`boolean`), and things (`Troop`, `Town` …)", told.is));
             }
@@ -120,9 +156,8 @@ impl Native<'_> {
                 _ => return Err(format!("nothing is a `{}`; a field is an integer, a boolean, a Troop, a Town, a Faction, an Item …", camel(word, true))),
             },
         };
-        let bounds = match &told.bounds {
-            None => None,
-            Some((low, high)) => {
+        let ends = |(low, high): &(String, String)| -> Result<(i64, i64), String> {
+            {
                 let number = |said: &String| match said.parse::<i64>().ok().or_else(|| if let Some(super::Arg::Int(n)) = self.constant(said).filter(|_| !self.is_real_constant(said)) { Some(n) } else { None }) {
                     Some(n) if n.abs() <= 1_000_000 => Ok(n),
                     _ => Err(format!("`{}` is no whole number a list can begin or end with", camel(said, false))),
@@ -134,10 +169,19 @@ impl Native<'_> {
                 if high - low >= LONGEST {
                     return Err(format!("`{shown}` is too long: a list has {LONGEST} places at most"));
                 }
-                Some((low, high))
+                Ok((low, high))
             }
         };
-        Ok(Field { of, name: told.name.clone(), is, bounds, slot: 0 })
+        let mut bounds = told.bounds.as_ref().map(ends).transpose()?;
+        if let Some((_, high)) = bounds.as_mut().filter(|_| told.grows) {
+            *high += 1;
+        }
+        let across = told.across.iter().map(ends).collect::<Result<Vec<_>, _>>()?;
+        let field = Field { of, name: told.name.clone(), is, bounds, across, grows: told.grows, slot: 0 };
+        if field.len() > LONGEST {
+            return Err(format!("`{shown}` is too long: it would have {} places, and a list has {LONGEST} at most", field.len()));
+        }
+        Ok(field)
     }
 
     pub fn add_field(&mut self, field: Field) {
@@ -190,8 +234,43 @@ impl Native<'_> {
 
 /// The troop whose name a text of the mod is.
 pub fn text_holder(name: &str) -> String {
-    format!("uw_text_{}", crate::pascal::names::as_said(name))
+    format!("uw_text_{}", in_one_word(name))
 }
+
+/// `words_of_diary` for `diary.words`.
+fn in_one_word(name: &str) -> String {
+    crate::pascal::names::as_said(name).rsplit('.').collect::<Vec<_>>().join("_of_")
+}
+
+/// So many texts the things of one kind can have in one field.
+const TEXTS: i64 = 200;
+
+/// The troops whose names are the texts of a list, or of what `of` has. They stand in runs, as a list that grows later
+/// gets more of them behind whatever the mod has by then: each run's first, without its number, and how many it has.
+pub fn text_runs(of: Option<&str>, name: &str, places: i64) -> Vec<(String, i64)> {
+    let whose = of.map_or(String::new(), |of| format!("_of_each_{}", type_meant(of)));
+    let places = if of.is_some() { TEXTS } else { places };
+    let (mut out, mut from) = (Vec::new(), 0);
+    while from < places {
+        // 10, 10, 20, 20, 40, 40 …
+        let many = 10 << (out.len() / 2);
+        out.push((format!("{}{whose}_{}", text_holder(name), out.len() + 1), many));
+        from += many;
+    }
+    out
+}
+
+/// How many of [`text_runs`] have a text by now.
+pub fn texts_taken(of: Option<&str>, name: &str) -> String {
+    let whose = of.map_or(String::new(), |of| format!("_of_each_{}", type_meant(of)));
+    format!("uw_taken_{}{whose}", in_one_word(name))
+}
+
+/// The value of a place of a list of texts by itself: the number of the troop whose name the text is.
+pub(super) const RAW: &str = "uw_holder";
+/// That troop, for the text to be read ([`TEXT_AT`]) or given ([`TEXT_TO`]).
+pub(super) const TEXT_AT: &str = "uw_text_at";
+pub(super) const TEXT_TO: &str = "uw_text_to";
 
 /// `x + 1`: a thing as a field keeps it.
 fn kept(value: Expr) -> Expr {
@@ -269,8 +348,7 @@ impl<'n> Block<'n, '_> {
 
     /// The kind of thing a field, or a place of a list, holds.
     pub(super) fn field_of(&self, expr: &Expr) -> Res<Option<String>> {
-        let list = if let Expr::Slot(list, _) = expr { list } else { expr };
-        Ok(if matches!(list, Expr::Name(_) | Expr::Dot(..)) { self.whose(list)? } else { None }.map(|(_, field)| field.is_word().to_owned()))
+        Ok(self.found(expr)?.map(|(_, field, _)| field.is_word().to_owned()))
     }
 
     /// `value`, of which `now` is what the block knows, on its way into `place`.
@@ -325,7 +403,7 @@ impl<'n> Block<'n, '_> {
             return Ok(Cow::Borrowed(line));
         }
         Ok(Cow::Owned(match line {
-            Kind::Set(place, value) => match self.cell(place)? {
+            Kind::Set(place, value) => match self.cell(place, true)? {
                 Some((cell, field)) => {
                     let mut value = self.into_place(place, value, self.value(value)?)?;
                     if !super::is_called(field.is_word()) {
@@ -343,7 +421,7 @@ impl<'n> Block<'n, '_> {
                 }
                 None => Kind::Set(self.place_of(place)?, self.into_place(place, value, self.value(value)?)?),
             },
-            Kind::Change(sign, place, value) => match self.cell(place)? {
+            Kind::Change(sign, place, value) => match self.cell(place, true)? {
                 Some((cell, Field { is: Is::Real, .. })) => Kind::Set(cell.clone(), into_real(Expr::Bin(if *sign == "/" { "/~" } else { sign }, Box::new(is_real(cell)), Box::new(self.value(value)?)))),
                 Some((_, field)) if field.is != Is::Number => return Err(format!("`{}` holds a {}, and only a number can be changed like this", camel(&field.name, false), field.is_word())),
                 Some((cell, _)) => Kind::Change(sign, cell, self.value(value)?),
@@ -410,75 +488,134 @@ impl<'n> Block<'n, '_> {
         format!("; to give it one of your own: `record {}; {}: integer; end;`", camel(kind, true), camel(word, false))
     }
 
-    /// The object and the field `x.stock` or `prices` names, if it is the modder's.
-    fn whose(&self, expr: &Expr) -> Res<Option<(Expr, &'n Field)>> {
+    /// The modder's own field `word` of `object`, if it has one.
+    pub(super) fn whose(&self, object: &Expr, word: &str) -> Res<Option<(Expr, &'n Field)>> {
         let native = self.native;
-        match expr {
-            Expr::Name(name) => Ok(native.own_lists().find(|field| field.name == *name).map(|field| (Expr::Int(HOLDER.1), field))),
-            Expr::Dot(object, word) => {
-                let named = || native.fields.iter().filter(|field| field.of.is_some() && field.name == *word);
-                if named().next().is_none() || matches!(&**object, Expr::Name(head) if matches!(head.as_str(), "global" | "local") || native.words.plain_word(head, word, Role::Get, 0).is_some()) {
-                    return Ok(None);
-                }
-                if let Expr::Name(head) = &**object
-                    && !self.is_set(head)
-                    && native.words.heads.contains_key(head)
-                {
-                    // `item.bread`: a thing of the game
-                    return Ok(None);
-                }
-                let object = self.value(object)?;
-                let field = match self.kind(&object) {
-                    Some(kind) => named().find(|field| space_of_kind(&kind) == Some(field.space())),
-                    None => {
-                        let mut all = named();
-                        let first = all.next();
-                        if let (Some(first), Some(other)) = (first, all.next()) {
-                            let word = camel(word, false);
-                            return Err(format!("`.{word}` could be a {}'s or a {}'s; say what it is: `var x: {};`", first.space(), other.space(), camel(first.space(), true)));
-                        }
-                        first
-                    }
-                };
-                Ok(field.map(|field| (object, field)))
-            }
-            _ => Ok(None),
+        let named = || native.fields.iter().filter(|field| field.of.is_some() && field.name == *word);
+        if named().next().is_none() || matches!(object, Expr::Name(head) if matches!(head.as_str(), "global" | "local") || native.words.plain_word(head, word, Role::Get, 0).is_some()) {
+            return Ok(None);
         }
+        if let Expr::Name(head) = object
+            && !self.is_set(head)
+            && native.words.heads.contains_key(head)
+        {
+            // `item.bread`: a thing of the game
+            return Ok(None);
+        }
+        let object = self.value(object)?;
+        let field = match self.kind(&object) {
+            Some(kind) => named().find(|field| space_of_kind(&kind) == Some(field.space())),
+            None => {
+                let mut all = named();
+                let first = all.next();
+                if let (Some(first), Some(other)) = (first, all.next()) {
+                    let word = camel(word, false);
+                    return Err(format!("`.{word}` could be a {}'s or a {}'s; say what it is: `var x: {};`", first.space(), other.space(), camel(first.space(), true)));
+                }
+                first
+            }
+        };
+        Ok(field.map(|field| (object, field)))
     }
 
-    /// The slot a field, or a place of a list, is.
-    fn cell(&self, expr: &Expr) -> Res<Option<(Expr, &'n Field)>> {
-        let (found, at) = match expr {
-            Expr::Slot(list, at) => (self.whose(list)?, Some(&**at)),
-            Expr::Name(_) | Expr::Dot(..) => (self.whose(expr)?, None),
-            _ => return Ok(None),
+    /// The slot a field, or a place of a list, is. `write`: it is given a value.
+    fn cell(&self, expr: &Expr, write: bool) -> Res<Option<(Expr, &Field)>> {
+        static NUMBER: Field = Field { of: None, name: String::new(), is: Is::Number, bounds: None, across: Vec::new(), grows: false, slot: 0 };
+        let raw = match expr {
+            Expr::Call(callee, args) if matches!(&**callee, Expr::Name(name) if name == RAW) => args.first().map(|(_, inner)| inner),
+            _ => None,
         };
-        let Some((object, field)) = found else { return Ok(None) };
-        if field.is == Is::Text {
-            if at.is_some() {
+        let Some((object, field, ats)) = self.found(raw.unwrap_or(expr))? else { return Ok(None) };
+        let rows = field.bounds.is_some() || field.of.is_some();
+        if field.is == Is::Text && rows && raw.is_none() {
+            let kind = field.of.as_deref().unwrap_or(HOLDER.0).to_owned();
+            let object = Expr::Call(Box::new(Expr::Name(kind)), vec![(None, object)]);
+            // outside the list there is only one that is empty
+            let slot = self.slot_at(&object, field, ats, false)?;
+            let which = self.native.fields.iter().position(|one| std::ptr::eq(one, field)).ok_or("a list of texts belongs to the whole mod")?;
+            let at = Expr::Slot(Box::new(object), Box::new(slot));
+            let troop = Expr::Call(Box::new(Expr::Name(if write { TEXT_TO } else { TEXT_AT }.into())), vec![(None, at), (None, Expr::Int(which as i64))]);
+            let troop = Expr::Call(Box::new(Expr::Name("troop".into())), vec![(None, troop)]);
+            return Ok(Some((Expr::Dot(Box::new(troop), "name".into()), field)));
+        }
+        if field.is == Is::Text && !rows {
+            if !ats.is_empty() {
                 return Err(format!("`{}` is one text, not a list", camel(&field.name, false)));
             }
             let troop = Expr::Dot(Box::new(Expr::Name("troop".into())), text_holder(&field.name));
             return Ok(Some((Expr::Dot(Box::new(troop), "name".into()), field)));
         }
-        let shown = camel(&field.name, false);
-        let slot = match (field.bounds, at) {
-            (None, None) => Expr::Int(field.slot),
-            (None, Some(_)) => return Err(format!("`{shown}` is one value, not a list")),
-            (Some((low, _)), None) => return Err(format!("`{shown}` is a list; say which one of it: `{shown}[{low}]`")),
-            (Some((low, high)), Some(at)) => {
-                let at = self.value(at)?;
-                match self.value_of(&at) {
-                    Some(n) if n < super::REG0 && !(low..=high).contains(&n) => return Err(format!("`{shown}` has no {n}: it goes from {low} to {high}")),
-                    Some(n) if n < super::REG0 => Expr::Int(field.slot + n - low),
-                    // always a sum of its own, so that two mods can be put together (`uw_decomp::fields::apart`)
-                    _ => Expr::Bin("+", Box::new(at), Box::new(Expr::Int(field.slot - low))),
-                }
-            }
-        };
         let kind = field.of.as_deref().unwrap_or(HOLDER.0).to_owned();
         let object = Expr::Call(Box::new(Expr::Name(kind)), vec![(None, object)]);
-        Ok(Some((Expr::Slot(Box::new(object), Box::new(slot)), field)))
+        let slot = self.slot_at(&object, field, ats, write)?;
+        Ok(Some((Expr::Slot(Box::new(object), Box::new(slot)), if raw.is_some() { &NUMBER } else { field })))
+    }
+
+    /// The troop of a text of a list, or of a thing. One that has none yet gets the next free one when it is written.
+    pub(super) fn text_place(&mut self, args: &[(Option<String>, Expr)], write: bool) -> Res<Arg> {
+        let [(_, Expr::Slot(object, slot)), (_, Expr::Int(which))] = args else { return Err("a place of a list is missing".to_owned()) };
+        let field = self.native.fields[*which as usize].clone();
+        let (space, object, slot) = self.slot(object, slot)?;
+        let (slot, holder) = (self.in_a_name(slot), self.temp());
+        let codes = &self.native.codes;
+        let (try_begin, try_end, else_try, assign, eq) = (codes.try_begin, codes.try_end, codes.else_try, codes.assign, codes.eq);
+        let troop = |name: &str| Arg::Str(format!("trp_{name}"));
+        let set = self.code(&format!("{space}_set_slot"))?;
+        let get = self.code(&format!("{space}_get_slot"))?;
+        self.push(get, vec![holder.clone(), object.clone(), slot.clone()]);
+        self.push(try_begin, Vec::new());
+        if !write {
+            self.push(eq, vec![holder.clone(), Arg::Int(0)]);
+            self.push(assign, vec![holder.clone(), troop(&text_holder(EMPTY))]);
+            self.push(try_end, Vec::new());
+            return Ok(holder);
+        }
+        self.push(eq, vec![slot.clone(), Arg::Int(super::lists::NOTHING)]);
+        self.push(assign, vec![holder.clone(), troop(&text_holder(ASTRAY))]);
+        self.push(else_try, Vec::new());
+        self.push(eq, vec![holder.clone(), Arg::Int(0)]);
+        let taken = Expr::Name(texts_taken(field.of.as_deref(), &field.name));
+        let Some((Expr::Slot(mods, at), _)) = self.cell(&taken, false)? else { return Err("the texts of this list were not counted".to_owned()) };
+        let (_, mods, at) = self.slot(&mods, &at)?;
+        let (get, put, n) = (self.code("troop_get_slot")?, self.code("troop_set_slot")?, self.temp());
+        self.push(get, vec![n.clone(), mods.clone(), at.clone()]);
+        self.push(assign, vec![holder.clone(), troop(&text_holder(ASTRAY))]);
+        let (mut from, runs) = (0, text_runs(field.of.as_deref(), &field.name, field.len()));
+        if let Some((last, many)) = runs.last()
+            && !self.native.own.contains(&format!("trp_{last}_{}", many - 1))
+        {
+            return Err(format!("how many texts `{}` holds has to be a plain number, or a constant that is one: `const most = 20;`", camel(&field.name, false)));
+        }
+        let (ge, add, sub) = (self.native.codes.ge, self.code("val_add")?, self.code("val_sub")?);
+        for (first, many) in &runs {
+            self.push(try_begin, Vec::new());
+            self.push(ge, vec![n.clone(), Arg::Int(from)]);
+            self.push(ge | self.native.codes.neg, vec![n.clone(), Arg::Int(from + many)]);
+            self.push(assign, vec![holder.clone(), troop(&format!("{first}_0"))]);
+            self.push(add, vec![holder.clone(), n.clone()]);
+            if from > 0 {
+                self.push(sub, vec![holder.clone(), Arg::Int(from)]);
+            }
+            self.push(set, vec![object.clone(), slot.clone(), holder.clone()]);
+            self.push(add, vec![n.clone(), Arg::Int(1)]);
+            self.push(put, vec![mods.clone(), at.clone(), n.clone()]);
+            // the next run is not for this one
+            self.push(assign, vec![n.clone(), Arg::Int(-1)]);
+            self.push(try_end, Vec::new());
+            from += many;
+        }
+        self.push(try_end, Vec::new());
+        Ok(holder)
+    }
+
+    /// A value under a name of its own, as what follows asks for it more than once.
+    fn in_a_name(&mut self, value: Arg) -> Arg {
+        if matches!(value, Arg::Int(_)) {
+            return value;
+        }
+        let one = self.temp();
+        self.push(self.native.codes.assign, vec![one.clone(), value]);
+        one
     }
 
     /// `message(Praven.name)` is `message('{Praven.name}')`: the game takes a text of a thing only from inside another.
@@ -488,6 +625,8 @@ impl<'n> Block<'n, '_> {
                 Expr::Name(name) => Some(name.clone()),
                 Expr::Int(n) => Some(n.to_string()),
                 Expr::Dot(object, word) => Some(format!("{}.{word}", written(object)?)),
+                Expr::Slot(object, slot) => Some(format!("{}.slots[{}]", written(object)?, written(slot)?)),
+                Expr::Bin(sign, a, b) => Some(format!("({} {sign} {})", written(a)?, written(b)?)),
                 Expr::Call(callee, args) => {
                     let args: Option<Vec<_>> = args.iter().map(|(label, arg)| label.is_none().then(|| written(arg)).flatten()).collect();
                     Some(format!("{}({})", written(callee)?, args?.join(", ")))
@@ -501,8 +640,16 @@ impl<'n> Block<'n, '_> {
         written(&value).map_or(value, |inside| Expr::Text(format!("{{{inside}}}")))
     }
 
-    fn value(&self, expr: &Expr) -> Res<Expr> {
-        if let Some((cell, field)) = self.cell(expr)? {
+    pub(super) fn value(&self, expr: &Expr) -> Res<Expr> {
+        if let Expr::Call(callee, _) = expr
+            && matches!(&**callee, Expr::Name(name) if name == TEXT_AT)
+        {
+            return Ok(expr.clone());
+        }
+        if let Some(name) = self.member_here(expr) {
+            return Ok(name);
+        }
+        if let Some((cell, field)) = self.cell(expr, false)? {
             return Ok(match &field.is {
                 Is::Thing(kind) => {
                     let value = Expr::Bin("-", Box::new(cell), Box::new(Expr::Int(1)));
@@ -513,6 +660,9 @@ impl<'n> Block<'n, '_> {
             });
         }
         if let Some(value) = self.of_a_range(expr)? {
+            return Ok(value);
+        }
+        if let Some(value) = self.random_of(expr)? {
             return Ok(value);
         }
         let boxed = |expr: &Expr| self.value(expr).map(Box::new);
@@ -594,6 +744,9 @@ impl<'n> Block<'n, '_> {
 
     /// Something of the game's, which may stand on something of the modder's: `place.keeper.renown`.
     fn place_of(&self, expr: &Expr) -> Res<Expr> {
+        if let Some(name) = self.member_here(expr) {
+            return Ok(name);
+        }
         Ok(match expr {
             Expr::Dot(object, word) => Expr::Dot(Box::new(self.value(object)?), word.clone()),
             Expr::Slot(object, at) => {
@@ -644,6 +797,9 @@ impl<'n> Block<'n, '_> {
     }
 
     fn asked(&self, cond: &Cond) -> Res<Cond> {
+        if let Some(cond) = self.in_a_list(cond)? {
+            return Ok(cond);
+        }
         let all = |parts: &[Cond]| parts.iter().map(|part| self.asked(part)).collect::<Res<Vec<_>>>();
         Ok(match cond {
             Cond::And(parts) => Cond::And(all(parts)?),
@@ -670,7 +826,7 @@ impl<'n> Block<'n, '_> {
                     same => same,
                 };
                 for (sign, own, other) in [(*sign, left, right), (turned, right, left)] {
-                    if let Some((cell, field)) = self.cell(own)? {
+                    if let Some((cell, field)) = self.cell(own, false)? {
                         let other = self.into_place(own, other, self.value(other)?)?;
                         // `lord >= 0`: is there anybody?
                         let anybody = matches!(sign, ">=" | "<" | ">" | "<=") && matches!(self.fold(&other), Some(-1 | 0));
@@ -688,7 +844,7 @@ impl<'n> Block<'n, '_> {
                 }
                 Cond::Compare(sign, left, right)
             }
-            Cond::In(value, Expr::List(items)) if self.cell(value)?.is_some() => {
+            Cond::In(value, Expr::List(items)) if self.cell(value, false)?.is_some() => {
                 let parts = items.iter().map(|item| self.asked(&Cond::Compare("==", value.clone(), item.clone()))).collect::<Res<Vec<_>>>()?;
                 if parts.is_empty() {
                     return Err("nothing can be in an empty list".to_owned());
@@ -697,7 +853,7 @@ impl<'n> Block<'n, '_> {
             }
             Cond::In(value, range) => Cond::In(self.value(value)?, self.value(range)?),
             Cond::Test(expr) if let Some(key) = Self::key_asked(expr) => Cond::Test(key),
-            Cond::Test(expr) => match self.cell(expr)? {
+            Cond::Test(expr) => match self.cell(expr, false)? {
                 Some((cell, Field { is: Is::Flag, .. })) => Cond::Compare("==", cell, Expr::Int(1)),
                 Some((cell, _)) => Cond::Compare("!=", cell, Expr::Int(0)),
                 None => match self.value(expr)? {

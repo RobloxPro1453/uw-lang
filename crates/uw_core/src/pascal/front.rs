@@ -187,6 +187,8 @@ steps! {
     names: Names,
     /// kinds of the mod's own: `type Sky = (Clear, Storm);`
     types: Types,
+    /// its constants that are whole numbers
+    counts: super::counts::Counts,
     /// what the things of the game get, and the mod's own variables, as each file tells them ([`Front::told`])
     fields: Vec<Told>,
     /// its own kinds of card, its lists, and the cards there are
@@ -324,6 +326,11 @@ impl Front {
     /// The fields and the mod's own variables, each once.
     pub fn told(&self) -> Vec<Told> {
         super::fields::once(&self.fields)
+    }
+
+    /// The records of the modder's own, with what each holds.
+    pub fn records(&self) -> Vec<super::types::Record> {
+        self.types.records()
     }
 
     /// The functions that answer what was asked, each with the file its kind stands in. `things`: the mod's as well.

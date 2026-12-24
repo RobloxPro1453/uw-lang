@@ -329,6 +329,7 @@ impl Opened {
         for (name, value) in unread.iter().filter_map(|text| text.split_once(" = ")) {
             let _ = native.add_constant(name, value);
         }
+        native.records = front.records();
         let told = front.told();
         for (n, field) in crate::fields::found(native, &told, &front.names).0.into_iter().enumerate() {
             let same = before.iter().find(|known| uw_core::native::read::Field { slot: known.slot, ..field.clone() } == **known);

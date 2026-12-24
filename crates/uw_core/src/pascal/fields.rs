@@ -30,17 +30,120 @@ pub struct Told {
     pub is: String,
     /// where a list begins and ends: numbers, or names of constants
     pub bounds: Option<(String, String)>,
+    /// `array[1..8, 1..8]`: the same of its other sides
+    pub across: Vec<(String, String)>,
+    /// `list[50] of …`: how many there are changes as the game goes on
+    pub grows: bool,
+}
+
+/// So many places a `list of Town` has when nobody says how many.
+const MANY: usize = 200;
+
+/// The values a procedure keeps in lists of its own stand here while it runs, one procedure behind the other.
+pub const HERE: &str = "uw_here";
+/// How much of [`HERE`] is taken.
+pub const TOP: &str = "uw_top";
+/// How many such values there may be at once.
+pub const HERE_MOST: i64 = 2000;
+
+/// The text that stands where none was written yet.
+pub const EMPTY: &str = "uw_empty";
+/// One that is written where there is no place for it.
+pub const ASTRAY: &str = "uw_astray";
+
+/// What a kind of the mod's own holds, if it is a record.
+type Holds<'h> = &'h dyn Fn(&str) -> Option<Vec<(String, String)>>;
+
+/// `array[1..8, 1..3] of Troop`, `list[50] of Town`, `list of Town`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row {
+    /// each side, from where to where
+    pub sides: Vec<(String, String)>,
+    pub grows: bool,
+    pub of: String,
+}
+
+impl Row {
+    /// Reads one at `n`, where `array` or `list` stands; the piece behind it.
+    fn read(pieces: &[Piece], mut n: usize) -> Result<(Row, usize), Error> {
+        let line = pieces[n].line;
+        let grows = word(&pieces[n]).is_some_and(|word| word.eq_ignore_ascii_case("list"));
+        let wrong = || Error {
+            line,
+            message: if grows { "a list says how many it holds at most: `list[50] of Town`" } else { "a list says where it begins and ends: `array[1..5] of integer`, and one that grows how many it holds at most: `list[50] of integer`" }.into(),
+        };
+        let bound = |n: usize| match pieces.get(n).map(|piece| &piece.token) {
+            Some(Token::Number(number)) => Some(number.clone()),
+            Some(Token::Word(name)) => Some(snake(name)),
+            _ => None,
+        };
+        let mut sides = Vec::new();
+        n += 1;
+        if grows && !is(pieces.get(n), "[") {
+            sides.push(("1".to_owned(), MANY.to_string()));
+        } else if grows {
+            sides.push(("1".to_owned(), bound(n + 1).filter(|_| is(pieces.get(n + 2), "]")).ok_or_else(wrong)?));
+            n += 3;
+        } else {
+            loop {
+                let ends = bound(n + 1).zip(bound(n + 3)).filter(|_| is(pieces.get(n + 2), "..") && (is(pieces.get(n), "[") || is(pieces.get(n), ",")));
+                sides.push(ends.ok_or_else(wrong)?);
+                n += 4;
+                if !is(pieces.get(n), ",") {
+                    break;
+                }
+            }
+            if !is(pieces.get(n), "]") {
+                return Err(wrong());
+            }
+            n += 1;
+        }
+        if !pieces.get(n).and_then(word).is_some_and(|of| of.eq_ignore_ascii_case("of")) {
+            return Err(wrong());
+        }
+        let of = pieces.get(n + 1).and_then(word).ok_or_else(wrong)?;
+        if of.eq_ignore_ascii_case("array") || of.eq_ignore_ascii_case("list") {
+            return Err(Error { line, message: "a list of lists is told with both sides at once: `array[1..8, 1..5] of integer`".into() });
+        }
+        Ok((Row { sides, grows, of: snake(of) }, n + 2))
+    }
+
+    /// One a procedure tells among its variables: `array[1..5] of integer`, as the plain text has it.
+    pub fn told(said: &str) -> Option<Result<Row, Error>> {
+        let pieces = pieces(said, 0, 1);
+        let first = pieces.first().and_then(word)?;
+        if !(first.eq_ignore_ascii_case("array") || first.eq_ignore_ascii_case("list") && pieces.len() > 1) {
+            return None;
+        }
+        Some(Row::read(&pieces, 0).and_then(|(row, end)| if end == pieces.len() { Ok(row) } else { Err(Error { line: 1, message: "`;` is missing at the end".into() }) }))
+    }
 }
 
 impl Told {
     /// A text of the whole mod: it stands in the name of a troop, which one file has for all.
     fn is_kept_text(&self) -> bool {
-        self.of.is_none() && self.bounds.is_none() && matches!(self.is.as_str(), "text" | "string")
+        self.of.is_none() && self.bounds.is_none() && self.is_text()
+    }
+
+    fn is_text(&self) -> bool {
+        matches!(self.is.as_str(), "text" | "string")
+    }
+
+    /// The troops whose names a list of texts is, or a text that things have: the first of each run of them, and how
+    /// many it has.
+    fn holders(&self, counts: &super::counts::Counts) -> Vec<(String, i64)> {
+        if !self.is_text() || self.is_kept_text() {
+            return Vec::new();
+        }
+        let sides = self.bounds.iter().chain(&self.across);
+        // how long it is when nobody knows is said where the list itself is looked at
+        let places = sides.map(|(low, high)| Some(counts.number(high)? - counts.number(low)? + 1)).product::<Option<i64>>().unwrap_or(0);
+        crate::native::read::text_runs(self.of.as_deref(), &self.name, places + i64::from(self.grows))
     }
 }
 
 /// Pascal's `const` with several under it is a `const` for each, every one on its own line.
-fn const_block(text: &str) -> Option<String> {
+pub(super) fn const_block(text: &str) -> Option<String> {
     let alone = |line: &str| line.split("//").next().unwrap_or("").trim_end().eq_ignore_ascii_case("const");
     if !text.lines().any(alone) {
         return None;
@@ -108,7 +211,7 @@ fn const_given(text: &str) -> Option<Error> {
 
 /// The step of `front.rs`: the fields and variables a file tells. They stand in the order of the files' paths.
 pub(super) fn learn(front: &mut Front, reading: &Reading, laid: &Laid) -> Result<(), Error> {
-    let (_, told) = taken_out(reading.file, &laid.text)?;
+    let (_, told) = taken_out(reading.file, &laid.text, &|kind| front.types.record(kind))?;
     front.fields.retain(|one| one.file != reading.file);
     let at = front.fields.partition_point(|one| one.file.as_path() < reading.file);
     front.fields.splice(at..at, told);
@@ -117,7 +220,7 @@ pub(super) fn learn(front: &mut Front, reading: &Reading, laid: &Laid) -> Result
 
 impl Knows for Vec<Told> {
     fn told_by(&self, file: &Path) -> Vec<Said> {
-        let told = |one: &Told| Said { name: one.name.clone(), all: format!("{:?} {} {:?}", one.of, one.is, one.bounds), elsewhere: one.is_kept_text() };
+        let told = |one: &Told| Said { name: one.name.clone(), all: format!("{:?} {} {:?} {:?} {}", one.of, one.is, one.bounds, one.across, one.grows), elsewhere: one.is_text() };
         self.iter().filter(|one| one.file == file).map(told).collect()
     }
 }
@@ -125,7 +228,7 @@ impl Knows for Vec<Told> {
 /// The text without them. A text the mod keeps is the name of a troop of its own, which stands behind the last line of
 /// the first file that tells it.
 pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wrong> {
-    let (mut text, told) = taken_out(file, &laid.text)?;
+    let (mut text, told) = taken_out(file, &laid.text, &|kind| front.types.record(kind))?;
     for one in told.iter().filter(|one| one.is_kept_text()) {
         let first = front.fields.iter().find(|known| known.of.is_none() && known.name == one.name);
         if first.is_none_or(|first| first.file == file) {
@@ -133,12 +236,21 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
             text.push_str(&format!("\n\ntroop {holder};\nbegin\n  name := ' ';\n  pluralName := ' ';\n  flags := [hero, inactive];\n  faction := Commoners;\nend;\n"));
         }
     }
+    // a town and a village are both parties: what both have is told once
+    let whose = |one: &Told| crate::native::read::texts_taken(one.of.as_deref(), &one.name);
+    let first = |one: &&Told| front.fields.iter().find(|known| known.is_text() && !known.is_kept_text() && whose(known) == whose(one)).is_none_or(|first| first.file == file && first.line == one.line);
+    for (first, many) in told.iter().filter(first).flat_map(|one| one.holders(&front.counts)) {
+        text.push_str("\n\n");
+        for n in 0..many {
+            text.push_str(&format!("troop {first}_{n}; begin name := ' '; pluralName := ' '; flags := [hero, inactive]; faction := Commoners; end;\n"));
+        }
+    }
     laid.text = text;
     Ok(())
 }
 
 /// Takes every `record …; … end;` and the mod's own `var` out of a file; what follows stays on its line.
-fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
+fn taken_out(file: &Path, text: &str, holds: Holds) -> Result<(String, Vec<Told>), Error> {
     if let Some(error) = const_given(text) {
         return Err(error);
     }
@@ -149,7 +261,7 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
     // a sorted list on a screen keeps the values it is sorted by
     let mut told: Vec<Told> = super::screens::orders(file, text)
         .into_iter()
-        .map(|(name, line)| Told { file: file.to_path_buf(), line, of: None, name: snake(&name), is: "integer".into(), bounds: Some(("0".into(), (super::screens::SORTED - 1).to_string())) })
+        .map(|(name, line)| Told { file: file.to_path_buf(), line, of: None, name: snake(&name), is: "integer".into(), bounds: Some(("0".into(), (super::screens::SORTED - 1).to_string())), across: Vec::new(), grows: false })
         .collect();
     // where a variable begins with a value, and which
     let mut starts: Vec<(std::ops::Range<usize>, String)> = Vec::new();
@@ -178,7 +290,7 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     if n >= pieces.len() {
                         return Err(Error { line, message: "this `record` has no `end;`".into() });
                     }
-                    n = one(&pieces, n, file, Some(&of), &mut told, None)?;
+                    n = one(&pieces, n, file, Some(&of), &mut told, None, holds)?;
                 }
                 n += 1;
                 n += usize::from(is(pieces.get(n), ";"));
@@ -199,7 +311,7 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     return Err(Error { line: pieces[from].line, message: "a variable of the mod is told like this: `var prices: array[1..20] of integer;`".into() });
                 }
                 while tells(&pieces, n) {
-                    n = one(&pieces, n, file, None, &mut told, Some((text, &mut starts)))?;
+                    n = one(&pieces, n, file, None, &mut told, Some((text, &mut starts)), holds)?;
                     // one that stands further in is one of them, too
                     let further = pieces.get(n).is_some_and(|piece| text[..piece.at.start].ends_with([' ', '\t']));
                     if let Some(name) = pieces.get(n).and_then(word).filter(|_| further && is(pieces.get(n + 1), ";")) {
@@ -216,7 +328,7 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     let var = n;
                     n += 1;
                     while tells(&pieces, n) {
-                        n = one(&pieces, n, file, None, &mut said, None).map_err(|error| match error.message.contains("GameStart") {
+                        n = one(&pieces, n, file, None, &mut said, None, holds).map_err(|error| match error.message.contains("GameStart") {
                             true => Error { message: "a variable of a talk gets its value where the talk goes on: `var price: integer := 20;` between its `begin` and `end`".into(), ..error },
                             false => error,
                         })?;
@@ -238,7 +350,7 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
                     let Some(kind) = pieces.get(upto - 1).and_then(word).filter(|_| upto == var + 2 * names.len() + 2) else {
                         return Err(Error { line: pieces[var].line, message: "a variable of a talk is told like this: `var lord: Troop := KingHarlaus;`".into() });
                     };
-                    said.extend(names.iter().map(|name| Told { file: file.to_path_buf(), line: pieces[var].line, of: None, name: snake(name), is: snake(kind), bounds: None }));
+                    said.extend(names.iter().map(|name| Told { file: file.to_path_buf(), line: pieces[var].line, of: None, name: snake(name), is: snake(kind), bounds: None, across: Vec::new(), grows: false }));
                     let value = value.map(|value| (pieces[value].at.end..pieces[end].at.start, &text[pieces[value].at.end..pieces[end].at.start]));
                     // the value itself stays where it is, so what it names is renamed like the rest
                     match (value, names.as_slice()) {
@@ -278,6 +390,19 @@ fn taken_out(file: &Path, text: &str) -> Result<(String, Vec<Told>), Error> {
             }
         }
     }
+    // a procedure with a list of its own keeps it there while it runs
+    let told_from = |piece: &Piece| edits.iter().chain(&starts).any(|(gone, _)| gone.contains(&piece.at.start));
+    let own_list = |n: usize| is(pieces.get(n), ":") && pieces.get(n + 1).and_then(word).is_some_and(|word| ["array", "list"].iter().any(|kind| word.eq_ignore_ascii_case(kind))) && !out[pieces[n].at.clone()].trim().is_empty() && !told_from(&pieces[n]);
+    if let Some(n) = (0..pieces.len()).find(|n| own_list(*n)) {
+        let at = |name: &str, bounds| Told { file: file.to_path_buf(), line: pieces[n].line, of: None, name: name.into(), is: "integer".into(), bounds, across: Vec::new(), grows: false };
+        told.extend([at(HERE, Some(("0".into(), (HERE_MOST - 1).to_string()))), at(TOP, None)]);
+    }
+    // texts of a list, or of things: how many of their troops are taken
+    let taken: Vec<Told> = told.iter().filter(|one| one.is_text() && !one.is_kept_text()).map(|one| Told { of: None, name: crate::native::read::texts_taken(one.of.as_deref(), &one.name), is: "integer".into(), bounds: None, across: Vec::new(), grows: false, ..one.clone() }).collect();
+    if let Some(first) = taken.first() {
+        told.extend([EMPTY, ASTRAY].map(|name| Told { name: name.into(), is: "text".into(), ..first.clone() }));
+        told.extend(taken);
+    }
     // the game begins with them, said on the same line
     edits.extend(starts);
     edits.sort_by_key(|(at, _)| at.start);
@@ -297,7 +422,7 @@ fn in_talk(one: &Told) -> String {
 /// All that is told, each once: the talks may tell the same.
 pub(super) fn once(told: &[Told]) -> Vec<Told> {
     let mut seen = std::collections::HashSet::new();
-    told.iter().filter(|one| one.of.is_some() || seen.insert(&one.name) || !one.name.ends_with("_in_talk")).cloned().collect()
+    told.iter().filter(|one| one.of.is_some() || seen.insert(&one.name) || !one.name.ends_with("_in_talk") && ![HERE, TOP, EMPTY, ASTRAY].contains(&one.name.as_str()) && !one.name.starts_with("uw_taken_")).cloned().collect()
 }
 
 /// `text` with the variables of a talk under the names the mod keeps them by; not `.lord`, a word of something else.
@@ -332,7 +457,7 @@ fn tells(pieces: &[Piece], n: usize) -> bool {
 }
 
 /// Reads one line of names and what they are; the piece behind it.
-fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut Vec<Told>, starts: Option<(&str, &mut Vec<(std::ops::Range<usize>, String)>)>) -> Result<usize, Error> {
+fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut Vec<Told>, starts: Option<(&str, &mut Vec<(std::ops::Range<usize>, String)>)>, holds: Holds) -> Result<usize, Error> {
     let first = n;
     let line = pieces[n].line;
     let wrong = || Error { line, message: "a field is told like this: `warehouse: integer;`, `keeper: Troop;` or `stock: array[1..5] of integer;`".into() };
@@ -352,25 +477,17 @@ fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut
         return Err(wrong());
     }
     let mut kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
-    let mut bounds = None;
-    if kind.eq_ignore_ascii_case("array") {
-        let bound = |n: usize| match pieces.get(n).map(|piece| &piece.token) {
-            Some(Token::Number(number)) => Some(number.clone()),
-            Some(Token::Word(name)) => Some(snake(name)),
-            _ => None,
-        };
-        let list = is(pieces.get(n + 1), "[") && is(pieces.get(n + 3), "..") && is(pieces.get(n + 5), "]") && pieces.get(n + 6).and_then(word).is_some_and(|of| of.eq_ignore_ascii_case("of"));
-        let ends = bound(n + 2).zip(bound(n + 4)).filter(|_| list);
-        bounds = Some(ends.ok_or_else(|| Error { line, message: "a list says where it begins and ends: `array[1..5] of integer`".into() })?);
-        n += 7;
+    let mut row = None;
+    if kind.eq_ignore_ascii_case("array") || kind.eq_ignore_ascii_case("list") {
+        let (read, end) = Row::read(pieces, n)?;
+        row = Some(read);
+        n = end - 1;
         kind = pieces.get(n).and_then(word).ok_or_else(wrong)?;
     }
-    if kind.eq_ignore_ascii_case("list") {
-        return Err(Error { line, message: "a list the mod keeps says how many there are: `stock: array[1..5] of integer;`".into() });
-    }
+    let record = holds(kind);
     n += 1;
     if is(pieces.get(n), ":=") || is(pieces.get(n), "=") {
-        let Some((text, starts)) = starts.filter(|_| bounds.is_none()) else {
+        let Some((text, starts)) = starts.filter(|_| row.is_none() && record.is_none()) else {
             return Err(Error { line, message: "what a list or a field of a thing begins with is given when the game begins: `extend procedure GameStart; begin for place in towns do place.open := true; end;`".into() });
         };
         let end = (n..pieces.len()).find(|n| is(pieces.get(*n), ";")).ok_or_else(|| Error { line, message: "`;` is missing at the end".into() })?;
@@ -388,7 +505,20 @@ fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut
         _ => return Err(Error { line, message: "`;` is missing at the end".into() }),
     }
     let is = snake(kind);
-    told.extend(names.into_iter().map(|(name, line)| Told { file: file.to_path_buf(), line, of: of.map(str::to_owned), name, is: is.clone(), bounds: bounds.clone() }));
+    let (sides, grows) = row.map_or((Vec::new(), false), |row| (row.sides, row.grows));
+    let mut sides = sides.into_iter();
+    let (bounds, across): (_, Vec<_>) = (sides.next(), sides.collect());
+    for (name, line) in names {
+        let one = |name: String, is: String| Told { file: file.to_path_buf(), line, of: of.map(str::to_owned), name, is, bounds: bounds.clone(), across: across.clone(), grows };
+        match &record {
+            // each of its values stands for itself: `lastDeal.price`
+            Some(all) => told.extend(all.iter().map(|(under, kind)| one(format!("{name}.{under}"), kind.clone()))),
+            None => told.push(one(name.clone(), is.clone())),
+        }
+        if grows {
+            told.push(Told { bounds: None, across: Vec::new(), grows: false, ..one(format!("{name}.count"), "integer".into()) });
+        }
+    }
     Ok(n)
 }
 
@@ -423,7 +553,7 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> Result<(String, Vec<String>), String> {
-        let (rest, told) = taken_out(Path::new("own.uw"), text).map_err(|e| e.to_string())?;
+        let (rest, told) = taken_out(Path::new("own.uw"), text, &|_| None).map_err(|e| e.to_string())?;
         assert_eq!(rest.lines().count(), text.lines().count());
         let said = told.iter().map(|one| {
             let list = one.bounds.as_ref().map_or(String::new(), |(low, high)| format!("[{low}..{high}]"));

@@ -251,7 +251,6 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
         ("\nrecord Town; lord: Troop; end;\n", "wrong.uw: line 2: a party of the game already has `.lord`"),
         ("record Castle; warehouse: Troop; end;\n", "a party already has `warehouse` as something else"),
         ("var real: integer;\n", "`real` is a word of the language"),
-        ("record Town; note: text; end;\n", "cannot hold texts"),
         ("on castleTaken do\n  message('x');\n", "`extend procedure GiveCenterToFaction;`"),
         ("talk TavernKeeper;\nbegin\n  say 'Yes?';\nend;\n", "nothing leads to the talk `TavernKeeper`, so nobody ever holds it; to add to one of the game's: `talk tavernkeeperTalk;`"),
         ("const two = [Ymira, Rolf];\nprocedure Q;\nbegin\n  message('{two[2].name}');\nend;\n", "`two` goes from `two[0]` to `two[1]`"),

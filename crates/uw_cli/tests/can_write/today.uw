@@ -73,23 +73,39 @@ begin
 end;
 
 //# a board of eight by eight
-//# state: missing 9
+//# state: ok
+//# played: run SetSquare; expect text "Square 5"
 var squares: array[1..8, 1..8] of integer;
 
+procedure SetSquare;
+begin
+  squares[8, 8] := 5;
+  message('Square {squares[8, 8]}');
+end;
+
 //# a list in a procedure
-//# state: missing 9
+//# state: ok
+//# played: run Few; expect text "Some: 1"
 procedure Few;
 var some: array[1..8] of integer;
 begin
   some[1] := 1;
+  message('Some: {some[1]}');
 end;
 
 //# a list of texts
-//# state: missing 9
+//# state: ok
+//# played: run SayIt; expect text "They say: rain"
 var sayings: array[1..8] of text;
 
+procedure SayIt;
+begin
+  sayings[8] := 'rain';
+  message('They say: {sayings[8]}');
+end;
+
 //# a text for every town
-//# state: missing 9
+//# state: ok
 //# played: run CallSuno; expect text "Rosetown"
 record Town; pet: text; end;
 
@@ -100,12 +116,28 @@ begin
 end;
 
 //# a list that grows
-//# state: missing 9
+//# state: ok
+//# played: run Meet; expect text "Met: 1"
 var met: list[50] of Troop;
 
+procedure Meet;
+begin
+  met.add(Ymira);
+  message('Met: {met.count}');
+end;
+
 //# a record of one's own
-//# state: missing 9
+//# state: ok
+//# played: run SellOne; expect text "Sold for 9"
 type Trade = record price: integer; place: Town; end;
+
+var sold: Trade;
+
+procedure SellOne;
+begin
+  sold := Trade(9, Suno);
+  message('Sold for {sold.price}');
+end;
 
 //# a sound of one's own
 //# state: ok

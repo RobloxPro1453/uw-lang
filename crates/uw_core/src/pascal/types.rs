@@ -17,6 +17,53 @@ enum Is {
     Same(String),
     /// `function(who: Troop): integer`: what it takes and answers with
     Runs(Vec<String>, Option<String>),
+    /// `record price: integer; place: Town; end`: each name with what it is
+    Record(Vec<(String, String)>),
+}
+
+/// A kind of several values: its name, and each of them with what it is. One that stands in another is `inner.name`.
+pub type Record = (String, Vec<(String, String)>);
+
+/// `record price, rent: integer; place: Town; end` from `n` on; the piece behind its `end`.
+fn record(pieces: &[super::cards::Piece], mut n: usize, name: &str) -> Result<(Is, usize), Error> {
+    let line = pieces[n].line;
+    let wrong = |line: usize| Error { line, message: format!("a record of your own is told like this: `type {} = record price: integer; place: Town; end;`", camel(&snake(name), true)) };
+    let at = |n: usize| pieces.get(n).and_then(word);
+    let mut all: Vec<(String, String)> = Vec::new();
+    n += 1;
+    while !at(n).is_some_and(|word| word.eq_ignore_ascii_case("end")) {
+        let first = all.len();
+        let line = pieces.get(n).map_or(line, |piece| piece.line);
+        loop {
+            let said = snake(at(n).ok_or_else(|| wrong(line))?);
+            if all.iter().any(|(other, _)| *other == said) {
+                return Err(Error { line, message: format!("`{}` stands in this record twice", camel(&said, false)) });
+            }
+            if said == "count" {
+                return Err(Error { line, message: "`count` says how many a list has; give this one another name".into() });
+            }
+            all.push((said, String::new()));
+            n += 2;
+            if !is(pieces.get(n - 1), ",") {
+                break;
+            }
+        }
+        let kind = at(n).filter(|_| is(pieces.get(n - 1), ":")).ok_or_else(|| wrong(line))?;
+        if kind.eq_ignore_ascii_case("array") || kind.eq_ignore_ascii_case("list") {
+            return Err(Error { line, message: "a record holds single values; keep the list beside it, or make a list of such records: `var deals: list[20] of Deal;`".into() });
+        }
+        all[first..].iter_mut().for_each(|(_, is)| *is = kind.to_owned());
+        n += 1;
+        if is(pieces.get(n), ";") {
+            n += 1;
+        } else if !at(n).is_some_and(|word| word.eq_ignore_ascii_case("end")) {
+            return Err(Error { line, message: "`;` is missing at the end".into() });
+        }
+    }
+    if all.is_empty() {
+        return Err(wrong(line));
+    }
+    Ok((Is::Record(all), n + 1))
 }
 
 /// `(who, other: Troop; much: integer): integer`, as the kinds alone.
@@ -75,6 +122,16 @@ fn told(text: &str) -> Result<Vec<Told>, Error> {
         while let Some(name) = pieces.get(n).and_then(word).filter(|_| n == 1 || is(pieces.get(n + 1), "=")) {
             let line = pieces[n].line;
             let wrong = || Error { line, message: format!("a kind of your own is told like this: `type {} = (Clear, Rain, Storm);`", camel(&snake(name), true)) };
+            if is(pieces.get(n + 1), "=") && pieces.get(n + 2).and_then(word).is_some_and(|word| word.eq_ignore_ascii_case("record")) {
+                let (meant, end) = record(&pieces, n + 2, name)?;
+                if !is(pieces.get(end), ";") {
+                    return Err(Error { line: pieces[end - 1].line, message: "`;` is missing at the end".into() });
+                }
+                out.push((snake(name), meant, from..pieces[end].at.end, line));
+                n = end + 1;
+                from = pieces[end].at.end;
+                continue;
+            }
             let mut open = 0;
             let closes = |piece: &super::cards::Piece| {
                 open += i32::from(is(Some(piece), "(")) - i32::from(is(Some(piece), ")"));
@@ -182,7 +239,7 @@ impl Types {
     pub fn names<'t>(&'t self, file: &'t Path) -> impl Iterator<Item = (&'t str, usize)> + 't {
         self.of(file).flat_map(|(_, (_, meant, _))| match meant {
             Is::One(names) => names.iter().map(String::as_str).zip(0..).collect(),
-            Is::Same(_) | Is::Runs(..) => Vec::new(),
+            Is::Same(_) | Is::Runs(..) | Is::Record(_) => Vec::new(),
         })
     }
 
@@ -208,7 +265,7 @@ impl Types {
                     let own = names.iter().enumerate().filter(|(_, name)| !theirs.iter().any(|known| known.eq_ignore_ascii_case(name)));
                     own.map(|(n, name)| format!("const {name} = {n};")).chain(theirs.is_empty().then_some(list)).collect()
                 }
-                Is::Same(_) | Is::Runs(..) => Vec::new(),
+                Is::Same(_) | Is::Runs(..) | Is::Record(_) => Vec::new(),
             };
             // a constant begins its line: those of a second kind stand behind the `;` of the first
             let lines = text[place.clone()].matches('\n').count();
@@ -233,8 +290,33 @@ impl Types {
                 camel(&crate::native::read::called(&takes, answers.as_deref()), true)
             }
             Some(Is::One(_) | Is::Runs(..)) => "integer".to_owned(),
-            None => kind.to_owned(),
+            Some(Is::Record(_)) | None => kind.to_owned(),
         }
+    }
+
+    /// What a record of the mod's own holds, those in it opened too; `None` when it is none.
+    pub fn record(&self, kind: &str) -> Option<Vec<(String, String)>> {
+        self.opened(kind, 0)
+    }
+
+    fn opened(&self, kind: &str, depth: usize) -> Option<Vec<(String, String)>> {
+        match self.known.get(&snake(kind)).map(|all| &all[0].1).filter(|_| depth < 8)? {
+            Is::Same(other) => self.opened(other, depth + 1),
+            Is::Record(all) => Some(
+                all.iter()
+                    .flat_map(|(name, kind)| match self.opened(kind, depth + 1) {
+                        Some(inner) => inner.into_iter().map(|(under, kind)| (format!("{name}.{under}"), kind)).collect(),
+                        None => vec![(name.clone(), snake(&self.meant(kind, false, 0)))],
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        }
+    }
+
+    /// All records of the mod's own.
+    pub fn records(&self) -> Vec<Record> {
+        self.known.keys().filter_map(|name| Some((name.clone(), self.record(name)?))).collect()
     }
 
     fn without(&self, text: &str) -> String {
@@ -252,6 +334,7 @@ impl Types {
                 Token::Word(name) if name.starts_with(|c: char| c.is_ascii_uppercase()) && !is(n.checked_sub(1).map(|n| &pieces[n]), ".") => self.known.get(&snake(name)).map(|all| &all[0]).map(|(_, meant, _)| {
                     let before = |back: usize| n.checked_sub(back).and_then(|n| pieces.get(n));
                     match meant {
+                        Is::Record(_) => (n, name.clone()),
                         Is::Same(_) | Is::Runs(..) => (n, self.meant(name, false, 0)),
                         Is::One(names) => {
                             let next = |sign: &str| is(pieces.get(n + 1), sign);

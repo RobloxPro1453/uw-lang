@@ -44,6 +44,7 @@ pub fn found<'t>(native: &Native, all: &'t [Told], names: &Names) -> (Vec<Field>
 
 /// Gives `native` what the project's files tell. Answers with the lock as it is to be; only a build writes it.
 pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::path::PathBuf]) -> Result<Vec<Kept>, Vec<String>> {
+    native.records = sources.front.records();
     let all = sources.front.told();
     if all.is_empty() {
         return Ok(Vec::new());
@@ -58,7 +59,7 @@ pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::pa
         .iter()
         .map(|field| {
             let of = if field.of.is_none() { MOD } else { field.space() };
-            (of.to_owned(), format!("{}: {}{}", as_said(&field.name), if field.bounds.is_some() { "list of " } else { "" }, field.is_word()), field.bounds)
+            (of.to_owned(), format!("{}: {}", as_said(&field.name), field.kept_as()), field.places())
         })
         .collect();
     // looking through the whole game is only needed for a new one

@@ -254,7 +254,7 @@ begin
 end;
 
 //# a board of squares
-//# state: missing 9
+//# state: ok
 //# played: run SetBoard; expect text "There is a 7"
 var
   board: array[1..8, 1..8] of integer;
@@ -266,13 +266,14 @@ begin
 end;
 
 //# a list only a procedure knows
-//# state: missing 9
+//# state: ok
 //# played: run Sums; expect text "All of them: 55"
 procedure Sums;
 var
   few: array[1..10] of integer;
   all: integer;
 begin
+  all := 0;
   for n := 1 to 10 do
     few[n] := n;
   for n := 1 to 10 do
@@ -281,7 +282,7 @@ begin
 end;
 
 //# a list of texts
-//# state: missing 9
+//# state: ok
 //# played: run WriteLines; expect text "Second: rain"
 var
   diaryLines: array[1..5] of text;
@@ -293,7 +294,7 @@ begin
 end;
 
 //# a text of every town's own
-//# state: missing 9
+//# state: ok
 //# played: run NickTown; expect text "Suno is the Rose"
 record Town;
   nickname: text;
@@ -306,7 +307,7 @@ begin
 end;
 
 //# a list that grows
-//# state: missing 9
+//# state: ok
 //# played: run Visit; expect text "2 towns seen"
 var
   seenTowns: list[50] of Town;
@@ -319,17 +320,19 @@ begin
 end;
 
 //# a list that grows, and nobody says how far
-//# state: missing 9
+//# state: ok
+//# played: run VisitMore; expect text "Seen: 1"
 var
   visited: list of Town;
 
 procedure VisitMore;
 begin
   visited.add(Suno);
+  message('Seen: {visited.count}');
 end;
 
 //# looking for somebody in a list, and taking them out
-//# state: missing 9
+//# state: ok
 //# played: run Banish; expect text "Gone"
 var
   guests: list[10] of Troop;
@@ -344,7 +347,8 @@ begin
 end;
 
 //# the list in order
-//# state: missing 9
+//# state: ok
+//# played: run RankRunners; expect text "Ymira"; expect text "Alayen"
 var
   runners: list[10] of Troop;
 
@@ -358,7 +362,7 @@ begin
 end;
 
 //# a record of one's own
-//# state: missing 9
+//# state: ok
 //# played: run MakeDeal; expect text "120 for Suno"
 type Deal = record
   price: integer;
@@ -376,7 +380,8 @@ begin
 end;
 
 //# a list of records
-//# state: missing 9
+//# state: ok
+//# played: run LendTwice; expect text "2 debts, 30 from Ymira"
 type Debt = record
   who: Troop;
   much: integer;
@@ -392,6 +397,13 @@ begin
   one.who := who;
   one.much := much;
   debts.add(one);
+end;
+
+procedure LendTwice;
+begin
+  Lend(Ymira, 30);
+  Lend(Alayen, 50);
+  message('{debts.count} debts, {debts[1].much} from {debts[1].who.name}');
 end;
 
 //# a number of every person's own
