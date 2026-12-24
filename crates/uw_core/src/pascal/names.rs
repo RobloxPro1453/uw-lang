@@ -185,9 +185,15 @@ fn heads(text: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// The names in the brackets behind the name of a procedure, which is a part of `text`.
 fn given(text: &str, name: &str) -> Vec<String> {
+    // a line that breaks off names nothing
+    if name.is_empty() {
+        return Vec::new();
+    }
     let behind = text[name.as_ptr() as usize - text.as_ptr() as usize + name.len()..].trim_start();
     let Some(inside) = behind.strip_prefix('(').and_then(|behind| behind.split(')').next()) else { return Vec::new() };
-    inside.split([',', ';']).map(|one| snake(one.split(':').next().unwrap_or_default().trim())).filter(|name| !name.is_empty()).collect()
+    // `var left: integer` gives back
+    let named = |one: &str| one.split(':').next().unwrap_or_default().split_whitespace().last().map(snake).unwrap_or_default();
+    inside.split([',', ';']).map(named).filter(|name| !name.is_empty()).collect()
 }
 
 fn has_name(kind: &str) -> bool {
@@ -941,7 +947,7 @@ impl<'w> Walk<'w> {
     fn item_end(&self, from: usize, head: usize, kind: &str, to: usize) -> usize {
         let mut n = self.head_end(from, to);
         if matches!(kind, "on" | "every") {
-            return if self.low(n) == "do" { self.statement_end(self.behind_vars(n + 1, to), to) } else { n + 1 };
+            return if self.low(n) == "do" { self.statement_end(self.behind_vars(n + 1, to), to) } else { (n + 1).min(to) };
         }
         if self.sign(n, ";") {
             // `string Hello := 'Hello.';`

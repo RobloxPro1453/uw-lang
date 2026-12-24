@@ -12,7 +12,7 @@ use broken::{broken, pieces};
 
 fn read(text: &str) -> Vec<Option<String>> {
     let file = Path::new("mine/a.uw");
-    let (_, laid) = Front::read_all(&[(file, text)], &Things::default(), &|word| matches!(word, "begin" | "end" | "if"));
+    let (_, laid) = Front::read_all(&[(file, text)], &Things::default(), &|word: &str| matches!(word, "begin" | "end" | "if"));
     laid.into_iter().map(|one| one.err().map(|wrong| wrong.said(file))).collect()
 }
 

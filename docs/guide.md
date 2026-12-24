@@ -569,7 +569,7 @@ from their file, or turn the game's edit mode on and press Ctrl+E while you make
 
 A soldier carries his `inventory`, and becomes what `upgrade_1` and `upgrade_2` say. An item has its `value`, `kilos`,
 `swingDamage`, `bodyArmor`. A sound of your own is `sound MyHorn; begin file := 'horn.ogg'; volume := 9; end;`, a step of an
-animation `step := (duration: 3.0; resource: animHuman; firstFrame: 50; lastFrame: 80)`. When a word does not fit, `uw check` says which one does.
+animation `step := (duration: 3.0; resource: animHuman; first: 50; last: 80)`. When a word does not fit, `uw check` says which one does.
 
 A kind of thing the game does not know is a `card`. You say once what each one has:
 
