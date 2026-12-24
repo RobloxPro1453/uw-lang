@@ -385,7 +385,9 @@ impl Reader<'_> {
             self.n += 1;
             match said.as_str() {
                 "at" => {
-                    part.at = Some(match self.pair("at")? {
+                    let (x, y) = self.pair("at")?;
+                    let x = if x.is_empty() { x } else { whole(x) };
+                    part.at = Some(match (x, y.map(whole)) {
                         (x, Some(y)) => (Some(x).filter(|x| !x.is_empty()), Some(y)),
                         (x, None) if rows => (Some(x), None),
                         _ => return self.wrong("a place has two numbers, from the left and from the bottom: `at (500, 400)`"),
@@ -393,14 +395,16 @@ impl Reader<'_> {
                 }
                 "size" => {
                     let (x, y) = self.pair("size")?;
+                    // of a list it is how wide and how high
+                    let (x, y) = if kind == "list" { (whole(x), y.map(whole)) } else { (x, y) };
                     part.size = Some((x.clone(), y.unwrap_or(x)));
                 }
                 "color" => part.color = Some(self.value("color")?),
                 "tip" => part.tip = Some(self.value("tip")?),
                 "from" | "min" => part.from = Some(self.value("from")?),
                 "to" | "max" => part.to = Some(self.value("to")?),
-                "width" => part.width = Some(self.value("width")?),
-                "height" => part.height = Some(self.value("height")?),
+                "width" => part.width = Some(whole(self.value("width")?)),
+                "height" => part.height = Some(whole(self.value("height")?)),
                 "left" => part.left = true,
                 "by" if kind == "list" => {
                     let by = self.value("by")?;
@@ -931,11 +935,21 @@ fn tells(text: &str) -> bool {
     !text.starts_with('\'') || text.contains('{')
 }
 
+/// A place, a width or a height, which the screen counts in whole ones: `rent / 2` is rounded.
+fn whole(value: String) -> String {
+    match (value.parse::<i64>(), value.parse::<f64>()) {
+        (Ok(_), _) => value,
+        (_, Ok(number)) => (number.round() as i64).to_string(),
+        _ => format!("round({value})"),
+    }
+}
+
 /// A number the game counts in thousandths: `0.5` is `500`.
 fn milli(value: &str) -> String {
     match value.parse::<f64>() {
         Ok(number) => format!("{}", (number * 1000.0).round() as i64),
-        Err(_) => format!("({value}) * 1000"),
+        // half of it may be `0.5` or `half`: both are thousandths by then
+        Err(_) => format!("round(({value}) * 1000)"),
     }
 }
 
@@ -1724,7 +1738,7 @@ pub(super) fn lay(file: &Path, text: &str) -> Result<(String, Vec<Made>), Error>
             lines.extend(std::iter::repeat_n(line, kept.lines().count()));
             written.push_str(&kept);
         }
-        blank(&mut out, start..pieces[past - 1].at.end + usize::from(is(pieces.get(past), ";")));
+        blank(&mut out, start..super::cards::behind(&pieces, past - 1));
         made.push(Made {
             card: format!("{head} {name}"),
             used: n + 1,
@@ -1750,6 +1764,14 @@ mod tests {
 
     fn error(text: &str) -> String {
         lay(Path::new("a.uw"), text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn places_and_widths_are_whole_ones() {
+        let made = one("screen Book;\nbegin\n  label 'A' at (rent / 2, 20.4) size rate;\n  label 'B' at (100, 300) size 0.5;\nend;\n");
+        for line in ["position := (round(rent / 2), 20);", "size := (round((rate) * 1000), round((rate) * 1000));", "size := (500, 500);"] {
+            assert!(made.text.contains(line), "{line}: {}", made.text);
+        }
     }
 
     #[test]
@@ -1829,7 +1851,7 @@ mod tests {
     fn everything_that_can_change_is_said_again() {
         let made = one("screen Book;\nbegin\n  label Motto tip '{Player.gold}' color shade at (100, high);\n  checkbox open 'Open {Player.gold}' at (100, 200);\n  image picture at (300, 300);\n  label 'still' at (600, 300);\nend;\n");
         let run = &made.text[made.text.find("on PresentationRun").unwrap()..];
-        for wanted in ["Ui(uiThing).text := Motto;", "Ui(uiThing).tooltip := '{Player.gold}';", "Ui(uiThing).color := shade;", "Ui(uiThing).position := (100, high);", "Ui(uiThing).text := 'Open {Player.gold}';", "if uiSeen <> global.bookSeen then global.bookAgain := 1;"] {
+        for wanted in ["Ui(uiThing).text := Motto;", "Ui(uiThing).tooltip := '{Player.gold}';", "Ui(uiThing).color := shade;", "Ui(uiThing).position := (100, round(high));", "Ui(uiThing).text := 'Open {Player.gold}';", "if uiSeen <> global.bookSeen then global.bookAgain := 1;"] {
             assert!(run.contains(wanted), "{wanted}: {run}");
         }
         assert!(!run.contains("still") && !run.contains("(600, 300)"), "{run}");

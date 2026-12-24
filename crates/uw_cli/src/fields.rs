@@ -3,6 +3,8 @@
 use std::path::Path;
 
 use uw_core::native::{read::Field, Native};
+use uw_core::pascal::fields::Told;
+use uw_core::pascal::names::{as_said, is_language, Names};
 use uw_decomp::fields::{self, Kept, Used, LOCK, MOD, SHIPPED};
 use uw_decomp::project::{extend::AS_WRITTEN, source::Sources};
 
@@ -14,16 +16,18 @@ fn read(path: &Path) -> Result<Vec<Kept>, String> {
     }
 }
 
-/// Gives `native` what the project's files tell. Answers with the lock as it is to be; only a build writes it.
-pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::path::PathBuf]) -> Result<Vec<Kept>, Vec<String>> {
-    if sources.fields.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut kept = read(&dir.join(LOCK)).map_err(|e| vec![e])?;
+/// The fields that are told, and what is wrong with the others: for the build and the editor.
+pub fn found<'t>(native: &Native, all: &'t [Told], names: &Names) -> (Vec<Field>, Vec<(&'t Told, String)>) {
     let mut found: Vec<Field> = Vec::new();
     let mut errors = Vec::new();
-    for told in &sources.fields {
-        let mut wrong = |message: String| errors.push(format!("{}: line {}: {message}", told.file.display(), told.line + AS_WRITTEN));
+    for told in all {
+        // `pascal/names.rs` has told of these, and where they stand
+        let known = told.of.is_none() && (names.is_twice(&told.name) || is_language(&as_said(&told.name)));
+        let mut wrong = |message: String| {
+            if !known {
+                errors.push((told, message));
+            }
+        };
         match native.field_told(told) {
             Err(message) => wrong(message),
             Ok(field) => match found.iter().find(|other| other.of == field.of && other.name == field.name) {
@@ -35,6 +39,18 @@ pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::pa
             },
         }
     }
+    (found, errors)
+}
+
+/// Gives `native` what the project's files tell. Answers with the lock as it is to be; only a build writes it.
+pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::path::PathBuf]) -> Result<Vec<Kept>, Vec<String>> {
+    let all = sources.front.told();
+    if all.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut kept = read(&dir.join(LOCK)).map_err(|e| vec![e])?;
+    let (found, errors) = found(native, &all, &sources.front.names);
+    let errors: Vec<String> = errors.into_iter().map(|(told, message)| format!("{}: line {}: {message}", told.file.display(), told.line + AS_WRITTEN)).collect();
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -42,7 +58,7 @@ pub fn give(dir: &Path, native: &mut Native, sources: &Sources, files: &[std::pa
         .iter()
         .map(|field| {
             let of = if field.of.is_none() { MOD } else { field.space() };
-            (of.to_owned(), format!("{}: {}{}", field.name, if field.bounds.is_some() { "list of " } else { "" }, field.is_word()), field.bounds)
+            (of.to_owned(), format!("{}: {}{}", as_said(&field.name), if field.bounds.is_some() { "list of " } else { "" }, field.is_word()), field.bounds)
         })
         .collect();
     // looking through the whole game is only needed for a new one

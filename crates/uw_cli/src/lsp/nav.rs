@@ -7,6 +7,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use serde_json::{json, Value};
 use uw_core::native::words::{self as native, type_meant, Role as Does};
+use uw_core::pascal::names::Game;
 use uw_core::pascal::{camel, snake, RESERVED};
 
 use super::code::{Code, Kind, Role, Token};
@@ -18,6 +19,7 @@ use super::{path_key, path_to_uri};
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Target {
     /// a variable or parameter: of the item that begins at this byte
+    /// where it is known from, and its name
     Local(usize, String),
     Procedure(String),
     /// a kind of record, and its name
@@ -77,7 +79,7 @@ fn names<'c>(code: &'c Code, wanted: impl Fn(&str) -> bool + 'c) -> impl Iterato
 }
 
 impl World<'_> {
-    fn means(&self, code: &Code, name: &Name) -> Option<Target> {
+    fn means(&self, code: &Code, name: &Name, path: Option<&Path>) -> Option<Target> {
         let said = &code.text[name.token.start..name.token.end];
         let word = snake(said);
         let before: &[Token] = name.at.map_or(&name.before, |n| &code.tokens[..n]);
@@ -86,6 +88,9 @@ impl World<'_> {
         if sign(1) == "." {
             return self.behind_dot(code, before, name, &word);
         }
+        // the game's own files and blocks do not know what the mod calls the same
+        let theirs = item.zip(path).is_some_and(|(item, path)| self.index.reads_theirs(path, code, item)) && self.index.is_the_games(said);
+        let own = |kind: &str| !theirs && self.index.called(&word).any(|(_, decl)| decl.kind == kind && self.index.is_told_so(&decl.written, said));
         if let (Some(at), Some(item)) = (name.at, item) {
             let decl = item.from + usize::from(item.extend);
             if at == decl {
@@ -99,8 +104,8 @@ impl World<'_> {
                 match var.role {
                     Role::Field => return Some(Target::Field(item.name.map(|of| type_meant(&code.word(of)).to_owned()).unwrap_or_default(), word)),
                     Role::Own => return Some(Target::Var(word)),
-                    Role::Loop if var.value.is_some() && self.index.called(&word).any(|(_, decl)| decl.kind == "var") => return Some(Target::Var(word)),
-                    _ => return Some(Target::Local(code.tokens[item.from].start, word)),
+                    Role::Loop if var.value.is_some() && own("var") => return Some(Target::Var(word)),
+                    _ => return Some(Target::Local(var.scope.0, word)),
                 }
             }
             if item.name == Some(at) {
@@ -128,13 +133,13 @@ impl World<'_> {
             }
         }
         if let Some(item) = item
-            && let Some(var) = item.vars.iter().find(|var| var.name == word && matches!(var.role, Role::Param | Role::Local | Role::Loop))
-            && !(var.value.is_some() && self.index.called(&word).any(|(_, decl)| decl.kind == "var"))
+            && let Some(var) = item.known(name.token.start).into_iter().find(|var| var.name == word && matches!(var.role, Role::Param | Role::Local | Role::Loop | Role::Inner))
+            && !(var.value.is_some() && own("var"))
+            && self.index.is_told_so(code.said(var.token), said)
         {
-            return Some(Target::Local(code.tokens[item.from].start, word));
+            return Some(Target::Local(var.scope.0, word));
         }
         let called = name.at.is_some_and(|at| code.is(at + 1, "(")) || name.at.is_none() && code.text[name.token.end..].starts_with('(');
-        let own = |kind: &str| self.index.called(&word).any(|(_, decl)| decl.kind == kind);
         if called && self.index.procedure(&word).is_some() {
             return Some(Target::Procedure(word));
         }
@@ -143,6 +148,12 @@ impl World<'_> {
         }
         if own("const") {
             return Some(Target::Const(word));
+        }
+        // a thing of the mod's comes before one of the game's
+        let mine = |decl: &Decl| !decl.game && !decl.is_procedure() && !matches!(decl.kind.as_str(), "field" | "var" | "const" | "talk" | "card");
+        let mine = self.index.called(&word).find(|(_, decl)| mine(decl)).map(|(_, decl)| kind_meant(&decl.kind).to_owned());
+        if let Some(kind) = mine.filter(|_| !theirs && said.starts_with(char::is_uppercase)) {
+            return Some(Target::Card(kind, word));
         }
         // `Praven` is the thing though a function may be called that, too
         if let Some(kind) = self.things.kind(&word).filter(|_| said.starts_with(|c: char| c.is_uppercase() || c == '&')) {
@@ -197,7 +208,7 @@ impl World<'_> {
     /// What stands at a byte of the file: its meaning and its two ends.
     pub fn target(&self, code: &Code, offset: usize) -> Option<(Target, Token)> {
         let name = names(code, |_| true).find(|name| name.token.start <= offset && offset <= name.token.end)?;
-        Some((self.means(code, &name)?, name.token))
+        Some((self.means(code, &name, self.index.path_of(&code.text))?, name.token))
     }
 
     /// Where it is given its name.
@@ -212,7 +223,10 @@ impl World<'_> {
             Target::Talk(_) => decl.kind == "talk",
             _ => false,
         };
-        self.index.called(target.name()).filter(|(_, decl)| is(decl)).collect()
+        let mut found: Vec<_> = self.index.called(target.name()).filter(|(_, decl)| is(decl)).collect();
+        // the mod's own first
+        found.sort_by_key(|(_, decl)| decl.game);
+        found
     }
 
     /// Every place that means it: the file, and the word's two ends. And the places nobody can be sure of.
@@ -237,7 +251,7 @@ impl World<'_> {
                             let code = Code::read(&file.text);
                             let (mut tokens, mut unsure) = (Vec::new(), 0);
                             for name in names(&code, |word| word == wanted) {
-                                match self.means(&code, &name) {
+                                match self.means(&code, &name, Some(&file.path)) {
                                     Some(means) if means == *target => tokens.push(name.token),
                                     Some(Target::Unsure(_)) => unsure += 1,
                                     _ => {}
@@ -268,7 +282,7 @@ impl World<'_> {
             _ => {}
         }
         let found = self.defined(target);
-        if found.is_empty() || found.iter().any(|(_, decl)| decl.game) || matches!(target, Target::Card(_, name) if self.is_the_games(name)) {
+        if found.is_empty() || found.iter().any(|(_, decl)| decl.game) || matches!(target, Target::Card(kind, name) if self.index.theirs.as_ref().is_some_and(|theirs| theirs.has(kind, name))) {
             return Some(format!("`{shown}` belongs to the game; its own code and files use this name"));
         }
         if matches!(target, Target::Field(..) | Target::Var(_)) {
@@ -278,10 +292,6 @@ impl World<'_> {
             }
         }
         None
-    }
-
-    fn is_the_games(&self, name: &str) -> bool {
-        self.atlas.reference_for(name).is_some()
     }
 
     /// The changes that give it another name, or why there are none.
@@ -294,13 +304,18 @@ impl World<'_> {
             return Err(format!("`{new}` is no name: letters and numbers in one word, a letter first"));
         }
         let taken = RESERVED.contains(&word.as_str()) || uw_core::native::syntax::KEYWORDS.contains(&word.as_str()) || matches!(word.as_str(), "result" | "case" | "repeat" | "until" | "exit" | "array" | "record" | "extend" | "talk" | "say" | "reply" | "close" | "goto");
-        if taken {
+        if taken || !matches!(target, Target::Field(..)) && uw_core::pascal::names::is_language(&word) {
             return Err(format!("`{new}` is a word of the language"));
+        }
+        if new.to_ascii_lowercase().contains(uw_core::pascal::names::OWN) {
+            return Err(format!("`{new}` has the compiler's mark for a name the game has too in it, two underscores and then `own`"));
         }
         if word != target.name() {
             let member = matches!(target, Target::Field(..));
             let known = self.index.called(&word).any(|(_, decl)| member == (decl.kind == "field"))
-                || !member && (self.things.kind(&word).is_some() || self.native.words().is_head(&word) || self.atlas.global(&word).is_some() || self.atlas.constant(&word).is_some())
+                // what the mod has a name for may be called like something of the game's; a procedure of the game's is called by all
+                || matches!(target, Target::Procedure(_)) && (self.things.kind(&word).is_some() || self.native.words().is_head(&word))
+                || matches!(target, Target::Card(kind, _) if self.index.theirs.as_ref().is_some_and(|theirs| theirs.has(kind, &word)))
                 || matches!(target, Target::Field(..) | Target::Procedure(_)) && self.native.words().all().any(|one| one.word == word);
             if known {
                 return Err(format!("`{new}` means something else already"));
@@ -309,6 +324,9 @@ impl World<'_> {
         let (found, unsure) = self.used(target, here);
         if unsure > 0 {
             return Err(format!("{unsure} place{} may or may not mean this `{}`; nothing was changed", if unsure == 1 { "" } else { "s" }, camel(target.name(), false)));
+        }
+        if word != target.name() && matches!(target, Target::Local(..) | Target::Var(_) | Target::Const(_)) && self.index.is_the_games(new) {
+            self.leaves_the_games(target, new, &word, here, folder)?;
         }
         let mut changes = serde_json::Map::new();
         for (file, tokens) in found {
@@ -321,6 +339,10 @@ impl World<'_> {
                     let (line, _) = code.place(token.start);
                     return Err(format!("`{new}` is something else in {} line {}", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), line + 1));
                 }
+                if word != target.name() && self.index.is_the_games(new) && item.is_some_and(|item| self.index.reads_theirs(&file.path, &code, item)) {
+                    let (line, _) = code.place(token.start);
+                    return Err(format!("`{new}` means the game's in {} line {}, which is the game's own code", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), line + 1));
+                }
                 let said = &code.text[token.start..token.end];
                 // `Player.reward` stays small where `Reward` is big
                 let written = if new.contains('_') { new.to_owned() } else if said.starts_with(char::is_uppercase) { upper(new) } else if matches!(target, Target::Procedure(_) | Target::Card(..)) { lower(new) } else { new.to_owned() };
@@ -329,6 +351,36 @@ impl World<'_> {
             changes.insert(path_to_uri(&file.path), Value::from(edits));
         }
         Ok(json!({ "changes": changes }))
+    }
+
+    /// Does no place that means the game's `new` mean the renamed one from then on?
+    fn leaves_the_games(&self, target: &Target, new: &str, word: &str, here: &Path, folder: &Path) -> Result<(), String> {
+        let big = |name: &str| name.starts_with(char::is_uppercase);
+        let flat = word.replace('_', "");
+        for (key, file) in self.index.files.iter().filter(|(_, file)| holds(&file.text, &flat)) {
+            let code = Code::read(&file.text);
+            // where a variable of a block is known
+            let reach = match target {
+                Target::Local(..) if *key != path_key(here) => continue,
+                Target::Local(from, name) => code.local(*from, name).map(|var| var.scope),
+                _ => None,
+            };
+            for name in names(&code, |other| other == word) {
+                let before: &[Token] = name.at.map_or(&name.before, |n| &code.tokens[..n]);
+                let member = before.last().is_some_and(|last| &code.text[last.start..last.end] == ".");
+                let given = name.at.is_some_and(|at| code.is(at + 1, ":=") && !code.begins(at));
+                let far = reach.is_some_and(|(from, to)| name.token.start < from || name.token.start > to);
+                let theirs = || code.item_at(name.token.end).is_some_and(|item| self.index.reads_theirs(&file.path, &code, item));
+                // a variable there has the name already
+                let known = code.item_at(name.token.end).is_some_and(|item| item.known(name.token.start).iter().any(|var| var.name == word));
+                if member || given || far || known || big(&code.text[name.token.start..name.token.end]) != big(new) || theirs() {
+                    continue;
+                }
+                let (line, _) = code.place(name.token.start);
+                return Err(format!("`{new}` is the game's in {} line {}, and would mean this one from then on", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), line + 1));
+            }
+        }
+        Ok(())
     }
 
     /// Can it be renamed? Its range and name, or why not.
@@ -367,13 +419,13 @@ impl World<'_> {
         let place = |file: &File, decl: &Decl| format!("{}:{}", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), decl.line + 1);
         match &target {
             Target::Local(from, name) => {
-                let item = code.items.iter().find(|item| code.tokens[item.from].start == *from)?;
-                let var = item.vars.iter().find(|var| var.name == *name)?;
+                let var = code.local(*from, name)?;
                 let path = Code::path(&code.tokens[..=var.token], &code.text, var.token + 1)?;
                 let is = self.kind_at(code, code.tokens[var.token].end, &path).unwrap_or_default();
                 let what = match var.role {
                     Role::Param => "given to this procedure",
                     Role::Point => "a place in this talk; `goto` comes back to it",
+                    Role::Inner => return shown(format!("{} {}", var.is, code.said(var.token)), vec!["stands inside this procedure and is known only here".into()]),
                     _ => "known only here",
                 };
                 let list = if var.list { "list of " } else { "" };
@@ -465,7 +517,7 @@ impl World<'_> {
                 } else {
                     let (_, decl) = self.index.procedure(&name)?;
                     let shown = Decl { params: decl.params.iter().skip(usize::from(dotted)).cloned().collect(), ..decl.clone() };
-                    let params = shown.params.iter().map(|(name, is)| if is.is_empty() { name.clone() } else { format!("{name}: {}", kind_word(is)) }).collect();
+                    let params = shown.params.iter().map(super::index::Param::shown).collect();
                     (format!("{}{}", camel(&name, !dotted), shown.signature()), params, decl.note.clone())
                 }
             }

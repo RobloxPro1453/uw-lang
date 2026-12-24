@@ -112,11 +112,13 @@ source = "module_skins.py:19"
 [[fields]]
 name = "blood_particles_1"
 ty = "ref:particle_systems"
+optional = true
 source = "module_skins.py:154"
 
 [[fields]]
 name = "blood_particles_2"
 ty = "ref:particle_systems"
+optional = true
 source = "module_skins.py:154"
 
 # Commented "17)" a second time in the kit; `woman` (module_skins.py:166-185) stops before it.

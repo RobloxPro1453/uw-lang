@@ -1197,8 +1197,9 @@ pub fn load_records_with_owners_names_and_lords(
         LoadFailure::Records(errors) if uw_decomp::project::source::is_pascal(dir) => {
             let mut files = Vec::new();
             let _ = crate::readable::uw_files(dir, &mut files);
-            let sources = uw_decomp::project::source::Sources::open(dir, &files);
-            LoadFailure::Records(errors.into_iter().map(|error| sources.extended.said(error)).collect())
+            let sources = uw_decomp::project::source::Sources::open(dir, &files, Some(atlas));
+            let errors = errors.into_iter().map(|error| sources.extended.said(error)).collect();
+            LoadFailure::Records(crate::mistakes::all(dir, atlas, schemas, errors))
         }
         other => other,
     })
@@ -1226,7 +1227,10 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema], before:
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
                 loaded.report.vars = reader.vars();
-                let notes = loaded.removed.iter().map(|gone| gone.note().to_string()).chain(uw_decomp::project::unwatched(atlas, &loaded.records)).chain(uw_decomp::project::unopened(atlas, &loaded.records)).collect();
+                let mut pieces = Vec::new();
+                let _ = crate::readable::uw_files(&dir.join("pieces"), &mut pieces);
+                let added: String = pieces.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
+                let notes = loaded.removed.iter().map(|gone| gone.note().to_string()).chain(uw_decomp::project::unwatched(atlas, &loaded.records)).chain(uw_decomp::project::unopened(atlas, &loaded.records)).chain(uw_decomp::project::uncalled(atlas, &loaded.records, &added)).collect();
                 ((loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report), notes)
             })
             .map_err(LoadFailure::Records);

@@ -18,6 +18,7 @@
     "guven": "yuksek"
   },
   "ti_question_answered": {
+    "anywhere": true,
     "ne_zaman": "Gorev icinde bir soruya cevap verildiginde; trigger_param_1 cevap numarasidir (baslikta tablo yorumu yok, kullanim gorev sablonlarinda).",
     "tablolar": ["mission_templates"],
     "params": [
@@ -40,6 +41,7 @@
     "guven": "yuksek"
   },
   "ti_on_multiplayer_mission_end": {
+    "anywhere": true,
     "ne_zaman": "Cok oyunculu bir gorev bittiginde; yalnizca sunucuda calisir.",
     "tablolar": ["mission_templates"],
     "params": [],
@@ -72,6 +74,7 @@
     "ne_zaman": "Gorevde Tab tusuna basildiginda (genelde gorevden cikma menusu icin).",
     "tablolar": ["mission_templates"],
     "params": [],
+    "answer": 0,
     "sonuc": "set_trigger_result 1 verilirse tus olayi tuketilir ve oyunun varsayilan islemi engellenir (kit modulleri boyle kullaniyor).",
     "kullanim_ornegi": ["module_mission_templates.py:649"],
     "kanit": "header_triggers.py:20",
@@ -81,6 +84,7 @@
     "ne_zaman": "Gorevde envanter tusuna basildiginda.",
     "tablolar": ["mission_templates"],
     "params": [],
+    "answer": 0,
     "sonuc": "set_trigger_result 1 verilirse envanter tus olayi tuketilir, varsayilan envanter ekrani acilmaz (kit modulleri boyle kullaniyor).",
     "kullanim_ornegi": ["module_mission_templates.py:969", "module_mission_templates.py:1859"],
     "kanit": "header_triggers.py:21",
@@ -148,6 +152,7 @@
       {"kanal": "trigger_param_2", "ad": "hasar veren ajan", "tur": "agent"},
       {"kanal": "trigger_param_3", "ad": "verilen hasar", "tur": "number"}
     ],
+    "answer": 3,
     "sonuc": "set_trigger_result sifir veya buyuk bir deger dondururse vurulan hasar bu deger olarak degistirilir; ayrica reg0 hasar verenin esyasi, pos0 vurusun yeri/yonudur.",
     "kullanim_ornegi": ["module_mission_templates.py:14445"],
     "kanit": "header_triggers.py:27",
@@ -494,6 +499,7 @@
       {"kanal": "trigger_param_4", "ad": "esya turu", "tur": "item"},
       {"kanal": "trigger_param_5", "ad": "mermi esya turu", "tur": "item"}
     ],
+    "answer": 3,
     "sonuc": "set_trigger_result ile kalkana verilecek hasar belirlenir.",
     "kullanim_ornegi": [],
     "kanit": "header_triggers.py:119",

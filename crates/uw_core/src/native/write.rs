@@ -170,7 +170,7 @@ pub(super) fn text_taker(native: &Native, op: &Op, number: i64) -> Option<usize>
 }
 
 /// Does `text` have `name` in it, as a word?
-pub(super) fn says(text: &str, name: &str) -> bool {
+pub fn says(text: &str, name: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.match_indices(name).any(|(at, _)| !text[..at].ends_with(part) && !text[at + name.len()..].starts_with(part))
 }

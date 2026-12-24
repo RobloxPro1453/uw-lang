@@ -278,7 +278,7 @@ impl<'a> Writer<'a> {
             Json::String(name) => match self.named(name) {
                 Some((_, place)) => place.to_string(),
                 None => {
-                    self.problems.push(format!("nothing is called `{name}`"));
+                    self.problems.push(format!("nothing is called `{}`", uw_core::pascal::names::as_said(&name)));
                     "-1".to_owned()
                 }
             },
@@ -376,7 +376,7 @@ impl<'a> Writer<'a> {
         if let Some(sentence) = word.strip_prefix('@') {
             return Ok(TEXT | self.quick(sentence) as u64);
         }
-        let (tag, place) = self.named(word).ok_or_else(|| format!("nothing is called `{word}`"))?;
+        let (tag, place) = self.named(word).ok_or_else(|| format!("nothing is called `{}`", uw_core::pascal::names::as_said(word)))?;
         Ok(tag << 56 | place as u64)
     }
 

@@ -24,6 +24,8 @@ pub(super) struct Token {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Role {
     Param,
+    /// a procedure inside this one; `is` says which of the two
+    Inner,
     Local,
     /// a loop's, or one that is only given a value
     Loop,
@@ -46,6 +48,8 @@ pub(super) struct Var {
     pub role: Role,
     /// the value it first gets, for one whose kind nobody said
     pub value: Option<usize>,
+    /// where in the file it is known: in all of the thing it stands in, or in the procedure inside of it
+    pub scope: (usize, usize),
 }
 
 /// One thing a file holds, from its first word to the next thing's.
@@ -60,9 +64,23 @@ pub(super) struct Item {
     pub vars: Vec<Var>,
     /// what a function answers with
     pub answer: Option<String>,
+    /// the procedures inside it, by their first and last words
+    inner: Vec<(usize, usize)>,
 }
 
 impl Item {
+    /// The variables that are known at this byte of the file, those of the innermost procedure first.
+    pub fn known(&self, at: usize) -> Vec<&Var> {
+        let mut out: Vec<&Var> = self.vars.iter().filter(|var| var.scope.0 <= at && at <= var.scope.1).collect();
+        out.sort_by_key(|var| std::cmp::Reverse(var.scope.0));
+        out
+    }
+
+    /// Is what is told at the token `told` known at the token `at`?
+    fn reaches(&self, told: usize, at: usize) -> bool {
+        self.inner.iter().all(|(from, to)| !(*from + 1 < told && told <= *to) || *from <= at && at <= *to)
+    }
+
     pub fn is_procedure(&self) -> bool {
         matches!(self.kind.as_str(), "procedure" | "function")
     }
@@ -207,6 +225,11 @@ impl Code {
         self.items.iter().rfind(|item| item.from < next)
     }
 
+    /// The variable of a block that is known from this byte on.
+    pub fn local(&self, from: usize, name: &str) -> Option<&Var> {
+        self.items.iter().flat_map(|item| &item.vars).find(|var| var.scope.0 == from && var.name == name)
+    }
+
     fn first_of_line(&self, token: usize) -> bool {
         self.lines.get(self.tokens[token].line).is_some_and(|start| *start == self.tokens[token].start) || token == 0
     }
@@ -242,6 +265,9 @@ impl Code {
         let named = !matches!(item.kind.as_str(), "var" | "every" | "on") && first + 1 < to && self.tokens[first + 1].kind == Kind::Word;
         item.name = named.then_some(first + 1);
         let mut n = first + 1 + usize::from(named);
+        if item.is_code() {
+            self.inner(n, to, &mut item.inner);
+        }
         if item.is_procedure() || item.kind == "card" {
             if self.is(n, "(") {
                 n = self.told(n + 1, to, Role::Param, &mut item.vars) + 1;
@@ -255,23 +281,74 @@ impl Code {
             "record" => drop(self.told(n + usize::from(self.is(n, ";")), to, Role::Field, &mut item.vars)),
             _ => {
                 while n < to {
-                    n = self.variable(n, to, &mut item.vars);
+                    n = self.variable(n, to, &mut item);
                 }
                 if item.kind == "talk" {
                     self.points(from, to, &mut item.vars);
                 }
             }
         }
+        let ends = (self.tokens[from].start, self.tokens.get(to).map_or(usize::MAX, |next| next.start - 1));
+        for var in &mut item.vars {
+            // the name of one is known around it
+            let own = item.inner.iter().filter(|(from, to)| from + 1 < var.token && var.token <= *to).max_by_key(|(from, _)| *from);
+            var.scope = own.map_or(ends, |(from, to)| (self.tokens[*from].start, self.tokens[*to].end));
+        }
         item
     }
 
+    /// The procedures inside another one, between `n` and `to`; the token behind them and the code they stand above.
+    fn inner(&self, mut n: usize, to: usize, out: &mut Vec<(usize, usize)>) -> usize {
+        while n < to {
+            match self.word(n).as_str() {
+                "procedure" | "function" => {
+                    let me = out.len();
+                    out.push((n, to - 1));
+                    let end = self.inner(n + 1, to, out);
+                    out[me].1 = end - 1;
+                    n = end;
+                }
+                "begin" => {
+                    let mut open = 0;
+                    while n < to {
+                        match self.word(n).as_str() {
+                            "begin" | "case" => open += 1,
+                            "end" => open -= 1,
+                            _ => {}
+                        }
+                        n += 1;
+                        if open == 0 {
+                            break;
+                        }
+                    }
+                    return n;
+                }
+                _ => n += 1,
+            }
+        }
+        to
+    }
+
     /// One word of code: does a variable begin here? The next one to look at.
-    fn variable(&self, n: usize, to: usize, vars: &mut Vec<Var>) -> usize {
+    fn variable(&self, n: usize, to: usize, item: &mut Item) -> usize {
         let word = self.word(n);
+        let known = item.vars.iter().any(|var| var.name == word && item.reaches(var.token, n));
+        let vars = &mut item.vars;
         if word == "var" {
             return self.told(n + 1, to, Role::Local, vars).max(n + 1);
         }
-        let var = |token: usize, is: &str, value| Var { name: self.word(token), token, is: is.to_owned(), list: false, role: Role::Loop, value };
+        // one inside another: what it takes is known in it
+        let inner = matches!(word.as_str(), "procedure" | "function") && !self.word(n + 1).is_empty();
+        if inner {
+            vars.push(Var { name: self.word(n + 1), token: n + 1, is: word.clone(), list: false, role: Role::Inner, value: None, scope: (0, 0) });
+        }
+        if inner && self.is(n + 2, "(") {
+            let from = vars.len();
+            let end = self.told(n + 3, to, Role::Param, vars) + 1;
+            vars[from..].iter_mut().for_each(|var| var.role = Role::Local);
+            return end;
+        }
+        let var = |token: usize, is: &str, value| Var { name: self.word(token), token, is: is.to_owned(), list: false, role: Role::Loop, value, scope: (0, 0) };
         if matches!(word.as_str(), "for" | "list") && n + 2 < to && !self.word(n + 1).is_empty() {
             if self.is(n + 2, ":=") {
                 vars.push(var(n + 1, "integer", None));
@@ -285,7 +362,7 @@ impl Code {
             }
         }
         // `half := gold div 2;`
-        if !word.is_empty() && self.is(n + 1, ":=") && n > 0 && self.begins(n) && word != "result" && !vars.iter().any(|var| var.name == word) {
+        if !word.is_empty() && self.is(n + 1, ":=") && n > 0 && self.begins(n) && word != "result" && !known {
             vars.push(var(n, "", Some(n + 2)));
         }
         n + 1
@@ -306,7 +383,7 @@ impl Code {
                 "end" => drop(open.pop()),
                 "" => {}
                 word if self.is(n + 1, ":") && self.begins(n) && open.last() == Some(&false) => {
-                    vars.push(Var { name: word.to_owned(), token: n, is: String::new(), list: false, role: Role::Point, value: None });
+                    vars.push(Var { name: word.to_owned(), token: n, is: String::new(), list: false, role: Role::Point, value: None, scope: (0, 0) });
                 }
                 _ => {}
             }
@@ -318,7 +395,7 @@ impl Code {
         let mut waiting = Vec::new();
         while n < to && !self.is(n, ")") {
             let word = self.word(n);
-            if word.is_empty() || matches!(word.as_str(), "begin" | "end") && role != Role::Param {
+            if word.is_empty() || matches!(word.as_str(), "begin" | "end" | "procedure" | "function") && role != Role::Param {
                 // a `record` may have a `begin`
                 if word == "begin" && role == Role::Field {
                     n += 1;
@@ -330,6 +407,8 @@ impl Code {
                 n += 1;
                 continue;
             }
+            // `var gained: integer`
+            n += usize::from(role == Role::Param && matches!(word.as_str(), "var" | "out" | "const") && !self.word(n + 1).is_empty());
             waiting.push(n);
             n += 1;
             if self.is(n, ",") {
@@ -353,7 +432,7 @@ impl Code {
                 break;
             }
             for token in waiting.drain(..) {
-                vars.push(Var { name: self.word(token), token, is: is.clone(), list, role, value: None });
+                vars.push(Var { name: self.word(token), token, is: is.clone(), list, role, value: None, scope: (0, 0) });
             }
             // `:= 10`
             let mut depth = 0;
@@ -367,7 +446,7 @@ impl Code {
             n += usize::from(self.is(n, ";") || self.is(n, ","));
         }
         // a name with nothing behind it is one all the same
-        vars.extend(waiting.into_iter().filter(|_| role == Role::Param).map(|token| Var { name: self.word(token), token, is: String::new(), list: false, role, value: None }));
+        vars.extend(waiting.into_iter().filter(|_| role == Role::Param).map(|token| Var { name: self.word(token), token, is: String::new(), list: false, role, value: None, scope: (0, 0) }));
         n
     }
 

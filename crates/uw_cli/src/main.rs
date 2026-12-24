@@ -15,6 +15,7 @@ mod debug_counters;
 mod deps;
 mod check;
 mod lsp;
+mod mistakes;
 mod kept;
 mod legacy_conv;
 mod compare;

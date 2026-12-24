@@ -6,8 +6,12 @@
 
 mod cards;
 pub mod fields;
+mod front;
+pub mod inner;
+mod kinds;
 mod loops;
 pub mod missions;
+pub mod names;
 mod plain;
 pub mod quests;
 mod read;
@@ -21,7 +25,8 @@ mod write;
 use std::collections::HashMap;
 
 pub use cards::{Cards, Made};
-pub use rows::Asked;
+pub use front::{Front, Knows, Laid, Reading, Said, There, Wrong};
+pub use rows::{Answer, Asked};
 pub use read::{read, read_lines};
 pub use token::{camel, snake, Error, RESERVED};
 pub use write::write;
@@ -60,6 +65,8 @@ pub struct Things {
     missions: std::collections::HashSet<String>,
     /// the functions and the constants, by name
     functions: std::collections::HashSet<String>,
+    /// the names the game has: what the mod adds changes nothing about them
+    settled: std::sync::Arc<std::collections::HashSet<String>>,
 }
 
 /// Whose name it is when several kinds have it: `Praven` is the town, its scene is `scene.praven`.
@@ -75,7 +82,15 @@ impl Things {
         self.kinds.get(name).map(String::as_str)
     }
 
+    /// From here on only the mod adds to them; its files say which of two they mean ([`names`]).
+    pub fn settle(&mut self) {
+        self.settled = std::sync::Arc::new(self.kinds.keys().cloned().collect());
+    }
+
     pub fn add(&mut self, kind: &str, name: &str) {
+        if self.settled.contains(name) {
+            return;
+        }
         let known = self.kinds.entry(name.to_owned()).or_insert_with(|| kind.to_owned());
         if (rank(kind), kind) < (rank(known), known.as_str()) {
             *known = kind.to_owned();
@@ -131,6 +146,12 @@ impl Things {
                 let kind = snake(kind);
                 if matches!(kind.as_str(), "function" | "const") && behind {
                     self.functions.insert(snake(name));
+                }
+                if kind == "const" && line.contains("; const ") {
+                    // the names of a `type` stand on one line
+                    let pieces = cards::pieces(line, 0, 1);
+                    let said = |n: usize| pieces.get(n).and_then(cards::word).unwrap_or_default();
+                    self.functions.extend((0..pieces.len()).filter(|n| said(*n) == "const").map(|n| snake(said(n + 1))));
                 }
                 if !matches!(kind.as_str(), "procedure" | "function" | "const" | "on" | "every" | "talk" | "begin" | "end" | "extend" | "card" | "record" | "var" | "type") && behind {
                     self.add(&meant(&kind), &snake(name));
@@ -196,6 +217,18 @@ impl Things {
     }
 }
 
+/// Does `step` to each, on as many threads as the machine has.
+pub fn each<T: Send, U: Send>(items: Vec<T>, step: &(dyn Fn(T) -> U + Sync)) -> Vec<U> {
+    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    let size = items.len().div_ceil(threads).max(1);
+    let mut items = items.into_iter();
+    let parts: Vec<Vec<T>> = std::iter::from_fn(|| Some(items.by_ref().take(size).collect::<Vec<_>>()).filter(|part| !part.is_empty())).collect();
+    std::thread::scope(|scope| {
+        let running: Vec<_> = parts.into_iter().map(|part| scope.spawn(move || part.into_iter().map(step).collect::<Vec<_>>())).collect();
+        running.into_iter().flat_map(|thread| thread.join().expect("no step panics")).collect()
+    })
+}
+
 /// Do two plain texts say the same, spaces, line breaks and comments aside?
 pub fn same_plain(a: &str, b: &str) -> Result<(), String> {
     let (a, b) = (plain::parse(a).map_err(|e| e.to_string())?, plain::parse(b).map_err(|e| e.to_string())?);
@@ -219,6 +252,13 @@ mod tests {
         assert_eq!(written, pascal);
         let back = read(&written, &things()).unwrap();
         same_plain(plain, &back).unwrap_or_else(|e| panic!("{e}\n{back}"));
+    }
+
+    #[test]
+    fn each_constant_of_a_line_is_known() {
+        let mut things = things();
+        things.add_pascal("const Zork = 0; const Rain = 1; const ZorkNames = ['a; const Bee = 2', 'b'];\n", &str::to_owned);
+        assert!(read("procedure Go;\nbegin\n  message('{Rain} {Zork}');\nend;\n", &things).unwrap().contains("{rain} {zork}"));
     }
 
     #[test]

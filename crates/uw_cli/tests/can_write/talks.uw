@@ -1,0 +1,319 @@
+// Menus and talks.
+
+//# a menu of one's own
+//# state: missing 25
+//# built: menus.txt menu_old_tower has Ride_on. 1
+menu OldTower;
+begin
+  text := 'An old tower stands over the road.';
+
+  option 'Climb it.' do
+    message('You see far.');
+
+  option 'Ride on.' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Ride to the old tower.' do
+    OldTower.jump;
+end;
+
+//# a menu of one's own, left with the words the game uses
+//# state: ok
+//# built: menus.txt menu_old_bridge has mno_ride_on 0 Ride_on. 1 2052 0
+menu OldBridge;
+begin
+  text := 'An old bridge goes over the river.';
+
+  option 'Look down.' do
+    message('You see fish.');
+
+  option 'Ride on.' do
+    screen.map;
+end;
+
+extend menu Camp;
+begin
+  option 'Ride to the old bridge.' do
+    OldBridge.jump;
+end;
+
+//# an option that is there only sometimes
+//# state: ok
+//# built: menus.txt has 2149 2 * * 30 2 * 50 Buy_a_round_for_everybody.
+extend menu Town;
+begin
+  option 'Buy a round for everybody.' when Player.gold >= 50 do
+    dec(Player.gold, 50);
+end;
+
+//# an option that is grey, and tells why
+//# state: missing 25
+extend menu Town;
+begin
+  option 'Buy the inn.' disabled 'You are too poor.' when Player.gold < 5000 do
+    dec(Player.gold, 5000);
+end;
+
+//# an option for each town
+//# state: missing 15
+extend menu Camp;
+begin
+  option for place in towns 'Send a rider to {place.name}.' do
+    message('He is on his way to {place.name}.');
+end;
+
+//# an option for each town that fits
+//# state: missing 15
+extend menu Town;
+begin
+  option for place in towns where place.lord = Player 'Write to {place.name}.' do
+    message('{place.name} has your letter.');
+end;
+
+//# what the menu says is chosen when it opens
+//# state: ok
+//# built: menus.txt has menu_chapel 0 * none 7 4 0 2273 0 1501 2
+menu Chapel;
+begin
+  text := '{shrineWords}';
+
+  on open do
+    if game.isCurrentlyNight then
+      shrineWords := 'A candle burns.'
+    else
+      shrineWords := 'It is empty.';
+
+  option 'Go.' do
+    screen.map;
+end;
+
+var
+  shrineWords: text;
+
+extend menu Camp;
+begin
+  option 'Go to the chapel.' do
+    Chapel.jump;
+end;
+
+//# a picture in the menu
+//# state: ok
+//# built: menus.txt has menu_ruins 0 Only_walls_are_left. none 1 2031 1
+menu Ruins;
+begin
+  text := 'Only walls are left.';
+
+  on open do
+    game.backgroundMesh := PicMbWarrior_1;
+
+  option 'Go.' do
+    screen.map;
+end;
+
+extend menu Camp;
+begin
+  option 'Go to the ruins.' do
+    Ruins.jump;
+end;
+
+//# back to the menu one came from
+//# state: missing 25
+menu Kitchen;
+begin
+  text := 'It smells of bread.';
+
+  option 'Back.' do
+    back;
+end;
+
+extend menu Town;
+begin
+  option 'Go to the kitchen.' do
+    Kitchen.jump;
+end;
+
+//# an option before one of the game's
+//# state: missing 25
+extend menu Village;
+begin
+  option 'Ask for the way.' before villageManage do
+    message('They point down the road.');
+end;
+
+//# an option of the game taken out
+//# state: missing 12
+extend menu Village;
+begin
+  remove option villageReports;
+end;
+
+//# an option of the game that does something else now
+//# state: missing 12
+extend menu Village;
+begin
+  replace option villageBuyFood 'Buy food from the elder.' do
+    message('He has none.');
+end;
+
+//# a menu of the game taken out
+//# state: missing 12
+//# built: menus.txt lacks menu_captivity_avoid_wilderness
+remove menu CaptivityAvoidWilderness;
+
+//# a talk with everybody of one kind
+//# state: ok
+//# built: conversation.txt has 0 Hello,_traveller.
+//# built: conversation.txt has 0 How_is_the_harvest?
+//# built: conversation.txt has 0 Poor.
+talk start with Farmer;
+begin
+  say 'Hello, traveller.';
+
+  reply 'How is the harvest?' do
+    say 'Poor.';
+
+  reply 'Farewell.';
+end;
+
+//# something to ask any lord
+//# state: ok
+//# built: conversation.txt has dlga_lord_talk:uw_lord_talk_1 69631 * 0 What_do_you_think_of_the_king?
+//# built: conversation.txt has dlga_uw_lord_talk_1:lord_pretalk 4095 * 0 I_think_what_he_thinks.
+talk lordTalk;
+begin
+  reply 'What do you think of the king?' do
+  begin
+    say 'I think what he thinks.';
+    goto lordPretalk;
+  end;
+end;
+
+//# an answer that costs something
+//# state: ok
+//# built: conversation.txt has 30 2 * 10 Here_are_ten_denars._What_is_new?
+talk tavernkeeperTalk;
+begin
+  reply 'Here are ten denars. What is new?' when Player.gold >= 10 do
+  begin
+    dec(Player.gold, 10);
+    say 'They say {Suno.name} is a fine place.';
+    goto tavernkeeperPretalk;
+  end;
+end;
+
+//# an answer for each thing I carry
+//# state: missing 15
+talk goodsMerchantTalk;
+begin
+  reply for thing in Player.inventory 'What is {thing.name} worth?' do
+    say '{thing.value} denars.';
+end;
+
+//# an answer for each town
+//# state: missing 15
+talk tavernkeeperTalk;
+begin
+  reply for place in towns 'Tell me of {place.name}.' do
+    say 'It is far.';
+end;
+
+//# a talk that chooses with a case
+//# state: missing 15
+talk start with Watchman;
+begin
+  case Random(3) of
+    0: say 'Move on.';
+    1: say 'Who goes there?';
+  else
+    say 'A cold night.';
+  end;
+end;
+
+//# a talk that chooses with an if
+//# state: ok
+//# built: conversation.txt has 32 2 * 100 A_coin,_please!
+//# built: conversation.txt has 0 You_have_as_little_as_I.
+talk start with Refugee;
+begin
+  if Player.gold > 100 then
+    say 'A coin, please!'
+  else
+    say 'You have as little as I.';
+
+  reply 'Farewell.';
+end;
+
+//# a talk that comes back to its questions
+//# state: ok
+//# built: conversation.txt has Who_are_you? * 0
+//# built: conversation.txt has Nobody. * 0
+talk start with PeasantWoman;
+begin
+  say 'Yes?';
+
+  questions:
+  reply 'Who are you?' do
+  begin
+    say 'Nobody.';
+    goto questions;
+  end;
+
+  reply 'Farewell.';
+end;
+
+//# a talk that begins by itself on the map
+//# state: ok
+//# built: scripts.txt meet_the_king has 1025 1 360287970189639890
+procedure MeetTheKing;
+begin
+  KingHarlaus.startMapConversation;
+end;
+
+//# what a companion says when he feels like it
+//# state: ok
+//# built: conversation.txt has 100 We_shall_starve.
+procedure YmiraSpeaks;
+begin
+  Ymira.startMapConversation;
+end;
+
+talk eventTriggered with Ymira;
+begin
+  when Player.gold < 100;
+  say 'We shall starve.';
+  reply 'We shall not.';
+end;
+
+//# a line of the game said otherwise
+//# state: missing 25
+extend talk tavernkeeperPretalk;
+begin
+  say 'Something else for you?';
+end;
+
+//# words in a colour
+//# state: ok
+//# built: scripts.txt has 1 1106 2 *
+procedure Warn;
+begin
+  message('Beware!', red);
+end;
+
+//# a box with a question
+//# state: ok
+//# built: scripts.txt ask_first has 1120 2
+procedure AskFirst;
+begin
+  dialog_box('Do you want to go on?', 'A question');
+end;
+
+//# yes or no, and then what
+//# state: missing 25
+procedure SellHorse;
+begin
+  if ask('Sell the horse?') then
+    inc(Player.gold, 100);
+end;

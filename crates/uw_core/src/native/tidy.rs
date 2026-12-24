@@ -97,6 +97,15 @@ impl Exact {
     pub fn block(&self, text: &str) -> Option<&[Op]> {
         self.blocks.get(&trimmed(text))?.1.as_deref()
     }
+    /// The lines of the game's blocks a text was made from: those it still has the half of.
+    pub(super) fn made_from(&self, text: &str) -> HashSet<String> {
+        fn lines(text: &str) -> HashSet<&str> {
+            text.lines().map(str::trim).filter(|line| line.len() > 1).collect()
+        }
+        let here = lines(text);
+        let of = |known: &HashSet<&str>| known.len() > 1 && known.iter().filter(|line| here.contains(*line)).count() * 2 >= known.len();
+        self.blocks.values().map(|(text, _)| lines(text)).filter(of).flatten().map(str::to_owned).collect()
+    }
     /// A text that stands for exactly `ops`.
     pub fn text_of(&self, ops: &[Op]) -> Option<&str> {
         self.blocks.values().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()

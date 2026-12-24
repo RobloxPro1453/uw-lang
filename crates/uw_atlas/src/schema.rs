@@ -317,6 +317,23 @@ pub struct Field {
     /// decimal number: text without a `rest` means these.
     #[serde(default)]
     pub filler: Option<String>,
+    /// What a record calls the field where the kit gives it no name: `files` for `field_3` of a sound. The other name is
+    /// read as well.
+    #[serde(default)]
+    pub called: Option<String>,
+    /// The names of the parts of a list in the field (`duration, resource, first, last` of an animation's step), in
+    /// order. Whoever writes the list without names is read as well.
+    #[serde(default)]
+    pub pieces: Vec<String>,
+    /// How many of them the game always reads.
+    #[serde(default)]
+    pub least: usize,
+    /// What the last ones of `pieces` are when the text does not say them.
+    #[serde(default)]
+    pub usual: Vec<toml::Value>,
+    /// The values behind the last field are more of the same (the steps of an animation): each has the field's name.
+    #[serde(default)]
+    pub again: bool,
     /// The type `uw new <mod>` shows the field with, where the language itself still takes it as written.
     #[serde(default)]
     pub project_ty: Option<String>,
@@ -327,6 +344,9 @@ pub struct Field {
 pub struct FlagEnum {
     /// Bit mask, as a TOML integer or a kit constant name.
     pub mask: toml::Value,
+    /// The word that says one of them alone: `volume 9` for `flags [sf_vol_9]`.
+    #[serde(default)]
+    pub said: Option<String>,
     /// Constant-name prefix of the values in this group.
     pub prefix: String,
 }

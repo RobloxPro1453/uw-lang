@@ -255,7 +255,7 @@ begin
   end;
 end;
 
-extend function GameGetQuestNote;
+extend function GameGetCheatMode;
 begin
   result := 6;
 end;
@@ -273,7 +273,7 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
     let Some((root, uw)) = begin("changes") else { return };
     let mine = root.join("modum/mine.uw");
     std::fs::write(&mine, CHANGES).expect("write");
-    std::fs::write(root.join("changes.play"), "run Begins\nexpect $begun = 14\nexpect text \"In Praven.\"\nrun Doubled 21\nexpect reg0 = 42\nrun GameGetTroopWage SwadianKnight 0\nexpect reg0 > 1000\nrun GameGetTroopWage SwadianFootman 0\nexpect reg0 < 1000\nrun GameGetUpgradeCost SwadianKnight\nexpect text \"Cost 481\"\nrun GameGetQuestNote 0 0\nexpect reg0 = 6\nrun Beasts\nexpect text \"Meat 8, last a bison.\"\nexpect no text \"Never!\"\n").expect("write");
+    std::fs::write(root.join("changes.play"), "run Begins\nexpect $begun = 14\nexpect text \"In Praven.\"\nrun Doubled 21\nexpect reg0 = 42\nrun GameGetTroopWage SwadianKnight 0\nexpect reg0 > 1000\nrun GameGetTroopWage SwadianFootman 0\nexpect reg0 < 1000\nrun GameGetUpgradeCost SwadianKnight\nexpect text \"Cost 481\"\nrun GameGetCheatMode\nexpect reg0 = 6\nrun Beasts\nexpect text \"Meat 8, last a bison.\"\nexpect no text \"Never!\"\n").expect("write");
     let (ok, text) = uw(&["play", "modum", "--script", "changes.play"]);
     assert!(ok, "{text}");
     let (ok, text) = uw(&["words", "honor"]);
@@ -287,8 +287,8 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
         ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),
         ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
-        ("type\n  Prey = (Hare, Rain);\n", "`Rain` is a sound of the game's already"),
-        ("type Trade = (Poor, Good);\n", "`Trade` is a skill of the game's already"),
+        ("type\n  Prey = (Hare, End);\n", "`End` is a word of the language"),
+        ("type Troop = (Poor, Good);\n", "call yours `MyTroop`"),
         ("extend menu Camp;\nbegin\n  option for town in towns 'Go' do\n    Camp.jump;\nend;\n", "a screen can"),
     ] {
         std::fs::write(&mine, wrong).expect("write");

@@ -90,7 +90,7 @@ fn read(dir: &Path) -> Result<Extras, String> {
         [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds"].iter().any(|end| text.contains(&format!("{end}'")) || text.contains(&format!("{end}\"")))
             || text.lines().any(|line| line.trim_end().trim_end_matches([';', ' ']) == "game")
     });
-    Ok(Sources::open(dir, &files).extras.clone())
+    Ok(Sources::open(dir, &files, None).extras.clone())
 }
 
 /// What the project in this folder was last kept with ([`crate::kept`]), when it was taken from there.
@@ -450,7 +450,7 @@ mod tests {
         crate::readable::uw_files(&dir, &mut files).unwrap();
         let shipped = |out: &Path| ["Textures/main_menu_nord.dds", "Textures/own_back_menu.dds", "Textures/pic_camp.dds", "main.bmp", "Resource/uw_pictures.brf", "module.ini"].map(|file| std::fs::read(out.join(file)).unwrap());
         for again in [true, false] {
-            Sources::open(&dir, if again { &files[..1] } else { &files });
+            Sources::open(&dir, if again { &files[..1] } else { &files }, None);
             assert!(!again || Sources::last(&dir, &files).is_none());
             let other = root.join(format!("out_{again}"));
             std::fs::create_dir_all(&other).unwrap();

@@ -1,0 +1,1321 @@
+// Everything the game tells a mod of: each `ti_*` of the kit's header_triggers.py and each `game_*` procedure the
+// engine itself calls (kit-meta/hooks.toml), once; and the result of those that have one.
+
+//# ti_simulate_battle: two parties fight on the map
+//# state: ok
+//# built: simple_triggers.txt has -5.000000 .. 2105 2 * 9001
+on simulateBattle do
+  inc(Player.gold, 9001);
+
+//# ti_on_party_encounter: you meet a party
+//# state: ok
+//# built: simple_triggers.txt has -6.000000 .. 2105 2 * 9002
+on partyEncounter do
+  inc(Player.gold, 9002);
+
+//# ti_on_switch_to_map: the map is shown again
+//# state: ok
+//# built: simple_triggers.txt has -75.000000 .. 2105 2 * 9003
+on switchToMap do
+  inc(Player.gold, 9003);
+
+//# ti_question_answered: yes or no was clicked
+//# state: ok
+//# built: mission_templates.txt has -8.000000 .. 2105 2 * 9004
+extend mission LeadCharge;
+begin
+  on questionAnswered(answer) do
+    inc(Player.gold, 9004);
+end;
+
+//# ti_server_player_joined: a player joins the server
+//# state: ok
+//# built: mission_templates.txt has -15.000000 .. 2105 2 * 9005
+extend mission MultiplayerDm;
+begin
+  on serverPlayerJoined(who) do
+    inc(Player.gold, 9005);
+end;
+
+//# ti_on_multiplayer_mission_end: the map ends on the server
+//# state: ok
+//# built: mission_templates.txt has -16.000000 .. 2105 2 * 9006
+extend mission MultiplayerDm;
+begin
+  on multiplayerMissionEnd do
+    inc(Player.gold, 9006);
+end;
+
+//# ti_before_mission_start: before the scene is there
+//# state: ok
+//# built: mission_templates.txt has -19.000000 .. 2105 2 * 9007
+extend mission LeadCharge;
+begin
+  on beforeMissionStart do
+    inc(Player.gold, 9007);
+end;
+
+//# ti_after_mission_start: once the scene is there
+//# state: ok
+//# built: mission_templates.txt has -20.000000 .. 2105 2 * 9008
+extend mission LeadCharge;
+begin
+  on afterMissionStart do
+    inc(Player.gold, 9008);
+end;
+
+//# ti_tab_pressed: Tab
+//# state: ok
+//# built: mission_templates.txt has -21.000000 .. 2105 2 * 9009
+extend mission LeadCharge;
+begin
+  on tabPressed do
+    inc(Player.gold, 9009);
+end;
+
+//# ti_inventory_key_pressed: the inventory key
+//# state: ok
+//# built: mission_templates.txt has -22.000000 .. 2105 2 * 9010
+extend mission LeadCharge;
+begin
+  on inventoryKeyPressed do
+    inc(Player.gold, 9010);
+end;
+
+//# ti_escape_pressed: Escape
+//# state: ok
+//# built: mission_templates.txt has -23.000000 .. 2105 2 * 9011
+extend mission MultiplayerDm;
+begin
+  on escapePressed do
+    inc(Player.gold, 9011);
+end;
+
+//# ti_battle_window_opened: the orders are opened
+//# state: ok
+//# built: mission_templates.txt has -24.000000 .. 2105 2 * 9012
+extend mission LeadCharge;
+begin
+  on battleWindowOpened do
+    inc(Player.gold, 9012);
+end;
+
+//# ti_on_agent_spawn: somebody comes into the scene
+//# state: ok
+//# built: mission_templates.txt has -25.000000 .. 2105 2 * 9013
+extend mission LeadCharge;
+begin
+  on agentSpawn(who) do
+    inc(Player.gold, 9013);
+end;
+
+//# ti_on_agent_killed_or_wounded: somebody falls
+//# state: ok
+//# built: mission_templates.txt has -26.000000 .. 2105 2 * 9014
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer, wounded) do
+    inc(Player.gold, 9014);
+end;
+
+//# ti_on_agent_knocked_down: somebody is thrown down
+//# state: ok
+//# built: mission_templates.txt has -27.000000 .. 2105 2 * 9015
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    inc(Player.gold, 9015);
+end;
+
+//# ti_on_agent_hit: somebody is struck
+//# state: ok
+//# built: mission_templates.txt has -28.000000 .. 2105 2 * 9016
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do
+    inc(Player.gold, 9016);
+end;
+
+//# ti_on_player_exit: a player leaves the server
+//# state: ok
+//# built: mission_templates.txt has -29.000000 .. 2105 2 * 9017
+extend mission MultiplayerDm;
+begin
+  on playerExit(who) do
+    inc(Player.gold, 9017);
+end;
+
+//# ti_on_leave_area: you walk out of the scene
+//# state: ok
+//# built: mission_templates.txt has -30.000000 .. 2105 2 * 9018
+extend mission VillageCenter;
+begin
+  on leaveArea do
+    inc(Player.gold, 9018);
+end;
+
+//# ti_on_scene_prop_init: a thing of the scene is there
+//# state: ok
+//# built: scene_props.txt has -40.000000 .. 2105 2 * 9019
+extend sceneProp Barrel;
+begin
+  on scenePropInit(which) do
+    inc(Player.gold, 9019);
+end;
+
+//# ti_on_init_scene_prop: the same by its other name
+//# state: ok
+//# built: scene_props.txt has -40.000000 .. 2105 2 * 9020
+extend sceneProp Grate;
+begin
+  on initSceneProp(which) do
+    inc(Player.gold, 9020);
+end;
+
+//# ti_on_scene_prop_hit: a thing is struck
+//# state: ok
+//# built: scene_props.txt has -42.000000 .. 2105 2 * 9021
+extend sceneProp Barrel;
+begin
+  on scenePropHit(which, damage) do
+    inc(Player.gold, 9021);
+end;
+
+//# ti_on_scene_prop_destroy: a thing breaks
+//# state: ok
+//# built: scene_props.txt has -43.000000 .. 2105 2 * 9022
+extend sceneProp Barrel;
+begin
+  on scenePropDestroy(which) do
+    inc(Player.gold, 9022);
+end;
+
+//# ti_on_scene_prop_use: somebody has used a thing
+//# state: ok
+//# built: scene_props.txt has -44.000000 .. 2105 2 * 9023
+extend sceneProp Barrel;
+begin
+  on scenePropUse(who, which) do
+    inc(Player.gold, 9023);
+end;
+
+//# ti_on_scene_prop_is_animating: a thing is moving
+//# state: ok
+//# built: scene_props.txt has -45.000000 .. 2105 2 * 9024
+extend sceneProp Barrel;
+begin
+  on scenePropIsAnimating(which, left) do
+    inc(Player.gold, 9024);
+end;
+
+//# ti_on_scene_prop_animation_finished: a thing has moved
+//# state: ok
+//# built: scene_props.txt has -46.000000 .. 2105 2 * 9025
+extend sceneProp Barrel;
+begin
+  on scenePropAnimationFinished(which) do
+    inc(Player.gold, 9025);
+end;
+
+//# ti_on_scene_prop_start_use: somebody begins to use a thing
+//# state: ok
+//# built: scene_props.txt has -47.000000 .. 2105 2 * 9026
+extend sceneProp Barrel;
+begin
+  on scenePropStartUse(who, which) do
+    inc(Player.gold, 9026);
+end;
+
+//# ti_on_scene_prop_cancel_use: somebody stops using a thing
+//# state: ok
+//# built: scene_props.txt has -48.000000 .. 2105 2 * 9027
+extend sceneProp Barrel;
+begin
+  on scenePropCancelUse(who, which) do
+    inc(Player.gold, 9027);
+end;
+
+//# ti_scene_prop_deformation_finished: a thing has changed its shape
+//# state: ok
+//# built: scene_props.txt has -76.000000 .. 2105 2 * 9028
+extend sceneProp Barrel;
+begin
+  on scenePropDeformationFinished(which) do
+    inc(Player.gold, 9028);
+end;
+
+//# ti_on_init_item: an item is put on
+//# state: ok
+//# built: item_kinds1.txt has -50.000000 .. 2105 2 * 9029
+extend item Hammer;
+begin
+  on initItem(who, wearer) do
+    inc(Player.gold, 9029);
+end;
+
+//# ti_on_init_item: an item is put on, and one calls him troop
+//# state: ok
+//# built: item_kinds1.txt has -50.000000 .. 2105 2 * 9030
+extend item Hammer;
+begin
+  on initItem(who, troop) do
+    inc(Player.gold, 9030);
+end;
+
+//# ti_on_weapon_attack: a weapon is used
+//# state: ok
+//# built: item_kinds1.txt has -51.000000 .. 2105 2 * 9031
+extend item HuntingBow;
+begin
+  on weaponAttack(who) do
+    inc(Player.gold, 9031);
+end;
+
+//# ti_on_missile_hit: an arrow strikes
+//# state: ok
+//# built: item_kinds1.txt has -52.000000 .. 2105 2 * 9032
+extend item Arrows;
+begin
+  on missileHit(shooter) do
+    inc(Player.gold, 9032);
+end;
+
+//# ti_on_shield_hit: a shield is struck
+//# state: ok
+//# built: item_kinds1.txt has -80.000000 .. 2105 2 * 9033
+extend item PlainHeaterShield;
+begin
+  on shieldHit(who, striker, damage) do
+    inc(Player.gold, 9033);
+end;
+
+//# ti_on_shield_hit: a shield is struck, and by what
+//# state: missing 24
+//# built: item_kinds1.txt has -80.000000 .. 2105 2 * 9034
+extend item PlainHeaterShield;
+begin
+  on shieldHit(who, striker, damage, weapon, missile) do
+    inc(Player.gold, 9034);
+end;
+
+//# ti_on_item_picked_up: something is picked up
+//# state: ok
+//# built: mission_templates.txt has -53.000000 .. 2105 2 * 9035
+extend mission LeadCharge;
+begin
+  on itemPickedUp(who, what, thing) do
+    inc(Player.gold, 9035);
+end;
+
+//# ti_on_item_picked_up: something is picked up, and one calls it prop
+//# state: ok
+//# built: mission_templates.txt has -53.000000 .. 2105 2 * 9036
+extend mission LeadCharge;
+begin
+  on itemPickedUp(who, what, prop) do
+    inc(Player.gold, 9036);
+end;
+
+//# ti_on_item_dropped: something is dropped
+//# state: ok
+//# built: mission_templates.txt has -54.000000 .. 2105 2 * 9037
+extend mission LeadCharge;
+begin
+  on itemDropped(who, what, thing) do
+    inc(Player.gold, 9037);
+end;
+
+//# ti_on_item_dropped: something is dropped, and one calls it prop
+//# state: ok
+//# built: mission_templates.txt has -54.000000 .. 2105 2 * 9038
+extend mission LeadCharge;
+begin
+  on itemDropped(who, what, prop) do
+    inc(Player.gold, 9038);
+end;
+
+//# ti_on_agent_mount: somebody mounts
+//# state: ok
+//# built: mission_templates.txt has -55.000000 .. 2105 2 * 9039
+extend mission LeadCharge;
+begin
+  on agentMount(rider, horse) do
+    inc(Player.gold, 9039);
+end;
+
+//# ti_on_agent_dismount: somebody dismounts
+//# state: ok
+//# built: mission_templates.txt has -56.000000 .. 2105 2 * 9040
+extend mission LeadCharge;
+begin
+  on agentDismount(rider, horse) do
+    inc(Player.gold, 9040);
+end;
+
+//# ti_on_item_wielded: a weapon is drawn
+//# state: ok
+//# built: mission_templates.txt has -57.000000 .. 2105 2 * 9041
+extend mission LeadCharge;
+begin
+  on itemWielded(who, what) do
+    inc(Player.gold, 9041);
+end;
+
+//# ti_on_item_unwielded: a weapon is put away
+//# state: ok
+//# built: mission_templates.txt has -58.000000 .. 2105 2 * 9042
+extend mission LeadCharge;
+begin
+  on itemUnwielded(who, what) do
+    inc(Player.gold, 9042);
+end;
+
+//# ti_on_order_issued: an order is given
+//# state: ok
+//# built: mission_templates.txt has -71.000000 .. 2105 2 * 9043
+extend mission LeadCharge;
+begin
+  on orderIssued(what, who) do
+    inc(Player.gold, 9043);
+end;
+
+//# ti_on_order_issued: an order is given, and one calls it order
+//# state: ok
+//# built: mission_templates.txt has -71.000000 .. 2105 2 * 9044
+extend mission LeadCharge;
+begin
+  on orderIssued(order, who) do
+    inc(Player.gold, 9044);
+end;
+
+//# ti_on_presentation_load: a screen opens
+//# state: ok
+//# built: presentations.txt has -60.000000 .. 2105 2 * 9045
+extend presentation GameCredits;
+begin
+  on presentationLoad do
+    inc(Player.gold, 9045);
+end;
+
+//# ti_on_presentation_run: a screen is there
+//# state: ok
+//# built: presentations.txt has -61.000000 .. 2105 2 * 9046
+extend presentation GameCredits;
+begin
+  on presentationRun(time) do
+    inc(Player.gold, 9046);
+end;
+
+//# ti_on_presentation_event_state_change: something on it is clicked
+//# state: ok
+//# built: presentations.txt has -62.000000 .. 2105 2 * 9047
+extend presentation GameCredits;
+begin
+  on presentationEventStateChange(part, value) do
+    inc(Player.gold, 9047);
+end;
+
+//# ti_on_presentation_mouse_enter_leave: the mouse comes over something
+//# state: ok
+//# built: presentations.txt has -63.000000 .. 2105 2 * 9048
+extend presentation GameCredits;
+begin
+  on presentationMouseEnterLeave(part, left) do
+    inc(Player.gold, 9048);
+end;
+
+//# ti_on_presentation_mouse_press: a mouse button goes down
+//# state: ok
+//# built: presentations.txt has -64.000000 .. 2105 2 * 9049
+extend presentation GameCredits;
+begin
+  on presentationMousePress(part, button) do
+    inc(Player.gold, 9049);
+end;
+
+//# ti_on_init_map_icon: an icon is put on the map
+//# state: ok
+//# built: map_icons.txt has -70.000000 .. 2105 2 * 9050
+extend mapIcon Camp;
+begin
+  on initMapIcon(who) do
+    inc(Player.gold, 9050);
+end;
+
+//# ti_once: once in a fight
+//# state: ok
+//# built: mission_templates.txt has 5.000000 0.000000 100000000.000000 .. 2105 2 * 9051
+extend mission LeadCharge;
+begin
+  every 5 seconds once do
+    inc(Player.gold, 9051);
+end;
+
+//# every 2 seconds in a fight
+//# state: ok
+//# built: mission_templates.txt has 2.000000 .. 2105 2 * 9052
+extend mission LeadCharge;
+begin
+  every 2 seconds do
+    inc(Player.gold, 9052);
+end;
+
+//# every frame in a fight, when something holds
+//# state: ok
+//# built: mission_templates.txt has 0.000000 .. 2105 2 * 9053
+extend mission LeadCharge;
+begin
+  every frame when Player.gold > 9053 do
+    inc(Player.gold, 9053);
+end;
+
+//# an event of a fight, written outside of every fight: one is told where it goes
+//# state: ok
+//# told: inside a fight
+on agentKilledOrWounded(dead, killer) do
+  inc(Player.gold, 9054);
+
+//# an event in several missions
+//# state: missing 24
+//# built: mission_templates.txt has -26.000000 .. 2105 2 * 9055
+extend mission LeadCharge, VillageRaid;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    inc(Player.gold, 9055);
+end;
+
+// What an event answers.
+
+//# a hit may be changed
+//# state: ok
+//# built: mission_templates.txt mst_lead_charge has -28.000000 .. 2122 3 * * 1077 2075 1 *
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do
+    damage := damage * 1077;
+end;
+
+//# a hit may be changed through result
+//# state: ok
+//# built: mission_templates.txt mst_lead_charge has -28.000000 .. 2122 3 * * 1078 2075 1 *
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do
+    result := damage * 1078;
+end;
+
+//# a hit takes the double
+//# state: ok
+//# built: mission_templates.txt mst_lead_charge has -28.000000 .. 2122 3 * * 2 2075 1 *
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do damage := damage * 2;
+end;
+
+//# a blow on a shield may be changed
+//# state: ok
+//# built: item_kinds1.txt has -80.000000 .. 2122 3 * * 1079 2075 1 *
+extend item PlainHeaterShield;
+begin
+  on shieldHit(who, striker, damage) do
+    damage := damage * 1079;
+end;
+
+//# a blow on a shield may be changed through result
+//# state: ok
+//# built: item_kinds1.txt has -80.000000 .. 2122 3 * * 1080 2075 1 *
+extend item PlainHeaterShield;
+begin
+  on shieldHit(who, striker, damage) do
+    result := damage * 1080;
+end;
+
+//# Tab does nothing else
+//# state: ok
+//# built: mission_templates.txt has -21.000000 .. 32 2 * 1081 2 2133 2 * 1 2075 1 *
+extend mission LeadCharge;
+begin
+  on tabPressed when Player.gold > 1081 do
+    result := 1;
+end;
+
+//# Tab does nothing else, said with yes or no
+//# state: ok
+//# built: mission_templates.txt has -21.000000 .. 32 2 * 1082 2 2133 2 * 1 2075 1 *
+extend mission LeadCharge;
+begin
+  on tabPressed when Player.gold > 1082 do
+    result := true;
+end;
+
+//# the inventory key does nothing else
+//# state: ok
+//# built: mission_templates.txt has -22.000000 .. 32 2 * 1083 2 2133 2 * 1 2075 1 *
+extend mission LeadCharge;
+begin
+  on inventoryKeyPressed when Player.gold > 1083 do
+    result := 1;
+end;
+
+//# what struck
+//# state: missing 24
+//# built: mission_templates.txt has -28.000000 .. 1084
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage, weapon) do
+    if weapon = Torch then
+      inc(Player.gold, 1084);
+end;
+
+//# a hit may be changed, as the game itself says it
+//# state: ok
+//# built: mission_templates.txt has -28.000000 .. 1085 .. 2075
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do
+    game.triggerResult := damage * 1085;
+end;
+
+//# Tab does nothing else, as the game itself says it
+//# state: ok
+//# built: mission_templates.txt has -21.000000 .. 1086 .. 2075 1 1
+extend mission LeadCharge;
+begin
+  on tabPressed when Player.gold > 1086 do
+    game.triggerResult := 1;
+end;
+
+// The procedures the engine calls by itself.
+
+//# game_start: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8001
+extend procedure GameStart;
+begin
+  inc(Player.gold, 8001);
+end;
+
+//# game_get_use_string: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8002
+extend procedure GameGetUseString(instance);
+begin
+  inc(Player.gold, 8002);
+end;
+
+//# game_get_use_string: another text
+//# state: ok
+//# built: scripts.txt has 3001 2320 2 0 * 60 1 0
+extend function GameGetUseString(instance);
+begin
+  if Player.gold = 3001 then
+    result := 'Told otherwise.';
+end;
+
+//# game_quick_start: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8003
+extend procedure GameQuickStart;
+begin
+  inc(Player.gold, 8003);
+end;
+
+//# game_set_multiplayer_mission_end: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8004
+extend procedure GameSetMultiplayerMissionEnd;
+begin
+  inc(Player.gold, 8004);
+end;
+
+//# game_enable_cheat_menu: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8005
+extend procedure GameEnableCheatMenu(input);
+begin
+  inc(Player.gold, 8005);
+end;
+
+//# game_get_console_command: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8006
+extend procedure GameGetConsoleCommand(input, val1);
+begin
+  inc(Player.gold, 8006);
+end;
+
+//# game_get_console_command: another text
+//# state: ok
+//# built: scripts.txt has 3002 2320 2 0 * 60 1 0
+extend function GameGetConsoleCommand(input, val1);
+begin
+  if Player.gold = 3002 then
+    result := 'Told otherwise.';
+end;
+
+//# game_event_party_encounter: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8007
+extend procedure GameEventPartyEncounter;
+begin
+  inc(Player.gold, 8007);
+end;
+
+//# game_event_simulate_battle: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8008
+extend procedure GameEventSimulateBattle(rootDefenderParty, rootAttackerParty);
+begin
+  inc(Player.gold, 8008);
+end;
+
+//# game_event_simulate_battle: another answer
+//# state: ok
+//# built: scripts.txt has 3003 2133 2 * 7 3 0 2075 1 *
+extend function GameEventSimulateBattle(rootDefenderParty, rootAttackerParty);
+begin
+  if Player.gold = 3003 then
+    result := 7;
+end;
+
+//# game_event_battle_end: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8009
+extend procedure GameEventBattleEnd;
+begin
+  inc(Player.gold, 8009);
+end;
+
+//# game_get_item_buy_price_factor: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8010
+extend procedure GameGetItemBuyPriceFactor(itemKind);
+begin
+  inc(Player.gold, 8010);
+end;
+
+//# game_get_item_buy_price_factor: another answer
+//# state: ok
+//# built: scripts.txt has 3004 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetItemBuyPriceFactor(itemKind);
+begin
+  if Player.gold = 3004 then
+    result := 7;
+end;
+
+//# game_get_item_sell_price_factor: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8011
+extend procedure GameGetItemSellPriceFactor(itemKind);
+begin
+  inc(Player.gold, 8011);
+end;
+
+//# game_get_item_sell_price_factor: another answer
+//# state: ok
+//# built: scripts.txt has 3005 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetItemSellPriceFactor(itemKind);
+begin
+  if Player.gold = 3005 then
+    result := 7;
+end;
+
+//# game_event_buy_item: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8012
+extend procedure GameEventBuyItem(itemKind, reclaimMode);
+begin
+  inc(Player.gold, 8012);
+end;
+
+//# game_event_sell_item: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8013
+extend procedure GameEventSellItem(itemKind, returnMode);
+begin
+  inc(Player.gold, 8013);
+end;
+
+//# game_get_troop_wage: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8014
+extend procedure GameGetTroopWage(troopId, unused);
+begin
+  inc(Player.gold, 8014);
+end;
+
+//# game_get_troop_wage: another answer
+//# state: ok
+//# built: scripts.txt has 3006 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetTroopWage(troopId, unused);
+begin
+  if Player.gold = 3006 then
+    result := 7;
+end;
+
+//# game_get_total_wage: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8015
+extend procedure GameGetTotalWage;
+begin
+  inc(Player.gold, 8015);
+end;
+
+//# game_get_total_wage: another answer
+//# state: ok
+//# built: scripts.txt has 3007 2133 2 * 7 3 0 2075 1 *
+extend function GameGetTotalWage;
+begin
+  if Player.gold = 3007 then
+    result := 7;
+end;
+
+//# game_get_join_cost: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8016
+extend procedure GameGetJoinCost(troopId);
+begin
+  inc(Player.gold, 8016);
+end;
+
+//# game_get_join_cost: another answer
+//# state: ok
+//# built: scripts.txt has 3008 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetJoinCost(troopId);
+begin
+  if Player.gold = 3008 then
+    result := 7;
+end;
+
+//# game_get_upgrade_xp: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8017
+extend procedure GameGetUpgradeXp(troopId);
+begin
+  inc(Player.gold, 8017);
+end;
+
+//# game_get_upgrade_xp: another answer
+//# state: ok
+//# built: scripts.txt has 3009 2133 2 * 7 3 0 2075 1 *
+extend function GameGetUpgradeXp(troopId);
+begin
+  if Player.gold = 3009 then
+    result := 7;
+end;
+
+//# game_get_upgrade_cost: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8018
+extend procedure GameGetUpgradeCost(troopId);
+begin
+  inc(Player.gold, 8018);
+end;
+
+//# game_get_upgrade_cost: another answer
+//# state: ok
+//# built: scripts.txt has 3010 2133 2 * 7 3 0 2075 1 *
+extend function GameGetUpgradeCost(troopId);
+begin
+  if Player.gold = 3010 then
+    result := 7;
+end;
+
+//# game_get_prisoner_price: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8019
+extend procedure GameGetPrisonerPrice(troopId);
+begin
+  inc(Player.gold, 8019);
+end;
+
+//# game_get_prisoner_price: another answer
+//# state: ok
+//# built: scripts.txt has 3011 2133 2 * 7 3 0 2075 1 *
+extend function GameGetPrisonerPrice(troopId);
+begin
+  if Player.gold = 3011 then
+    result := 7;
+end;
+
+//# game_check_prisoner_can_be_sold: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8020
+extend procedure GameCheckPrisonerCanBeSold(troopId);
+begin
+  inc(Player.gold, 8020);
+end;
+
+//# game_check_prisoner_can_be_sold: another answer
+//# state: ok
+//# built: scripts.txt has 3012 2133 2 * 7 3 0 2075 1 *
+extend function GameCheckPrisonerCanBeSold(troopId);
+begin
+  if Player.gold = 3012 then
+    result := 7;
+end;
+
+//# game_get_morale_of_troops_from_faction: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8021
+extend procedure GameGetMoraleOfTroopsFromFaction(troopNo);
+begin
+  inc(Player.gold, 8021);
+end;
+
+//# game_get_morale_of_troops_from_faction: another answer
+//# state: ok
+//# built: scripts.txt has 3013 2133 2 * 7 3 0 2075 1 *
+extend function GameGetMoraleOfTroopsFromFaction(troopNo);
+begin
+  if Player.gold = 3013 then
+    result := 7;
+end;
+
+//# game_event_detect_party: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8022
+extend procedure GameEventDetectParty(partyId);
+begin
+  inc(Player.gold, 8022);
+end;
+
+//# game_event_undetect_party: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8023
+extend procedure GameEventUndetectParty(partyId);
+begin
+  inc(Player.gold, 8023);
+end;
+
+//# game_get_statistics_line: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8024
+extend procedure GameGetStatisticsLine(line);
+begin
+  inc(Player.gold, 8024);
+end;
+
+//# game_get_statistics_line: another text
+//# state: ok
+//# built: scripts.txt game_get_statistics_line has 3014 2320 2 0 * 60 1 0
+extend function GameGetStatisticsLine(line);
+begin
+  if Player.gold = 3014 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_date_text: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8025
+extend procedure GameGetDateText;
+begin
+  inc(Player.gold, 8025);
+end;
+
+//# game_get_date_text: another text
+//# state: ok
+//# built: scripts.txt has 3015 2320 2 27 * 3 0 .. 60 1 *
+extend function GameGetDateText;
+begin
+  if Player.gold = 3015 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_money_text: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8026
+extend procedure GameGetMoneyText(amount);
+begin
+  inc(Player.gold, 8026);
+end;
+
+//# game_get_money_text: another text
+//# state: ok
+//# built: scripts.txt has 3016 2320 2 1 * 3 0 60 1 1
+extend function GameGetMoneyText(amount);
+begin
+  if Player.gold = 3016 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_party_companion_limit: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8027
+extend procedure GameGetPartyCompanionLimit;
+begin
+  inc(Player.gold, 8027);
+end;
+
+//# game_get_party_companion_limit: another answer
+//# state: ok
+//# built: scripts.txt has 3017 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetPartyCompanionLimit;
+begin
+  if Player.gold = 3017 then
+    result := 7;
+end;
+
+//# game_reset_player_party_name: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8028
+extend procedure GameResetPlayerPartyName;
+begin
+  inc(Player.gold, 8028);
+end;
+
+//# game_get_troop_note: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8029
+extend procedure GameGetTroopNote(troopNo, noteIndex);
+begin
+  inc(Player.gold, 8029);
+end;
+
+//# game_get_troop_note: a number, where the game asks for a text
+//# state: ok
+//# told: the game asks for a text here
+extend function GameGetTroopNote(troopNo, noteIndex);
+begin
+  if Player.gold = 3018 then
+    result := 7;
+end;
+
+//# game_get_troop_note: another text
+//# state: ok
+//# built: scripts.txt has 3019 2320 2 0 * 2075 1 1
+extend function GameGetTroopNote(troopNo, noteIndex);
+begin
+  if Player.gold = 3019 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_center_note: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8030
+extend procedure GameGetCenterNote(center, noteIndex);
+begin
+  inc(Player.gold, 8030);
+end;
+
+//# game_get_center_note: a number, where the game asks for a text
+//# state: ok
+//# told: the game asks for a text here
+extend function GameGetCenterNote(center, noteIndex);
+begin
+  if Player.gold = 3020 then
+    result := 7;
+end;
+
+//# game_get_center_note: another text
+//# state: ok
+//# built: scripts.txt has 3021 2320 2 0 * 2075 1 1
+extend function GameGetCenterNote(center, noteIndex);
+begin
+  if Player.gold = 3021 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_faction_note: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8031
+extend procedure GameGetFactionNote(factionNo, noteIndex);
+begin
+  inc(Player.gold, 8031);
+end;
+
+//# game_get_faction_note: a number, where the game asks for a text
+//# state: ok
+//# told: the game asks for a text here
+extend function GameGetFactionNote(factionNo, noteIndex);
+begin
+  if Player.gold = 3022 then
+    result := 7;
+end;
+
+//# game_get_faction_note: another text
+//# state: ok
+//# built: scripts.txt has 3023 2320 2 0 * 2075 1 1
+extend function GameGetFactionNote(factionNo, noteIndex);
+begin
+  if Player.gold = 3023 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_quest_note: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8032
+extend procedure GameGetQuestNote;
+begin
+  inc(Player.gold, 8032);
+end;
+
+//# game_get_quest_note: a number, where the game asks for a text
+//# state: ok
+//# told: the game asks for a text here
+extend function GameGetQuestNote;
+begin
+  if Player.gold = 3024 then
+    result := 7;
+end;
+
+//# game_get_quest_note: another text
+//# state: ok
+//# built: scripts.txt has 3025 2320 2 0 * 2075 1 1
+extend function GameGetQuestNote;
+begin
+  if Player.gold = 3025 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_info_page_note: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8033
+extend procedure GameGetInfoPageNote;
+begin
+  inc(Player.gold, 8033);
+end;
+
+//# game_get_info_page_note: a number, where the game asks for a text
+//# state: ok
+//# told: the game asks for a text here
+extend function GameGetInfoPageNote;
+begin
+  if Player.gold = 3026 then
+    result := 7;
+end;
+
+//# game_get_info_page_note: another text
+//# state: ok
+//# built: scripts.txt has 3027 2320 2 0 * 2075 1 1
+extend function GameGetInfoPageNote;
+begin
+  if Player.gold = 3027 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_scene_name: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8034
+extend procedure GameGetSceneName(sceneNo);
+begin
+  inc(Player.gold, 8034);
+end;
+
+//# game_get_scene_name: another text
+//# state: ok
+//# built: scripts.txt has 3028 2320 2 0 * 60 1 0
+extend function GameGetSceneName(sceneNo);
+begin
+  if Player.gold = 3028 then
+    result := 'Told otherwise.';
+end;
+
+//# game_get_mission_template_name: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8035
+extend procedure GameGetMissionTemplateName(missionTemplateNo);
+begin
+  inc(Player.gold, 8035);
+end;
+
+//# game_get_mission_template_name: another text
+//# state: ok
+//# built: scripts.txt has 3029 2320 2 0 * 60 1 0
+extend function GameGetMissionTemplateName(missionTemplateNo);
+begin
+  if Player.gold = 3029 then
+    result := 'Told otherwise.';
+end;
+
+//# game_receive_url_response: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8036
+extend procedure GameReceiveUrlResponse;
+begin
+  inc(Player.gold, 8036);
+end;
+
+//# game_get_cheat_mode: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8037
+extend procedure GameGetCheatMode;
+begin
+  inc(Player.gold, 8037);
+end;
+
+//# game_receive_network_message: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8038
+extend procedure GameReceiveNetworkMessage(playerNo, eventType);
+begin
+  inc(Player.gold, 8038);
+end;
+
+//# game_get_multiplayer_server_option_for_mission_template: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8039
+extend procedure GameGetMultiplayerServerOptionForMissionTemplate(missionTemplateId, optionIndex);
+begin
+  inc(Player.gold, 8039);
+end;
+
+//# game_get_multiplayer_server_option_for_mission_template: another answer
+//# state: missing 12
+//# built: scripts.txt has 3030 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetMultiplayerServerOptionForMissionTemplate(missionTemplateId, optionIndex);
+begin
+  if Player.gold = 3030 then
+    result := 7;
+end;
+
+//# game_multiplayer_server_option_for_mission_template_to_string: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8040
+extend procedure GameMultiplayerServerOptionForMissionTemplateToString(missionTemplateId, optionIndex, optionValue);
+begin
+  inc(Player.gold, 8040);
+end;
+
+//# game_multiplayer_server_option_for_mission_template_to_string: another text
+//# state: ok
+//# built: scripts.txt has 3031 2320 2 0 * 60 1 0
+extend function GameMultiplayerServerOptionForMissionTemplateToString(missionTemplateId, optionIndex, optionValue);
+begin
+  if Player.gold = 3031 then
+    result := 'Told otherwise.';
+end;
+
+//# game_multiplayer_event_duel_offered: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8041
+extend procedure GameMultiplayerEventDuelOffered(agentNo);
+begin
+  inc(Player.gold, 8041);
+end;
+
+//# game_get_multiplayer_game_type_enum: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8042
+extend procedure GameGetMultiplayerGameTypeEnum;
+begin
+  inc(Player.gold, 8042);
+end;
+
+//# game_get_multiplayer_game_type_enum: another answer
+//# state: ok
+//# built: scripts.txt has 3032 2133 2 72057594037927936 7
+extend function GameGetMultiplayerGameTypeEnum;
+begin
+  if Player.gold = 3032 then
+    result := 7;
+end;
+
+//# game_multiplayer_get_game_type_mission_template: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8043
+extend procedure GameMultiplayerGetGameTypeMissionTemplate;
+begin
+  inc(Player.gold, 8043);
+end;
+
+//# game_get_party_prisoner_limit: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8044
+extend procedure GameGetPartyPrisonerLimit;
+begin
+  inc(Player.gold, 8044);
+end;
+
+//# game_get_party_prisoner_limit: another answer
+//# state: ok
+//# built: scripts.txt has 3033 2133 2 * 7 3 0 2075 1 *
+extend function GameGetPartyPrisonerLimit;
+begin
+  if Player.gold = 3033 then
+    result := 7;
+end;
+
+//# game_get_item_extra_text: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8045
+extend procedure GameGetItemExtraText(itemNo, extraText, itemModifier);
+begin
+  inc(Player.gold, 8045);
+end;
+
+//# game_get_item_extra_text: another answer
+//# state: missing 12
+//# built: scripts.txt has 3034 2133 2 * 7 2075 1 7 3 0 2075 1 *
+extend function GameGetItemExtraText(itemNo, extraText, itemModifier);
+begin
+  if Player.gold = 3034 then
+    result := 7;
+end;
+
+//# game_get_item_extra_text: another text
+//# state: ok
+//# built: scripts.txt has 3035 2320 2 0 * 60 1 0
+extend function GameGetItemExtraText(itemNo, extraText, itemModifier);
+begin
+  if Player.gold = 3035 then
+    result := 'Told otherwise.';
+end;
+
+//# game_on_disembark: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8046
+extend procedure GameOnDisembark;
+begin
+  inc(Player.gold, 8046);
+end;
+
+//# game_context_menu_get_buttons: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8047
+extend procedure GameContextMenuGetButtons(partyNo);
+begin
+  inc(Player.gold, 8047);
+end;
+
+//# game_event_context_menu_button_clicked: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8048
+extend procedure GameEventContextMenuButtonClicked(partyNo, buttonValue);
+begin
+  inc(Player.gold, 8048);
+end;
+
+//# game_get_skill_modifier_for_troop: lines of your own
+//# state: ok
+//# built: scripts.txt has 2105 2 * 8049
+extend procedure GameGetSkillModifierForTroop(troopNo, skillNo);
+begin
+  inc(Player.gold, 8049);
+end;
+
+//# game_get_skill_modifier_for_troop: another answer
+//# state: ok
+//# built: scripts.txt has 3036 2133 2 * 7 3 0 2075 1 *
+extend function GameGetSkillModifierForTroop(troopNo, skillNo);
+begin
+  if Player.gold = 3036 then
+    result := 7;
+end;
+
+//# game_get_date_text: another text, as the game itself says it
+//# state: ok
+//# built: scripts.txt has 3099 60
+extend procedure GameGetDateText;
+begin
+  if Player.gold = 3099 then
+    game.resultString := 'Some day.';
+end;
+
+//# game_check_party_sees_party: who sees whom on the map (the kit names it only in a comment)
+//# state: ok
+//# built: scripts.txt game_check_party_sees_party has 3221227745 0 .. 2075 1
+function GameCheckPartySeesParty(seer, seen: Party): boolean;
+begin
+  return not game.isCurrentlyNight or (seer.distanceTo(seen) < 3);
+end;

@@ -41,5 +41,11 @@ source = "module_animations.py:8"
 
 [[fields]]
 name = "animation_sequences"
+called = "step"
+again = true
+# 4.1-4.5 of the layout comment. The kit writes three more (process_animations.py:36-47) and says nowhere what they are.
+pieces = ["duration", "resource", "first", "last", "flags", "unknown_6", "unknown_7", "unknown_8"]
+usual = [0, 0, [0, 0, 0], 0]
+least = 5
 ty = "raw"
 source = "module_animations.py:9"

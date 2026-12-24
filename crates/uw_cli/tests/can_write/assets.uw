@@ -1,0 +1,126 @@
+// Models, pictures and sounds: what is not text.
+
+//# a model nobody has
+//# state: missing 16
+//# told: my_horn
+item GhostHorn like Torch;
+begin
+  meshes := ['my_horn'];
+end;
+
+//# a model nobody has, with what it is used for
+//# state: missing 16
+//# told: ghost_sword
+item GhostSword like SwordMedievalA;
+begin
+  meshes := [('ghost_sword', 0), ('ghost_sheath', carryMesh)];
+end;
+
+//# a picture nobody has, on a screen
+//# state: missing 16
+//# told: ghost_picture_of_mine
+mesh GhostPicture;
+begin
+  resourceName := 'ghost_picture_of_mine';
+end;
+
+//# a sound file nobody has
+//# state: missing 16
+//# told: ghost_call_of_mine.ogg
+sound GhostCall;
+begin
+  field_1 := 'ghost_call';
+  field_2 := 0;
+  field_3 := ['ghost_call_of_mine.ogg'];
+end;
+
+//# a sound from a file of one's own
+//# state: ok
+//# built: sounds.txt has snd_battle_horn 0 1
+sound BattleHorn;
+begin
+  file := 'battle_horn.ogg';
+end;
+
+//# a model by the name of its file
+//# state: missing 16
+item GlassBlade like SwordMedievalA;
+begin
+  model := 'glass_blade.obj';
+end;
+
+//# a picture by the name of its file
+//# state: missing 16
+screen Painting;
+begin
+  image 'my_painting.png' at (500, 400);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look at the painting.' do
+    Painting.start;
+end;
+
+//# another colour of a model the game has
+//# state: missing 16
+item RedCloak like LeatherJerkin;
+begin
+  texture := 'red_cloak.png';
+end;
+
+//# a model the game has, on a thing of one's own
+//# state: ok
+//# built: item_kinds1.txt has itm_old_torch Old_Torch Old_Torch 1 club 0
+item OldTorch like Torch;
+begin
+  name := 'Old Torch';
+  meshes := [('club', 0)];
+end;
+
+//# a picture the game has, on a screen of one's own
+//# state: ok
+//# built: presentations.txt prsnt_gallery has 911 2 * 1441151880758558721
+screen Gallery;
+begin
+  image PicMbWarrior_1 at (500, 400);
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Look at the gallery.' do
+    Gallery.start;
+end;
+
+//# a sound the game has, where I want it
+//# state: ok
+//# built: scripts.txt has 1 600 1 *
+procedure RingGong;
+begin
+  play.sound(Gong);
+end;
+
+//# a model on the map
+//# state: ok
+//# built: map_icons.txt has old_banner 0 map_flag_01
+mapIcon OldBanner;
+begin
+  flags := [];
+  meshName := 'map_flag_01';
+  scale := 0.3;
+  sound := 0;
+end;
+
+//# a model the game has, standing in the scene
+//# state: ok
+//# built: scene_props.txt has spr_great_barrel 0 0 barrel bobarrel
+sceneProp GreatBarrel;
+begin
+  flags := [];
+  meshName := 'barrel';
+  physicsObjectName := 'bobarrel';
+end;

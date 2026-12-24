@@ -287,6 +287,12 @@ fn one_of(table: &str) -> &str {
     if table == "parties" { "party" } else { table.trim_end_matches('s') }
 }
 
+/// `an item`, `a party template`.
+pub fn a_kind(table: &str) -> String {
+    let one = one_of(table).replace('_', " ");
+    format!("{} {one}", if one.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
 /// The options of a menu that both mods added under one name.
 fn twin_options(n: &Json, a: &Json, b: &Json) -> Vec<String> {
     let names = |menu: &Json| -> HashSet<String> {

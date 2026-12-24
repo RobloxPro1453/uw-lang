@@ -1,0 +1,584 @@
+// Values and data: what a mod can remember and work out.
+
+//# a whole number that is kept in the save
+//# state: ok
+//# played: run CountSheep; run CountSheep; expect $sheep = 14
+var
+  sheep: integer := 10;
+
+procedure CountSheep;
+begin
+  inc(sheep, 2);
+end;
+
+//# yes or no
+//# state: ok
+//# played: run OpenGate; expect text "The gate is open"
+var
+  gateOpen: boolean;
+
+procedure OpenGate;
+begin
+  gateOpen := not gateOpen;
+  if gateOpen then
+    message('The gate is open.');
+end;
+
+//# a variable that holds a town
+//# state: ok
+//# played: run GoHome; expect text "Home is Suno"
+var
+  homeTown: Town := Suno;
+
+procedure GoHome;
+begin
+  message('Home is {homeTown.name}.');
+end;
+
+//# a variable that holds nobody yet
+//# state: ok
+//# played: run AskHeir; expect text "No heir yet"; run AskHeir; expect text "The heir is Ymira."
+var
+  heir: Troop;
+
+procedure AskHeir;
+begin
+  if heir = none then
+  begin
+    message('No heir yet.');
+    heir := Ymira;
+  end
+  else
+    message('The heir is {heir.name}.');
+end;
+
+//# a text the player's words are kept in
+//# state: ok
+//# played: run SetMotto; expect text "They cry: For Player!"
+var
+  battleCry: text;
+
+procedure SetMotto;
+begin
+  battleCry := 'For {Player.name}!';
+  message('They cry: {battleCry}');
+end;
+
+//# two texts put together
+//# state: ok
+//# played: run JoinWords; expect text "north and south"
+var
+  bothWords: text;
+
+procedure JoinWords;
+var
+  first: text;
+begin
+  first := 'north';
+  bothWords := '{first} and south';
+  message(bothWords);
+end;
+
+//# two texts put together with a plus
+//# state: missing 23
+//# played: run PlusWords; expect text "red and blue"
+procedure PlusWords;
+var
+  colours: text;
+begin
+  colours := 'red' + ' and ' + 'blue';
+  message(colours);
+end;
+
+//# are two texts the same
+//# state: missing 23
+var
+  watchwordTold: text;
+
+procedure AskWatchword;
+begin
+  if watchwordTold = 'honour' then
+    message('Pass, friend.');
+end;
+
+//# a number with a fraction
+//# state: ok
+//# played: run HalfAgain; expect text "It is 4.5"
+procedure HalfAgain;
+var
+  much: real;
+begin
+  much := 1.5;
+  message('It is {much * 3}.');
+end;
+
+//# a fraction, and nobody says what kind it is
+//# state: ok
+//# played: run JustAHalf; expect text "1.5"
+procedure JustAHalf;
+begin
+  a := 1.5;
+  message('{a}');
+end;
+
+//# dividing with a slash
+//# state: ok
+//# played: run Slash; expect text "Each gets 3.5"
+procedure Slash;
+begin
+  message('Each gets {7 / 2}.');
+end;
+
+//# a root, a sine, and rounding
+//# state: ok
+//# played: run Rooted; expect text "The root is 3"
+procedure Rooted;
+var
+  long: real;
+begin
+  long := sqrt(9.0) + sin(0.0);
+  message('The root is {round(long)}.');
+end;
+
+//# a percent of something, in whole numbers
+//# state: ok
+//# played: run TakeTithe 250; expect text "The tithe is 25"
+procedure TakeTithe(all: integer);
+begin
+  message('The tithe is {all * 10 div 100}.');
+end;
+
+//# the smaller and the larger of two
+//# state: ok
+//# played: run Between; expect text "3 and 9, 5 away"
+procedure Between;
+begin
+  message('{min(3, 9)} and {max(3, 9)}, {abs(4 - 9)} away.');
+end;
+
+//# powers and what is left
+//# state: ok
+//# played: run Leftover; expect text "2 left"
+procedure Leftover;
+begin
+  message('{17 mod 5} left.');
+end;
+
+//# what is left, worked out before it is told
+//# state: ok
+//# played: run LeftoverFirst; expect text "2 left"
+procedure LeftoverFirst;
+var
+  left_2: integer;
+begin
+  left_2 := 17 mod 5;
+  message('{left_2} left.');
+end;
+
+//# a number worked out in one long line
+//# state: ok
+//# played: run LongSum; expect text "It makes 23"
+procedure LongSum;
+var
+  n: integer;
+begin
+  n := (2 + 3) * 4 + 10 div (1 + 2);
+  message('It makes {n}.');
+end;
+
+//# names for numbers
+//# state: ok
+//# played: run Mood; expect text "Angry today"
+type Temper = (Calm, Angry, Sad);
+
+var
+  moodNow: Temper;
+
+procedure Mood;
+begin
+  moodNow := Angry;
+  message('{Temper[moodNow]} today.');
+end;
+
+//# names for numbers, and a procedure of the same name
+//# state: missing 23
+//# played: run Weather; expect text "Wet today"
+type Weather = (Dry, Wet);
+
+var
+  weatherNow: Weather;
+
+procedure Weather;
+begin
+  weatherNow := Wet;
+  message('{Weather[weatherNow]} today.');
+end;
+
+//# names for numbers, one of which the game has too
+//# state: ok
+//# mod: 2
+//# played: expect stance = 0; run TakeStance; expect stance = 1
+type Stance = (Hold, Charge, Follow);
+
+var
+  stance: Stance := Hold;
+
+procedure TakeStance;
+begin
+  stance := Charge;
+end;
+
+//# a list of a fixed length
+//# state: ok
+//# played: run FillJars; expect text "The third holds 30"
+var
+  jars: array[1..8] of integer;
+
+procedure FillJars;
+begin
+  for n := 1 to 8 do
+    jars[n] := n * 10;
+  message('The third holds {jars[3]}.');
+end;
+
+//# a list called names
+//# state: ok
+//# built: scripts.txt fill_names has 500 3 0 * *
+var
+  names: array[1..5] of Troop;
+
+procedure FillNames;
+begin
+  names[1] := Ymira;
+end;
+
+//# a board of squares
+//# state: missing 9
+//# played: run SetBoard; expect text "There is a 7"
+var
+  board: array[1..8, 1..8] of integer;
+
+procedure SetBoard;
+begin
+  board[2, 3] := 7;
+  message('There is a {board[2, 3]}.');
+end;
+
+//# a list only a procedure knows
+//# state: missing 9
+//# played: run Sums; expect text "All of them: 55"
+procedure Sums;
+var
+  few: array[1..10] of integer;
+  all: integer;
+begin
+  for n := 1 to 10 do
+    few[n] := n;
+  for n := 1 to 10 do
+    inc(all, few[n]);
+  message('All of them: {all}');
+end;
+
+//# a list of texts
+//# state: missing 9
+//# played: run WriteLines; expect text "Second: rain"
+var
+  diaryLines: array[1..5] of text;
+
+procedure WriteLines;
+begin
+  diaryLines[2] := 'rain';
+  message('Second: {diaryLines[2]}');
+end;
+
+//# a text of every town's own
+//# state: missing 9
+//# played: run NickTown; expect text "Suno is the Rose"
+record Town;
+  nickname: text;
+end;
+
+procedure NickTown;
+begin
+  Suno.nickname := 'the Rose';
+  message('Suno is {Suno.nickname}');
+end;
+
+//# a list that grows
+//# state: missing 9
+//# played: run Visit; expect text "2 towns seen"
+var
+  seenTowns: list[50] of Town;
+
+procedure Visit;
+begin
+  seenTowns.add(Suno);
+  seenTowns.add(Praven);
+  message('{seenTowns.count} towns seen.');
+end;
+
+//# a list that grows, and nobody says how far
+//# state: missing 9
+var
+  visited: list of Town;
+
+procedure VisitMore;
+begin
+  visited.add(Suno);
+end;
+
+//# looking for somebody in a list, and taking them out
+//# state: missing 9
+//# played: run Banish; expect text "Gone"
+var
+  guests: list[10] of Troop;
+
+procedure Banish;
+begin
+  guests.add(Ymira);
+  if guests.has(Ymira) then
+    guests.remove(Ymira);
+  if guests.count = 0 then
+    message('Gone.');
+end;
+
+//# the list in order
+//# state: missing 9
+var
+  runners: list[10] of Troop;
+
+procedure RankRunners;
+begin
+  runners.add(Ymira);
+  runners.add(Alayen);
+  runners.sort by level;
+  for one in runners do
+    message('{one.name}');
+end;
+
+//# a record of one's own
+//# state: missing 9
+//# played: run MakeDeal; expect text "120 for Suno"
+type Deal = record
+  price: integer;
+  place: Town;
+end;
+
+var
+  lastDeal: Deal;
+
+procedure MakeDeal;
+begin
+  lastDeal.price := 120;
+  lastDeal.place := Suno;
+  message('{lastDeal.price} for {lastDeal.place.name}');
+end;
+
+//# a list of records
+//# state: missing 9
+type Debt = record
+  who: Troop;
+  much: integer;
+end;
+
+var
+  debts: list[20] of Debt;
+
+procedure Lend(who: Troop; much: integer);
+var
+  one: Debt;
+begin
+  one.who := who;
+  one.much := much;
+  debts.add(one);
+end;
+
+//# a number of every person's own
+//# state: ok
+//# played: run Thank; expect text "Ymira was thanked 2 times"
+record Troop;
+  thanked: integer;
+end;
+
+procedure Thank;
+begin
+  inc(Ymira.thanked, 2);
+  message('Ymira was thanked {Ymira.thanked} times.');
+end;
+
+//# a list of every town's own
+//# state: ok
+//# played: run FillCellars; expect text "Suno keeps 6"
+record Town;
+  cellar: array[1..4] of integer;
+end;
+
+procedure FillCellars;
+begin
+  for place in towns do
+    place.cellar[2] := 6;
+  message('Suno keeps {Suno.cellar[2]}.');
+end;
+
+//# a list of things that never changes
+//# state: ok
+//# played: run LastPort; expect text "3 ports, the last is Wercheg"
+const harbours = [Sargoth, Tihr, Wercheg];
+
+procedure LastPort;
+begin
+  message('{harbours.count} ports, the last is {harbours[harbours.count - 1].name}.');
+end;
+
+//# a list of numbers that never changes
+//# state: ok
+//# played: run Fees; expect text "The second fee is 25"
+const fees = [10, 25, 60];
+
+procedure Fees;
+begin
+  message('The second fee is {fees[1]}.');
+end;
+
+//# a colour as a value
+//# state: ok
+//# built: scripts.txt show_colour has 1106 2 * *
+var
+  flagColour: integer := $FF8800;
+
+procedure ShowColour;
+begin
+  message('A bright flag.', flagColour);
+end;
+
+//# a place in the world kept for later
+//# state: missing 13
+var
+  campedAt: Position;
+
+procedure RememberCamp;
+begin
+  campedAt := MainParty.position;
+end;
+
+//# chance
+//# state: ok
+//# played: run Toss; expect $tossed >= 1; expect $tossed <= 6
+var
+  tossed: integer;
+
+procedure Toss;
+begin
+  tossed := Random(6) + 1;
+end;
+
+//# one of the towns that fit
+//# state: missing 23
+procedure AnyPoorTown;
+var
+  place: Town;
+begin
+  place := Random(towns where prosperity < 50);
+  message('{place.name}');
+end;
+
+//# whole days as a value: the date
+//# state: ok
+//# played: run Today; expect text "Day 0"
+procedure Today;
+begin
+  message('Day {game.currentDay}, hour {game.currentHours mod 24}.');
+end;
+
+//# names the game has too, inside a choice in a text
+//# state: ok
+//# mod: 2
+//# played: run TellWhere; expect text "at Suno"; expect text "from Suno"
+var
+  currentTown: Town;
+  knowsWhere: integer;
+
+procedure TellWhere;
+begin
+  currentTown := Suno;
+  knowsWhere := 1;
+  message('{knowsWhere?at {currentTown.name}:nowhere}');
+  knowsWhere := 0;
+  message('{knowsWhere?nowhere:from {currentTown.name}}');
+end;
+
+//# a quest and a procedure called like a quest of the game's
+//# state: ok
+//# mod: 2
+//# played: run DeliverMessage; expect delivered = 5; expect order = 7
+var
+  delivered: integer;
+  order: integer;
+
+quest DeliverMessage;
+begin
+  name := 'A letter';
+  days := 5;
+end;
+
+procedure DeliverMessage;
+begin
+  delivered := 5;
+  order := 7;
+end;
+
+//# a type and a parameter of one name, which the game has too
+//# state: ok
+//# mod: 2
+//# played: run TellTrades; expect text "Now Rich"; expect text "Rain is 1"
+type Trade = (Needy, Rich);
+type Sky2 = (Dry, Rain);
+
+procedure TellTrade(trade: Trade);
+begin
+  message('Now {Trade[trade]}');
+end;
+
+procedure TellTrades;
+begin
+  TellTrade(Trade(1));
+  message('Rain is {Rain}');
+end;
+
+//# a troop and a parameter of one name, which the game has too
+//# state: ok
+//# mod: 2
+//# played: run TellNights; expect text "Sentry and Ymira"
+troop Sunset like SwadianFootman;
+begin
+  name := 'Sentry';
+end;
+
+procedure TellNight(sunset: Troop);
+begin
+  message('{Sunset.name} and {sunset.name}');
+end;
+
+procedure TellNights;
+begin
+  TellNight(Ymira);
+end;
+
+//# what a procedure of the game's is given, beside a variable of one's own with its name
+//# state: ok
+//# mod: 2
+//# played: run GiveSuno; expect text "Given: Suno, before: Praven"
+var
+  center: Town;
+
+extend procedure GiveCenterToFaction;
+begin
+  message('Given: {local.center.name}, before: {center.name}');
+  center := local.center;
+end;
+
+procedure GiveSuno;
+begin
+  center := Praven;
+  GiveCenterToFaction(Suno, Nords);
+end;

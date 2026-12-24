@@ -9,17 +9,16 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use uw_atlas::Atlas;
-use uw_core::pascal::{self, camel, snake, Cards, Things};
+use uw_core::pascal::{self, camel, snake, Front, Things};
 use uw_decomp::project::{extend, extras::Extras, kind_said, moments, source, talk};
 use uw_decomp::records::Schema;
-use uw_core::native::Added;
 
 use super::code::Code;
 use super::complete::{self, World};
 use super::index::{kind_meant, Decl, Index};
 use super::{mend, nav};
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
-use crate::readable::Project;
+use crate::readable::{Added, Project};
 
 /// The folder of the project `path` belongs to, when its code is written as Native's records.
 pub fn folder_of(path: &Path) -> Option<PathBuf> {
@@ -48,16 +47,58 @@ struct Opened {
     places: HashMap<String, Vec<Place>>,
     /// what a name alone means, when the project is written in Pascal
     things: Option<Things>,
-    /// the kinds of card the project has of its own
-    cards: Cards,
-    /// the kinds of the mod's own
-    types: pascal::types::Types,
+    /// what the files tell of each other, an open one as it stands in the editor
+    front: Front,
+    /// the same when the project was read
+    first: Front,
+    /// what the game itself has, without the mod
+    game: Things,
+    /// the same with what its names mean
+    theirs: source::Theirs<'static>,
     /// what every file says, an open one as it stands in the editor
     index: Index,
     /// the files that say something else by now than when the project was read, and what they named then
     changed: HashMap<String, Vec<Decl>>,
     /// what the project named when it was read; the files that say something else are laid over it
     read: Option<(Things, Added)>,
+    /// the files nobody typed in that mean something else by now, for what others tell
+    again: BTreeSet<String>,
+    /// a file could not be read whole when its names were taken from it
+    rough: bool,
+    /// constants that have a name or a value they cannot have: the file, the name, the how many-th of that name in the file
+    /// (from 0), and why
+    refused: Vec<(String, String, usize, String)>,
+    /// the constants each of the files laid over it had when the project was read
+    had: HashMap<String, BTreeSet<String>>,
+}
+
+/// How long all mistakes of one file are looked for: by who types, and by who asked for them.
+const WHILE_TYPING: std::time::Duration = std::time::Duration::from_millis(1500);
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// All that is wrong in the files the modder wrote, as an editor marks it: the file, the line and what it says. Those
+/// `first` is said of come first, for it takes no longer than a person waits.
+pub fn mistakes(folder: &Path, atlas: &Atlas, schemas: &[Schema], first: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, usize, String)> {
+    let begun = std::time::Instant::now();
+    // asked once, by a command that ends with what it says
+    let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas.clone())), Vec::leak(schemas.to_vec()));
+    let mut opened = Opened::read(folder, atlas, schemas);
+    opened.typed_all();
+    // what adds to the game's or happens on its own has no name to be known by
+    let adds = |text: &str| text.lines().any(|line| ["extend ", "every ", "on ", "remove "].iter().any(|word| line.starts_with(word)));
+    let own: HashSet<&Path> = opened.index.own_files().map(|file| file.path.as_path()).collect();
+    let mut files: Vec<(bool, &Path, &str)> = opened.index.files.values().map(|file| (!first(&file.path), file.path.as_path(), file.text.as_str())).collect();
+    files.retain(|(later, path, text)| !later || own.contains(path) || adds(text));
+    files.sort();
+    let mut out = Vec::new();
+    for (later, path, text) in files {
+        if later && begun.elapsed() > PATIENCE {
+            break;
+        }
+        let found = opened.errors(path, text, PATIENCE, &mut || false).unwrap_or_default();
+        out.extend(found.into_iter().filter(|diag| diag.severity == 1).map(|diag| (path.to_path_buf(), diag.line, diag.message)));
+    }
+    out
 }
 
 /// The projects that were opened in this window.
@@ -77,6 +118,28 @@ pub struct Again {
     opened: Result<Opened, String>,
 }
 
+/// The plain text of what a file says, for the names in it; and whether all of it could be read. While somebody is
+/// typing, each piece speaks for itself, and of one that is not finished the first line does.
+fn readable(text: &str, things: &Things) -> (Vec<String>, bool) {
+    if let Ok(plain) = pascal::read(text, things) {
+        return (vec![plain], true);
+    }
+    let code = Code::read(text);
+    let first_line = |from: usize, to: usize| {
+        let mut depth = 0;
+        let end = (from..to).find(|n| {
+            depth += i32::from(code.is(*n, "(")) - i32::from(code.is(*n, ")"));
+            depth == 0 && code.is(*n, ";")
+        })?;
+        Some(&text[code.tokens[from].start..code.tokens[end].end])
+    };
+    let pieces = code.items.iter().filter_map(|item| {
+        let whole = &text[code.tokens[item.from].start..code.tokens[item.to - 1].end];
+        pascal::read(whole, things).ok().or_else(|| pascal::read(&format!("{}\nbegin\nend;\n", first_line(item.from, item.to)?), things).ok())
+    });
+    (pieces.collect(), false)
+}
+
 impl Opened {
     fn new(folder: &Path) -> Result<Opened, String> {
         let (mut atlas, schemas) = crate::new::atlas_and_schemas(folder, None)?;
@@ -92,8 +155,14 @@ impl Opened {
         let _ = crate::readable::uw_files(folder, &mut files);
         let pascal = source::is_pascal(folder);
         let ((project, wrong, sources), index) = std::thread::scope(|scope| {
-            let index = scope.spawn(|| pascal.then(|| Index::open(&files, atlas, &std::fs::read_to_string(folder.join(".uw/native.things")).unwrap_or_default())));
-            let sources = source::Sources::open(folder, &files);
+            let index = scope.spawn(|| {
+                pascal.then(|| {
+                    let mut things = Things::default();
+                    things.add_plain(&std::fs::read_to_string(folder.join(".uw/native.things")).unwrap_or_default(), &str::to_owned);
+                    Index::open(&files, source::Theirs::new(folder, &things, Some(atlas)))
+                })
+            });
+            let sources = source::Sources::open(folder, &files, Some(atlas));
             let (project, wrong) = match Project::of(folder, atlas, schemas, &files, &sources) {
                 Ok((project, wrong)) => (Ok(project), wrong),
                 Err(error) => (Err(vec![error]), Vec::new()),
@@ -102,8 +171,8 @@ impl Opened {
         });
         let mut wrong: Vec<String> = wrong.into_iter().map(|error| sources.extended.said(error)).collect();
         wrong.extend(sources.twice.iter().cloned());
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), cards: sources.cards.clone(), types: sources.types.clone(), index, changed: HashMap::new(), read: None };
-        out.read = out.things.clone().zip(out.project.as_ref().ok().map(|project| project.native().added()));
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project, wrong, places: HashMap::new(), things: pascal.then(|| sources.things.clone()), front: sources.front.clone(), first: sources.front.clone(), game: sources.game.clone(), theirs: source::Theirs::new(folder, &sources.game, Some(atlas)), index, changed: HashMap::new(), read: None, again: BTreeSet::new(), rough: false, refused: Vec::new(), had: HashMap::new() };
+        out.read = out.things.clone().zip(out.project.as_ref().ok().map(|project| project.added()));
         for file in files.iter().filter(|_| !pascal) {
             let Ok(text) = std::fs::read_to_string(file) else { continue };
             for head in headers(&text, schemas) {
@@ -123,73 +192,125 @@ impl Opened {
         if known.is_some_and(|file| file.text == text) {
             return false;
         }
+        self.remember_constants(&key);
+        let known = self.index.files.get(&key);
         if !self.changed.contains_key(&key) {
             self.changed.insert(key.clone(), known.map(|file| file.decls.clone()).unwrap_or_default());
         }
-        // one that is wrong is told of by the check
-        let _ = self.types.learn(path, text, &source::taken);
-        self.cards.learn_lists(path, &self.types.plain(text));
-        if !self.index.typed(path, text) {
+        let others: Vec<(&Path, &str)> = self.index.own_files().filter(|file| path_key(&file.path) != key).map(|file| (file.path.as_path(), file.text.as_str())).collect();
+        let again = self.front.learn_again(path, text, &others, &self.game, &self.theirs);
+        let told = again.is_some();
+        for file in again.into_iter().flatten().map(|file| path_key(&file)) {
+            self.remember_constants(&file);
+            self.again.insert(file);
+        }
+        // what is again as it was read needs no more care
+        let (files, front, first) = (&self.index.files, &self.front, &self.first);
+        self.again.retain(|key| files.get(key).is_none_or(|file| !front.same(first, &file.path)));
+        let named = self.index.typed(path, text);
+        if !told && !named && !self.rough {
             return false;
         }
-        let (Some((things, added)), Ok(project)) = (self.read.clone(), &mut self.project) else { return true };
+        let rough = self.rough;
+        self.take_names();
+        told || named || rough != self.rough
+    }
+
+    /// As if somebody had just typed all that is the modder's: what one mistake keeps the build from knowing is known.
+    fn typed_all(&mut self) {
+        let own: Vec<(String, Vec<Decl>)> = self.index.own_files().map(|file| (path_key(&file.path), file.decls.clone())).collect();
+        for (key, decls) in own {
+            self.remember_constants(&key);
+            self.changed.insert(key, decls);
+        }
+        self.take_names();
+    }
+
+    /// What a file calls its constants on the disk, those its types stand for as well. Asked before it is typed in.
+    fn remember_constants(&mut self, key: &str) {
+        if self.had.contains_key(key) {
+            return;
+        }
+        let text = self.index.files.get(key).map(|file| self.front.lay_far(&file.path, &file.text).0.text).unwrap_or_default();
+        let code = Code::read(&text);
+        let names = (1..code.tokens.len()).filter(|n| code.word(n - 1) == "const").map(|n| code.word(n)).collect();
+        self.had.insert(key.to_owned(), names);
+    }
+
+    /// Takes the names from all files that say something else than when the project was read, the way the build does:
+    /// from what they are in the plain language, with what their cards stand for.
+    fn take_names(&mut self) {
+        let (Some((mut things, added)), Ok(project)) = (self.read.clone(), &mut self.project) else { return };
+        project.set_added(added);
+        self.rough = false;
+        let keys: BTreeSet<&String> = self.changed.keys().chain(&self.again).collect();
+        let files: Vec<&super::index::File> = keys.iter().filter_map(|key| self.index.files.get(*key)).collect();
+        let front = &self.front;
+        // each with the file it comes from
+        let mut texts: Vec<(usize, String)> = Vec::new();
+        let mut constants: Vec<(usize, String)> = Vec::new();
+        let mut unread: Vec<String> = Vec::new();
+        let mut asked = pascal::Asked::new();
+        for (n, (file, (laid, wrong))) in files.iter().enumerate().zip(pascal::each(files.clone(), &|file| front.lay_far(&file.path, &file.text))).map(|((n, file), laid)| (n, (file, laid))) {
+            if wrong.is_some() || !laid.also.is_empty() {
+                self.rough = true;
+                // a quest or a mission that is not written to its end yet is one all the same
+                for decl in file.decls.iter().filter(|decl| !decl.game) {
+                    let card = match decl.kind.as_str() {
+                        "quest" => format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written),
+                        "mission" => format!("mission {0};\nbegin\n  scene := none;\nend;\n", decl.written),
+                        // the names of a `type` that is not
+                        "const" if !decl.is.is_empty() => {
+                            unread.push(format!("{} = {}", decl.name, decl.is));
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    texts.extend(front.lay(&file.path, &card).into_iter().flat_map(|laid| laid.made).map(|one| (n, one.text)));
+                }
+            }
+            texts.push((n, laid.text));
+            texts.extend(laid.made.into_iter().map(|one| (n, one.text)));
+            asked.extend(front.asked_about(&file.path));
+        }
+        let add = |things: &mut Things, text: &str| things.add_pascal(text, &|kind| kind_meant(kind).to_owned());
+        texts.iter().for_each(|(_, text)| add(&mut things, text));
+        for answer in front.answers(&asked, &things) {
+            add(&mut things, &answer.made.text);
+            // it has no constants
+            texts.push((usize::MAX, answer.made.text));
+        }
+        for (n, (plain, whole)) in pascal::each(texts, &|(n, text)| (n, readable(&text, &things))) {
+            self.rough |= !whole;
+            plain.iter().for_each(|plain| constants.extend(project.adds(self.schemas, plain).into_iter().map(|(_, text)| (n, text))));
+        }
+        // the mod's fields and variables come after the constants, as in the build
         let native = project.native_mut();
-        native.set_added(added);
-        self.things = Some(things);
-        let (Some(things), mut spare) = (&mut self.things, 1_000_000) else { return true };
-        for file in self.changed.keys().filter_map(|key| self.index.files.get(key)) {
-            things.add_pascal(&file.text, &|kind| kind_meant(kind).to_owned());
-            for one in pascal::fields::learn(&file.path, &self.types.plain(&file.text)).map(|(_, told)| told).unwrap_or_default() {
-                // its place in a saved game is given when the mod is built; here any free one does
-                if let Ok(field) = native.field_told(&one)
-                    && !native.own_fields(None).chain(native.own_lists()).any(|known| known.name == field.name && known.of == field.of)
-                {
-                    spare += 10_001;
-                    native.add_field(uw_core::native::read::Field { slot: spare, ..field });
-                }
-            }
-            // a text the save keeps is the name of a troop of its own
-            for decl in file.decls.iter().filter(|decl| decl.kind == "var" && !decl.list && matches!(decl.is.as_str(), "text" | "string")) {
-                let holder = uw_core::native::read::text_holder(&decl.name);
-                things.add("troop", &holder);
-                native.add_record(&format!("trp_{holder}"));
-            }
-            for decl in &file.decls {
-                if decl.is_procedure() {
-                    let script = things.text_script(&decl.name).unwrap_or(&decl.name).to_owned();
-                    native.set_script(&script, decl.params.iter().map(|(name, _)| snake(name)).collect());
-                    let told = decl.params.iter().filter(|(_, is)| !is.is_empty()).map(|(name, is)| (snake(name), is.clone()));
-                    let answer = decl.answer.iter().filter(|is| !matches!(is.as_str(), "integer" | "number" | "boolean" | "text" | "string")).map(|is| ("result".to_owned(), is.clone()));
-                    native.set_script_kinds(&script, &told.chain(answer).collect::<Vec<_>>());
-                } else if decl.kind == "const" && !decl.is.is_empty() {
-                    // a name of `type Sky = (Clear, Storm);`
-                    let _ = native.add_constant(&decl.name, &decl.is);
-                } else if decl.kind == "const" {
-                    let value = file.text.lines().nth(decl.line).and_then(|line| line.split("//").next()?.split_once('=')).map(|(_, value)| value.trim().trim_end_matches(';'));
-                    // one that is wrong is told of where it stands
-                    let _ = value.map(|value| native.add_constant(&decl.name, value));
-                } else if let Some(schema) = self.schemas.iter().find(|schema| !decl.game && schema.kind == kind_meant(&decl.kind))
-                    && let Some(tag) = self.atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
-                {
-                    native.add_record(&format!("{tag}_{}", decl.name));
-                }
-            }
-            // a quest, a screen or a card of the project's own kind is more than its name
-            for text in Opened::stands_for(&self.cards, &self.types, file, things) {
-                things.add_pascal(&text, &|kind| kind_meant(kind).to_owned());
-                let code = Code::read(&text);
-                for item in code.items.iter().filter(|item| !item.extend) {
-                    let Some(name) = item.name.map(|name| code.word(name)) else { continue };
-                    if item.is_procedure() {
-                        let script = things.text_script(&name).unwrap_or(&name).to_owned();
-                        native.set_script(&script, item.params().map(|var| var.name.clone()).collect());
-                    } else if let Some(tag) = self.schemas.iter().find(|schema| schema.kind == kind_meant(&item.kind)).and_then(|schema| self.atlas.tables.get(&schema.table)?.ref_tag.as_deref()) {
-                        native.add_record(&format!("{tag}_{name}"));
-                    }
-                }
+        let before = native.take_fields();
+        let mut old: BTreeSet<&str> = self.had.iter().filter(|(key, _)| keys.contains(key)).flat_map(|(_, names)| names).map(String::as_str).collect();
+        self.refused.clear();
+        let mut times: HashMap<(usize, &str), usize> = HashMap::new();
+        for (n, name, value) in constants.iter().filter_map(|(n, text)| text.split_once('=').map(|(name, value)| (*n, name.trim(), value.trim()))) {
+            let time = times.entry((n, name)).and_modify(|time| *time += 1).or_default();
+            let done = if old.remove(name) { native.change_constant(name, value) } else { native.add_constant(name, value) };
+            if let (Err(why), Some(file)) = (done, files.get(n))
+                && !front.names.is_twice(name)
+            {
+                self.refused.push((path_key(&file.path), name.to_owned(), *time, why));
             }
         }
-        true
+        // most of these are there: what could not be read is told of where it stands
+        for (name, value) in unread.iter().filter_map(|text| text.split_once(" = ")) {
+            let _ = native.add_constant(name, value);
+        }
+        let told = front.told();
+        for (n, field) in crate::fields::found(native, &told, &front.names).0.into_iter().enumerate() {
+            let same = before.iter().find(|known| uw_core::native::read::Field { slot: known.slot, ..field.clone() } == **known);
+            // its place in a saved game is given when the mod is built; here any free one does
+            let slot = same.map_or(1_000_000 + 10_001 * (n as i64 + 1), |known| known.slot);
+            native.add_field(uw_core::native::read::Field { slot, ..field });
+        }
+        self.things = Some(things);
     }
 
     /// Does the whole project have to be read again now that this file was saved? What a file names anew is known
@@ -202,6 +323,8 @@ impl Opened {
         let twice = |decl: &Decl| self.index.called(&decl.name).filter(|(_, other)| other.kind == decl.kind && other.of == decl.of).count() > 1;
         let here = format!("{}: ", path.display());
         self.wrong.iter().any(|error| error.starts_with(&here))
+            // what was wrong in another file may be right by now
+            || self.again.iter().filter_map(|key| self.index.files.get(key)).any(|file| self.wrong.iter().any(|error| error.starts_with(&format!("{}: ", file.path.display()))))
             || before.iter().any(|old| !now.iter().any(|new| same(old, new)))
             || now.iter().any(|decl| decl.kind == "card" || self.cards_know(&decl.kind) || twice(decl))
     }
@@ -224,7 +347,7 @@ impl Opened {
     /// Everything that is wrong in the file, as far as one mistake lets the next one be seen: each found one is put
     /// right or left out, and the rest is read again.
     /// `None` when `busy` said that something else is waiting.
-    fn errors(&self, path: &Path, text: &str, busy: &mut dyn FnMut() -> bool) -> Option<Vec<Diag>> {
+    fn errors(&self, path: &Path, text: &str, wait: std::time::Duration, busy: &mut dyn FnMut() -> bool) -> Option<Vec<Diag>> {
         if self.things.is_none() {
             return Some(self.check(path, text).0);
         }
@@ -250,10 +373,18 @@ impl Opened {
                 }
                 let line = diag.line.saturating_sub(1);
                 let again = !seen.insert((diag.line, if stopped { String::new() } else { diag.message.clone() }));
-                let follows = gone.iter().any(|name| diag.message.split('`').skip(1).step_by(2).any(|said| snake(said.trim_matches(['{', '}'])) == *name));
+                // what a line left out has said is not missing
+                let unsaid = diag.message.contains(" still needs ");
+                if unsaid {
+                    for name in &gone {
+                        let said = format!("`{}`", camel(name, false));
+                        diag.message = diag.message.replace(&format!("{said}, "), "").replace(&format!(", {said}"), "").replace(&format!("needs {said};"), "needs;");
+                    }
+                }
+                let follows = if unsaid { diag.message.contains("needs;") } else { gone.iter().any(|name| diag.message.split('`').skip(1).step_by(2).any(|said| snake(said.trim_matches(['{', '}'])) == *name)) };
                 // every line stays where it is, so what was found next to it still holds
                 let fix = if stopped && !again { mend::fixes(&code, line, &diag.message).into_iter().find(|fix| fix.sure) } else { None };
-                let new = match (fix, mend::statement(&code, line).filter(|_| !again)) {
+                let new = match (fix, mend::statement(&code, line).filter(|_| !again && !unsaid)) {
                     (Some(fix), _) => mend::with(&rest, &mend::in_place(&rest, fix.edit)),
                     (None, Some((from, to, names))) => {
                         gone.extend(names);
@@ -273,15 +404,20 @@ impl Opened {
                 }
             }
             // a slow file is told of what was found so far
-            if !more || begun.elapsed() > std::time::Duration::from_millis(800) {
+            if !more || begun.elapsed() > wait {
                 break;
             }
         }
         // what only shows with all files side by side stays until this one is changed
-        if !self.changed.contains_key(&path_key(path)) {
+        let key = path_key(path);
+        if !self.changed.contains_key(&key) && !self.again.contains(&key) {
             let here = format!("{}: ", path.display());
             let whole: Vec<Diag> = self.wrong.iter().filter_map(|error| error.strip_prefix(&here)).map(|error| diag(text, 1, error)).collect();
             out.extend(whole.into_iter().filter(|diag| !out.iter().any(|one: &Diag| one.line == diag.line)).collect::<Vec<_>>());
+        }
+        // beside a mistake, what is only odd is often odd because of it
+        if out.iter().any(|diag| diag.severity == 1) {
+            out.retain(|diag| diag.severity == 1);
         }
         out.sort_by_key(|diag| (diag.line, diag.column));
         Some(out)
@@ -305,7 +441,7 @@ impl Opened {
         }
         let member = diag.message.contains("has no `.");
         let Some(wrong) = diag.message.split('`').skip(1).step_by(2).nth(usize::from(member)).map(|name| snake(name.trim_matches(['.', '{', '}']))) else { return };
-        let things = self.things.iter().flat_map(|things| things.names()).filter(|_| !member);
+        let things = self.things.iter().flat_map(|things| things.names()).filter(|name| !name.ends_with(pascal::names::OWN)).filter(|_| !member);
         if wrong.len() < 3 {
             return;
         }
@@ -320,7 +456,7 @@ impl Opened {
     fn fixes(&self, path: &Path, text: &str, uri: &str, lines: std::ops::RangeInclusive<usize>) -> Vec<Value> {
         let code = Code::read(text);
         let mut out = Vec::new();
-        for diag in self.errors(path, text, &mut || false).unwrap_or_default().into_iter().filter(|diag| lines.contains(&(diag.line - 1))) {
+        for diag in self.errors(path, text, WHILE_TYPING, &mut || false).unwrap_or_default().into_iter().filter(|diag| lines.contains(&(diag.line - 1))) {
             let shown = super::diag_to_json(&diag);
             let mut fixes = mend::fixes(&code, diag.line - 1, &diag.message);
             if let Some(world) = self.world() {
@@ -331,32 +467,23 @@ impl Opened {
         out
     }
 
-    /// What the cards of a file stand for, as far as they can be read. A quest or a mission that is not written to its
-    /// end yet is one all the same.
-    fn stands_for(cards: &Cards, types: &pascal::types::Types, file: &super::index::File, things: &Things) -> Vec<String> {
-        let mut cards = cards.clone();
-        cards.forget(&file.path);
-        let mut lay = |text: &str| {
-            let rest = cards.learn(&file.path, text, &source::taken)?;
-            let (rest, made) = cards.lay(&file.path, &rest)?;
-            cards.count(&file.path, &made);
-            let mut texts: Vec<String> = made.into_iter().map(|one| one.text).collect();
-            // `Random(songs)` asks a function that stands nowhere
-            let mut asked = pascal::Asked::new();
-            for text in std::iter::once(&rest).chain(&texts) {
-                cards.ask(text, &mut asked)?;
-            }
-            texts.extend(cards.answers(&asked, things).into_iter().filter_map(|(_, answer)| Some(answer.ok()?.text)));
-            Ok::<_, pascal::Error>(texts)
-        };
-        lay(&types.plain(&file.text)).unwrap_or_else(|_| {
-            let own = file.decls.iter().filter(|decl| !decl.game).filter_map(|decl| match decl.kind.as_str() {
-                "quest" => Some(format!("quest {0};\nbegin\n  name := '{0}';\nend;\n", decl.written)),
-                "mission" => Some(format!("mission {0};\nbegin\n  scene := none;\nend;\n", decl.written)),
-                _ => None,
-            });
-            own.filter_map(|card| lay(&card).ok()).flatten().collect()
-        })
+    /// With the names as this text has them, which the build takes from the disk.
+    fn as_written(&self, text: &str, mut diag: Diag) -> Diag {
+        if let Some(things) = &self.things {
+            let line = text.lines().nth(diag.line.saturating_sub(1)).unwrap_or_default();
+            diag.message = pascal::hints::told(&diag.message, line, text, things);
+        }
+        diag
+    }
+
+    /// `file: line 4: …` as a mark in this file: on that line, or on the line `used`, which has to do with it, when it
+    /// stands in another one.
+    fn place(&self, path: &Path, text: &str, said: &str, used: usize) -> Diag {
+        let folder = format!("{}{}", self.folder.display(), std::path::MAIN_SEPARATOR);
+        match said.strip_prefix(&format!("{}: ", path.display())) {
+            Some(here) => self.as_written(text, diag(text, 1, &here.replace(&folder, ""))),
+            None => diag(text, used, &format!("line 1: {}", said.replace(&folder, ""))),
+        }
     }
 
     /// What the compiler finds, and whether it could not read on past that.
@@ -366,27 +493,42 @@ impl Opened {
         let mut extended = extend::Extended::default();
         // the lines a card of the project's own kind stands for, and the line it is written in
         let mut laid: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
+        // what is wrong and keeps nothing else from being read
+        let mut out: Vec<Diag> = Vec::new();
         let plain = self.things.clone().map(|mut things| {
-            let mut types = self.types.clone();
-            types.learn(path, text, &source::taken)?;
-            types.clash(path, &things)?;
-            let mut cards = self.cards.clone();
-            cards.forget(path);
-            let (rest, mut made) = pascal::fields::learn(path, &self.types.plain(text)).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(path, &rest))?;
-            cards.count(path, &made);
-            let mut asked = pascal::Asked::new();
-            let rest = cards.ask(&rest, &mut asked)?;
-            for one in &mut made {
-                one.text = cards.ask(&one.text, &mut asked).map_err(|error| pascal::Error { line: one.used, message: error.message })?;
+            let mut front = self.front.clone();
+            // lines may be left out of this text, while those who call its procedures know it as it is
+            front.inner.keep = true;
+            let (read, wrong) = front.read(path, text, &self.game, &self.theirs);
+            if let Some(wrong) = wrong {
+                return Err(self.place(path, text, &wrong.said(path), wrong.error.line));
             }
+            let at = |line: usize, message: &str| self.as_written(text, diag(text, line, &format!("line 1: {message}")));
+            out.extend(read.also.iter().map(|error| at(error.line, &error.message)));
+            out.extend(read.notes.iter().map(|note| Diag { severity: 2, ..at(note.line, &note.message) }));
+            let pascal::Laid { text: rest, made, asked, .. } = read;
             things.add_pascal(&rest, &|kind| kind_meant(kind).to_owned());
             made.iter().for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
-            let answers = cards.answers(&asked, &things).into_iter().filter_map(|(_, answer)| answer.ok());
-            answers.for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
-            pascal::read_lines(&rest, &things).and_then(|(mut plain, lines)| {
+            for answer in front.answers(&front.asked_about(path), &things) {
+                let used = asked.get(&answer.what);
+                if let Some(error) = answer.wrong
+                    && (answer.file == path || used.is_some())
+                {
+                    out.push(self.place(path, text, &format!("{}: {error}", answer.file.display()), used.copied().unwrap_or(error.line)));
+                }
+                if used.is_some() {
+                    things.add_pascal(&answer.made.text, &|kind| kind_meant(kind).to_owned());
+                }
+            }
+            if let Ok(project) = &self.project {
+                let told = front.told();
+                let (_, wrong) = crate::fields::found(project.native(), &told, &front.names);
+                out.extend(wrong.iter().filter(|(told, _)| told.file == path).map(|(told, message)| at(told.line, message)));
+            }
+            pascal::read_lines(&rest, &things).map_err(|error| at(error.line, &error.message)).and_then(|(mut plain, lines)| {
                 extended.reads(path, lines);
                 for one in &made {
-                    let lines = extended.lay(path, &mut plain, one, &things).map_err(|message| pascal::Error { line: one.used, message })?;
+                    let lines = extended.lay(path, &mut plain, one, &things).map_err(|said| self.place(path, text, &said, one.used))?;
                     // a screen is written in this file: its lines are found as they are
                     if one.lines.is_none() || one.from != path {
                         laid.push((lines, one.used));
@@ -403,10 +545,17 @@ impl Opened {
                         if !seen.insert(path_key(file)) {
                             continue;
                         }
-                        let read = || pascal::read_lines(&pascal::fields::learn(file, &self.types.plain(text)).ok()?.0, &things).ok();
-                        let Some((plain, lines)) = read() else { continue };
-                        wanted.extend(extend::targets(&plain));
+                        let read = || {
+                            let laid = front.lay(file, text).ok()?;
+                            Some((pascal::read_lines(&laid.text, &things).ok()?, laid.made))
+                        };
+                        let Some(((mut plain, lines), made)) = read() else { continue };
                         extended.reads(file, lines);
+                        // a card that is wrong is told of where it stands
+                        if !made.iter().all(|one| extended.lay(file, &mut plain, one, &things).is_ok()) {
+                            continue;
+                        }
+                        wanted.extend(extend::targets(&plain));
                         texts.push((file.to_path_buf(), Ok(plain)));
                     }
                 }
@@ -417,14 +566,15 @@ impl Opened {
                 own.map_err(|error| {
                     let said = error.strip_prefix(&format!("{}: line ", path.display())).and_then(|rest| rest.split_once(": ")).map(|(line, message)| (line.parse().unwrap_or(1), message.to_owned()));
                     let (line, message) = said.unwrap_or((1, error));
-                    pascal::Error { line, message }
+                    at(line, &message)
                 })
-                .and_then(|plain| taken(&plain, path))
+                .and_then(|plain| taken(&plain, path).map_err(|error| at(error.line, &error.message)))
             })
         });
         let plain = match plain {
             Some(Ok(plain)) => plain,
-            Some(Err(error)) => return (vec![diag(text, error.line, &format!("line 1: {}", error.message))], true),
+            // the rest is said when this one is looked past
+            Some(Err(error)) => return (vec![error], true),
             None => text.to_owned(),
         };
         let here = format!("{}: ", path.display());
@@ -435,7 +585,6 @@ impl Opened {
             Ok(_) => return (said(&self.wrong), false),
             Err(errors) => return (said(errors), false),
         };
-        let mut out: Vec<Diag> = Vec::new();
         let talks = talk::Talks::open(&self.folder);
         let mut pieces = talk::pieces(&plain, &talks);
         let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));
@@ -443,13 +592,24 @@ impl Opened {
         let place = |piece: &talk::Piece, said: &str| {
             let line = piece.start;
             match laid.iter().find(|(lines, _)| lines.contains(&line)) {
-                Some((_, used)) => diag(text, *used, &format!("line 1: {}", extended.said(format!("{here}{}", piece.at_line(said))))),
+                Some((_, used)) => self.place(path, text, &extended.said(format!("{here}{}", piece.at_line(said))), *used),
                 None => {
                     let said = extended.said(format!("{here}{}", piece.at_line(said)));
                     diag(text, 1, said.strip_prefix(&here).unwrap_or(&said))
                 }
             }
         };
+        let key = path_key(path);
+        for (_, name, time, why) in self.refused.iter().filter(|(file, ..)| *file == key) {
+            let tells = |line: &str| line.strip_prefix("const ").and_then(|rest| rest.split_once('=')).is_some_and(|(told, _)| told.trim() == name);
+            if let Some((n, _)) = plain.lines().enumerate().filter(|(_, line)| tells(line)).nth(*time) {
+                let error = extended.placed(format!("{here}line {}: {why}", n + 1));
+                out.push(self.as_written(text, diag(text, 1, error.strip_prefix(&here).unwrap_or(&error))));
+            }
+        }
+        // a variable another file tells is no variable of the block, though it is refused there
+        let told: BTreeSet<String> = self.front.told().into_iter().filter(|one| one.of.is_none()).map(|one| one.name).collect();
+        let elsewhere = |said: &str| said.contains("nothing asks for it") && said.split('`').nth(1).is_some_and(|name| told.contains(&snake(name)));
         for piece in pieces {
             let piece = match piece {
                 Ok(piece) => piece,
@@ -468,9 +628,15 @@ impl Opened {
                 Some(schema) => {
                     let checked = project.check(schema, &uw_decomp::project::bare(&piece, schema));
                     let warned = project.take_warnings();
+                    for (line, code) in uw_decomp::project::beyond(&piece, schema) {
+                        let script = self.schemas.iter().find(|schema| schema.kind == "script");
+                        let Some(Err(error)) = script.map(|script| project.check(script, &code)) else { continue };
+                        let error = error.split_once(": ").filter(|(at, _)| at.starts_with("line ")).map_or(error.as_str(), |(_, rest)| rest);
+                        out.push(place(&piece, &format!("line {line}: {error}")));
+                    }
                     match checked {
                         Err(error) => out.push(place(&piece, &error)),
-                        Ok(()) => out.extend(warned.iter().map(|warning| Diag { severity: 2, ..place(&piece, warning) })),
+                        Ok(()) => out.extend(warned.iter().filter(|said| !elsewhere(said)).map(|warning| Diag { severity: 2, ..place(&piece, warning) })),
                     }
                 }
                 None => {
@@ -723,7 +889,7 @@ impl TextProjects {
         match self.project(folder) {
             Ok(opened) => {
                 opened.typed(path, text);
-                opened.errors(path, text, busy)
+                opened.errors(path, text, WHILE_TYPING, busy)
             }
             Err(error) => Some(vec![diag(text, 1, &format!("line 1: {error}"))]),
         }
@@ -809,8 +975,7 @@ impl TextProjects {
                 let world = opened.world()?;
                 let (target, _) = world.target(&code, code.offset(line, character))?;
                 if let nav::Target::Local(from, name) = &target {
-                    let item = code.items.iter().find(|item| code.tokens[item.from].start == *from)?;
-                    let var = item.vars.iter().find(|var| var.name == *name)?;
+                    let var = code.local(*from, name)?;
                     return Some(json!([{ "uri": params.pointer("/textDocument/uri")?, "range": nav::range(&code, code.tokens[var.token]) }]));
                 }
                 let found = world.defined(&target).into_iter().take(50).map(|(file, decl)| {

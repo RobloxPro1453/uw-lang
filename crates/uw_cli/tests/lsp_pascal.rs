@@ -1,128 +1,12 @@
 //! Writing a mod in an editor: `uw lsp` on a whole project of `uw new`, asked as VS Code and Zed ask it. Runs where the
 //! game's atlas is.
 
-use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::path::Path;
 
 use serde_json::{json, Value};
 
-struct Editor {
-    server: Child,
-    to: ChildStdin,
-    from: BufReader<ChildStdout>,
-    dir: PathBuf,
-    asked: i64,
-    version: i64,
-    open: BTreeSet<String>,
-}
-
-impl Drop for Editor {
-    fn drop(&mut self) {
-        let _ = self.server.kill();
-        let _ = self.server.wait();
-        let _ = self.dir.parent().map(std::fs::remove_dir_all);
-    }
-}
-
-fn uri(path: &Path) -> String {
-    format!("file:///{}", path.display().to_string().replace('\\', "/").trim_start_matches('/'))
-}
-
-impl Editor {
-    fn open(dir: &Path, atlas: &Path) -> Editor {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_uw")).arg("lsp").env("UW_ATLAS", atlas).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("uw lsp runs");
-        let to = server.stdin.take().expect("stdin");
-        let from = BufReader::new(server.stdout.take().expect("stdout"));
-        let mut editor = Editor { server, to, from, dir: dir.to_path_buf(), asked: 0, version: 0, open: BTreeSet::new() };
-        let can = json!({ "textDocument": { "completion": { "completionItem": { "snippetSupport": true } }, "rename": { "prepareSupport": true } } });
-        editor.ask("initialize", json!({ "capabilities": can, "rootUri": uri(dir) }));
-        editor
-    }
-
-    fn send(&mut self, message: &Value) {
-        let body = message.to_string();
-        write!(self.to, "Content-Length: {}\r\n\r\n{body}", body.len()).and_then(|()| self.to.flush()).expect("write");
-    }
-
-    fn wait(&mut self, wanted: &dyn Fn(&Value) -> bool) -> Value {
-        loop {
-            let mut length = 0;
-            loop {
-                let mut line = String::new();
-                assert!(self.from.read_line(&mut line).expect("read") > 0, "the server stopped");
-                match line.trim() {
-                    "" => break,
-                    header => length = header.strip_prefix("Content-Length: ").map_or(length, |n| n.parse().expect("length")),
-                }
-            }
-            let mut body = vec![0; length];
-            self.from.read_exact(&mut body).expect("body");
-            let message: Value = serde_json::from_slice(&body).expect("json");
-            if wanted(&message) {
-                return message;
-            }
-        }
-    }
-
-    fn ask(&mut self, method: &str, params: Value) -> Value {
-        self.asked += 1;
-        let id = self.asked;
-        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
-        self.wait(&|message| message["id"] == id && message.get("method").is_none())
-    }
-
-    /// Opens or changes a file without saving it; what is wrong in it as `(line from 1, message)`.
-    fn write(&mut self, file: &str, text: &str) -> Vec<(u64, String)> {
-        self.type_in(file, text);
-        let version = self.version;
-        let told = self.wait(&|message| message["method"] == "textDocument/publishDiagnostics" && message["params"]["version"] == version);
-        let told = told["params"]["diagnostics"].as_array().expect("diagnostics").clone();
-        told.iter().map(|one| (one["range"]["start"]["line"].as_u64().expect("line") + 1, one["message"].as_str().expect("message").to_owned())).collect()
-    }
-
-    fn type_in(&mut self, file: &str, text: &str) {
-        self.version += 1;
-        let (uri, version) = (uri(&self.dir.join(file)), self.version);
-        let message = if self.open.insert(uri.clone()) {
-            json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "languageId": "uw", "version": version, "text": text } } })
-        } else {
-            json!({ "jsonrpc": "2.0", "method": "textDocument/didChange", "params": { "textDocument": { "uri": uri, "version": version }, "contentChanges": [{ "text": text }] } })
-        };
-        self.send(&message);
-    }
-
-    /// Asks about the place of `|` in `mark`.
-    fn at(&mut self, method: &str, file: &str, text: &str, mark: &str, more: Value) -> Value {
-        let bare = mark.replace('|', "");
-        let at = text.find(&bare).unwrap_or_else(|| panic!("no `{bare}`")) + mark.find('|').expect("a mark");
-        self.at_byte(method, file, text, at, more)
-    }
-
-    fn at_byte(&mut self, method: &str, file: &str, text: &str, at: usize, more: Value) -> Value {
-        let (line, character) = (text[..at].matches('\n').count(), at - text[..at].rfind('\n').map_or(0, |n| n + 1));
-        let mut params = json!({ "textDocument": { "uri": uri(&self.dir.join(file)) }, "position": { "line": line, "character": character } });
-        params.as_object_mut().expect("params").extend(more.as_object().cloned().unwrap_or_default());
-        self.ask(&format!("textDocument/{method}"), params)
-    }
-
-    /// What is offered where `|` stands in `typed`, which takes the place of `// here`.
-    fn offered(&mut self, text: &str, typed: &str) -> Vec<Value> {
-        let at = text.find("// here").expect("a place") + typed.find('|').expect("a mark");
-        let text = text.replacen("// here", &typed.replace('|', ""), 1);
-        self.type_in("mine.uw", &text);
-        self.at_byte("completion", "mine.uw", &text, at, json!({}))["result"]["items"].as_array().expect("items").clone()
-    }
-
-    fn offers(&mut self, text: &str, typed: &str, wanted: &[&str]) {
-        let items = self.offered(text, typed);
-        let labels: Vec<&str> = items.iter().filter_map(|item| item["label"].as_str()).collect();
-        for word in wanted {
-            assert!(labels.iter().take(12).any(|label| label == word), "`{typed}` has no `{word}` among the first: {labels:?}");
-        }
-    }
-}
+mod editor;
+use editor::{uri, Editor};
 
 const MINE: &str = "// what a town owes
 record Town;
@@ -179,36 +63,221 @@ end;
 
 #[test]
 fn a_mod_is_written_in_an_editor() {
-    let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/uw-staging/atlas.json");
-    if !atlas.is_file() {
-        eprintln!("skipped: no atlas at {}", atlas.display());
-        return;
-    }
-    let atlas = PathBuf::from(std::fs::canonicalize(atlas).expect("atlas").display().to_string().trim_start_matches(r"\\?\"));
-    let root = std::env::temp_dir().join(format!("uw_lsp_pascal_{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("folder");
-    let made = Command::new(env!("CARGO_BIN_EXE_uw")).args(["new", "modum"]).env("UW_ATLAS", &atlas).current_dir(&root).output().expect("uw runs");
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
-    let dir = root.join("modum");
-    let mut editor = Editor::open(&dir, &atlas);
+    let Some((mut editor, dir)) = Editor::on_new_project("modum") else { return };
 
     names_of_files_that_were_never_saved(&mut editor);
     a_name_is_gone_when_it_is_taken_back(&mut editor);
     what_can_stand_here(&mut editor);
     from_a_name_to_what_it_means(&mut editor);
     another_name(&mut editor, &dir);
+    a_name_the_game_has_too(&mut editor, &dir);
     several_mistakes_at_once(&mut editor);
     a_quest_that_was_never_saved(&mut editor);
     a_fight_of_ones_own(&mut editor);
     a_list_and_a_talk_that_remembers(&mut editor);
     a_kind_of_your_own(&mut editor);
+    what_the_files_tell_each_other(&mut editor);
     the_words_of_the_language(&mut editor);
     a_trap_is_a_warning(&mut editor);
     a_save_takes_names_away(&mut editor, &dir);
 
-    editor.ask("shutdown", json!({}));
-    editor.send(&json!({ "jsonrpc": "2.0", "method": "exit" }));
-    editor.server.wait().expect("the server ends");
+    editor.end();
+}
+
+/// What stands in one file is known in the others, or wrong there: the editor says it as the build does, whichever
+/// file was typed first.
+#[test]
+fn the_editor_says_what_the_build_says() {
+    let Some((mut editor, _)) = Editor::on_new_project("both") else { return };
+    let sky = "type Sky = (Dawn, Dusk);\n";
+    let watch = "card Watch(wage, sky := Dusk);\nbegin\n  procedure SelfPay;\n  var s: Sky;\n  begin\n    s := Self.sky;\n    inc(Ymira.gold, s + Sky.count);\n  end;\nend;\n";
+    let gate = "watch Gate;\nbegin\n  wage := 5;\nend;\n\nprocedure Look;\nbegin\n  GatePay;\n  inc(Ymira.gold, Watch.count);\nend;\n";
+    let none: [&str; 0] = [];
+
+    // what a step writes into the text is there for the other files: constants under one word, the names of a type, the
+    // holder of a text, what a card and a list are made into
+    let told = "const\n  most = 5;\n  least = 2;\nvar\n  motto: text;\nconst helpers = [Ymira, Rolf];\n";
+    let uses = "procedure Ask(n: integer);\nbegin\n  motto := 'Hey';\n  inc(helpers[n].gold, least + most + Dusk);\n  message('{Sky[n]} {motto} {UwTextMotto.name}');\n  GatePay;\nend;\n";
+    assert_eq!(editor.as_the_build(&[("told.uw", told), ("uses.uw", uses), ("sky.uw", sky), ("watch.uw", watch), ("gate.uw", gate)]), none);
+
+    // numbers with a fraction
+    let rates = "var rate: real := 1.5;\nrecord Town; tax: real; end;\nfunction Half(much: real): real;\nbegin\n  return much / 2;\nend;\n";
+    let uses = "procedure Pay;\nbegin\n  Praven.tax := Half(rate) + 1;\n  Player.gold := round(Praven.tax * 3);\n  message('{rate} {Praven.tax}');\nend;\n";
+    assert_eq!(editor.as_the_build(&[("rates.uw", rates), ("uses.uw", uses)]), none);
+    assert_eq!(editor.as_the_build(&[("rates.uw", rates), ("uses.uw", &uses.replace("round(Praven.tax * 3)", "rate"))]), ["uses.uw: line 4: `gold` is a whole number; write `round(…)`"]);
+
+    // what a procedure is given may come back or be left out, and one may stand inside another
+    let deeds = "type Judge = function(gold: integer): integer;\nvar judge: Judge;\n\nfunction Double(gold: integer): integer;\nbegin\n  result := gold * 2;\nend;\n\nprocedure Halves(all: integer; var a: integer; b: integer := 5);\nbegin\n  a := all div 2 + b;\nend;\n";
+    let asks = "procedure Feast(guests: integer);\nvar bill, less: integer;\n  procedure Course(price: integer);\n  begin\n    bill := bill + price * guests;\n  end;\nbegin\n  Course(5);\n  Halves(bill, less);\n  Halves(bill, less, b := 2);\n  judge := Double;\n  if judge <> none then message('{judge(less)} {bill}');\nend;\n";
+    assert_eq!(editor.as_the_build(&[("deeds.uw", deeds), ("asks.uw", asks)]), none);
+    // one slip in an inner one is one mistake, and none where it is called
+    let slip = asks.replace("bill + price", "bilt + price");
+    assert_eq!(editor.as_the_build(&[("deeds.uw", deeds), ("asks.uw", &slip)]), ["asks.uw: line 5: nothing is called `bilt` here"]);
+    assert_eq!(editor.as_the_build(&[("deeds.uw", deeds), ("asks.uw", &asks.replace("bill, less);", "5, 6);"))]), ["asks.uw: line 9: `a` of `Halves` comes back, so a variable stands here, not a value"]);
+
+    // a card, its kind, and a type the kind uses
+    assert_eq!(editor.as_the_build(&[("watch.uw", watch), ("sky.uw", sky), ("gate.uw", gate)]), none);
+    // the type changes, and with it a kind of card in a file nobody types in
+    editor.write("watch.uw", watch);
+    editor.write("gate.uw", gate);
+    editor.write("sky.uw", sky);
+    assert_eq!(editor.write("sky.uw", "type Sky = (Noon);\n"), []);
+    let gone = editor.write("gate.uw", &format!("{gate}\n"));
+    assert!(gone.iter().any(|(line, told)| *line == 1 && told.starts_with("watch.uw: line ") && told.to_lowercase().contains("dusk")), "{gone:?}");
+    editor.write("sky.uw", sky);
+    assert_eq!(editor.write("gate.uw", gate), []);
+    ["watch.uw", "gate.uw", "sky.uw"].iter().for_each(|file| drop(editor.write(file, "")));
+
+    // a mistake in a kind stands where the kind does
+    let kind = "const helpers = [Ymira, Rolf];\ncard Post(who);\nbegin\n  procedure SelfPay;\n  begin\n    inc(helpers[Self.who].gold, 1);\n  end;\nend;\n";
+    let card = "post Gate;\nbegin\n  who := 7;\nend;\n";
+    let range = "`helpers` goes from `helpers[0]` to `helpers[1]`";
+    assert_eq!(editor.as_the_build(&[("a.uw", &format!("{kind}\n{card}"))]), [format!("a.uw: line 6: {range} (in `post Gate`, a.uw line 10)")]);
+    assert_eq!(editor.as_the_build(&[("k.uw", kind), ("g.uw", card)]), [format!("k.uw: line 6: {range} (in `post Gate`, g.uw line 1)")]);
+    let screen = "const helpers = [Ymira, Rolf];\n\nscreen Led;\nbegin\n  label 'x' size 2;\n  button 'Done' do\n  begin\n    inc(helpers[7].gold, 1);\n    close;\n  end;\nend;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", screen)]), [format!("a.uw: line 8: {range}")]);
+    // also when the lines above it are more in the plain text than here
+    let above = "procedure Early;\nbegin\n  if Ymira.gold > 3 then begin inc(Ymira.gold, 1); inc(Ymira.gold, 2); end else begin inc(Ymira.gold, 3); inc(Ymira.gold, 4); end;\nend;\n\ntroop Bob like SwadianFootman;\nbegin\n  name := 'B';\nend;\n\n";
+    assert_eq!(editor.as_the_build(&[("k.uw", &format!("{above}{kind}")), ("g.uw", card)]), [format!("k.uw: line 16: {range} (in `post Gate`, g.uw line 1)")]);
+    let unknown = format!("{above}{}", kind.replace("helpers[Self.who].gold", "Self.who.gld"));
+    let said = editor.as_the_build(&[("k.uw", &unknown), ("g.uw", &card.replace('7', "Ymira"))]);
+    assert!(said.len() == 1 && said[0].starts_with("k.uw: line 16: "), "{said:?}");
+    // and so does one that shows only when what the card stands for is read
+    let lost = kind.replace("helpers[Self.who].gold", "Self.who.gld");
+    let card = card.replace('7', "Ymira");
+    for files in [vec![("a.uw", format!("{lost}\n{card}"))], vec![("k.uw", lost.clone()), ("g.uw", card.clone())]] {
+        let files: Vec<(&str, &str)> = files.iter().map(|(file, text)| (*file, text.as_str())).collect();
+        let said = editor.as_the_build(&files);
+        assert!(said.len() == 1 && said[0].starts_with(&format!("{}: line 6: ", files[0].0)) && said[0].contains("(in `post Gate`"), "{said:?}");
+    }
+
+    // a name in a type may be one of the mod's own things, and one of the game's, but no word of the language
+    let troop = "troop Dawn like SwadianFootman;\nbegin\n  name := 'D';\nend;\n";
+    assert_eq!(editor.as_the_build(&[("t.uw", troop), ("sky.uw", sky)]), none);
+    assert_eq!(editor.as_the_build(&[("t.uw", troop), ("sky.uw", "type Sky = (Dawn, Rain);\n")]), none);
+    assert_eq!(editor.as_the_build(&[("t.uw", troop), ("sky.uw", "type Sky = (Dawn, End);\n")]), ["sky.uw: line 1: `End` is a word of the language, which nothing can be called; pick another name: `MyEnd`"]);
+
+    // a list of all sorts is told once, where it stands
+    let mix = "`mix` is a Party in `Praven` and a Troop in `Ymira`; asked by number it must be the same in all";
+    let list = "const mix = [Ymira, Praven];\n";
+    let asks = "procedure P(n: integer);\nbegin\n  message('{mix[n].name}');\nend;\n";
+    assert_eq!(editor.as_the_build(&[("l.uw", list), ("u.uw", asks)]), [format!("l.uw: line 1: {mix}")]);
+    assert_eq!(editor.as_the_build(&[("l.uw", &format!("{list}\n{asks}"))]), [format!("l.uw: line 1: {mix}")]);
+    let (own, other) = (editor.write("l.uw", list), editor.write("u.uw", asks));
+    assert_eq!((own, other), (vec![], vec![(3, format!("l.uw: line 1: {mix}"))]), "nobody asked before");
+    assert_eq!(editor.write("l.uw", &format!("{list}\n")), [(1, mix.to_owned())], "now somebody does");
+    ["l.uw", "u.uw"].iter().for_each(|file| drop(editor.write(file, "")));
+
+    // a variable or a field that is refused is a mistake where it is told
+    let home = "var home: Town;\n\nprocedure Go;\nbegin\n  home := Praven;\nend;\n";
+    let refused = |line: usize| format!("a.uw: line {line}: `real` is a word of the language, which nothing can be called; pick another name: `myReal`");
+    assert_eq!(editor.as_the_build(&[("a.uw", &home.replace("home", "real"))]), [refused(1)]);
+    let user = "procedure Stay;\nbegin\n  home := Praven;\nend;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", "\nvar real: Town;\n"), ("b.uw", &user.replace("home", "real"))]), [refused(2)]);
+    // what the game calls so itself is none
+    assert_eq!(editor.as_the_build(&[("a.uw", home), ("b.uw", user)]), none);
+    let own = "var coins: integer;\nrecord Town;\n  stock: integer;\nend;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", own), ("b.uw", "procedure P;\nbegin\n  coins := Praven.stock;\nend;\n")]), none);
+    assert_eq!(editor.as_the_build(&[("a.uw", own), ("b.uw", "var\n  coins: integer;\n")]), ["b.uw: line 2: there are two `coins`: the first stands in a.uw, line 1; give one of them another name"]);
+    let many = "record Town;\n  name: integer;\n  size: Nowhere;\nend;\nvar pay: Nothing;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", many)]).len(), 3);
+
+    // one kind in two files is told in both, and what stands behind it is known all the same
+    let second = "type Sky = (Noon);\ntype Wind = (Calm, Storm);\n";
+    let wind = "procedure Blow;\nbegin\n  inc(Ymira.gold, Wind.count);\nend;\n";
+    let twice = |file: &str, other: &str| format!("{file}: line 1: there is already a kind called `Sky`, in {other}");
+    assert_eq!(editor.as_the_build(&[("a.uw", sky), ("b.uw", second), ("c.uw", wind)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
+    // the names they share are no further mistake
+    assert_eq!(editor.as_the_build(&[("a.uw", sky), ("b.uw", sky)]).len(), 2);
+    // nor is a constant in two files hidden
+    assert_eq!(editor.as_the_build(&[("a.uw", "const most = 5;\n"), ("b.uw", "const most = 6;\n")]).len(), 1);
+    assert_eq!(editor.as_the_build(&[("a.uw", "const\n  least = 1;\n  most = 5;\n  most = 6;\n")]).len(), 1);
+    // its new value counts at once
+    let list = "var prices: array[1..most] of integer;\nprocedure P;\nbegin\n  prices[4] := 1;\nend;\n";
+    editor.write("a.uw", "const most = 5;\n");
+    assert_eq!(editor.write("b.uw", list), []);
+    assert_eq!(editor.write("a.uw", "const most = 0;\n"), []);
+    let short = editor.write("b.uw", &format!("{list}\n"));
+    assert!(short.iter().any(|(line, told)| *line == 1 && told.contains("ends before it begins")), "{short:?}");
+    ["a.uw", "b.uw"].iter().for_each(|file| drop(editor.write(file, "")));
+    let same = "card Post(who);\n";
+    let twice = |file: &str, other: &str| format!("{file}: line 1: there is already a kind of card called `Post`, in {other}");
+    assert_eq!(editor.as_the_build(&[("a.uw", same), ("b.uw", same)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
+    editor.end();
+}
+
+/// What a file on the disk tells is its own when somebody types in it, and in those that use it.
+#[test]
+fn a_file_on_the_disk_may_be_typed_in() {
+    let Some((mut editor, dir)) = Editor::on_new_project("disk") else { return };
+    let tells = "const\n  most = 5;\n  least = 2;\ntype Sky = (Dawn, Dusk);\nvar prices: array[1..most] of integer;\nconst helpers = [Ymira, Rolf];\n";
+    let uses = "const other = [Ymira];\ntype Wind = (Calm, Storm);\nprocedure P(n: integer; s: Sky);\nbegin\n  prices[n] := Wind.count + most;\n  inc(helpers[n].gold, 1);\n  message('{Sky[s]}');\nend;\n";
+    for (file, text) in [("tells.uw", tells), ("uses.uw", uses)] {
+        std::fs::write(dir.join(file), text).expect("write");
+    }
+    assert_eq!(editor.write("tells.uw", &format!("{tells}\n")), []);
+    // each of these changes something the other file has to do with
+    for (from, to) in [("(Dawn, Dusk)", "(Dawn, Noon, Dusk)"), ("[Ymira, Rolf]", "[Ymira]"), ("most = 5", "most = 7"), ("var prices", "var coins: integer;\nvar prices")] {
+        assert_eq!(editor.write("tells.uw", &tells.replace(from, to)), [], "{to}");
+        assert_eq!(editor.write("uses.uw", &format!("{uses}\n")), [], "{to}");
+        assert_eq!(editor.write("uses.uw", uses), [], "{to}");
+    }
+    let twice = editor.write("uses.uw", &format!("{uses}const most = 1;\n"));
+    assert_eq!(twice, [(9, "there are two `most`: the first stands in tells.uw, line 2; give one of them another name".to_owned())]);
+    editor.end();
+}
+
+/// Two files on the disk tell one variable or field; somebody puts that right in one of them, and types in no other.
+#[test]
+fn what_two_files_told_is_right_when_one_tells_it_no_more() {
+    let Some((mut editor, dir)) = Editor::on_new_project("twice") else { return };
+    let town = |is: &str| format!("record Town;\n  tax: {is};\nend;\n");
+    let uses = "procedure P;\nbegin\n  motto := 'Hey';\nend;\n";
+    // the file that is typed in, what it says then, and the other one
+    let cases = [("coins", "var coins: integer;\n".to_owned(), "\n".to_owned(), "var coins: integer;\n".to_owned()), ("tax", town("integer"), town("boolean"), town("boolean")), ("motto", "var motto: integer;\n".into(), "\n".into(), "var motto: text;\n".into()), ("saying", "var saying: text;\n".into(), "\n".into(), "var saying: integer;\n".into())];
+    for (name, one, _, two) in &cases {
+        std::fs::write(dir.join(format!("{name}_a.uw")), one).expect("write");
+        std::fs::write(dir.join(format!("{name}_b.uw")), two).expect("write");
+    }
+    std::fs::write(dir.join("motto_u.uw"), uses).expect("write");
+    let mut left = Vec::new();
+    for (name, one, then, two) in &cases {
+        let other = format!("{name}_b.uw");
+        assert_eq!(editor.write(&other, two).len(), 1, "{name}: it is told twice");
+        editor.write(&format!("{name}_a.uw"), then);
+        left.extend(editor.write(&other, two).into_iter().map(|said| (other.clone(), said)));
+        if *name == "motto" {
+            left.extend(editor.write("motto_u.uw", uses).into_iter().map(|said| ("motto_u.uw".to_owned(), said)));
+        }
+        // and wrong again when it is as it was
+        editor.write(&format!("{name}_a.uw"), one);
+        assert_eq!(editor.write(&other, two).len(), 1, "{name}: it is told twice again");
+        editor.write(&format!("{name}_a.uw"), then);
+    }
+    assert_eq!(left, []);
+    editor.end();
+}
+
+/// A type that comes after the kind of card that uses it: what was wrong on the disk is right again, and stays so when
+/// it is saved.
+#[test]
+fn a_mistake_goes_when_another_file_puts_it_right() {
+    let Some((mut editor, dir)) = Editor::on_new_project("later") else { return };
+    let gate = "watch Gate;\nbegin\n  wage := 5;\nend;\n";
+    std::fs::write(dir.join("watch.uw"), "card Watch(wage);\nbegin\n  procedure SelfPay;\n  var s: Sky;\n  begin\n    s := Dusk;\n    inc(Ymira.gold, s);\n  end;\nend;\n").expect("write");
+    std::fs::write(dir.join("gate.uw"), gate).expect("write");
+    assert_eq!(editor.write("gate.uw", gate).len(), 1);
+    let sky = "type Sky = (Dawn, Dusk);\n";
+    assert_eq!(editor.write("sky.uw", sky), []);
+    assert_eq!(editor.write("gate.uw", &format!("{gate}\n")), []);
+    std::fs::write(dir.join("sky.uw"), sky).expect("write");
+    editor.save("sky.uw");
+    // the project may be read again behind the editor's back meanwhile
+    for n in 0..8 {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        assert_eq!(editor.write("gate.uw", &format!("{gate}{}", "\n".repeat(n % 2))), []);
+    }
+    editor.end();
 }
 
 fn names_of_files_that_were_never_saved(editor: &mut Editor) {
@@ -289,6 +358,11 @@ fn from_a_name_to_what_it_means(editor: &mut Editor) {
     assert_eq!(lines, [(false, 10), (false, 24), (false, 25), (true, 5)]);
     let call = editor.at("signatureHelp", "mine.uw", MINE, "Reward(Player,| 5", json!({}))["result"].clone();
     assert_eq!((&call["signatures"][0]["label"], &call["activeParameter"]), (&json!("Reward(who: Troop; much: integer)"), &json!(1)));
+    let marks = "procedure Pay(all: integer; var left, more: integer; tip: integer := 5);\nbegin\n  Pay(1);\nend;\n";
+    editor.write("marks.uw", marks);
+    let call = editor.at("signatureHelp", "marks.uw", marks, "  Pay(1|)", json!({}))["result"].clone();
+    assert_eq!(call["signatures"][0]["label"], json!("Pay(all: integer; var left: integer; var more: integer; tip: integer := 5)"));
+    editor.write("marks.uw", "");
     let found = editor.ask("workspace/symbol", json!({ "query": "reward" }))["result"].clone();
     assert_eq!(found[0]["name"], "Reward", "the modder's own first");
     let outline = editor.at("documentSymbol", "other.uw", OTHER, "|menu", json!({}))["result"].clone();
@@ -304,7 +378,7 @@ fn another_name(editor: &mut Editor, dir: &Path) {
     let inside = rename("place.t|ax *", "duty")["result"]["changes"].clone();
     assert_eq!(inside[uri(&dir.join("mine.uw"))].as_array().map(Vec::len), Some(3), "the one in a text, too: {inside}");
     // nothing is changed where that could break something
-    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name")] {
+    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name"), ("Player.rew|ard", "goal__OWN", "the compiler's mark")] {
         let told = rename(mark, new);
         assert!(told["error"]["message"].as_str().is_some_and(|told| told.contains(why)), "{mark} -> {new}: {told}");
     }
@@ -313,6 +387,58 @@ fn another_name(editor: &mut Editor, dir: &Path) {
     let told = rename("place.t|ax *", "duty");
     std::fs::remove_file(dir.join("fields.lock")).expect("remove");
     assert!(told["error"]["message"].as_str().is_some_and(|told| told.contains("saved game")), "{told}");
+}
+
+/// `home`, `Charge` and `order` are the game's as well; the editor shows the mod's, by the names they were given.
+fn a_name_the_game_has_too(editor: &mut Editor, dir: &Path) {
+    let text = "var\n  home: Town;\n\ntype\n  Orders = (Hold, Charge);\n\nprocedure Give(order: Orders);\nbegin\n  home := Praven;\n  if order = Charge then message('{home} {String.Charge}');\n  inc(Ymira.gold, order);\nend;\n";
+    assert_eq!(editor.write("own.uw", text), []);
+    let shown = |editor: &mut Editor, mark: &str| editor.at("hover", "own.uw", text, mark, json!({}))["result"]["contents"]["value"].as_str().unwrap_or_default().to_owned();
+    for (mark, is) in [("ho|me := Praven", "var home: Town"), ("or|der = Charge", "order: Orders"), ("= Cha|rge then", "Orders = (Hold, Charge)")] {
+        let told = shown(editor, mark);
+        assert!(told.contains(is) && !told.contains("__"), "{mark}: {told}");
+    }
+    let stands = editor.at("definition", "own.uw", text, "= Cha|rge then", json!({}))["result"].clone();
+    assert_eq!((stands.as_array().map(Vec::len), &stands[0]["range"]["start"]["line"]), (Some(1), &json!(4)), "{stands}");
+    // two loops that call theirs the same
+    let loops = "procedure Go;\nbegin\n  for who in towns do\n    message('{who.name}');\n  for who in lords do\n    who.gold := 5;\nend;\n";
+    editor.write("loops.uw", loops);
+    for (mark, wanted) in [("{who.|name", "prosperity"), ("    who.|gold", "strength")] {
+        let offers = editor.at("completion", "loops.uw", loops, mark, json!({}))["result"].to_string();
+        assert!(offers.contains(wanted), "{mark}: {offers}");
+    }
+    editor.write("loops.uw", "");
+    let offers = editor.at("completion", "own.uw", text, "ho|me := Praven", json!({}))["result"].to_string();
+    assert!(offers.contains("\"home\"") && !offers.contains("__own"), "{offers}");
+    // the game's files have a `home` of their own
+    let done = editor.at("rename", "own.uw", text, "ho|me := Praven", json!({ "newName": "names" }));
+    let done = &done["result"]["changes"].as_object().cloned().map(Value::from).unwrap_or(done);
+    let files = done.as_object().expect("changes");
+    assert_eq!((files.len(), done[uri(&dir.join("own.uw"))].as_array().map(Vec::len)), (1, Some(3)), "{done}");
+    // a place that means the game's would mean the mod's from then on
+    let takes = "var goal: Town;\n\nprocedure Go;\nbegin\n  goal := Praven;\n  message('{currentTown.name}');\nend;\n";
+    assert_eq!(editor.write("own.uw", takes), []);
+    let told = editor.at("rename", "own.uw", takes, "go|al := Praven", json!({ "newName": "currentTown" })).to_string();
+    assert!(told.contains("`currentTown` is the game's in own.uw line 6"), "{told}");
+    // a field of one's own that holds a thing, on a card
+    assert_eq!(editor.write("own.uw", "record Troop;\n  seat: Town;\n  wage: real;\n  tall: boolean;\nend;\n\ntroop Porter;\nbegin\n  name := 'Porter';\n  faction := Commoners;\n  seat := Praven;\n  wage := 1.5;\n  tall := Yes;\nend;\n"), []);
+    // what a procedure inside is given is known there alone
+    let inside = "procedure Outer;\nvar kept: integer;\n  procedure Inner(kept: integer);\n  begin\n    message('{kept}');\n  end;\nbegin\n  kept := 7;\n  Inner(kept);\nend;\n";
+    assert_eq!(editor.write("own.uw", inside), []);
+    for (mark, lines) in [("Inner(ke|pt: integer", vec![2, 4]), ("ke|pt := 7", vec![1, 7, 8])] {
+        let done = editor.at("rename", "own.uw", inside, mark, json!({ "newName": "saved" }));
+        let mut at: Vec<u64> = done["result"]["changes"][uri(&dir.join("own.uw"))].as_array().unwrap_or_else(|| panic!("{done}")).iter().map(|edit| edit["range"]["start"]["line"].as_u64().unwrap()).collect();
+        at.sort_unstable();
+        assert_eq!(at, lines, "{mark}");
+    }
+    let wrong = editor.write("own.uw", &text.replace("Ymira.gold", "home.gld"));
+    assert!(wrong.len() == 1 && !wrong[0].1.contains("__"), "{wrong:?}");
+    // what the game's procedure is given has the same name
+    let hides = "var center: Town;\n\nextend procedure GiveCenterToFaction;\nbegin\n  center := local.center;\nend;\n";
+    assert_eq!(editor.write("own.uw", hides), [(5, "`center` here is your own; what `GiveCenterToFaction` is given is `local.center`".to_owned())]);
+    let wrong = editor.write("own.uw", &hides.replace("local.center", "game.center"));
+    assert!(wrong.iter().any(|(_, told)| told.contains("`game` has no `center` that can stand here; what `GiveCenterToFaction` is given is `local.center`")), "{wrong:?}");
+    editor.write("own.uw", "");
 }
 
 fn several_mistakes_at_once(editor: &mut Editor) {
@@ -394,13 +520,36 @@ fn a_kind_of_your_own(editor: &mut Editor) {
     assert_eq!(editor.write("workshop.uw", workshop), []);
     let other = format!("{OTHER}\nprocedure Better;\nbegin\n  if market < Good then\n    market := Good;\n  message('{{Market[market]}} of {{Market.count}}');\nend;\n");
     assert_eq!(editor.write("other.uw", &other), []);
-    let wrong = editor.write("workshop.uw", &workshop.replace("(Poor, Steady, Good)", "(Poor, Steady, Rain)"));
-    assert!(wrong.iter().any(|(line, told)| *line == 2 && told.contains("`Rain` is a sound")), "{wrong:?}");
+    let wrong = editor.write("workshop.uw", &workshop.replace("(Poor, Steady, Good)", "(Poor, Steady, End)"));
+    assert!(wrong.iter().any(|(line, told)| *line == 2 && told.contains("`End` is a word of the language")), "{wrong:?}");
     editor.write("workshop.uw", workshop);
     editor.offers(MINE, "myGoal := Ste|", &["Steady"]);
     editor.write("other.uw", OTHER);
     editor.write("workshop.uw", "");
     editor.write("mine.uw", MINE);
+}
+
+/// A kind, a kind of card, a list and a text, each in a file that was never saved, said as the build says it.
+fn what_the_files_tell_each_other(editor: &mut Editor) {
+    let sky = "type Sky = (Dawn, Dusk);\nconst helpers = [Ymira, Rolf];\nvar motto: text;\n";
+    let watch = "card Watch(wage, sky := Dusk);\nbegin\n  procedure SelfPay;\n  var s: Sky;\n  begin\n    s := Self.sky;\n    inc(helpers[s].gold, Self.wage);\n  end;\nend;\n";
+    let gate = "watch Gate;\nbegin\n  wage := 5;\nend;\n\nprocedure LookOut;\nbegin\n  motto := 'All is well.';\n  message('{Watch.count} {Sky.count} {motto}');\n  inc(helpers[1].gold, 1);\n  GatePay;\nend;\n";
+    assert_eq!((editor.write("sky.uw", sky), editor.write("watch.uw", watch)), (vec![], vec![]));
+    assert_eq!(editor.write("gate.uw", gate), []);
+    // half of a line is no reason to forget what the file told
+    assert!(!editor.write("sky.uw", &sky.replace("Dusk);", "Dusk, ;")).is_empty());
+    assert_eq!(editor.write("gate.uw", &format!("{gate}\n")), []);
+    editor.write("sky.uw", sky);
+    let twice = editor.write("other.uw", &format!("{OTHER}\ntype Sky = (Noon);\n"));
+    let line = OTHER.lines().count() as u64 + 2;
+    assert_eq!(twice, [(line, "there is already a kind called `Sky`, in sky.uw".to_owned())]);
+    let wrong = editor.write("gate.uw", &gate.replace("helpers[1]", "helpers[2]"));
+    assert_eq!(wrong, [(10, "`helpers` goes from `helpers[0]` to `helpers[1]`".to_owned())]);
+    editor.write("other.uw", OTHER);
+    for file in ["gate.uw", "watch.uw", "sky.uw"] {
+        editor.write(file, "");
+    }
+    assert_eq!(editor.write("mine.uw", MINE), []);
 }
 
 /// What the piece `rumours` is made of is no mistake in an editor either, and a mistake is told where it stands.
@@ -472,7 +621,7 @@ fn the_words_of_the_language(editor: &mut Editor) {
     let text = "// a way through it
 var
   motto: text;
-  home: Town;
+  myHome: Town;
 
 screen Book;
 begin
@@ -486,7 +635,7 @@ end;
 every 7 days do
 begin
   motto := 'Pay your debts.';
-  home := Praven;
+  myHome := Praven;
 end;
 
 talk start;
@@ -506,7 +655,7 @@ begin
 end;
 ";
     assert_eq!(editor.write("words.uw", text), []);
-    for (mark, wanted) in [("scr|een Book", "A page of your own"), ("ev|ery 7", "again and again"), ("home: To|wn", "a place on the map"), ("la|bel", "Words on a screen"), ("pan|el", "A frame behind"), ("motto: te|xt", "Words between"), ("go|to questions", "What people say")] {
+    for (mark, wanted) in [("scr|een Book", "A page of your own"), ("ev|ery 7", "again and again"), ("myHome: To|wn", "a place on the map"), ("la|bel", "Words on a screen"), ("pan|el", "A frame behind"), ("motto: te|xt", "Words between"), ("go|to questions", "What people say")] {
         let told = editor.at("hover", "words.uw", text, mark, json!({}))["result"]["contents"]["value"].clone();
         let told = told.as_str().unwrap_or_else(|| panic!("nothing is said of {mark}"));
         assert!(told.contains(wanted), "{mark}: {told}");

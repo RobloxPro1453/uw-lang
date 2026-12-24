@@ -1,7 +1,7 @@
 //! Pascal as the compiler's plain text.
 
 use super::plain;
-use super::token::{next, snake, text_end, Error, Token};
+use super::token::{camel, next, snake, text_end, Error, Token};
 use super::write::WORDS;
 use super::{Line, Node, Things};
 
@@ -30,6 +30,16 @@ pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), E
     Ok(plain::print_lines(&nodes))
 }
 
+/// One that stands among code, or in what is no procedure; those at their place are gone by now (`inner.rs`).
+fn not_a_procedure(line: &Line) -> Result<(), Error> {
+    match &line.tokens[..] {
+        [Token::Word(kind), Token::Word(name), ..] if matches!(kind.as_str(), "procedure" | "function") => {
+            Reader::error(line.at, format!("`{}` cannot stand here: a {kind} inside another one stands above its `begin`, and every other one stands by itself", camel(&snake(name.trim_start_matches('&')), true)))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
     let mut out = Vec::new();
     let (mut rest, mut line, mut before) = (text.trim_start_matches('\u{feff}'), 1, None);
@@ -54,6 +64,9 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         } else {
             let (mut found, len) = next(rest, before).ok_or(Error { line, message: format!("`{c}` does not belong here") })?;
             if let Token::Word(word) = &mut found {
+                if word == crate::native::BARE_REG0 {
+                    return Err(Error { line, message: format!("there is no `{word}`; the registers are `reg0`, `reg1` … `reg127`") });
+                }
                 if matches!(before, None | Some('\n')) && !word.eq_ignore_ascii_case("begin") && !word.eq_ignore_ascii_case("var") {
                     answer = None;
                 }
@@ -64,6 +77,9 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
                     *word = script.to_owned();
                 } else if let Some(register) = answer.as_ref().filter(|_| word.eq_ignore_ascii_case("result") && !matches!(out.last(), Some((_, Token::Sign("."))))) {
                     word.clone_from(register);
+                } else if answer.is_none() && word == "reg0" && !matches!(out.last(), Some((_, Token::Sign(".")))) {
+                    // the register by its own name is no answer, only `result` is
+                    crate::native::BARE_REG0.clone_into(word);
                 }
             }
             token = Some(found);
@@ -214,10 +230,15 @@ impl Reader<'_> {
             // `extend menu Camp;` is a card's first line behind one more word
             line.tokens.remove(0);
             let kind = line.tokens.first().and_then(|token| if let Token::Word(word) = token { Some(snake(word)) } else { None }).unwrap_or_default();
-            let (mut told, begin) = if matches!(kind.as_str(), "procedure" | "function") { self.variables()? } else { Told::default() };
+            let begin = if matches!(kind.as_str(), "procedure" | "function") { self.variables()? } else { Vec::new() };
+            let mut told = Vec::new();
             // `extend function PriceOf(place: Town): integer;`: what the game hands over may be said again
             if matches!(kind.as_str(), "procedure" | "function") && matches!(line.tokens.get(2), Some(Token::Sign("(" | ":"))) {
-                told.splice(0..0, parameters(line.tokens.split_off(2)).1);
+                let taken = parameters(line.tokens.split_off(2), at)?;
+                if !taken.given.is_empty() {
+                    return Self::error(at, "what the game's own procedure is given is the game's to say: here nothing can be left out or come back");
+                }
+                told.splice(0..0, taken.told);
             }
             if self.word().as_deref() != Some("begin") || line.tokens.len() != 2 {
                 return Self::error(at, "what is added to a thing of the game is written like this: `extend menu Camp;`, then `begin … end;`");
@@ -229,13 +250,12 @@ impl Reader<'_> {
             }
             line.tokens.insert(0, Token::Word("extend".into()));
             let mut body = self.block(code, false)?;
-            if !told.is_empty() {
-                body.splice(0..0, std::iter::once(Node::Line(Line { at, tokens: told_line(&told), note: None })).chain(begin));
-            }
+            body.splice(0..0, told_node(at, &told).into_iter().chain(begin));
             self.sign(";");
             return Ok(Node::Block { head: line, body, more: false });
         }
-        let gives = |token: &Token| *token == Token::Sign(":=") || kind == "const" && *token == Token::Sign("=");
+        let taking = matches!(kind.as_str(), "procedure" | "function");
+        let gives = |token: &Token| !taking && *token == Token::Sign(":=") || kind == "const" && *token == Token::Sign("=");
         let given = line.tokens.iter().position(gives);
         if let Some(given) = given {
             // `string Hello := 'Hello';`, `const wage = 5;`
@@ -250,7 +270,8 @@ impl Reader<'_> {
             line.tokens.extend(if kind == "const" { self.code(&value, at)? } else { self.value(&value, at)? });
             return Ok(Node::Line(line));
         }
-        let (mut told, begin) = self.variables()?;
+        let begin = self.variables()?;
+        let (mut told, mut given) = (Vec::new(), Vec::new());
         if self.word().as_deref() != Some("begin") {
             let line = Line { tokens: self.code(&line.tokens, at)?, ..line };
             return Ok(Node::Line(line));
@@ -271,34 +292,43 @@ impl Reader<'_> {
                 [.., Token::Sign(":"), Token::Word(kind)] if !matches!(snake(kind).as_str(), "integer" | "number" | "boolean" | "text" | "string") => Some(snake(kind)),
                 _ => None,
             };
-            let (names, kinds) = parameters(rest);
+            let taken = parameters(rest, at)?;
             told.extend(answer.map(|kind| ("result".to_owned(), kind)));
-            line.tokens.extend(names);
-            told.splice(0..0, kinds);
+            line.tokens.extend(taken.names);
+            told.splice(0..0, taken.told);
+            for (name, value) in taken.given {
+                let mut tokens = vec![Token::Word("given".into()), Token::Word(name)];
+                if let Some(value) = value {
+                    tokens.push(Token::Sign("="));
+                    tokens.extend(self.code(&value, at)?);
+                }
+                given.push(Node::Line(Line { at, tokens, note: None }));
+            }
         } else {
             line.tokens.extend(self.code(&rest, at)?);
         }
         let mut body = self.block(code, false)?;
-        if !told.is_empty() {
-            body.splice(0..0, std::iter::once(Node::Line(Line { at, tokens: told_line(&told), note: None })).chain(begin));
-        }
+        body.splice(0..0, told_node(at, &told).into_iter().chain(given).chain(begin));
         self.sign(";");
         Ok(Node::Block { head: line, body, more: false })
     }
 
     /// `var a, b: Troop;` says what a variable is.
-    /// What they begin with (`best: integer := 5`) are the first lines of the block.
-    fn variables(&mut self) -> Result<Told, Error> {
+    /// Each is told in a line of its own, so that what is wrong with it is said there. What they begin with
+    /// (`best: integer := 5`) follows them.
+    fn variables(&mut self) -> Result<Vec<Node>, Error> {
         let (mut out, mut begin) = (Vec::new(), Vec::new());
         if !self.take("var") {
-            return Ok((out, begin));
+            return Ok(out);
         }
         while !matches!(self.word().as_deref(), Some("begin") | None) {
+            let at = self.line();
             let (told, first) = self.variable(false)?;
-            out.extend(told);
+            out.extend(told_node(at, &told));
             begin.extend(first);
         }
-        Ok((out, begin))
+        out.extend(begin);
+        Ok(out)
     }
 
     /// `best, worst: integer := 5;`; `inside` a block `var best := 5;` too, which its value tells enough of.
@@ -306,6 +336,7 @@ impl Reader<'_> {
         let mut begin = Vec::new();
         let at = self.line();
         let (mut line, end) = self.words()?;
+        not_a_procedure(&line)?;
         let value = line.tokens.iter().position(|token| *token == Token::Sign(":=")).map(|n| line.tokens.split_off(n));
         let plain = inside && value.is_some() && matches!(line.tokens[..], [Token::Word(_)]);
         if end != End::Semicolon || !(plain || line.tokens.contains(&Token::Sign(":"))) {
@@ -315,7 +346,7 @@ impl Reader<'_> {
             line.tokens.extend(value.unwrap_or_default());
             return Ok((Vec::new(), vec![Node::Line(Line { at, tokens: self.code(&line.tokens, at)?, note: None })]));
         }
-        let told = parameters(line.tokens).1;
+        let told = parameters(line.tokens, at)?.told;
         if let Some(value) = value {
             for (name, _) in &told {
                 let tokens = [&[Token::Word(name.clone())], &value[..]].concat();
@@ -349,9 +380,7 @@ impl Reader<'_> {
                 let at = self.line();
                 self.at += 1;
                 let (told, begin) = self.variable(true)?;
-                if !told.is_empty() {
-                    out.push(Node::Line(Line { at, tokens: told_line(&told), note: None }));
-                }
+                out.extend(told_node(at, &told));
                 out.extend(begin);
                 continue;
             }
@@ -396,8 +425,8 @@ impl Reader<'_> {
         }
         // `every 1 hour do var n: integer; begin … end;`
         let told_at = self.line();
-        let (told, begin) = if end == End::Do && matches!(first.as_str(), "on" | "every" | "option" | "reply" | "say") { self.variables()? } else { Told::default() };
-        if !told.is_empty() && self.word().as_deref() != Some("begin") {
+        let begin = if end == End::Do && matches!(first.as_str(), "on" | "every" | "option" | "reply" | "say") { self.variables()? } else { Vec::new() };
+        if !begin.is_empty() && self.word().as_deref() != Some("begin") {
             return Self::error(told_at, "`begin` is missing after these variables");
         }
         if matches!((first.as_str(), end), ("if", End::Then) | ("while", End::Do)) {
@@ -433,6 +462,9 @@ impl Reader<'_> {
         }
         let block = matches!(end, End::Do | End::Then | End::Begin);
         if !block {
+            if code {
+                not_a_procedure(&line)?;
+            }
             match first.as_str() {
                 "if" => return Self::error(at, "`then` is missing: `if gold > 5 then`"),
                 "for" | "while" | "on" | "every" | "option" | "operations" => return Self::error(at, format!("`do` is missing after this `{first}`")),
@@ -454,6 +486,9 @@ impl Reader<'_> {
             return Ok(Node::Line(line));
         }
         if !opens {
+            if first == "with" {
+                return Self::error(at, "there is no `with`: say in each line whose it is, `Player.gold := 5;`");
+            }
             let what = if first.is_empty() { "this".to_owned() } else { format!("`{first}`") };
             return Self::error(at, format!("{what} cannot hold a block; is a `;` missing before it?"));
         }
@@ -465,11 +500,11 @@ impl Reader<'_> {
             line.tokens.insert(0, Token::Word("else".into()));
         }
         let mut body = if first == "when" { self.block(true, true)? } else { self.body()? };
-        if !told.is_empty() {
+        if !begin.is_empty() {
             // a `when` stays the first thing said
             let when = matches!(body.first(), Some(Node::Block { head, .. } | Node::Line(head)) if head.tokens.first() == Some(&Token::Word("when".into())));
             let when = usize::from(when);
-            body.splice(when..when, std::iter::once(Node::Line(Line { at: told_at, tokens: told_line(&told), note: None })).chain(begin));
+            body.splice(when..when, begin);
         }
         Ok(Node::Block { head: line, body, more })
     }
@@ -661,15 +696,12 @@ impl Reader<'_> {
                 Token::Sign(sign) => out.push(Token::Sign(match *sign {
                     ":=" => "=",
                     "=" => "==",
+                    "/" => "/~",
                     "<>" => "!=",
                     "==" => return Self::error(at, "`=` asks whether two are the same, one sign only"),
                     "!=" => return Self::error(at, "`<>` asks whether two differ"),
                     other => other,
                 })),
-                // `every 0.1 seconds` may be one
-                Token::Number(number) if number.contains('.') && n > 0 && matches!(tokens[n - 1], Token::Sign("*" | "/" | "+" | "-" | ":=" | "=" | "+=" | "-=" | "*=" | ">" | "<")) => {
-                    return Self::error(at, format!("the game counts in whole numbers, not `{number}`: for `price * 1.5` write `price * 3 div 2`"));
-                }
                 other => out.push(other.clone()),
             }
         }
@@ -695,44 +727,91 @@ fn lower(token: &mut Token) {
 type Told = (Vec<(String, String)>, Vec<Node>);
 
 /// `var town = town, n = integer`
-fn told_line(told: &[(String, String)]) -> Vec<Token> {
+fn told_node(at: usize, told: &[(String, String)]) -> Option<Node> {
+    if told.is_empty() {
+        return None;
+    }
     let mut out = vec![Token::Word("var".into())];
     for (n, (name, kind)) in told.iter().enumerate() {
         out.extend((n > 0).then_some(Token::Sign(",")));
         out.extend([Token::Word(name.clone()), Token::Sign("="), Token::Word(kind.clone())]);
     }
-    out
+    Some(Node::Line(Line { at, tokens: out, note: None }))
 }
 
-/// `(town: Town; amount, more: integer): integer` as the names alone, and what the ones that are told are.
-fn parameters(tokens: Vec<Token>) -> (Vec<Token>, Vec<(String, String)>) {
-    let mut out = Vec::new();
-    let (mut told, mut waiting) = (Vec::new(), Vec::new());
-    let mut kind = false;
-    for mut token in tokens {
-        match token {
-            Token::Sign(")") => {
-                out.push(token);
-                break;
-            }
-            Token::Sign(":") => kind = true,
-            Token::Sign(";") => {
-                kind = false;
-                waiting.clear();
-                out.push(Token::Sign(","));
-            }
-            Token::Word(word) if kind => told.extend(waiting.drain(..).map(|name| (name, snake(&word)))),
-            _ if kind => {}
-            _ => {
-                lower(&mut token);
-                if let Token::Word(name) = &token {
-                    waiting.push(name.clone());
+/// What a procedure takes.
+#[derive(Default)]
+struct Taken {
+    /// `(town, amount, more)`
+    names: Vec<Token>,
+    /// what the ones that are told are
+    told: Vec<(String, String)>,
+    /// what may be left out, with its value then; what comes back (`var`), without one
+    given: Vec<(String, Option<Vec<Token>>)>,
+}
+
+/// `(town: Town; amount, more: integer := 5; var left: integer): integer`
+fn parameters(tokens: Vec<Token>, at: usize) -> Result<Taken, Error> {
+    let mut out = Taken::default();
+    let mut tokens = tokens.into_iter().peekable();
+    let open = tokens.next_if(|token| *token == Token::Sign("("));
+    out.names.extend(open.clone());
+    loop {
+        // `a, b: integer := 5`, up to its `;`
+        let (mut depth, mut one, mut closed) = (0, Vec::new(), true);
+        for token in tokens.by_ref() {
+            match token {
+                Token::Sign(";") if depth == 0 => {
+                    closed = false;
+                    break;
                 }
-                out.push(token);
+                Token::Sign(")") if depth == 0 => break,
+                Token::Sign("(" | "[") => depth += 1,
+                Token::Sign(")" | "]") => depth -= 1,
+                _ => {}
+            }
+            one.push(token);
+        }
+        let mark = match one.as_slice() {
+            [Token::Word(mark), Token::Word(_), ..] => mark.to_ascii_lowercase(),
+            _ => String::new(),
+        };
+        if matches!(mark.as_str(), "var" | "out" | "const") {
+            one.remove(0);
+        }
+        let value = one.iter().position(|token| matches!(token, Token::Sign(":=" | "="))).map(|n| one.split_off(n).split_off(1));
+        let kind = one.iter().position(|token| *token == Token::Sign(":")).map(|n| one.split_off(n));
+        let kind = kind.and_then(|kind| kind.into_iter().find_map(|token| if let Token::Word(word) = token { Some(snake(&word)) } else { None }));
+        let names: Vec<String> = one.iter().filter_map(|token| if let Token::Word(name) = token { Some(snake(name)) } else { None }).collect();
+        let back = matches!(mark.as_str(), "var" | "out");
+        if let (true, Some(name)) = (back, names.first()) {
+            let said = camel(name, false);
+            if value.is_some() {
+                return Err(Error { line: at, message: format!("`{said}` comes back, so a variable is given for it and it cannot be left out") });
+            }
+            if let Some(kind @ ("text" | "string" | "position")) = kind.as_deref() {
+                return Err(Error { line: at, message: format!("a {kind} cannot come back like this; let a function answer with it (`function Name(): text;`) or keep it in a variable of the mod") });
             }
         }
+        for name in &names {
+            out.told.extend(kind.clone().map(|kind| (name.clone(), kind)));
+            if back || value.is_some() {
+                out.given.push((name.clone(), value.clone()));
+            }
+        }
+        one.iter_mut().for_each(lower);
+        out.names.extend(one);
+        if closed {
+            break;
+        }
+        out.names.push(Token::Sign(","));
     }
-    (if out == [Token::Sign("("), Token::Sign(")")] { Vec::new() } else { out }, told)
+    if open.is_some() && out.names.len() > 1 {
+        out.names.push(Token::Sign(")"));
+    } else if open.is_some() {
+        out.names.clear();
+    }
+    Ok(out)
 }
 
 /// `text` with what stands behind each `{`, up to its `}` or `?`, as `with` says it.
@@ -755,7 +834,7 @@ pub(super) fn between_braces(text: &str, with: impl Fn(&str) -> Option<String>) 
 
 /// The pieces of a value between braces; `None` for the game's own marks (`{sir/madam}`, `{!}`).
 pub(super) fn value_tokens(inside: &str) -> Option<Vec<Token>> {
-    let fits = inside.starts_with(|c: char| c.is_ascii_alphabetic() || c == '&') && inside.chars().all(|c| c.is_ascii_alphanumeric() || "&_.(), +-*[]".contains(c));
+    let fits = inside.starts_with(|c: char| c.is_ascii_alphanumeric() || "&(".contains(c)) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "&_.(), +-*[]".contains(c) || c == '/' && inside.contains(" / "));
     let (mut out, mut rest, mut before) = (Vec::new(), inside.trim_end(), None);
     while fits && !rest.is_empty() {
         let blank = rest.len() - rest.trim_start().len();
@@ -792,7 +871,7 @@ fn unquoted(text: &str) -> String {
 
 /// A value between braces as the plain text has it, when that is something else.
 pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
-    let capital = inside.contains(|c: char| c.is_ascii_uppercase()) || inside.contains(" div ") || inside.contains(" mod ");
+    let capital = inside.contains(|c: char| c.is_ascii_uppercase()) || [" div ", " mod ", " / "].iter().any(|sign| inside.contains(sign));
     // `{He}` is a word of the game's own
     if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_') && things.kind(&snake(inside)).is_none() && !things.functions.contains(&snake(inside)) {
         return None;

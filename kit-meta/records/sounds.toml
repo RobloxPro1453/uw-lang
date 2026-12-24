@@ -9,11 +9,13 @@ id_prefix = "snd_"
 
 [[fields]]
 name = "field_1"
+called = "id"
 ty = "text"
 source = "module_sounds.py:3"
 
 [[fields]]
 name = "field_2"
+called = "flags"
 ty = "flags:sf_2d,sf_looping,sf_start_at_random_pos,sf_stream_from_hd,sf_always_send_via_network"
 # process_sounds.py:30-31 reads sound[2] as the sample list and sound[1] as the sound flags.
 source = "process_sounds.py:31"
@@ -24,13 +26,16 @@ source = "process_sounds.py:31"
 [[fields.enums]]
 mask = "sf_priority_15"
 prefix = "sf_priority_"
+said = "priority"
 
 [[fields.enums]]
 mask = "sf_vol_15"
 prefix = "sf_vol_"
+said = "volume"
 
 [[fields]]
 name = "field_3"
+called = "files"
 ty = "list:text"
 default = []
 kind = "asset"

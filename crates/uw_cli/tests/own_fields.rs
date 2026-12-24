@@ -250,7 +250,7 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
     for (text, said) in [
         ("\nrecord Town; lord: Troop; end;\n", "wrong.uw: line 2: a party of the game already has `.lord`"),
         ("record Castle; warehouse: Troop; end;\n", "a party already has `warehouse` as something else"),
-        ("var total: integer;\n", "the game's own code uses `total`"),
+        ("var real: integer;\n", "`real` is a word of the language"),
         ("record Town; note: text; end;\n", "cannot hold texts"),
         ("on castleTaken do\n  message('x');\n", "`extend procedure GiveCenterToFaction;`"),
         ("talk TavernKeeper;\nbegin\n  say 'Yes?';\nend;\n", "nothing leads to the talk `tavernKeeper`, so nobody ever holds it; to add to one of the game's: `talk tavernkeeperTalk;`"),
@@ -259,6 +259,12 @@ fn own_fields_and_lists_hold_and_their_numbers_stay() {
         let found = project.refused(text);
         assert!(found.contains(said), "{text}\n{found}");
     }
+
+    // one of the mod's own beside the game's goes by the name it was given
+    project.write("own.uw", "quest DeliverMessage;\nbegin\n  name := 'A letter';\n  days := 5;\nend;\n");
+    let (ok, text) = project.uw(&["check", "modum"]);
+    std::fs::remove_file(project.root.join("modum/own.uw")).expect("remove");
+    assert!(ok && text.contains("`DeliverMessageQuestStart`") && !text.contains("__own"), "{text}");
 
     // the game's rows and the modder's lists by number, a troop like a companion, whether anybody is there
     project.write("rows.uw", ROWS);

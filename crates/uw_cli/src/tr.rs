@@ -1475,7 +1475,7 @@ fn process_record(
             if let Some((t, l)) = get("name") {
                 emit(format!("{prefix}{id}"), t, l);
             }
-            if let Some((t, l)) = get("field_3") {
+            if let Some((t, l)) = get("field_3").or_else(|| get("text")) {
                 emit(format!("{prefix}{id}_text"), t, l);
             }
         }

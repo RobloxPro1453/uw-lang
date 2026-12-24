@@ -1,0 +1,139 @@
+// Many players: the server, the players, and what they tell one another.
+
+//# a message of one's own
+//# state: missing 17
+message Scored(who: Agent; points: integer) to players;
+
+on Scored do
+  message('{who.name} has {points}.');
+
+extend mission MultiplayerDm;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    Scored.send(all, killer, 5);
+end;
+
+//# a message to the server
+//# state: missing 17
+message AskGold(much: integer) to server;
+
+on AskGold do
+  sender.gold := sender.gold + much;
+
+//# a number to every player, by the engine's own words
+//# state: ok
+//# built: scripts.txt tell_all has 395 3 * 99 *
+const
+  myEvent = 99;
+
+procedure TellAll(much: integer);
+begin
+  for one in players do
+    multiplayer_send_int_to_player(one, myEvent, much);
+end;
+
+//# what has come in, by the game's own procedure
+//# state: ok
+//# built: scripts.txt game_receive_network_message has 31 2 * 101 1106 1
+extend procedure GameReceiveNetworkMessage;
+begin
+  if eventType = 101 then
+    message('It is here.');
+end;
+
+//# only where the server is
+//# state: ok
+//# built: mission_templates.txt has 10.000000 .. 417 0 1106 1
+extend mission MultiplayerDm;
+begin
+  every 10 seconds do
+    if multiplayer.isServer then
+      message('I keep the count.');
+end;
+
+//# every player, one after another
+//# state: missing 13
+//# built: mission_templates.txt mst_multiplayer_tdm has 10.000000 .. 407 2 * * 2105 2 * 11
+extend mission MultiplayerTdm;
+begin
+  every 10 seconds do
+    for one in players do
+      if one.isActive then
+        one.gold := one.gold + 11;
+end;
+
+//# gold for every player
+//# state: ok
+//# built: mission_templates.txt has 407 2 * * 2105 2 * 10 408 2 * *
+extend mission MultiplayerTdm;
+begin
+  every 10 seconds do
+    for one in players do
+      if one.isActive then
+        one.gold(one.gold + 10);
+end;
+
+//# points for a player
+//# state: missing 13
+extend mission MultiplayerDm;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    if not killer.isNonPlayer then
+      killer.player.score := killer.player.score + 2;
+end;
+
+//# points for a player, by the number the game gives
+//# state: ok
+//# built: mission_templates.txt has 1724 2 * * 431 2 * * 2105 2 * 2 432 2
+extend mission MultiplayerDm;
+begin
+  on agentKilledOrWounded(dead, killer) do
+  begin
+    var one: Player := killer.playerId;
+    one.score := one.score + 2;
+  end;
+end;
+
+//# a player comes in
+//# state: ok
+//# built: mission_templates.txt has -15.000000 .. 2071 1 * 2350 2 *
+extend mission MultiplayerDm;
+begin
+  on serverPlayerJoined(who) do
+    message('{who.name} is here.');
+end;
+
+//# a player is put into a team
+//# state: ok
+//# built: mission_templates.txt has -15.000000 .. 2071 1 * 403 2 * 1
+extend mission MultiplayerTdm;
+begin
+  on serverPlayerJoined(who) do
+    who.teamNo := 1;
+end;
+
+//# a kind of play of one's own
+//# state: ok
+//# built: mission_templates.txt has mst_king_of_hill king_of_hill 2 -1
+//# built: mission_templates.txt has 60.000000 0.000000 0.000000 0 1 1106
+mission KingOfHill like MultiplayerDm;
+begin
+  every 60 seconds do
+    message('One minute more.');
+end;
+
+//# a text to all the players
+//# state: missing 17
+procedure Announce;
+begin
+  message('The hill is open.') to players;
+end;
+
+//# a text to all the players, by the engine's own words
+//# state: ok
+//# built: scripts.txt has 399 3 * 102 *
+procedure AnnounceToo;
+begin
+  for one in players do
+    multiplayer_send_string_to_player(one, 102, 'The hill is open.');
+end;

@@ -38,6 +38,7 @@ mod intel;
 mod mend;
 mod native;
 mod native_text;
+pub use native_text::mistakes;
 mod nav;
 mod semantic;
 mod signatures;
@@ -1735,7 +1736,14 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 Event::WorkspaceDone(done) => self.apply_workspace_done(done),
                 Event::ReadAgain(again) => {
                     if let Some(folder) = self.texts.put(*again) {
-                        self.unread.extend(self.open_texts(&folder));
+                        let open = self.open_texts(&folder);
+                        // it was read from the disk; what is not saved yet counts before any file is checked
+                        for (uri, text) in open.iter().filter_map(|uri| Some((uri, self.docs.get(uri)?))) {
+                            // a text the reader falls over is one file's trouble
+                            let texts = &mut self.texts;
+                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| texts.typed(&folder, &uri_to_path(uri), text)));
+                        }
+                        self.unread.extend(open);
                     }
                 }
                 Event::Eof => {

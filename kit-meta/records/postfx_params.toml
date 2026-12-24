@@ -25,18 +25,21 @@ source = "module_postfx.py:7"
 
 [[fields]]
 name = "shader_parameters1"
+pieces = ["hdr_range", "hdr_exposure_scaler", "luminance_average_scaler", "luminance_max_scaler"]
 ty = "list:number_milli"
 default = []
 source = "module_postfx.py:8"
 
 [[fields]]
 name = "shader_parameters2"
+pieces = ["brightpass_threshold", "brightpass_post_power", "blur_strength", "blur_amount"]
 ty = "list:number_milli"
 default = []
 source = "module_postfx.py:9"
 
 [[fields]]
 name = "shader_parameters3"
+pieces = ["ambient_color_coef", "sun_color_coef", "specular_coef", "reserved"]
 ty = "list:number_milli"
 default = []
 source = "module_postfx.py:10"

@@ -1,0 +1,1119 @@
+// The game's 27 tables: a new one, one like another, adding to one, changing one, taking one out.
+
+//# animation: a new one
+//# state: ok
+//# built: actions.txt has bow 0 16777216 1
+//# built: actions.txt has 1.500000 anim_human 50 80 0
+animation Bow;
+begin
+  masterFlags := [clientPrediction];
+  step := (duration: 1.5; resource: animHuman; first: 50; last: 80);
+end;
+
+//# animation: one like another
+//# state: ok
+//# built: actions.txt has slow_bow 0 16777216
+animation SlowBow like StandMan;
+begin
+end;
+
+//# one like another with nothing said of it
+//# state: missing 24
+animation SlowDraw like StandMan;
+
+//# animation: adding a step
+//# state: missing 24
+extend animation Stand;
+begin
+  step += (duration: 2.0; resource: animHuman; first: 90; last: 95);
+end;
+
+//# animation: changing how long it takes
+//# state: ok
+//# built: actions.txt has 5.000000 stand_man 0 315
+extend animation StandMan;
+begin
+  duration := 5.0;
+end;
+
+//# animation: taking one out
+//# state: missing 12
+//# built: actions.txt lacks stand_staff
+remove animation StandStaff;
+
+//# talk: a new one
+//# state: ok
+//# built: conversation.txt has 0 The_ferry_is_late.
+//# built: conversation.txt has 0 I_can_wait.
+troop Ferryman like Farmer;
+begin
+  name := 'Ferryman';
+end;
+
+talk start with Ferryman;
+begin
+  say 'The ferry is late.';
+  reply 'I can wait.';
+end;
+
+//# talk: one like another
+//# state: missing 24
+troop Ferrywoman like Farmer;
+begin
+  name := 'Ferrywoman';
+end;
+
+talk ferrywomanTalk like tavernkeeperTalk;
+
+//# talk: adding a reply
+//# state: ok
+//# built: conversation.txt has 69631 * 0 Nice_weather.
+//# built: conversation.txt has 4095 * 0 If_you_like_rain.
+extend talk tavernkeeperTalk;
+begin
+  reply 'Nice weather.' do
+  begin
+    say 'If you like rain.';
+    goto tavernkeeperPretalk;
+  end;
+end;
+
+//# talk: changing what is said
+//# state: missing 25
+extend talk tavernkeeperTalk;
+begin
+  replace reply 'I guess I should leave now.' 'I am off.' do
+    close;
+end;
+
+//# talk: taking a reply out
+//# state: missing 25
+extend talk tavernkeeperTalk;
+begin
+  remove reply 'I guess I should leave now.';
+end;
+
+//# faction: a new one
+//# state: ok
+//# built: factions.txt has fac_smugglers Smugglers 0 4478310
+faction Smugglers;
+begin
+  name := 'Smugglers';
+  color := $445566;
+end;
+
+//# faction: a new one with an enemy
+//# state: ok
+//# built: factions.txt has 0.000000 0.000000 -0.440000 0.000000
+faction Beggars;
+begin
+  name := 'Beggars';
+  relations := [(Outlaws, -0.44)];
+end;
+
+//# faction: a new one with a kingdom for an enemy
+//# state: missing 24
+//# built: factions.txt has 0.000000 -0.450000 0.000000
+faction Exiles;
+begin
+  name := 'Exiles';
+  relations := [(Swadia, -0.45)];
+end;
+
+//# faction: one like another
+//# state: ok
+//# built: factions.txt has fac_pirates Pirates 33280
+faction Pirates like Outlaws;
+begin
+  name := 'Pirates';
+end;
+
+//# faction: adding an enemy
+//# state: missing 24
+extend faction Commoners;
+begin
+  relations += [(Deserters, -0.7)];
+end;
+
+//# faction: changing its colour
+//# state: ok
+//# built: factions.txt has Kingdom_of_Vaegirs 0 1122867
+extend faction Vaegirs;
+begin
+  color := $112233;
+end;
+
+//# faction: taking one out
+//# state: missing 12
+//# built: factions.txt lacks fac_dark_knights
+remove faction DarkKnights;
+
+//# info page: a new one
+//# state: ok
+//# built: info_pages.txt has ip_about_ferries Ferries They_cross_the_water.
+infoPage AboutFerries;
+begin
+  name := 'Ferries';
+  text := 'They cross the water.';
+end;
+
+//# info page: one like another
+//# state: ok
+//# built: info_pages.txt has ip_morale_again Morale,_once_more
+infoPage MoraleAgain like Morale;
+begin
+  name := 'Morale, once more';
+end;
+
+//# info page: adding a line
+//# state: missing 24
+extend infoPage Morale;
+begin
+  text += '^^Eat well.';
+end;
+
+//# info page: changing its name
+//# state: ok
+//# built: info_pages.txt has ip_economy Money_and_goods
+extend infoPage Economy;
+begin
+  name := 'Money and goods';
+end;
+
+//# info page: taking one out
+//# state: missing 12
+//# built: info_pages.txt lacks ip_military_campaigns
+remove infoPage MilitaryCampaigns;
+
+//# item: a new one
+//# state: ok
+//# built: item_kinds1.txt has itm_whistle Whistle Whistle 1 lute 0 .. 77 0 2.000000
+item Whistle;
+begin
+  name := 'Whistle';
+  meshes := [(Lute, 0)];
+  flags := [typeGoods, merchandise];
+  value := 77;
+  stats := (kilos: 2);
+end;
+
+//# item: one like another
+//# state: ok
+//# built: item_kinds1.txt has itm_keen_sword Keen_Sword Keen_Sword 2 sword_medieval_a .. 41
+item KeenSword like SwordMedievalA;
+begin
+  name := 'Keen Sword';
+  swingDamage := 41;
+end;
+
+//# item: adding what it can do
+//# state: missing 24
+extend item Club;
+begin
+  flags += [unbalanced];
+end;
+
+//# item: changing its price
+//# state: ok
+//# built: item_kinds1.txt has itm_falchion .. 987
+extend item Falchion;
+begin
+  value := 987;
+end;
+
+//# item: taking one out
+//# state: missing 12
+//# built: item_kinds1.txt lacks itm_byzantion_helmet_a
+remove item ByzantionHelmet;
+
+//# map icon: a new one
+//# state: ok
+//# built: map_icons.txt has lighthouse 0 map_town_a 0.200000
+mapIcon Lighthouse;
+begin
+  meshName := mapTownA;
+  scale := 0.2;
+end;
+
+//# map icon: one like another
+//# state: ok
+//# built: map_icons.txt has big_town 1 map_town_a 0.700000
+mapIcon BigTown like Town;
+begin
+  scale := 0.7;
+end;
+
+//# map icon: adding a flag
+//# state: missing 24
+extend mapIcon Camp;
+begin
+  flags += [noShadow];
+end;
+
+//# map icon: changing its size
+//# state: ok
+//# built: map_icons.txt has cattle 0 icon_cow 0.310000
+extend mapIcon Cattle;
+begin
+  scale := 0.31;
+end;
+
+//# map icon: taking one out
+//# state: missing 12
+//# built: map_icons.txt lacks banner_08
+remove mapIcon Banner_08;
+
+//# menu: a new one
+//# state: ok
+//# built: menus.txt has menu_shrine 0 A_quiet_place.
+menu Shrine;
+begin
+  text := 'A quiet place.';
+  option 'Leave.' do
+    Town.jump;
+end;
+
+extend menu Town;
+begin
+  option 'Visit the shrine.' do
+    Shrine.jump;
+end;
+
+//# menu: one like another
+//# state: ok
+//# built: menus.txt has menu_camp_too 4096 Another_camp.
+menu CampToo like Camp;
+begin
+  text := 'Another camp.';
+end;
+
+//# menu: adding an option
+//# state: ok
+//# built: menus.txt menu_camp has Count_your_coins. 2 2149 2 * 360287970189639680 1106 1
+extend menu Camp;
+begin
+  option 'Count your coins.' do
+    message('{Player.gold}');
+end;
+
+//# menu: changing an option
+//# state: missing 12
+extend menu CampAction;
+begin
+  replace option actionRetire 'Go home for good.' do
+    message('Home.');
+end;
+
+//# menu: changing its text
+//# state: ok
+//# built: menus.txt has menu_camp_action 0 What_now?
+extend menu CampAction;
+begin
+  text := 'What now?';
+end;
+
+//# menu: taking an option out
+//# state: missing 12
+extend menu CampAction;
+begin
+  remove option actionRetire;
+end;
+
+//# menu: taking one out
+//# state: missing 12
+//# built: menus.txt lacks menu_notification_player_feast_in_progress
+remove menu NotificationPlayerFeastInProgress;
+
+//# mesh: a new one
+//# state: ok
+//# built: meshes.txt has mesh_pic_lantern 0 pic_camp
+mesh PicLantern;
+begin
+  resourceName := PicCamp;
+end;
+
+//# mesh: one like another
+//# state: ok
+//# built: meshes.txt has mesh_pic_camp_too 0 pic_camp
+mesh PicCampToo like PicCamp;
+begin
+end;
+
+//# mesh: adding a flag
+//# state: missing 24
+extend mesh PicPayment;
+begin
+  flags += [renderOrderPlus_1];
+end;
+
+//# mesh: changing its size
+//# state: ok
+//# built: meshes.txt has mesh_pic_victory 0 pic_victory .. 0.500000 1.000000 1.000000
+extend mesh PicVictory;
+begin
+  scaleX := 0.5;
+end;
+
+//# mesh: taking one out
+//# state: missing 12
+//# built: meshes.txt lacks mesh_arms_a05
+remove mesh ArmsA05;
+
+//# mission: a new one
+//# state: ok
+//# built: mission_templates.txt has mst_yard_fight yard_fight
+//# built: scripts.txt yard_fight_mission_start has 1264 3 4 360287970189639793 3
+mission YardFight;
+begin
+  spawn Player;
+  spawn 3 Looter;
+end;
+
+procedure FightInTheYard;
+begin
+  YardFight.start;
+end;
+
+//# mission: one like another
+//# state: ok
+//# built: mission_templates.txt has mst_night_charge night_charge 65538 8
+mission NightCharge like LeadCharge;
+begin
+  description := 'You lead them in the dark.';
+end;
+
+//# mission: adding an event
+//# state: ok
+//# built: mission_templates.txt mst_village_raid has -21.000000 0.000000 0.000000 0 1 1106 1
+extend mission VillageRaid;
+begin
+  on tabPressed do
+    message('Tab.');
+end;
+
+//# mission: changing what it is called
+//# state: ok
+//# built: mission_templates.txt has A_happy_day.
+extend mission Wedding;
+begin
+  description := 'A happy day.';
+end;
+
+//# mission: taking an event out
+//# state: missing 12
+//# built: mission_templates.txt mst_alley_fight lacks -21.000000
+extend mission AlleyFight;
+begin
+  remove on tabPressed;
+end;
+
+//# mission: taking one out
+//# state: missing 12
+//# built: mission_templates.txt lacks mst_camera_test
+remove mission CameraTest;
+
+//# music: a new one
+//# state: ok
+//# built: music.txt has ferry.ogg 8192
+track FerrySong;
+begin
+  file := 'ferry.ogg';
+  flags := [sitTown];
+end;
+
+//# music: one like another
+//# state: ok
+//# built: music.txt has ambush_too.ogg 266248
+track AmbushToo like AmbushedByNord;
+begin
+  file := 'ambush_too.ogg';
+end;
+
+//# music: adding where it is played
+//# state: missing 24
+extend track AmbushedByNeutral;
+begin
+  flags += [sitTown];
+end;
+
+//# music: changing its file
+//# state: ok
+//# built: music.txt has steppe.ogg 266244
+extend track AmbushedByKhergit;
+begin
+  file := 'steppe.ogg';
+end;
+
+//# music: taking one out
+//# state: missing 12
+//# built: music.txt lacks bandit_fight.ogg
+remove track BanditFight;
+
+//# particles: new ones
+//# state: missing 24
+particleSystem GreenSmoke;
+begin
+  flags := [alwaysEmit, billboard_3d];
+  meshName := prtMeshSmoke_1;
+  perSecond := 50;
+  life := 2.0;
+  alpha from 0.8 to 0.0;
+  green from 1.0 to 0.5;
+end;
+
+//# particles: ones like others
+//# state: ok
+//# built: particle_systems.txt has psys_heavy_rain 274 prtcl_rain 1500
+particleSystem HeavyRain like GameRain;
+begin
+  numberParticlesPerSecond := 1500;
+end;
+
+//# particles: adding a flag
+//# state: missing 24
+extend particleSystem GameRain;
+begin
+  flags += [randomizeSize];
+end;
+
+//# particles: changing how many
+//# state: ok
+//# built: particle_systems.txt has psys_game_snow * * 777
+extend particleSystem GameSnow;
+begin
+  numberParticlesPerSecond := 777;
+end;
+
+//# particles: taking them out
+//# state: missing 12
+//# built: particle_systems.txt lacks psys_game_water_splash_3
+remove particleSystem GameWaterSplash_3;
+
+//# party: a new one
+//# state: ok
+//# built: parties.txt has p_old_tower Old_Tower .. 20.000000 40.000000
+party OldTower;
+begin
+  name := 'Old Tower';
+  flags := (icon: iconTown; flags: [isStatic, alwaysVisible]);
+  faction := Neutral;
+  initialCoordinates := (20, 40);
+end;
+
+//# party: one like another
+//# state: ok
+//# built: parties.txt has p_second_zendar Second_Zendar .. 25.000000 45.000000
+party SecondZendar like Zendar;
+begin
+  name := 'Second Zendar';
+  initialCoordinates := (25, 45);
+end;
+
+//# party: adding soldiers
+//# state: missing 24
+extend party Zendar;
+begin
+  stacks += [(Looter, 12)];
+end;
+
+//# party: changing where it stands
+//# state: ok
+//# built: parties.txt has p_salt_mine .. 33.000000 44.000000
+extend party SaltMine;
+begin
+  initialCoordinates := (33, 44);
+end;
+
+//# party: taking one out
+//# state: missing 12
+//# built: parties.txt lacks p_four_ways_inn
+remove party FourWaysInn;
+
+//# party template: a new one
+//# state: ok
+//# built: party_templates.txt has pt_wolves Wolves .. 5 9 0
+partyTemplate Wolves;
+begin
+  name := 'Wolves';
+  partyFlags := (icon: iconAxeman);
+  faction := Outlaws;
+  stacks := [(Looter, 5, 9)];
+end;
+
+//# party template: one like another
+//# state: ok
+//# built: party_templates.txt has pt_hungry_looters Hungry_Looters .. 3 45 0
+partyTemplate HungryLooters like Looters;
+begin
+  name := 'Hungry Looters';
+end;
+
+//# party template: adding soldiers
+//# state: missing 24
+extend partyTemplate Looters;
+begin
+  stacks += [(Farmer, 1, 2)];
+end;
+
+//# party template: changing its name
+//# state: ok
+//# built: party_templates.txt has pt_manhunters Bounty_Hunters
+extend partyTemplate Manhunters;
+begin
+  name := 'Bounty Hunters';
+end;
+
+//# party template: taking one out
+//# state: missing 12
+//# built: party_templates.txt lacks pt_forager_party
+remove partyTemplate ForagingParty;
+
+//# light of the picture: a new one
+//# state: ok
+//# built: postfx.txt has pfx_dusk 0 0 128.000000 0.500000
+postfxParam Dusk;
+begin
+  tonemapOperatorType := 0;
+  shaderParameters1 := [128.0, 0.5, 0.9, 0.9];
+  shaderParameters2 := [0.1, 2.0, 1.4, 0.2];
+  shaderParameters3 := [0.9, 0.8, 1.2, 1.0];
+end;
+
+//# light of the picture: a new one, called Night
+//# state: ok
+//# built: postfx.txt has pfx_night__own 0 0
+postfxParam Night like Sunset;
+begin
+end;
+
+//# light of the picture: one like another
+//# state: ok
+//# built: postfx.txt has pfx_late_sunset 0 0
+postfxParam LateSunset like Sunset;
+begin
+end;
+
+//# light of the picture: adding a flag
+//# state: missing 24
+extend postfxParam Indoors;
+begin
+  flags += [highhdr];
+end;
+
+//# light of the picture: changing it
+//# state: ok
+//# built: postfx.txt has pfx_sunset 0 0 99.000000
+extend postfxParam Sunset;
+begin
+  shaderParameters1 := [99.0, 0.5, 0.9, 0.9];
+end;
+
+//# light of the picture: taking one out
+//# state: missing 12
+//# built: postfx.txt lacks pfx_overcast
+remove postfxParam Overcast;
+
+//# screen: a new one
+//# state: ok
+//# built: presentations.txt prsnt_notices has 910 3 * * 16
+//# built: presentations.txt prsnt_notices has -62.000000 .. 902 1 0
+screen Notices;
+begin
+  label 'Nothing new.' size 2;
+  button 'Done' do
+    close;
+end;
+
+procedure ReadNotices;
+begin
+  Notices.start;
+end;
+
+//# screen: one like another
+//# state: ok
+//# built: presentations.txt has prsnt_more_banners 0 53 2
+//# built: presentations.txt prsnt_more_banners has -60.000000 * 2124 1 1000 2320 2 1
+presentation MoreBanners like GameProfileBannerSelection;
+begin
+end;
+
+//# screen: adding a part to one of the game's
+//# state: missing 25
+extend presentation GameCredits;
+begin
+  label 'And you.' at (500, 100);
+end;
+
+//# screen: changing one of the game's
+//# state: missing 25
+extend presentation GameCredits;
+begin
+  background := PicCamp;
+end;
+
+//# screen: changing one of the game's by the word in its file
+//# state: ok
+//# built: presentations.txt has prsnt_game_credits 1 8
+extend presentation GameCredits;
+begin
+  backgroundMesh := PicCamp;
+end;
+
+//# screen: taking one out
+//# state: missing 12
+//# built: presentations.txt lacks prsnt_marshall_selection
+remove presentation Marshall_selection;
+
+//# quest: a new one
+//# state: ok
+//# built: quests.txt has qst_pay_the_ferry Pay_the_ferry 0
+//# built: scripts.txt pay_the_ferry_quest_done has 2105 2 * 11
+//# built: scripts.txt pay_the_ferry_quest_start has 506 3 * 23 5
+quest PayTheFerry;
+begin
+  name := 'Pay the ferry';
+  days := 5;
+  reward := 11;
+end;
+
+procedure TakeTheFerry;
+begin
+  PayTheFerry.start;
+end;
+
+//# quest: one like another
+//# state: missing 24
+//# built: quests.txt has qst_pay_twice Pay_twice 2 {!}{s9}_asked_you_to_lend_your_companion_{s3}_to_him_for_a_week.
+quest PayTwice like LendCompanion;
+begin
+  name := 'Pay twice';
+end;
+
+//# quest: adding what happens
+//# state: missing 25
+extend quest LendCompanion;
+begin
+  on finish do
+    message('Your friend is back.');
+end;
+
+//# quest: changing what it says
+//# state: ok
+//# built: quests.txt has qst_lend_companion .. He_asks_for_a_friend_of_yours.
+extend quest LendCompanion;
+begin
+  description := 'He asks for a friend of yours.';
+end;
+
+//# quest: taking one out
+//# state: missing 12
+//# built: quests.txt lacks qst_track_down_provocateurs
+remove quest TrackDownProvocateurs;
+
+//# scene prop: a new one
+//# state: ok
+//# built: scene_props.txt has spr_totem 0 0 barrel bobarrel
+sceneProp Totem;
+begin
+  meshName := Barrel;
+  physicsObjectName := bobarrel;
+end;
+
+//# scene prop: one like another
+//# state: ok
+//# built: scene_props.txt has spr_barrel_too 0 0 barrel bobarrel
+sceneProp BarrelToo like Barrel;
+begin
+end;
+
+//# scene prop: adding an event
+//# state: ok
+//# built: scene_props.txt has -40.000000 .. 1814 2 * 555
+extend sceneProp Barrel;
+begin
+  on scenePropInit(which) do
+    which.hitPoints := 555;
+end;
+
+//# scene prop: changing its look
+//# state: ok
+//# built: scene_props.txt has spr_grate 0 0 barrel bograte
+extend sceneProp Grate;
+begin
+  meshName := Barrel;
+end;
+
+//# scene prop: taking one out
+//# state: missing 12
+//# built: scene_props.txt lacks spr_obstacle_fallen_tree_a
+remove sceneProp ObstacleFallenTreeA;
+
+//# scene: a new one
+//# state: ok
+//# built: scenes.txt has scn_hollow hollow 256 none none -100.000000 -100.000000 100.000000 100.000000 -100.000000 0x000000013a0010b20004a127000009be00003f2a00001ff7
+scene Hollow;
+begin
+  flags := [generate];
+  terrainCode := '0x000000013a0010b20004a127000009be00003f2a00001ff7';
+end;
+
+//# scene: one like another
+//# state: ok
+//# built: scenes.txt has scn_second_arena second_arena 256
+scene SecondArena like Town_1Arena;
+begin
+end;
+
+//# scene: adding a way out
+//# state: missing 24
+extend scene Town_1Arena;
+begin
+  passages += [Town_1Center];
+end;
+
+//# scene: changing its water
+//# state: ok
+//# built: scenes.txt has scn_town_2_arena .. -55.000000
+extend scene Town_2Arena;
+begin
+  waterLevel := -55;
+end;
+
+//# scene: taking one out
+//# state: missing 12
+//# built: scenes.txt lacks scn_town_7_arena
+remove scene Town_7Arena;
+
+//# procedure: a new one
+//# state: ok
+//# built: scripts.txt ring_the_bell has 1106 1
+procedure RingTheBell;
+begin
+  message('Ding.');
+end;
+
+//# procedure: one like another
+//# state: missing 24
+procedure ChangeRelation like ChangePlayerRelationWithCenter;
+
+//# procedure: adding lines
+//# state: ok
+//# built: scripts.txt event_player_defeated_enemy_party has 200 1 .. 2105 2 * 7766
+extend procedure EventPlayerDefeatedEnemyParty;
+begin
+  inc(Player.gold, 7766);
+end;
+
+//# procedure: adding lines after the game's
+//# state: missing 12
+//# built: scripts.txt event_player_defeated_enemy_party has 200 1 .. 2105 2 * 7773
+extend procedure EventPlayerDefeatedEnemyParty after;
+begin
+  inc(Player.gold, 7773);
+end;
+
+//# procedure: adding lines before the game's
+//# state: missing 12
+//# built: scripts.txt event_player_defeated_enemy_party has 2105 2 * 7774 .. 200 1
+extend procedure EventPlayerDefeatedEnemyParty before;
+begin
+  inc(Player.gold, 7774);
+end;
+
+//# procedure: another in its place
+//# state: missing 12
+override procedure GiveCenterToFaction;
+begin
+  inherited;
+  message('A new lord.');
+end;
+
+//# procedure: taking one out
+//# state: missing 12
+remove procedure InitializeSceneMenus;
+
+//# what happens each time: a new one
+//# state: ok
+//# built: simple_triggers.txt has 13.000000 1 1106 1
+every 13 hours do
+  message('Thirteen hours.');
+
+//# what happens each time: one like another
+//# state: missing 24
+every 5 hours like ConsumeFood;
+
+//# what happens each time: adding to the game's
+//# state: missing 24
+extend every 14 hours do
+begin
+  message('With the food.');
+end;
+
+//# what happens each time: taking the game's out
+//# state: missing 24
+extend game;
+begin
+  remove every 14 hours;
+end;
+
+//# skill: a new one
+//# state: ok
+//# built: skills.txt has skl_sailing Sailing 18 10 How_well_you_steer.
+skill Sailing;
+begin
+  name := 'Sailing';
+  flags := [baseAttInt, effectsParty];
+  maximumLevel := 10;
+  description := 'How well you steer.';
+end;
+
+//# skill: one like another
+//# state: ok
+//# built: skills.txt has skl_bargain Bargain 19
+skill Bargain like Trade;
+begin
+  name := 'Bargain';
+end;
+
+//# skill: adding a flag
+//# state: missing 24
+extend skill Leadership;
+begin
+  flags += [effectsParty];
+end;
+
+//# skill: changing how far it goes
+//# state: ok
+//# built: skills.txt has skl_trade Trade 19 15
+extend skill Trade;
+begin
+  maximumLevel := 15;
+end;
+
+//# skill: in the place of one the game keeps free
+//# state: ok
+//# built: skills.txt has skl_reserved_1 Sailing 2 10
+extend skill Reserved_1;
+begin
+  name := 'Sailing';
+  flags := [baseAttInt];
+end;
+
+//# skill: taking one out
+//# state: missing 12
+//# built: skills.txt lacks skl_reserved_18
+remove skill Reserved_18;
+
+//# skin: one like another
+//# state: ok
+//# built: skins.txt has dwarf 0
+skin Dwarf like Man;
+begin
+  headMesh := maleHead;
+end;
+
+//# skin: a new one
+//# state: ok
+//# built: skins.txt has ghost 0
+skin Ghost;
+begin
+  bodyMesh := manBody;
+  calfMesh := manCalfL;
+  handMesh := mHandL;
+  headMesh := maleHead;
+end;
+
+//# skin: adding a beard
+//# state: missing 24
+extend skin Man;
+begin
+  beardMeshes += ['beard_e'];
+end;
+
+//# skin: changing its size
+//# state: ok
+//# built: skins.txt has skel_human 0.950000
+extend skin Man;
+begin
+  scale := 0.95;
+end;
+
+//# skin: taking one out
+//# state: missing 12
+//# built: skins.txt lacks woman
+remove skin Woman;
+
+//# sound: a new one
+//# state: ok
+//# built: sounds.txt has bell.ogg
+//# built: sounds.txt has snd_ferry_bell 0 1
+sound FerryBell;
+begin
+  file := 'bell.ogg';
+end;
+
+//# sound: one like another
+//# state: ok
+//# built: sounds.txt has snd_gong_too
+sound GongToo like Gong;
+begin
+end;
+
+//# sound: adding a file
+//# state: missing 24
+extend sound Gong;
+begin
+  files += ['gong_b.ogg'];
+end;
+
+//# sound: changing how loud
+//# state: ok
+//# built: sounds.txt has snd_click 2305 1
+extend sound Click;
+begin
+  volume := 9;
+end;
+
+//# sound: taking one out
+//# state: missing 12
+//# built: sounds.txt lacks snd_money_paid
+remove sound MoneyPaid;
+
+//# string: a new one
+//# state: ok
+//# built: strings.txt has The_river_is_wide.
+string RiverWords := 'The river is wide.';
+
+//# string: one like another
+//# state: missing 24
+string YesToo like Yes;
+begin
+end;
+
+//# string: adding to one
+//# state: missing 24
+extend string Yes += ' Of course.';
+
+//# string: changing one
+//# state: missing 24
+extend string No := 'Never.';
+
+//# string: taking one out
+//# state: missing 12
+//# built: strings.txt lacks str_s7_raiders
+remove string S7Raiders;
+
+//# tableau: a new one
+//# state: ok
+//# built: tableau_materials.txt has tab_sign_picture 0 tableau_with_transparency 512 512
+tableauMaterial SignPicture;
+begin
+  sampleMaterialName := tableauWithTransparency;
+  width := 512;
+  height := 512;
+  meshMinX := 0;
+  meshMinY := 0;
+  meshMaxX := 100;
+  meshMaxY := 100;
+  operations ops do
+  begin
+    cursor.tableauSetBackgroundColor(4287137928);
+  end;
+end;
+
+//# tableau: one like another
+//# state: ok
+//# built: tableau_materials.txt has tab_second_sheet 0 tableau_with_transparency 1024 1024
+tableauMaterial SecondSheet like GameCharacterSheet;
+begin
+end;
+
+//# tableau: adding what is drawn
+//# state: missing 21
+extend tableauMaterial GameCharacterSheet;
+begin
+  operations ops do
+  begin
+    cursor.tableauSetAmbientLight(77, 78, 79);
+  end;
+end;
+
+//# tableau: changing its size
+//# state: ok
+//# built: tableau_materials.txt has tab_game_inventory_window 0 tableau_with_transparency 2048
+extend tableauMaterial GameInventoryWindow;
+begin
+  width := 2048;
+end;
+
+//# tableau: taking one out
+//# state: missing 12
+//# built: tableau_materials.txt lacks tab_game_profile_window
+remove tableauMaterial GameProfileWindow;
+
+//# what happens once: a new one
+//# state: ok
+//# built: triggers.txt has 17.000000 0.000000 100000000.000000
+every 17 hours once do
+  message('Only once.');
+
+//# what happens with a delay
+//# state: missing 24
+every 18 hours delay 2 hours rearm 30 hours do
+  message('A little later.');
+
+//# what happens with a delay, counted in hours
+//# state: ok
+//# built: triggers.txt has 19.000000 2.000000 30.000000
+every 19 hours delay 2 rearm 30 do
+  message('A little later.');
+
+//# troop: a new one
+//# state: ok
+//# built: troops.txt has trp_diver Diver Divers
+troop Diver;
+begin
+  name := 'Diver';
+  pluralName := 'Divers';
+  faction := Commoners;
+  inventory := [Shirt];
+  level := 9;
+end;
+
+//# troop: one like another
+//# state: ok
+//# built: troops.txt has trp_river_guard River_Guard Swadian_Footmen
+//# built: troops.txt trp_river_guard has 7 5 4 4 21
+troop RiverGuard like SwadianFootman;
+begin
+  name := 'River Guard';
+  level := 21;
+end;
+
+//# troop: adding what he carries
+//# state: missing 24
+extend troop SwadianMilitia;
+begin
+  inventory += [Club];
+end;
+
+//# troop: saying again all that he carries
+//# state: ok
+//# built: troops.txt trp_swadian_footman has 478 0 436 0 519 0 212 0 170 0 324 0 368 0
+extend troop SwadianFootman;
+begin
+  inventory := [Spear, ShortSword, PlainHeaterShield, MailWithTunicRed, AnkleBoots, MailCoif, Club];
+end;
+
+//# troop: changing his strength
+//# state: ok
+//# built: troops.txt has 29 5 4 4 28
+extend troop SwadianKnight;
+begin
+  strength := 29;
+end;
+
+//# troop: taking one out
+//# state: missing 12
+//# built: troops.txt lacks trp_guide
+remove troop QuickJimmy;

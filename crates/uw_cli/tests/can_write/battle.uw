@@ -1,0 +1,614 @@
+// In a fight: people, blows, orders, things in the scene, the camera, light and weather.
+
+//# a key gives you back some health
+//# state: ok
+//# built: mission_templates.txt has 71 1 34 .. 1721
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.g.clicked then
+      game.playerAgentNo.hitPoints := game.playerAgentNo.hitPoints + 2101;
+end;
+
+//# the player in the fight, kept in a variable
+//# state: ok
+//# built: mission_templates.txt has 1700 1 * .. 2102
+extend mission LeadCharge;
+begin
+  every 2 seconds do
+  begin
+    var me: Agent := game.playerAgentNo;
+    if me.hitPoints < 2102 then
+      message('It hurts.');
+  end;
+end;
+
+//# the player in the fight, the short way
+//# state: missing 13
+extend mission TownFight;
+begin
+  every 2 seconds do
+    if Player.agent.hitPoints < 50 then
+      message('It hurts.');
+end;
+
+//# everybody in the fight, one after another
+//# state: ok
+//# built: mission_templates.txt has 12 1 * .. 2103
+extend mission LeadCharge;
+begin
+  every 3 seconds do
+    for one in agents do
+      if one.isHuman and one.hitPoints > 2103 then
+        one.hitPoints := 100;
+end;
+
+//# all the enemies that still stand
+//# state: ok
+//# built: mission_templates.txt has 3.000000 .. 12 1 * 1702 1 * 2147485354 1 * 2093 2 * 50
+extend mission LeadCharge;
+begin
+  every 3 seconds do
+    for one in agents where one.isAlive and not one.isAlly do
+      one.speedModifier := 50;
+end;
+
+//# faster feet
+//# state: ok
+//# built: mission_templates.txt has 2093 2 * 171
+extend mission LeadCharge;
+begin
+  on agentSpawn(who) do
+    if who.troop = SwadianFootman then
+      who.speedModifier := 171;
+end;
+
+//# more damage for one kind of soldier
+//# state: ok
+//# built: mission_templates.txt has 2091 2 * 172
+extend mission LeadCharge;
+begin
+  on agentSpawn(who) do
+    who.damageModifier := 172;
+end;
+
+//# striking somebody
+//# state: missing 13
+//# built: mission_templates.txt has 1722 3 * * 173
+extend mission ArenaMeleeFight;
+begin
+  on agentKnockedDown(who, striker) do
+    striker.deliverDamage(who, 173);
+end;
+
+//# striking somebody, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 1722 3 * * 174
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    agent_deliver_damage_to_agent(striker, who, 174);
+end;
+
+//# hurting somebody the short way
+//# state: ok
+//# built: mission_templates.txt has -27.000000 .. 1720 2 * * 2106 2 * 10 1721 2
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    dec(who.hitPoints, 10);
+end;
+
+//# a wound that goes on bleeding
+//# state: ok
+//# built: mission_templates.txt has -28.000000 .. 505 3 * * 17
+//# built: mission_templates.txt has 1.000000 .. 505 3 .. 1720 2 * * 2106 2 * 1 1721 2
+record Agent;
+  bleeding: integer;
+end;
+
+extend mission LeadCharge;
+begin
+  on agentHit(victim, attacker, damage) do
+    victim.bleeding := 17;
+
+  every 1 second do
+    for one in agents do
+      if one.bleeding > 0 then
+      begin
+        dec(one.bleeding);
+        one.hitPoints := one.hitPoints - 1;
+      end;
+end;
+
+//# new soldiers come in the middle of the fight
+//# state: ok
+//# built: mission_templates.txt has 1970 1 * 1972 1 *
+extend mission LeadCharge;
+begin
+  every 60 seconds once do
+  begin
+    var spot: Position;
+    spot := game.playerAgentNo.position;
+    set_spawn_position(spot);
+    spawn_agent(SwadianFootman);
+  end;
+end;
+
+//# new soldiers, said shortly
+//# state: missing 13
+extend mission VillageRaid;
+begin
+  every 60 seconds once do
+    spawn 5 SwadianFootman at Player.agent.position team 0;
+end;
+
+//# a soldier runs to a place
+//# state: missing 13
+//# built: mission_templates.txt mst_alley_fight has -27.000000 .. 1730 2
+extend mission AlleyFight;
+begin
+  on agentKnockedDown(who, striker) do
+    who.moveTo(striker.position);
+end;
+
+//# a soldier runs to a place, by the word the game has
+//# state: ok
+//# built: mission_templates.txt mst_lead_charge has -27.000000 .. 1730 4 * * 1 1
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+  begin
+    var there: Position;
+    there := striker.position;
+    who.scriptedDestination(there, 1, 1);
+  end;
+end;
+
+//# my infantry follows me
+//# state: missing 13
+//# built: mission_templates.txt mst_bandit_lair has 71 1 35 .. 1790 3
+extend mission BanditLair;
+begin
+  every frame do
+    if key.h.clicked then
+      game.playerAgentNo.team.giveOrder(infantry, follow);
+end;
+
+//# all of a team charge
+//# state: ok
+//# built: mission_templates.txt has 30.000000 .. 1790 3 1 9 2
+extend mission LeadCharge;
+begin
+  every 30 seconds once do
+    Team(1).giveOrder(group.everyone, order.charge);
+end;
+
+//# somebody makes a move
+//# state: ok
+//# built: mission_templates.txt mst_lead_charge has 1740 2 * 1801439850948198842
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    killer.animation := Cheer;
+end;
+
+//# how far a move has come
+//# state: ok
+//# built: mission_templates.txt has 1743 2 * 50
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    agent_set_animation_progress(who, 50);
+end;
+
+//# a sound where somebody stands
+//# state: ok
+//# built: mission_templates.txt has -26.000000 .. 1750 2
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    dead.playSound(ManDie);
+end;
+
+//# a burst of fire
+//# state: missing 13
+extend mission BanditsAtNight;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    particle.burst(TorchFire, dead.position, 30);
+end;
+
+//# a burst of fire, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 1969 3 * * 31
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+  begin
+    var at: Position;
+    at := dead.position;
+    particle_system_burst(TorchFire, at, 31);
+  end;
+end;
+
+//# time goes slowly
+//# state: missing 8 13
+extend mission VillageAttackBandits;
+begin
+  every frame do
+    if key.v.clicked then
+      mission.speed := 0.5;
+end;
+
+//# time goes slowly, in percent
+//# state: ok
+//# built: mission_templates.txt has 71 1 47 2003 1 40
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.v.clicked then
+      mission.timeSpeed := 40;
+end;
+
+//# the left mouse button
+//# state: missing 13
+extend mission TownFight;
+begin
+  every frame do
+    if key.leftMouse.isDown then
+      message('Ready.');
+end;
+
+//# the left mouse button by the kit's name
+//# state: ok
+//# built: mission_templates.txt has 70 1 224
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.leftMouseButton.isDown then
+      message('Ready.');
+end;
+
+//# the button for blocking, whatever key it is
+//# state: missing 23
+//# built: mission_templates.txt mst_alley_fight has 72 1 7
+extend mission AlleyFight;
+begin
+  every frame do
+    if gameKey.defend.isDown then
+      message('Blocking.');
+end;
+
+//# the button for blocking, asked for a click
+//# state: missing 23
+//# built: mission_templates.txt mst_alley_fight has 73 1 7
+extend mission AlleyFight;
+begin
+  every frame do
+    if gameKey.defend.clicked then
+      message('Blocked.');
+end;
+
+//# the button for blocking, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 72 1 7
+extend mission LeadCharge;
+begin
+  every frame do
+    if game_key_is_down(gameKey.defend) then
+      message('Blocking.');
+end;
+
+//# a banner put into the scene
+//# state: missing 13
+extend mission AlleyFight;
+begin
+  every 5 seconds once do
+    scene.spawnProp(BannerF06, Player.agent.position);
+end;
+
+//# a banner put into the scene, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 1970 1 * 1974 1 1441151880758559042
+extend mission LeadCharge;
+begin
+  every 5 seconds once do
+  begin
+    var spot: Position;
+    spot := game.playerAgentNo.position;
+    set_spawn_position(spot);
+    spawn_scene_prop(BannerF06);
+  end;
+end;
+
+//# every barrel of the scene
+//# state: missing 13
+extend mission VillageCenter;
+begin
+  every 5 seconds once do
+    for one in props of Barrel do
+      one.hitPoints := 10;
+end;
+
+//# a thing moves to another place
+//# state: ok
+//# built: scene_props.txt has -44.000000 .. 2105 2 * 300 731 2 .. 1860 3 * * 200
+extend sceneProp Portcullis;
+begin
+  on scenePropUse(who, which) do
+  begin
+    var up: Position;
+    up := which.position;
+    up.z := up.z + 300;
+    which.animateToPosition(up, 200);
+  end;
+end;
+
+//# how far two stand from one another
+//# state: ok
+//# built: mission_templates.txt has 710 3 * * * .. 2077
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    if dead.position.distanceTo(killer.position) > 2077 then
+      message('What a shot!');
+end;
+
+//# where somebody stands, moved a little
+//# state: missing 13
+extend mission BanditLair;
+begin
+  on agentKnockedDown(who, striker) do
+  begin
+    var p: Position := who.position;
+    p.move(0, 2, 0);
+    who.position := p;
+  end;
+end;
+
+//# an arrow out of nowhere
+//# state: ok
+//# built: mission_templates.txt has 1829 7
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.k.clicked then
+    begin
+      var aim: Position;
+      aim := game.playerAgentNo.lookPosition;
+      add_missile(game.playerAgentNo, aim, 5000, HuntingBow, 0, Arrows, 0);
+    end;
+end;
+
+//# what do I look at
+//# state: missing 13
+extend mission ArenaChallengeFight;
+begin
+  every frame do
+  begin
+    var eye, hit: Position;
+    eye := Player.agent.lookPosition;
+    if ray(eye, hit) then
+      message('Something is there.');
+  end;
+end;
+
+//# what do I look at, by the engine's own words
+//# state: missing 13
+//# built: mission_templates.txt mst_wedding has 1900 3
+extend mission Wedding;
+begin
+  every 1 second do
+  begin
+    var eyes: Position;
+    var there: Position;
+    var thing: integer;
+    eyes := game.playerAgentNo.lookPosition;
+    if cast_ray(thing, there, eyes) then
+      message('Something is there.');
+  end;
+end;
+
+//# what do I look at, with a first value for the answer
+//# state: ok
+//# built: mission_templates.txt has 1900 3
+extend mission LeadCharge;
+begin
+  every 1 second do
+  begin
+    var eyes: Position;
+    var there: Position := none;
+    var thing: integer;
+    eyes := game.playerAgentNo.lookPosition;
+    if cast_ray(thing, there, eyes) then
+      message('Something is there.');
+  end;
+end;
+
+//# what he carries in his hand
+//# state: ok
+//# built: mission_templates.txt has 1726 3 * * 0 31 2 * 288230376151712305
+extend mission LeadCharge;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    if killer.wieldedItem(0) = Torch then
+      message('Burnt.');
+end;
+
+//# giving somebody another weapon
+//# state: ok
+//# built: mission_templates.txt has 1779 2 * * 1747 2
+extend mission LeadCharge;
+begin
+  on agentSpawn(who) do
+    if who.troop = Looter then
+    begin
+      who.equipItem(Torch);
+      who.wieldedItem := Torch;
+    end;
+end;
+
+//# rain
+//# state: ok
+//# built: mission_templates.txt has -19.000000 .. 1797 2 1 77
+extend mission LeadCharge;
+begin
+  on beforeMissionStart do
+    game.rain(1, 77);
+end;
+
+//# fog
+//# state: ok
+//# built: mission_templates.txt has 1798 2 100 11189196
+extend mission LeadCharge;
+begin
+  on beforeMissionStart do
+    game.fogDistance(100, $AABBCC);
+end;
+
+//# it is night in this fight
+//# state: ok
+//# built: mission_templates.txt has -19.000000 .. 1266 1 23
+extend mission LeadCharge;
+begin
+  on beforeMissionStart do
+    scene.dayTime := 23;
+end;
+
+//# the camera goes to another place
+//# state: missing 13
+extend mission DuelWithLord;
+begin
+  every 2 seconds once do
+  begin
+    camera.manual := true;
+    camera.moveTo(Player.agent.position, 3);
+  end;
+end;
+
+//# the camera, by the engine's own words
+//# state: ok
+//# built: mission_templates.txt has 2001 3 1 0 0 2012 3 * 3000 0
+extend mission LeadCharge;
+begin
+  every 2 seconds once do
+  begin
+    var from: Position;
+    from := game.playerAgentNo.position;
+    mission_cam_set_mode(1, 0, 0);
+    mission_cam_animate_to_position(from, 3000, 0);
+  end;
+end;
+
+//# the fight ends when I say so
+//# state: ok
+//# built: mission_templates.txt has 71 1 24 1907 1 0
+extend mission LeadCharge;
+begin
+  every frame do
+    if key.o.clicked then
+      mission.finish(0);
+end;
+
+//# first this, and two seconds later that
+//# state: missing 14
+extend mission SneakCaughtFight;
+begin
+  every frame do
+    if key.p.clicked then
+    begin
+      message('One.');
+      wait 2 seconds;
+      message('Two.');
+    end;
+end;
+
+//# a moment later in a fight
+//# state: missing 14
+extend mission BackAlleyRevolt;
+begin
+  on agentKnockedDown(who, striker) do
+    after 2 seconds do
+      message('He is up again.');
+end;
+
+//# in all the kinds of fight at once
+//# state: missing 24
+extend missions;
+begin
+  on tabPressed do
+    message('Tab.');
+end;
+
+//# a fight with three sides
+//# state: ok
+//# built: mission_templates.txt has 8 12304 0 16 1 0
+mission ThreeSides;
+begin
+  spawn Player;
+  spawn 3 SwadianFootman team 1;
+  spawn 3 NordFootman team 2;
+end;
+
+procedure BeginThreeSides;
+begin
+  ThreeSides.start;
+end;
+
+//# a fight that is won when the time is over
+//# state: ok
+//# built: mission_templates.txt mst_hold_out has 60.000000 0.000000 100000000.000000 0 1 1 1 *
+//# built: scripts.txt hold_out_mission_win has 1907 0
+mission HoldOut;
+begin
+  spawn Player;
+  spawn 6 Looter;
+
+  every 60 seconds once do
+    HoldOut.win;
+end;
+
+procedure BeginHoldOut;
+begin
+  HoldOut.start;
+end;
+
+//# waves of enemies
+//# state: missing 24
+mission Waves;
+begin
+  spawn Player;
+  spawn 3 Looter;
+
+  every 30 seconds do
+    spawn 3 Looter;
+end;
+
+//# how many there are of each side
+//# state: ok
+//# built: mission_templates.txt has 10.000000 .. 1706 1 * 2105 2 * 1 5 0 2105 2 * 1
+extend mission LeadCharge;
+begin
+  every 10 seconds do
+  begin
+    var ours: integer := 0;
+    var theirs: integer := 0;
+    for one in agents do
+      if one.isHuman and one.isAlive then
+        if one.isAlly then
+          inc(ours)
+        else
+          inc(theirs);
+    message('{ours} against {theirs}');
+  end;
+end;
+
+//# a body's wound at the head counts more
+//# state: missing 24
+extend mission CastleVisit;
+begin
+  on agentHit(victim, attacker, damage, bone) do
+    if bone = head then
+      message('To the head!');
+end;

@@ -10,7 +10,7 @@ use uw_core::pascal::{self, camel, missions, quests, snake, Things};
 use uw_decomp::project::kind_said;
 
 use super::code::{Code, Item, Kind, Part, Role, Token};
-use super::index::{kind_meant, Decl, Index};
+use super::index::{kind_meant, Decl, Index, Param};
 
 pub(super) const FUNCTION: u32 = 3;
 const FIELD: u32 = 5;
@@ -42,7 +42,7 @@ impl Offer {
 
 /// A kind as a modder writes it: `Troop`, `integer`.
 pub(super) fn kind_word(is: &str) -> String {
-    camel(is, !matches!(is, "integer" | "boolean" | "text" | "number" | "string"))
+    camel(is, !matches!(is, "integer" | "real" | "boolean" | "text" | "number" | "string"))
 }
 
 /// All that is known of the project while something is written in it.
@@ -104,6 +104,8 @@ const TALKS: [(&str, &str); 5] = [("say", "say '$1';"), ("reply", "reply '$1' do
 struct Here<'c> {
     code: &'c Code,
     item: Option<&'c Item>,
+    /// the byte of the file
+    at: usize,
     /// the words before it; in a text those between its braces
     before: Vec<Token>,
     in_text: bool,
@@ -112,6 +114,23 @@ struct Here<'c> {
 }
 
 impl Here<'_> {
+    /// The variables that are known here.
+    fn known(&self) -> Vec<&super::code::Var> {
+        let Some(item) = self.item else { return Vec::new() };
+        let mut seen = std::collections::HashSet::new();
+        let all = item.known(self.at);
+        let mut out: Vec<&super::code::Var> = Vec::new();
+        for var in &all {
+            if var.role != Role::Point && !seen.insert(&var.name) {
+                continue;
+            }
+            // of two loops that call theirs the same, the last one that begins above
+            let same = |other: &&&super::code::Var| var.role == Role::Loop && other.role == Role::Loop && other.name == var.name && other.scope == var.scope && self.code.tokens[other.token].start <= self.at;
+            out.push(all.iter().rfind(same).unwrap_or(var));
+        }
+        out
+    }
+
     /// Could this name be meant? Thousands are asked, so nothing is made for those that cannot.
     fn may_be(&self, name: &str) -> bool {
         self.typed.is_empty() || super::nav::holds(name, &self.typed)
@@ -122,7 +141,7 @@ impl World<'_> {
     /// What a variable of `code` at this place is; empty when it is one and nobody said.
     fn variable(&self, here: &Here, name: &str, deep: u8) -> Option<String> {
         let item = here.item?;
-        let var = item.vars.iter().rfind(|var| var.name == name && matches!(var.role, Role::Param | Role::Local | Role::Loop))?;
+        let var = here.known().into_iter().find(|var| var.name == name && matches!(var.role, Role::Param | Role::Local | Role::Loop))?;
         // `goal := Praven` gives the mod's own variable a value and makes none
         if var.value.is_some() && self.index.called(name).any(|(_, decl)| decl.kind == "var") {
             return None;
@@ -163,7 +182,7 @@ impl World<'_> {
 
     /// What a path is that stands at this byte of the file.
     pub fn kind_at(&self, code: &Code, offset: usize, path: &[Part]) -> Option<String> {
-        self.is(&Here { code, item: code.item_at(offset), before: Vec::new(), in_text: false, typed: String::new() }, path, 0).filter(|is| !is.is_empty())
+        self.is(&Here { code, item: code.item_at(offset), at: offset, before: Vec::new(), in_text: false, typed: String::new() }, path, 0).filter(|is| !is.is_empty())
     }
 
     fn is_card(&self, decl: &Decl) -> bool {
@@ -237,7 +256,7 @@ impl World<'_> {
         }
         let told: HashSet<String> = out.iter().map(|offer| snake(&offer.label)).collect();
         for decl in self.index.files.values().flat_map(|file| &file.decls).filter(|decl| decl.is_procedure() && !told.contains(&decl.name)) {
-            let Some((name, is)) = decl.params.first() else { continue };
+            let Some(Param { name, is, .. }) = decl.params.first() else { continue };
             let is = if is.is_empty() { native::kind_of_name(&snake(name)).unwrap_or("") } else { is };
             // a procedure of the game's is offered only where it is known to fit
             if meant.map_or(!decl.game, |meant| type_meant(is) == meant) {
@@ -260,7 +279,7 @@ impl World<'_> {
             _ if fits(is) => 1,
             rank => rank,
         };
-        for var in here.item.into_iter().flat_map(|item| &item.vars).filter(|var| matches!(var.role, Role::Param | Role::Local | Role::Loop)) {
+        for var in here.known().into_iter().filter(|var| matches!(var.role, Role::Param | Role::Local | Role::Loop)) {
             if var.value.is_some() && self.index.called(&var.name).any(|(_, decl)| decl.kind == "var") {
                 continue;
             }
@@ -278,6 +297,12 @@ impl World<'_> {
                 "const" => out.push(Offer { note: decl.note.clone(), ..Offer::new(decl.written.clone(), CONSTANT, "constant, yours", near("integer", 1)) }),
                 _ => {}
             }
+        }
+        // those that stand inside this one
+        for var in here.known().into_iter().filter(|var| var.role == Role::Inner && (wanted.is_none() || var.is == "function")) {
+            let asks = here.code.is(var.token + 1, "(");
+            let label = here.code.said(var.token);
+            out.push(Offer { snippet: asks.then(|| format!("{label}($0)")), ..Offer::new(label, FUNCTION, format!("{}, only here", var.is), 1) });
         }
         let whole = !here.typed.is_empty();
         for decl in self.index.files.values().flat_map(|file| &file.decls).filter(|decl| here.may_be(&decl.name)) {
@@ -314,7 +339,7 @@ impl World<'_> {
     }
 
     fn kinds(&self, out: &mut Vec<Offer>) {
-        for kind in ["integer", "boolean", "text", "Troop", "Town", "Castle", "Village", "Party", "Faction", "Item", "Quest", "Scene", "PartyTemplate", "Agent"] {
+        for kind in ["integer", "real", "boolean", "text", "Troop", "Town", "Castle", "Village", "Party", "Faction", "Item", "Quest", "Scene", "PartyTemplate", "Agent"] {
             out.push(Offer::new(kind, KEYWORD, "", 1));
         }
         out.push(Offer { snippet: Some("array[1..${1:5}] of ${2:integer}".into()), ..Offer::new("array", SNIPPET, "a list: `array[1..5] of integer`", 2) });
@@ -337,7 +362,7 @@ impl World<'_> {
         }
         for (_, decl) in self.index.own().filter(|(_, decl)| decl.kind == "card") {
             let name = camel(&decl.name, false);
-            let says: String = decl.params.iter().enumerate().map(|(n, (one, _))| format!("  {one} := ${};\n", n + 2)).collect();
+            let says: String = decl.params.iter().enumerate().map(|(n, one)| format!("  {} := ${};\n", one.name, n + 2)).collect();
             out.push(Offer { signature: decl.signature(), note: decl.note.clone(), snippet: Some(format!("{name} ${{1:Name}};\nbegin\n{says}end;")), ..Offer::new(name, KEYWORD, "a card of your own kind", 0) });
         }
     }
@@ -346,7 +371,7 @@ impl World<'_> {
 /// What a value is that stands from one token to another.
 pub(super) fn kind_of(world: &World, code: &Code, from: usize, to: usize) -> Option<String> {
     let path = Code::path(&code.tokens[..to], &code.text, to).filter(|_| path_start(&code.tokens[..to], &code.text) == from)?;
-    let here = Here { code, item: code.item_at(code.tokens[from].end), before: Vec::new(), in_text: false, typed: String::new() };
+    let here = Here { code, item: code.item_at(code.tokens[from].end), at: code.tokens[from].end, before: Vec::new(), in_text: false, typed: String::new() };
     world.is(&here, &path, 0)
 }
 
@@ -464,7 +489,7 @@ pub(super) fn at(world: &World, code: &Code, offset: usize) -> (usize, Vec<Offer
         None => code.tokens.iter().copied().take_while(|token| token.start < start).collect(),
     };
     let typed = text[start..offset].to_ascii_lowercase();
-    let here = Here { code, item, in_text: braces.is_some(), before, typed: typed.replace(['_', '&'], "") };
+    let here = Here { code, item, at: start, in_text: braces.is_some(), before, typed: typed.replace(['_', '&'], "") };
     offers(world, &here, start, &mut out);
     let mut out: Vec<(u8, Offer)> = out
         .into_iter()
@@ -604,7 +629,7 @@ fn offers(world: &World, here: &Here, start: usize, out: &mut Vec<Offer>) {
         let n = before.len().checked_sub(1)?;
         matches!(said(1), "=" | "<>").then(|| Code::path(&before[..n], text, n))?.and_then(|path| world.is(here, &path, 0))
     };
-    let wanted = wanted.or_else(compared).or_else(|| argument(world, here).and_then(|(decl, _, n)| decl.params.get(n).map(|(_, is)| is.clone())));
+    let wanted = wanted.or_else(compared).or_else(|| argument(world, here).and_then(|(decl, _, n)| decl.params.get(n).map(|param| param.is.clone())));
     if begins {
         out.extend(DOES.iter().map(|(word, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, "", 2) }));
         if item.kind == "talk" {
@@ -683,7 +708,7 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
         _ => {}
     }
     if let Some((_, own)) = world.index.own().find(|(_, decl)| decl.kind == "card" && decl.name == item.kind) {
-        out.extend(own.params.iter().map(|(name, _)| Offer { snippet: Some(format!("{name} := $0;")), ..Offer::new(name.clone(), FIELD, format!("of a {}", camel(&own.name, false)), 0) }));
+        out.extend(own.params.iter().map(|Param { name, .. }| Offer { snippet: Some(format!("{name} := $0;")), ..Offer::new(name.clone(), FIELD, format!("of a {}", camel(&own.name, false)), 0) }));
     }
     let said: HashSet<String> = (item.from..item.to).filter(|n| code.is(n + 1, ":=")).map(|n| code.word(n)).collect();
     for (field, times) in world.index.cards.get(&item.kind).into_iter().flatten() {

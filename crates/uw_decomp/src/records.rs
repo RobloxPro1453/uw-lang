@@ -180,6 +180,9 @@ fn ref_tag<'a>(atlas: &'a Atlas, schema: &Schema) -> Option<&'a str> {
 /// reference `<ref_tag>_<bare id>` (`fac_kingdom_1`), the bare id otherwise (P5b).
 fn printed_id(atlas: Option<&Atlas>, schema: &Schema, bare: &str) -> String {
     let Some(atlas) = atlas else { return bare.to_owned() };
+    if let Some(name) = nameless(atlas, schema).find_map(|(n, name)| (n == bare).then_some(name)) {
+        return name.to_owned();
+    }
     let Some(tag) = ref_tag(atlas, schema) else { return bare.to_owned() };
     match atlas.game_name(&format!("{tag}_{bare}")) {
         Some(name) => name.to_owned(),
@@ -187,11 +190,20 @@ fn printed_id(atlas: Option<&Atlas>, schema: &Schema, bare: &str) -> String {
     }
 }
 
+/// The kit keeps no names for the skins: each is known by its place, and by what it calls itself.
+fn nameless<'a>(atlas: &'a Atlas, schema: &Schema) -> impl Iterator<Item = (String, &'a str)> {
+    let entries = atlas.tables.get(&schema.table).into_iter().flat_map(|table| &table.entries);
+    entries.filter(|entry| entry.id.is_none() && entry.name.is_none()).filter_map(|entry| Some((entry.index.to_string(), entry.value.get(0)?.as_str()?)))
+}
+
 /// The bare record id a parsed header names: a project header is the record's game name
 /// (`faction swadia`), whose reference (`fac_kingdom_1`) belongs to this table (P5b). A header
 /// that is not such a name stays what it is, and the caller reports it as before.
 pub fn parsed_id(atlas: Option<&Atlas>, schema: &Schema, header: &str) -> String {
     let Some(atlas) = atlas else { return header.to_owned() };
+    if let Some(place) = nameless(atlas, schema).find_map(|(n, name)| (name == header).then_some(n)) {
+        return place;
+    }
     let Some(reference) = atlas.reference_for(header) else { return header.to_owned() };
     let Some(tag) = ref_tag(atlas, schema) else { return header.to_owned() };
     match reference.strip_prefix(tag).and_then(|rest| rest.strip_prefix('_')) {
@@ -404,7 +416,7 @@ fn write_str(text: &str, out: &mut String) {
 /// Parses record text back into `(id, atlas value)`. Errors name the line. This raw form does not
 /// decode field types; [`parse_with_blocks`] does, given the atlas.
 pub fn parse(schema: &Schema, text: &str) -> Result<(String, Json), String> {
-    parse_record(None, schema, text, None)
+    parse_record(None, schema, text, None, &mut None)
 }
 
 /// Parses record text written by [`print_with_blocks`]: every `ops { … }` block is cut out
@@ -417,7 +429,22 @@ pub fn parse_with_blocks(
     text: &str,
     compile: &mut dyn FnMut(&str) -> Result<Json, String>,
 ) -> Result<(String, Json), String> {
-    parse_record(Some(atlas), schema, text, Some(compile))
+    let mut unsaid = None;
+    let read = parse_record(Some(atlas), schema, text, Some(compile), &mut unsaid)?;
+    unsaid.map_or(Ok(read), Err)
+}
+
+/// [`parse_with_blocks`] of a record that may lack what it needs: then the message about that is the second answer, and
+/// what else is wrong in it can be told first.
+#[allow(clippy::type_complexity)]
+pub fn parse_unfinished(
+    atlas: &Atlas,
+    schema: &Schema,
+    text: &str,
+    compile: &mut dyn FnMut(&str) -> Result<Json, String>,
+) -> Result<((String, Json), Option<String>), String> {
+    let mut unsaid = None;
+    parse_record(Some(atlas), schema, text, Some(compile), &mut unsaid).map(|read| (read, unsaid))
 }
 
 /// The highest `field_<n>` a record may carry: the schema's own fields plus some slack (the kit
@@ -432,6 +459,7 @@ fn parse_record<'t, 'c>(
     schema: &Schema,
     text: &'t str,
     compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>,
+    unsaid: &mut Option<String>,
 ) -> Result<(String, Json), String> {
     let mut p = Parser::new(text, compile);
     p.skip_gaps();
@@ -469,6 +497,8 @@ fn parse_record<'t, 'c>(
     let id = parsed_id(atlas, schema, &id);
 
     let mut values: Vec<Option<Value>> = vec![None; schema.fields.len()];
+    // flags said by a word of their own: the word, the field, the bits of all of them, and its own
+    let mut alone: Vec<(String, usize, u64, u64)> = Vec::new();
     // where the record's triggers go, once one is read
     let mut member_at: Option<usize> = None;
     let mut text_line = 1;
@@ -497,6 +527,28 @@ fn parse_record<'t, 'c>(
             .iter()
             .position(|f| f.name == name)
             .or_else(|| schema.fields.iter().position(|f| form::short_name(schema, f) == name));
+        // `volume 9`, one of a group of flags
+        if let (None, Some(atlas), Some((at, group))) = (known, atlas, form::one_flag(schema, &name)) {
+            p.skip_gaps();
+            let value = p.value()?;
+            let number = |value: &Value| if let Value::Int(n) = value { n.parse::<u64>().ok() } else { None };
+            let named = |name: String| number(&constants_to_numbers(atlas, Value::Ident(name)));
+            let mask = match &group.mask {
+                toml::Value::String(name) => named(name.clone()),
+                other => other.as_integer().and_then(|n| u64::try_from(n).ok()),
+            };
+            let bits = number(&value).and_then(|n| if n == 0 { Some(0) } else { named(format!("{}{n}", group.prefix)) });
+            let (Some(mask), Some(bits)) = (mask, bits) else {
+                return Err(format!("line {field_line}: `{name}` is a whole number from 0 to 15"));
+            };
+            if alone.iter().any(|(said, ..)| *said == name) {
+                return Err(format!("line {field_line}: field `{name}` appears twice"));
+            }
+            alone.push((name, at, mask, bits));
+            continue;
+        }
+        let one = known.is_none().then(|| form::one_of_many(schema, &name)).flatten().filter(|_| atlas.is_some());
+        let known = known.or(one);
         if let Some(atlas) = atlas.filter(|_| known.is_none()) {
             let next = values.iter().rposition(Option::is_some).map_or(0, |last| last + 1);
             if let Some((index, value, many)) = form::parse_member(&mut p, atlas, schema, &name, member_at.unwrap_or(next))? {
@@ -518,6 +570,8 @@ fn parse_record<'t, 'c>(
             return Err(format!("line {field_line}: field `{name}` has no value"));
         }
         let index = match known {
+            // one more of the same
+            Some(index) if schema.fields[index].again && values[index].is_some() => values.iter().rposition(Option::is_some).map_or(index, |last| last + 1),
             Some(index) => index,
             None => match name.strip_prefix("field_").and_then(|n| n.parse::<usize>().ok()) {
                 Some(n) if n >= 1 && n <= max_field_index(schema) => n - 1,
@@ -541,8 +595,27 @@ fn parse_record<'t, 'c>(
             },
         };
         let mut value = p.value()?;
+        if one.is_some() {
+            value = Value::List(vec![value]);
+        }
+        if let Some(field) = schema.fields.get(index).or(schema.fields.last().filter(|last| last.again)) {
+            value = form::without_names(field, value).map_err(|wrong| format!("line {field_line}: `{name}` {wrong}"))?;
+        }
         if let Some(atlas) = atlas {
             let field = schema.fields.get(index);
+            let ty = field.filter(|field| field.name != "id" && atlas.speaks()).and_then(|field| Some((field, parse_ty(&field.ty, field).ok()?)));
+            // what a player reads; the name of a picture may stand bare
+            let read = ty.as_ref().is_some_and(|(field, ty)| matches!(ty, Ty::Text) && ["name", "plural_name"].contains(&form::short_name(schema, field)));
+            // the game has a few that are called as they are named (`knight_1_1_wife`)
+            if let (true, Value::Ident(said)) = (read, &value)
+                && !said.contains('_')
+                && (*said != id || !atlas.tables.get(&schema.table).is_some_and(|table| table.entries.iter().any(|entry| entry.name.as_deref() == Some(&id))))
+            {
+                return Err(format!("line {field_line}: `{name}` is a text, which stands between quotes: `'{said}'`"));
+            }
+            if let Some(wrong) = ty.and_then(|(field, ty)| wrong_kind(atlas, &ty, field, &value)) {
+                return Err(format!("line {field_line}: `{name}` {wrong}"));
+            }
             if let Some(field) = field.filter(|field| field.ty != "raw") {
                 match encode_field(atlas, field, &value) {
                     Some(encoded) => value = encoded,
@@ -574,10 +647,17 @@ fn parse_record<'t, 'c>(
         form::menu_text(&mut p, schema, &mut values, text_line)?;
     }
     if let Some(slot @ None) = values.first_mut()
-        && schema.fields.first().is_some_and(|field| field.name == "id")
+        && schema.fields.first().is_some_and(|field| form::short_name(schema, field) == "id")
         && atlas.is_some()
     {
-        *slot = Some(Value::Str(id.clone()));
+        *slot = Some(Value::Str(atlas.map_or_else(|| id.clone(), |atlas| nameless(atlas, schema).find_map(|(n, name)| (n == id).then(|| name.to_owned())).unwrap_or_else(|| id.clone()))));
+    }
+    for (_, at, mask, bits) in alone {
+        let all = match &values[at] {
+            Some(Value::Int(n)) => n.parse::<u64>().map_err(|_| format!("line {close_line}: these flags are no number"))?,
+            _ => 0,
+        };
+        values[at] = Some(Value::Int((all & !mask | bits).to_string()));
     }
     let last = values.iter().rposition(Option::is_some).unwrap_or(0);
     for (i, slot) in values.iter_mut().enumerate() {
@@ -591,7 +671,9 @@ fn parse_record<'t, 'c>(
         let needed = |(i, slot): (usize, &Option<Value>)| schema.fields.get(i).filter(|field| slot.is_none() && !field.optional);
         let missing: Vec<String> = values.iter().enumerate().filter_map(needed).map(|field| format!("`{}`", form::short_name(schema, field))).collect();
         if !missing.is_empty() {
-            return Err(format!("line {close_line}: this {} still needs {}; any other one of Native's shows how they look", schema.kind, missing.join(", ")));
+            *unsaid = Some(format!("line {close_line}: this {} still needs {}; any other one of Native's shows how they look", schema.kind, missing.join(", ")));
+            let empty = |(i, slot): (usize, &mut Option<Value>)| *slot = slot.take().or_else(|| schema.fields.get(i).filter(|field| !field.optional).map(|_| Value::Int("0".to_owned())));
+            values.iter_mut().enumerate().for_each(empty);
         }
     }
     for (i, slot) in values.iter().enumerate() {
@@ -692,7 +774,7 @@ pub fn roundtrip_table(atlas: &Atlas, schema: &Schema) -> TableReport {
         let label = record_id(schema, entry);
         report.raw_rest += raw_values(atlas, schema, entry, &[]);
         let text = print_record(Some(atlas), schema, entry, &[], &mut |_| unreachable!("no blocks"));
-        match parse_record(Some(atlas), schema, &text, None) {
+        match parse_record(Some(atlas), schema, &text, None, &mut None) {
             Ok((id, value)) if id == label && value == entry.value => report.exact += 1,
             Ok(_) => report.fail(format!("{label}: print/parse changed the record value")),
             Err(e) => report.fail(format!("{label}: {e}")),
@@ -848,6 +930,8 @@ struct Parser<'t, 'c> {
     compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>,
     /// A menu's `on open`, kept until the menu's text is known: the text may say `{center.name}`.
     open: Option<form::Code>,
+    /// The moment whose block is being read, with the names given to what the game hands over.
+    moment: Option<(String, Vec<String>)>,
 }
 
 /// Deepest list/tuple/struct nesting a record value may carry. Real records nest
@@ -857,7 +941,7 @@ const MAX_VALUE_DEPTH: usize = 256;
 impl<'t, 'c> Parser<'t, 'c> {
     #[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
     fn new(text: &'t str, compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>) -> Self {
-        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile, open: None }
+        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile, open: None, moment: None }
     }
 
     fn peek(&mut self) -> Option<char> {
@@ -1644,6 +1728,35 @@ fn encode_part(atlas: &Atlas, field: &Field, part: &BitPart, value: &Value) -> O
     Some(raw.shl(part.shift))
 }
 
+/// A value that is no such thing at all: a text for a number, a town for a kingdom. Most of them would go into the game
+/// as they are, and it would read rubbish.
+fn wrong_kind(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<String> {
+    let thing = |name: &str| {
+        let (table, _) = atlas.resolve_ref(name).filter(|_| name != "none")?;
+        Some((format!("`{}` is {}", atlas.game_name(name).unwrap_or(name), crate::merge::a_kind(table)), table.to_owned()))
+    };
+    let of_part = |part: &BitPart| part.ty.as_deref().and_then(|ty| parse_ty(ty, field).ok());
+    match (ty, value) {
+        (Ty::Text, Value::Int(said) | Value::Float(said)) if said != "0" => Some(format!("is a text, which stands between quotes: `'{said}'`")),
+        (Ty::NumberRaw | Ty::NumberMilli, Value::Str(_)) => Some("is a number, and this is a text".to_owned()),
+        (Ty::NumberRaw | Ty::NumberMilli, Value::Ident(name)) => thing(name).map(|(said, _)| format!("is a number, and {said}")),
+        (Ty::Bool, Value::Str(_)) => Some("is `true` or `false`".to_owned()),
+        (Ty::Ref(table), Value::Str(_)) => Some(format!("takes {}, and this is a text", crate::merge::a_kind(table))),
+        (Ty::Ref(table), Value::Ident(name)) if !matches!(encode_ref(atlas, table, field, value), Some(Value::Int(_))) => thing(name).filter(|(_, of)| of != table).map(|(said, _)| format!("takes {}, and {said}", crate::merge::a_kind(table))),
+        (Ty::Flags(_) | Ty::Bits, Value::Str(_)) => Some("takes no text".to_owned()),
+        (Ty::Bits, Value::Ident(name)) if !matches!(encode_bits(atlas, field, value), Some(Value::Int(_))) => {
+            let takes = |part: &BitPart| of_part(part).and_then(|ty| if let Ty::Ref(table) = ty { Some(table) } else { None });
+            let tables: Vec<String> = field.parts.iter().filter_map(takes).collect();
+            let (said, of) = thing(name).filter(|(_, of)| !tables.is_empty() && !tables.contains(of))?;
+            let _ = of;
+            Some(format!("takes {}, and {said}", crate::merge::a_kind(&tables[0])))
+        }
+        (Ty::List(ty), Value::List(items) | Value::Tuple(items)) => items.iter().find_map(|item| wrong_kind(atlas, ty, field, item)),
+        (Ty::Tuple(each), Value::List(items) | Value::Tuple(items)) if each.len() == items.len() => each.iter().zip(items).find_map(|(ty, item)| wrong_kind(atlas, ty, field, item)),
+        _ => None,
+    }
+}
+
 /// What is wrong with a value that has no number: the first name in it that means nothing, or a number that is
 /// too big. Reads on after ``line 3: `flags` ``.
 fn wrong_part(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<String> {
@@ -1678,7 +1791,7 @@ fn wrong_part(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<St
                     let most = most.parse::<f64>().ok()? / f64::from(unit.per);
                     format!("takes `{name}` from 0 to {most}, in steps of {}", 1.0 / f64::from(unit.per))
                 }
-                (Value::Int(_), _) if part.ty.is_none() => format!("takes a `{name}` from 0 to {most}"),
+                _ if part.ty.is_none() => format!("takes a `{name}` from 0 to {most}"),
                 _ => format!("cannot have this `{name}`"),
             })
         }),
@@ -2254,7 +2367,7 @@ source = "module_factions.py:7"
         );
 
         // A mask written as a TOML integer means the same as a kit constant name.
-        let group = FlagEnum { mask: toml::Value::Integer(15), prefix: "tf_".into() };
+        let group = FlagEnum { mask: toml::Value::Integer(15), prefix: "tf_".into(), said: None };
         assert_eq!(enum_mask(&atlas, &group), Some(Big::from_u64(15)));
 
         // ref: a negative, too big or non-integer value stays a plain integer.

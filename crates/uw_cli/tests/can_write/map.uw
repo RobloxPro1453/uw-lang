@@ -1,0 +1,369 @@
+// On the map: parties, places, kingdoms, time.
+
+//# a party that patrols around a town
+//# state: ok
+//# built: scripts.txt has 9 1100 2 * * 2120 3 * * 1 500 3 .. 1640 2 * 2
+var
+  patrol: Party := none;
+
+procedure SendPatrol;
+begin
+  Suno.spawnAround(Looters);
+  patrol := result;
+  patrol.name := 'Patrol of Suno';
+  patrol.aiBehavior := behavior.patrolLocation;
+end;
+
+every 48 hours do
+begin
+  SendPatrol;
+end;
+
+//# a party comes up near a town, said shortly
+//# state: missing 13
+every 48 hours do
+  Looters.spawnNear(Praven);
+
+//# a party that rides to a town
+//# state: ok
+//# built: scripts.txt send_courier has 1640 2 * 1 .. 1641 2 * 648518346341351450
+var
+  courier: Party := none;
+
+procedure SendCourier;
+begin
+  Suno.spawnAround(Looters);
+  courier := result;
+  courier.aiBehavior := behavior.travelToParty;
+  courier.aiObject := Praven;
+end;
+
+//# a party that rides to a town, said shortly
+//# state: missing 13
+procedure SendRider(who: Party);
+begin
+  who.travelTo(Praven);
+end;
+
+//# a party follows me
+//# state: ok
+//# built: scripts.txt follow_me has 1640 2 * 10 1641 2 * 648518346341351424
+procedure FollowMe(who: Party);
+begin
+  who.aiBehavior := behavior.escortParty;
+  who.aiObject := MainParty;
+end;
+
+//# what kind of party is it
+//# state: missing 13
+procedure IsItBandits(who: Party);
+begin
+  if who.template = Looters then
+    message('Looters!');
+end;
+
+//# what kind of party is it, by the word the game has
+//# state: ok
+//# built: scripts.txt is_it_bandits_too has 1609 2 * * 31 2 * 576460752303423494
+procedure IsItBanditsToo(who: Party);
+begin
+  if who.templateId = Looters then
+    message('Looters!');
+end;
+
+//# more men for me
+//# state: ok
+//# played: run HireFive; expect text "5 more men"
+procedure HireFive;
+var
+  before: integer;
+begin
+  before := MainParty.numCompanions;
+  MainParty.addMembers(SwadianFootman, 5);
+  message('{MainParty.numCompanions - before} more men.');
+end;
+
+//# a prisoner for me
+//# state: ok
+//# built: scripts.txt has 1 1611 3 * * 2
+procedure Catch;
+begin
+  MainParty.addPrisoners(Looter, 2);
+end;
+
+//# who leads a party
+//# state: ok
+//# built: scripts.txt who_leads has 1652 3 * * 0
+procedure WhoLeads(who: Party);
+begin
+  message('{who.stackGetTroopId(0).name} leads them.');
+end;
+
+//# who leads a party, said shortly
+//# state: missing 23
+//# built: scripts.txt leader_of has 1652 3 * * 0
+procedure LeaderOf(who: Party);
+begin
+  message('{who.name}: {who.leader.name}');
+end;
+
+//# a party goes away
+//# state: ok
+//# built: scripts.txt has 2 23 2 * 1 1232 1 *
+procedure SendHome(who: Party);
+begin
+  who.remove;
+end;
+
+//# how far it is to a town
+//# state: ok
+//# built: scripts.txt has 5 4 0 2281 3 * * * 2147483678 2 * 5
+procedure HowFar;
+begin
+  if MainParty.distanceTo(Suno) < 5 then
+    message('Suno is near.');
+end;
+
+//# the nearest town
+//# state: missing 23
+procedure Nearest;
+var
+  place: Town;
+begin
+  place := towns.best by 0 - place.distanceTo(MainParty);
+  message('{place.name}');
+end;
+
+//# the nearest town, by looking at each
+//# state: ok
+//# played: run NearestToo; expect text "The nearest is Rivacheg."
+procedure NearestToo;
+var
+  nearest: Town := Suno;
+begin
+  for place in towns do
+    if place.distanceTo(MainParty) < nearest.distanceTo(MainParty) then
+      nearest := place;
+  message('The nearest is {nearest.name}.');
+end;
+
+//# a party stands somewhere else
+//# state: ok
+//# built: scripts.txt has 2 1625 2 53 * 1626 2 * 53
+procedure Whisk;
+begin
+  MainParty.position := Praven.position;
+end;
+
+//# a party stands somewhere else, by a place of one's own
+//# state: ok
+//# built: scripts.txt whisk_too has 1625 2 * 648518346341351450 1626 2 648518346341351424
+procedure WhiskToo;
+var
+  spot: Position;
+begin
+  spot := Praven.position;
+  MainParty.position := spot;
+end;
+
+//# every town grows a little
+//# state: ok
+//# built: simple_triggers.txt has 24.000000 .. 6 3 * 648518346341351445 648518346341351467 521 3 * * * 2105 2 * 3 501 3
+every 1 day do
+  for place in towns do
+    inc(place.prosperity, 3);
+
+//# the towns of one kingdom pay
+//# state: ok
+//# built: scripts.txt tax_swadia has 6 3 .. 31 2 * 432345564227567631 .. 2105 2 * 5
+//# played: run TaxSwadia; expect text "They paid"
+procedure TaxSwadia;
+begin
+  for place in towns where place.faction = Swadia do
+    inc(Player.gold, 5);
+  message('They paid.');
+end;
+
+//# a town gets another lord
+//# state: ok
+//# built: scripts.txt has 1 501 3 * 7 *
+procedure GiveSuno;
+begin
+  Suno.lord := Player;
+end;
+
+//# a town goes over to another kingdom
+//# state: ok
+//# built: scripts.txt suno_changes has 1 3 * 648518346341351448 432345564227567632
+procedure SunoChanges;
+begin
+  GiveCenterToFaction(Suno, Vaegirs);
+end;
+
+//# a war begins
+//# state: ok
+//# built: scripts.txt start_war has 1 4 * 432345564227567631 432345564227567632 1
+procedure StartWar;
+begin
+  DiplomacyStartWarBetweenKingdoms(Swadia, Vaegirs, 1);
+end;
+
+//# are two kingdoms at war
+//# state: missing 13
+procedure AtWar;
+begin
+  if Swadia.atWarWith(Vaegirs) then
+    message('Still at war.');
+end;
+
+//# how two kingdoms stand to one another
+//# state: ok
+//# built: scripts.txt how_they_stand has 2190 3 * 432345564227567631 432345564227567632 2147483678 2 * 0
+procedure HowTheyStand;
+begin
+  if Swadia.relation(Vaegirs) < 0 then
+    message('Still at war.');
+end;
+
+//# something three days from now
+//# state: missing 14
+procedure Promise;
+begin
+  after 3 days do
+    message('The three days are over.');
+end;
+
+//# something three days from now, by remembering the day
+//# state: ok
+//# built: scripts.txt promise_too has 2272 1 * 2105 2 * 3 500 3
+//# built: simple_triggers.txt has 1.000000 .. 2272 1 * 2147483680 2 * * 500 3 0 * -1 1106 1
+var
+  promisedDay: integer := -1;
+
+procedure PromiseToo;
+begin
+  promisedDay := game.currentDay + 3;
+end;
+
+every 1 hour when promisedDay >= 0 do
+  if game.currentDay >= promisedDay then
+  begin
+    promisedDay := -1;
+    message('The three days are over.');
+  end;
+
+//# only at night
+//# state: ok
+//# built: simple_triggers.txt has 1.000000 .. 4 4 0 2273 0
+every 1 hour do
+  if game.isCurrentlyNight then
+    message('An owl.');
+
+//# each day at one hour
+//# state: missing 24
+every day at 6 do
+  message('The cock crows.');
+
+//# a wait of a few hours, and the time goes fast
+//# state: ok
+//# built: scripts.txt has 1 1030 3 5 5 0
+procedure Nap;
+begin
+  game.rest(5, 5, 0);
+end;
+
+//# what a party is called
+//# state: ok
+//# built: scripts.txt name_mine has 1669 2 648518346341351424
+procedure NameMine;
+begin
+  MainParty.name := 'The Black Company';
+end;
+
+//# another picture on the map
+//# state: ok
+//# built: scripts.txt has 1 1676 2 * *
+procedure Disguise;
+begin
+  MainParty.icon := PlayerHorseman;
+end;
+
+//# faster on the map
+//# state: ok
+//# built: scripts.txt game_get_party_speed_multiplier has 2075 1 150
+function GameGetPartySpeedMultiplier(who: Party): integer;
+begin
+  if who = MainParty then
+    return 150;
+  return 100;
+end;
+
+//# the character screen stays shut, with the word the engine listens to
+//# state: ok
+//# built: scripts.txt game_character_screen_requested has 2075 1 1
+procedure GameCharacterScreenRequested;
+begin
+  if Player.gold = 151 then
+    game.triggerResult := 1
+  else
+    game.triggerResult := 0;
+end;
+
+//# a number of every party's own
+//# state: ok
+//# built: simple_triggers.txt has 6.000000 .. 11 1 * 521 3 .. 501 3
+record Party;
+  tiredness: integer;
+end;
+
+every 6 hours do
+  for one in parties do
+    inc(one.tiredness);
+
+//# a village burns
+//# state: ok
+//# built: scripts.txt has 501 3 * 35 2
+procedure Burn;
+begin
+  for place in villages where place.faction = Nords do
+    place.state := villageState.looted;
+end;
+
+//# my companions, one after another
+//# state: ok
+//# built: scripts.txt call_companions has 6 3 * 360287970189639874 360287970189639890 .. 1631 3 .. 1106 1
+procedure CallCompanions;
+begin
+  for one in companions do
+    if MainParty.countCompanionsOfType(one) > 0 then
+      message('{one.name} is here.');
+end;
+
+//# all the lords, one after another
+//# state: ok
+//# played: run CountLords; expect text "120 lords."
+procedure CountLords;
+var
+  n: integer := 0;
+begin
+  for one in lords do
+    inc(n);
+  message('{n} lords.');
+end;
+
+//# something falls upon me on the road
+//# state: ok
+//# built: simple_triggers.txt has 24.000000 .. 2136 3 * 0 10 31 2 * 0 2060 1 864691128455135255
+every 24 hours do
+begin
+  if Random(10) = 0 then
+    Camp.jump;
+end;
+
+//# a place comes back to the map
+//# state: ok
+//# built: scripts.txt has 1 1231 1 *
+procedure Settle;
+begin
+  Village_1.enable;
+end;

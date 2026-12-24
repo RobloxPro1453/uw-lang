@@ -3,6 +3,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Int(i64),
+    /// `1.5`, in thousandths
+    Real(i64),
     Text(String),
     Name(String),
     Dot(Box<Expr>, String),
@@ -53,10 +55,50 @@ pub enum Kind {
     Continue,
 }
 
+impl Expr {
+    /// Is one of its names, or one behind a dot, such a one?
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match self {
+            Expr::Int(_) | Expr::Real(_) | Expr::Text(_) => false,
+            Expr::Name(name) => is(name),
+            Expr::Dot(object, word) => is(word) || object.names(is),
+            Expr::Call(callee, args) => callee.names(is) || args.iter().any(|(_, arg)| arg.names(is)),
+            Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => a.names(is) || b.names(is),
+            Expr::List(items) => items.iter().any(|item| item.names(is)),
+        }
+    }
+}
+
+impl Cond {
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match self {
+            Cond::And(all) | Cond::Or(all) => all.iter().any(|one| one.names(is)),
+            Cond::Not(one) => one.names(is),
+            Cond::Compare(_, a, b) | Cond::In(a, b) => a.names(is) || b.names(is),
+            Cond::Test(one) => one.names(is),
+        }
+    }
+}
+
+impl Stmt {
+    /// [`Expr::names`] of all that stands in the line, and in the lines inside it.
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match &self.kind {
+            Kind::Params(_) | Kind::Var(_) | Kind::Continue => false,
+            Kind::Set(a, b) | Kind::Change(_, a, b) => a.names(is) || b.names(is),
+            Kind::Run(one) | Kind::Return(one) | Kind::Ask(one) => one.names(is),
+            Kind::Require(cond) => cond.names(is),
+            Kind::Arms(arms) => arms.iter().any(|(cond, body)| cond.as_ref().is_some_and(|cond| cond.names(is)) || body.iter().any(|stmt| stmt.names(is))),
+            Kind::For { over, only, body, .. } => over.names(is) || only.as_ref().is_some_and(|only| only.names(is)) || body.iter().any(|stmt| stmt.names(is)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     Word(String),
     Int(i64),
+    Real(i64),
     Text(String),
     Sign(&'static str),
     Line,
@@ -66,7 +108,7 @@ enum Tok {
 /// Longest first, so `..` is not two dots and `+=` not a plus.
 const SIGNS: &[&str] = &[
     "..", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "<<", ">>", "(", ")", "{", "}", "[", "]", ",", ".", "=", "<", ">", "+",
-    "-", "*", "/", "%", "|", "&",
+    "-", "*", "/~", "/", "%", "|", "&",
 ];
 
 /// Words that start or join a statement; no variable can have one as its name.
@@ -105,8 +147,19 @@ fn tokens(text: &str) -> Res<Vec<(u32, Tok)>> {
             let len = body.find(|c: char| if hex { !c.is_ascii_hexdigit() } else { !c.is_ascii_digit() }).unwrap_or(body.len());
             let value = i64::from_str_radix(&body[..len], if hex { 16 } else { 10 })
                 .map_err(|_| (line, format!("`{}` is not a number the game can hold", &body[..len])))?;
-            out.push((line, Tok::Int(value)));
             rest = &body[len..];
+            // `1.5`; `1..5` goes from one to five
+            let behind = rest.strip_prefix('.').filter(|behind| !hex && behind.starts_with(|c: char| c.is_ascii_digit()));
+            let Some(behind) = behind else {
+                out.push((line, Tok::Int(value)));
+                continue;
+            };
+            let len = behind.find(|c: char| !c.is_ascii_digit()).unwrap_or(behind.len());
+            let parts: i64 = format!("{:0<4}", &behind[..len.min(4)]).parse().expect("only digits");
+            // the fourth digit rounds the third
+            let real = value.checked_mul(1000).and_then(|value| value.checked_add((parts + 5) / 10));
+            out.push((line, Tok::Real(real.ok_or_else(|| (line, format!("`{value}` is not a number the game can hold")))?)));
+            rest = &behind[len..];
         } else if c.is_ascii_alphabetic() || c == '_' {
             let len = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
             out.push((line, Tok::Word(rest[..len].to_owned())));
@@ -314,6 +367,15 @@ impl Parser {
                 }
             }
         }
+        // what may be left out, or comes back: the callers know it ([`super::read::Given`])
+        if matches!((self.peek(), self.toks.get(self.at + 1)), (Tok::Word(given), Some((_, Tok::Word(_)))) if given == "given") {
+            self.word("given");
+            self.name()?;
+            if self.sign("=") {
+                self.sum()?;
+            }
+            return Ok(Kind::Var(Vec::new()));
+        }
         if self.word("require") {
             return Ok(Kind::Require(self.condition()?));
         }
@@ -482,7 +544,7 @@ impl Parser {
     }
 
     fn level(&mut self, level: usize) -> Res<Expr> {
-        const LEVELS: [&[&str]; 4] = [&["|"], &["&"], &["+", "-"], &["*", "/", "%"]];
+        const LEVELS: [&[&str]; 4] = [&["|"], &["&"], &["+", "-"], &["*", "/~", "/", "%"]];
         let Some(signs) = LEVELS.get(level) else { return self.deeper(Parser::unary) };
         let mut left = self.level(level + 1)?;
         'more: loop {
@@ -501,6 +563,7 @@ impl Parser {
         if self.sign("-") {
             return match self.deeper(Parser::unary)? {
                 Expr::Int(n) => Ok(Expr::Int(-n)),
+                Expr::Real(n) => Ok(Expr::Real(-n)),
                 other => Ok(Expr::Bin("-", Box::new(Expr::Int(0)), Box::new(other))),
             };
         }
@@ -512,6 +575,10 @@ impl Parser {
             Tok::Int(n) => {
                 self.at += 1;
                 Expr::Int(n)
+            }
+            Tok::Real(n) => {
+                self.at += 1;
+                Expr::Real(n)
             }
             Tok::Text(text) => {
                 self.at += 1;
