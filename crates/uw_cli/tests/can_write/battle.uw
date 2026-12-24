@@ -24,7 +24,8 @@ begin
 end;
 
 //# the player in the fight, the short way
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_town_fight has 2.000000 .. 1700 1 * 1720 2
 extend mission TownFight;
 begin
   every 2 seconds do
@@ -73,7 +74,7 @@ begin
 end;
 
 //# striking somebody
-//# state: missing 13
+//# state: ok
 //# built: mission_templates.txt has 1722 3 * * 173
 extend mission ArenaMeleeFight;
 begin
@@ -136,7 +137,8 @@ begin
 end;
 
 //# new soldiers, said shortly
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_village_raid has 60.000000 .. 6 3 * 0 5 .. 1972 1 * 1771 2
 extend mission VillageRaid;
 begin
   every 60 seconds once do
@@ -144,7 +146,7 @@ begin
 end;
 
 //# a soldier runs to a place
-//# state: missing 13
+//# state: ok
 //# built: mission_templates.txt mst_alley_fight has -27.000000 .. 1730 2
 extend mission AlleyFight;
 begin
@@ -166,7 +168,7 @@ begin
 end;
 
 //# my infantry follows me
-//# state: missing 13
+//# state: ok
 //# built: mission_templates.txt mst_bandit_lair has 71 1 35 .. 1790 3
 extend mission BanditLair;
 begin
@@ -212,7 +214,8 @@ begin
 end;
 
 //# a burst of fire
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt has 1969 3 * * 30
 extend mission BanditsAtNight;
 begin
   on agentKilledOrWounded(dead, killer) do
@@ -233,7 +236,8 @@ begin
 end;
 
 //# time goes slowly
-//# state: missing 8 13
+//# state: ok
+//# built: mission_templates.txt mst_village_attack_bandits has 2003 1 500
 extend mission VillageAttackBandits;
 begin
   every frame do
@@ -252,7 +256,8 @@ begin
 end;
 
 //# the left mouse button
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_town_fight has 70 1 224
 extend mission TownFight;
 begin
   every frame do
@@ -301,7 +306,8 @@ begin
 end;
 
 //# a banner put into the scene
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_alley_fight has 1970 1 * 1974 1
 extend mission AlleyFight;
 begin
   every 5 seconds once do
@@ -323,7 +329,8 @@ begin
 end;
 
 //# every barrel of the scene
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_village_center has 16 2
 extend mission VillageCenter;
 begin
   every 5 seconds once do
@@ -356,7 +363,8 @@ begin
 end;
 
 //# where somebody stands, moved a little
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_bandit_lair has 721 2 * 200
 extend mission BanditLair;
 begin
   on agentKnockedDown(who, striker) do
@@ -382,7 +390,8 @@ begin
 end;
 
 //# what do I look at
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_arena_challenge_fight has 1900 3
 extend mission ArenaChallengeFight;
 begin
   every frame do
@@ -395,7 +404,7 @@ begin
 end;
 
 //# what do I look at, by the engine's own words
-//# state: missing 13
+//# state: ok
 //# built: mission_templates.txt mst_wedding has 1900 3
 extend mission Wedding;
 begin
@@ -477,7 +486,8 @@ begin
 end;
 
 //# the camera goes to another place
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt has 2001 3 1 0 0 .. 2012 3 * 3000
 extend mission DuelWithLord;
 begin
   every 2 seconds once do

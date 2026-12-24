@@ -465,7 +465,8 @@ begin
 end;
 
 //# a place in the world kept for later
-//# state: missing 13
+//# state: ok
+//# built: scripts.txt remember_camp has 1627 2
 var
   campedAt: Position;
 

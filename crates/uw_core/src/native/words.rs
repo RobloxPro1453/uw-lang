@@ -37,6 +37,8 @@ pub struct Word {
     pub role: Role,
     pub op: String,
     pub parts: Vec<Part>,
+    /// one that takes several operations, or gives one more than it is handed: these, see [`MADE`]
+    pub made: Option<&'static str>,
 }
 
 impl Word {
@@ -98,6 +100,92 @@ const EXTRA: &[(&str, &str, Role, &str, &str)] = &[
     ("pos", "distance_to_in_meters", Role::Get, "get_distance_between_positions_in_meters", "d o position"),
 ];
 
+/// More words for operations that have one, the ones a person tries first. The game's own files are not written with them.
+const ALSO: &[(&str, &str, Role, &str, &str)] = &[
+    ("party", "template", Role::Get, "party_get_template_id", "d o"),
+    ("agent", "player", Role::Get, "agent_get_player_id", "d o"),
+    ("agent", "deliver_damage", Role::Run, "agent_deliver_damage_to_agent", "o agent damage item_id"),
+    ("agent", "hit", Role::Run, "agent_deliver_damage_to_agent", "o agent damage item_id"),
+    ("agent", "move_to", Role::Run, "agent_set_scripted_destination", "o position"),
+    ("agent", "stop_moving", Role::Run, "agent_clear_scripted_mode", "o"),
+    ("mission", "speed", Role::Set, "mission_set_time_speed", "v"),
+    ("mission", "speed", Role::Get, "mission_get_time_speed", "d"),
+    ("particle", "burst", Role::Run, "particle_system_burst", "particle_system position strength"),
+    ("mouse", "position", Role::Get, "mouse_get_position", "d"),
+    ("mouse", "world_projection", Role::Run, "mouse_get_world_projection", "from to"),
+    ("item", "weight", Role::Get, "item_get_weight", "d o"),
+    ("item", "shield_height", Role::Get, "item_get_shield_height", "d o"),
+    ("item", "horse_scale", Role::Get, "item_get_horse_scale", "d o"),
+    ("pos", "normalize_origin", Role::Get, "position_normalize_origin", "d o"),
+    ("pos", "angle_to", Role::Get, "get_angle_between_positions", "d o position"),
+    ("math", "sin", Role::Get, "store_sin", "d angle_fixed_point"),
+    ("math", "cos", Role::Get, "store_cos", "d angle_fixed_point"),
+    ("math", "tan", Role::Get, "store_tan", "d angle_fixed_point"),
+    ("math", "asin", Role::Get, "store_asin", "d value_fixed_point"),
+    ("math", "acos", Role::Get, "store_acos", "d value_fixed_point"),
+    ("math", "atan", Role::Get, "store_atan", "d value_fixed_point"),
+    ("math", "atan2", Role::Get, "store_atan2", "d y_fixed_point x_fixed_point"),
+    ("math", "pow", Role::Get, "store_pow", "d value_fixed_point power_fixed_point"),
+    ("camera", "zoom", Role::Get, "store_zoom_amount", "d"),
+    ("camera", "position", Role::Get, "mission_cam_get_position", "d"),
+    ("camera", "position", Role::Set, "mission_cam_set_position", "v"),
+    ("camera", "aperture", Role::Get, "mission_cam_get_aperture", "d"),
+    ("camera", "aperture", Role::Set, "mission_cam_set_aperture", "v"),
+];
+
+/// Words that stand for several operations, or for one with more in it than the word is given. Behind the parts stand
+/// the operations, one after the other: `o` is the object, `v` the value it is given, `d` where the answer goes, the
+/// rest the call's arguments by their names, numbers, constants of the kit, and places of its own (`t1`). A `?` before
+/// one leaves it out when its last value is 0; a `!` asks for the opposite. What ends in `_in_thousandths` is handed
+/// over in thousandths, whole or not: seconds are the milliseconds the game asks for.
+const MADE: &[(&str, &str, Role, &str, &str)] = &[
+    ("scene", "spawn_prop", Role::Run, "prop position", "set_spawn_position position; spawn_scene_prop prop"),
+    ("scene", "spawn_prop", Role::Get, "d prop position", "set_spawn_position position; spawn_scene_prop prop; assign d reg0"),
+    ("scene", "spawn_item", Role::Run, "item position", "set_spawn_position position; spawn_item item 0 0"),
+    ("scene", "spawn_item", Role::Get, "d item position", "set_spawn_position position; spawn_item item 0 0; assign d reg0"),
+    ("troop", "spawn", Role::Run, "o position", "set_spawn_position position; spawn_agent o"),
+    ("troop", "spawn", Role::Get, "d o position", "set_spawn_position position; spawn_agent o; assign d reg0"),
+    ("troop", "spawn", Role::Run, "o position team", "set_spawn_position position; spawn_agent o; agent_set_team reg0 team"),
+    ("troop", "spawn", Role::Get, "d o position team", "set_spawn_position position; spawn_agent o; assign d reg0; agent_set_team d team"),
+    ("party_template", "spawn_near", Role::Run, "o party", "set_spawn_radius 3; spawn_around_party party o"),
+    ("party_template", "spawn_near", Role::Get, "d o party", "set_spawn_radius 3; spawn_around_party party o; assign d reg0"),
+    ("party_template", "spawn_near", Role::Run, "o party radius", "set_spawn_radius radius; spawn_around_party party o"),
+    ("party_template", "spawn_near", Role::Get, "d o party radius", "set_spawn_radius radius; spawn_around_party party o; assign d reg0"),
+    ("party", "travel_to", Role::Run, "o party", "party_set_ai_behavior o ai_bhvr_travel_to_party; party_set_ai_object o party; party_set_flags o pf_default_behavior 0"),
+    ("faction", "at_war_with", Role::Test, "o faction", "store_relation t1 o faction; !ge t1 0"),
+    ("agent", "is_enemy", Role::Test, "o", "!agent_is_ally o"),
+    ("player", "gold", Role::Set, "o v", "player_set_gold o v 0"),
+    ("pos", "move", Role::Run, "o x_in_thousandths y_in_thousandths z_in_thousandths", "?position_move_x o x_in_thousandths/10; ?position_move_y o y_in_thousandths/10; ?position_move_z o z_in_thousandths/10"),
+    ("pos", "rotate", Role::Run, "o x y z", "?position_rotate_x o x; ?position_rotate_y o y; ?position_rotate_z o z"),
+    ("pos", "to_ground", Role::Run, "o", "position_set_z_to_ground_level o"),
+    ("missile", "launch", Role::Run, "agent position speed_fixed_point item", "add_missile agent position speed_fixed_point item 0 item 0"),
+    ("missile", "launch", Role::Run, "agent position speed_fixed_point item weapon", "add_missile agent position speed_fixed_point weapon 0 item 0"),
+    ("camera", "manual", Role::Set, "v", "mission_cam_set_mode v 0 0"),
+    ("camera", "move_to", Role::Run, "position", "mission_cam_set_position position"),
+    ("camera", "move_to", Role::Run, "position seconds_in_thousandths", "mission_cam_animate_to_position position seconds_in_thousandths 1"),
+    ("camera", "follow", Role::Run, "agent", "mission_cam_set_target_agent agent 1"),
+];
+
+/// What an operation asks for by such a name is one of these constants of the kit, and may be said without the front.
+pub const FAMILIES: &[(&str, &str)] =
+    &[("sub_class", "grc_"), ("order_id", "mordr_"), ("ai_bhvr", "ai_bhvr_"), ("item_modifier", "imod_"), ("modifier", "imod_"), ("weapon_item_modifier", "imod_"), ("missile_item_modifier", "imod_"), ("item_modifier_no", "imod_"), ("game_key_id", "gk_"), ("game_key", "gk_"), ("key_id", "key_"), ("attribute_id", "ca_"), ("proficiency_no", "wpt_"), ("item_slot_no", "ek_")];
+
+/// What a word that makes something answers with.
+pub fn made_gives(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "spawn_prop" => "prop",
+        "spawn_item" => "prop",
+        "spawn" => "agent",
+        "spawn_near" => "party",
+        _ => return None,
+    })
+}
+
+/// Is the value handed over in thousandths, though the game itself asks for a whole number?
+pub fn in_thousandths(name: &str) -> bool {
+    name.ends_with("_in_thousandths")
+}
+
 /// The slot spaces the kit has operations for (`<space>_get_slot`).
 const SLOT_SPACES: &[&str] =
     &["troop", "party", "party_template", "faction", "scene", "quest", "agent", "team", "player", "item", "scene_prop"];
@@ -121,6 +209,8 @@ pub struct Words {
     slot_by_word: HashMap<(String, String), String>,
     /// slot constant -> (space, short word when it is unambiguous)
     slots: HashMap<String, (String, Option<String>)>,
+    /// what [`in_thousandths`] is said of, to be looked for in a text
+    pub counted: Vec<&'static str>,
     /// `town` -> the table it names (`party.town_1`)
     pub heads: BTreeMap<String, String>,
     subjects: HashSet<String>,
@@ -137,25 +227,29 @@ impl Words {
             slots: HashMap::new(),
             heads: BTreeMap::new(),
             subjects: HashSet::new(),
+            counted: Vec::new(),
+        };
+        let parts_of = |shape: &str| -> Vec<Part> {
+            let part = |part: &str| match part {
+                "d" => Part::Dest,
+                "o" => Part::Object,
+                "v" => Part::Value,
+                other => Part::Given(other.to_owned()),
+            };
+            shape.split(' ').map(part).collect()
         };
         for (subject, word, role, op, shape) in EXTRA {
             if atlas.op(op).is_none() {
                 continue;
             }
-            let parts = shape
-                .split(' ')
-                .map(|part| match part {
-                    "d" => Part::Dest,
-                    "o" => Part::Object,
-                    other => Part::Given(other.to_owned()),
-                })
-                .collect();
+            let parts = parts_of(shape);
             out.add(Word {
                 subject: (*subject).to_owned(),
                 word: (*word).to_owned(),
                 role: *role,
                 op: (*op).to_owned(),
                 parts,
+                made: None,
             });
         }
         for prop in kit_properties(&ops) {
@@ -182,7 +276,7 @@ impl Words {
                 let Some(parts) = parts else { continue };
                 // `pos.x(pos1, 70)` has its object among the arguments: `pos1.x = 70` is the same operation
                 if let Some((role, parts)) = own_object(subject, role, &step.op, &parts) {
-                    out.add(Word { subject: subject.to_owned(), word: word.to_owned(), role, op: step.op.clone(), parts });
+                    out.add(Word { subject: subject.to_owned(), word: word.to_owned(), role, op: step.op.clone(), parts, made: None });
                 }
                 out.add(Word {
                     subject: subject.to_owned(),
@@ -190,6 +284,7 @@ impl Words {
                     role,
                     op: step.op.clone(),
                     parts,
+                    made: None,
                 });
             }
         }
@@ -199,7 +294,36 @@ impl Words {
             }
         }
         out.read_slots(atlas);
+        for (subject, word, role, op, shape) in ALSO {
+            if atlas.op(op).is_some() {
+                let (subject, word, op) = ((*subject).to_owned(), (*word).to_owned(), (*op).to_owned());
+                out.keep(Word { subject, word, role: *role, op, parts: parts_of(shape), made: None });
+            }
+        }
+        for (subject, word, role, shape, steps) in MADE {
+            let ops: Vec<&str> = made_steps(steps).map(|(_, op, _)| op).filter(|op| *op != "assign").collect();
+            if ops.iter().any(|op| atlas.op(op).is_none()) {
+                continue;
+            }
+            // no operation is called so, which tells it from the words that are one
+            let op = format!("{} …", ops.join(" + "));
+            out.params.insert(op.clone(), shape.split(' ').map(str::to_owned).collect());
+            if shape.split(' ').any(in_thousandths) && !out.counted.contains(word) {
+                out.counted.push(word);
+            }
+            let (subject, word) = ((*subject).to_owned(), (*word).to_owned());
+            out.keep(Word { subject, word, role: *role, op, parts: parts_of(shape), made: Some(steps) });
+        }
         out
+    }
+
+    /// A word the game's own files are not written with. What was there before stays what it is.
+    fn keep(&mut self, word: Word) {
+        let there = |other: &Word| other.subject == word.subject && other.role == word.role && other.given().count() == word.given().count() && other.has_object() == word.has_object();
+        if !self.by_word.get(&word.word).is_some_and(|words| words.iter().any(there)) {
+            self.subjects.insert(word.subject.clone());
+            self.by_word.entry(word.word.clone()).or_default().push(word);
+        }
     }
 
     fn add(&mut self, word: Word) {
@@ -453,6 +577,16 @@ fn fits_count(word: &Word, given: usize) -> bool {
     let optional = matches!(word.role, Role::Run | Role::Test)
         && word.parts.iter().skip_while(|part| !matches!(part, Part::Given(_))).all(|part| matches!(part, Part::Given(_)));
     given == takes || optional && given < takes
+}
+
+/// The operations of a word of [`MADE`]: what is said before each (`?`, `!`), its name, and what it is given.
+pub(super) fn made_steps(steps: &'static str) -> impl Iterator<Item = (&'static str, &'static str, Vec<&'static str>)> {
+    steps.split("; ").map(|step| {
+        let mut words = step.split(' ');
+        let op = words.next().unwrap_or_default();
+        let name = op.trim_start_matches(['?', '!']);
+        (&op[..op.len() - name.len()], name, words.collect())
+    })
 }
 
 pub(super) fn space_of_kind(kind: &str) -> Option<&str> {

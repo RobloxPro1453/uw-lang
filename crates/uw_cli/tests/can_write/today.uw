@@ -166,42 +166,48 @@ end;
 skin Orc like Man; begin end;
 
 //# the player in the fight
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_town_fight has 1.000000 .. 1700 1 * 1721 2 * 100
 extend mission TownFight;
 begin
   every 1 second do Player.agent.hitPoints := 100;
 end;
 
 //# a thing put into the scene
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_town_center has 1970 1 * 1974 1
 extend mission TownCenter;
 begin
   every 1 second once do scene.spawnProp(BannerF06, Player.agent.position);
 end;
 
 //# a burst of fire
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_alley_fight has 1969 3 * * 10
 extend mission AlleyFight;
 begin
   on agentKilledOrWounded(dead, killer) do particle.burst(TorchFire, dead.position, 10);
 end;
 
 //# how fast the time of the fight goes
-//# state: missing 8 13
+//# state: ok
+//# built: mission_templates.txt mst_bandit_lair has 2003 1 500
 extend mission BanditLair;
 begin
   every 1 second once do mission.speed := 0.5;
 end;
 
 //# the left button of the mouse
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_village_raid has 71 1 224
 extend mission VillageRaid;
 begin
   every frame do if key.leftMouse.clicked then message('Click.');
 end;
 
 //# what a party was made from
-//# state: missing 13
+//# state: ok
+//# built: scripts.txt made_from has 1609
 procedure MadeFrom(party_1: Party);
 begin
   if party_1.template = Looters then message('Looters.');

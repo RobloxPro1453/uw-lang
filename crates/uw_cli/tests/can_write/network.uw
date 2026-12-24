@@ -52,7 +52,7 @@ begin
 end;
 
 //# every player, one after another
-//# state: missing 13
+//# state: ok
 //# built: mission_templates.txt mst_multiplayer_tdm has 10.000000 .. 407 2 * * 2105 2 * 11
 extend mission MultiplayerTdm;
 begin
@@ -74,7 +74,8 @@ begin
 end;
 
 //# points for a player
-//# state: missing 13
+//# state: ok
+//# built: mission_templates.txt mst_multiplayer_dm has 1724 2
 extend mission MultiplayerDm;
 begin
   on agentKilledOrWounded(dead, killer) do

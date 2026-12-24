@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 
-use super::super::words::Part;
+use super::super::words::{in_thousandths, Part};
 use super::super::syntax::Stmt;
 use super::{is_script_head, Arg, Block, Cond, Expr, Kind, Res, Role, Word, FIRST_NUMBER, FIRST_TEXT, REG0};
 use crate::pascal::camel;
@@ -98,6 +98,7 @@ impl<'n> Block<'n, '_> {
     pub(super) fn has_fractions(&self, text: &str) -> bool {
         let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
         self.native.has_reals()
+            || self.native.words.counted.iter().any(|word| text.contains(&format!(".{word}")))
             || ["real", "/~", "sqrt", "sin", "cos", "tan", "round", "trunc"].iter().any(|word| text.contains(word))
             || text.match_indices('.').any(|(at, _)| digit(text[..at].chars().next_back()) && digit(text[at + 1..].chars().next()))
     }
@@ -160,6 +161,9 @@ impl<'n> Block<'n, '_> {
     fn handed(&self, op: &str, names: &[String], args: &[(Option<String>, Expr)]) -> Res<Vec<(Option<String>, Expr)>> {
         let one = |(n, (label, arg)): (usize, &(Option<String>, Expr))| {
             let name = label.as_deref().or_else(|| names.get(n).map(String::as_str)).unwrap_or("this value");
+            if in_thousandths(name) {
+                return Ok((label.clone(), self.as_real(arg)?));
+            }
             let parts = in_parts(op, name);
             let read = self.real(arg, false)?;
             let read = if parts && self.as_units(read.1) { (self.as_real(arg)?, Of::Real) } else { read };

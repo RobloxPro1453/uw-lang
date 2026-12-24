@@ -1083,6 +1083,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     },
                     _ => unreachable!(),
                 };
+                let name = if name == "props" { "prop_instances" } else { name };
                 let op = format!("try_for_{name}");
                 if name == "range" {
                     return Err("`for` counts with `0..n`, up to but not including `n`: `for i in 0..10`".to_owned());
@@ -1093,7 +1094,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     ));
                 }
                 let args = given.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?;
-                let kind = name.strip_prefix("prop_").map(|_| "prop").or(match name.as_str() {
+                let kind = name.strip_prefix("prop_").map(|_| "prop").or(match name {
                     "agents" => Some("agent"),
                     "parties" => Some("party"),
                     "players" => Some("player"),
@@ -1145,7 +1146,7 @@ impl<'n, 'a> Block<'n, 'a> {
             },
             Expr::Call(callee, args) => match (&**callee, args.len()) {
                 (Expr::Name(kind), 1) if self.is_cast(kind) => Some(super::words::type_meant(kind).to_owned()),
-                (Expr::Dot(_, word), _) => kind_of_name(word).map(str::to_owned),
+                (Expr::Dot(_, word), _) => super::words::made_gives(word).or_else(|| kind_of_name(word)).map(str::to_owned),
                 (Expr::Name(run), _) if given::is_run(run) => given::run_kind(run)?.1.filter(|kind| *kind != "integer").map(str::to_owned),
                 (Expr::Name(script), _) => self.native.returns.get(&script.to_lowercase()).cloned(),
                 _ => None,
@@ -1468,8 +1469,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// `(x, y)` or `(x, y, z)`: a position of its own at that place, turned nowhere.
     fn place_at(&mut self, items: &[Expr]) -> Res<Arg> {
-        let at = FREE_POSITIONS[self.places % FREE_POSITIONS.len()];
-        self.places += 1;
+        let Arg::Int(at) = self.free_position() else { unreachable!("a position is a number") };
         let values = items.iter().map(|item| self.atom(item)).collect::<Res<Vec<Arg>>>()?;
         self.push(self.code("init_position")?, vec![Arg::Int(at)]);
         for (value, axis) in values.into_iter().zip(["x", "y", "z"]) {
@@ -1537,6 +1537,8 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Dot(object, word) => self.get(object, word, &[], dest),
             Expr::Call(callee, args) => match &**callee {
                 Expr::Name(name) if name == lists::WITHIN => self.place_within(args, dest),
+                Expr::Name(name) if name == own::PLACE_IN => self.unpacked(args, dest),
+                Expr::Name(name) if name == own::INTO_PLACE => self.packed(args, dest),
                 Expr::Name(name) if name == own::TEXT_AT || name == own::TEXT_TO => self.text_place(args, name == own::TEXT_TO),
                 Expr::Dot(object, word) if !is_script_head(object) => self.get(object, word, args, dest),
                 Expr::Name(name) if self.native.atlas.op(name).is_some() => {
@@ -1866,6 +1868,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Expr::Dot(object, word) => (object, word, 0),
             Expr::Call(callee, args) => match &**callee {
                 Expr::Dot(object, word) => (object, word, args.len()),
+                Expr::Name(name) if name == own::PLACE_IN => return by("copy_position"),
                 _ => return false,
             },
             _ => return false,
@@ -1930,6 +1933,31 @@ impl<'n, 'a> Block<'n, 'a> {
         }
     }
 
+    fn free_position(&mut self) -> Arg {
+        self.places += 1;
+        Arg::Int(FREE_POSITIONS[(self.places - 1) % FREE_POSITIONS.len()])
+    }
+
+    /// `ship.position.move(0, 1, 0)`, `camp.x := 5`: what was changed is a copy, so it goes back where it came from.
+    fn put_back(&mut self, object: &Expr, at: &Arg) -> Res<()> {
+        let Arg::Int(n) = at else { return Ok(()) };
+        let changed = Expr::Name(format!("pos{n}"));
+        match object {
+            Expr::Call(callee, args) if matches!(&**callee, Expr::Name(name) if name == own::PLACE_IN) => {
+                let packed = Expr::Call(Box::new(Expr::Name(own::INTO_PLACE.to_owned())), vec![(None, changed)]);
+                self.set(&args[0].1, &packed)
+            }
+            Expr::Dot(..) if self.strict() => {
+                let mark = self.ops.len();
+                self.set(object, &changed).map_err(|_| {
+                    self.ops.truncate(mark);
+                    "this changes a copy of the position and nothing else; keep it in a variable first: `var p: Position := …;`".to_owned()
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Where a word's answer goes: a position only fits a position register.
     fn dest_of(&mut self, found: &Word, word: &str, dest: Option<Arg>) -> Res<Arg> {
         if !super::tidy::makes_position(&found.op) || found.parts.first() != Some(&Part::Dest) {
@@ -1937,10 +1965,7 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         match dest {
             Some(Arg::Int(n)) if n < REG0 => Ok(Arg::Int(n)),
-            None => {
-                self.places += 1;
-                Ok(Arg::Int(FREE_POSITIONS[(self.places - 1) % FREE_POSITIONS.len()]))
-            }
+            None => Ok(self.free_position()),
             Some(_) => Err(format!("`.{word}` is a position, and only a name of this block's own can keep one; elsewhere keep its `.x` and `.y`")),
         }
     }
@@ -1950,7 +1975,55 @@ impl<'n, 'a> Block<'n, 'a> {
         matches!(place, Some(Arg::Int(n)) if *n < REG0)
     }
 
+    /// The operations of a word that stands for several.
+    fn emit_made(&mut self, word: &Word, steps: &'static str, dest: Option<Arg>, object: Option<Arg>, value: Option<Arg>, given: Vec<Arg>) -> Res<()> {
+        let names: Vec<&str> = word.given().collect();
+        if given.len() > names.len() {
+            return Err(format!("`{}` takes fewer values", word.word));
+        }
+        let mut own: HashMap<&str, Arg> = HashMap::new();
+        for (sign, op, args) in super::words::made_steps(steps) {
+            let mut all = Vec::with_capacity(args.len());
+            for arg in args {
+                let (name, tenth) = arg.strip_suffix("/10").map_or((arg, false), |name| (name, true));
+                let found = match name {
+                    "d" => dest.clone(),
+                    "o" => object.clone(),
+                    "v" => value.clone(),
+                    "reg0" => Some(Arg::Int(REG0)),
+                    _ if let Some(at) = names.iter().position(|other| *other == name) => given.get(at).cloned(),
+                    _ if let Ok(n) = name.parse() => Some(Arg::Int(n)),
+                    _ if let Some(constant) = self.native.constant(name) => Some(constant),
+                    _ => Some(match own.get(name) {
+                        Some(temp) => temp.clone(),
+                        None => own.entry(name).or_insert(self.temp()).clone(),
+                    }),
+                };
+                let found = found.ok_or_else(|| format!("`{}` needs {} values: {}", crate::pascal::camel(&word.word, false), names.len(), said_values(&names)))?;
+                all.push(match found {
+                    Arg::Int(n) if tenth => Arg::Int(n / 10),
+                    found if tenth => {
+                        let temp = self.temp();
+                        let div = self.code("store_div")?;
+                        self.push(div, vec![temp.clone(), found, Arg::Int(10)]);
+                        temp
+                    }
+                    found => found,
+                });
+            }
+            if sign == "?" && all.last() == Some(&Arg::Int(0)) {
+                continue;
+            }
+            let code = self.code(op)? | if sign == "!" { self.native.codes.neg } else { 0 };
+            self.push(code, all);
+        }
+        Ok(())
+    }
+
     fn emit(&mut self, word: &Word, dest: Option<Arg>, object: Option<Arg>, value: Option<Arg>, given: Vec<Arg>) -> Res<()> {
+        if let Some(steps) = word.made {
+            return self.emit_made(word, steps, dest, object, value, given);
+        }
         let mut given = given.into_iter();
         let mut args = Vec::with_capacity(word.parts.len());
         for part in &word.parts {
@@ -2015,13 +2088,32 @@ impl<'n, 'a> Block<'n, 'a> {
             for earlier in 0..out.len() {
                 out[earlier] = self.guard(out[earlier].clone(), arg);
             }
-            out.push(self.atom(arg)?);
+            out.push(match names.get(i).and_then(|name| self.constant_meant(name, arg)) {
+                Some(constant) => constant,
+                None => self.atom(arg)?,
+            });
         }
         Ok(out)
     }
 
+    /// `team.giveOrder(infantry, follow)`: a name nothing else has is one of what is asked for there.
+    fn constant_meant(&self, asked: &str, value: &Expr) -> Option<Arg> {
+        let Expr::Name(name) = value else { return None };
+        let family = super::words::FAMILIES.iter().find(|(part, _)| *part == asked)?.1;
+        let known = self.is_set(name) || self.told.contains_key(name) || self.numbers.contains(name) || self.name(name).is_ok();
+        if known { None } else { self.native.constant(&format!("{family}{name}")) }
+    }
+
     /// The operands of an operation called by its own name, the first `skip` aside.
     fn given(&mut self, op: &str, skip: usize, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
+        // `cast_ray(thing, there, eyes)`: what it fills may have no value yet
+        if op == "cast_ray"
+            && let Some((_, Expr::Name(there))) = args.first()
+            && self.told.get(there).is_some_and(|kind| kind == "pos")
+            && self.register(there).is_none()
+        {
+            self.new_text(there, &Expr::List(vec![Expr::Int(0), Expr::Int(0)]))?;
+        }
         let names = self.native.words.params.get(op).map(|names| names.iter().skip(skip).cloned().collect());
         self.labelled(names.unwrap_or_default(), args)
     }
@@ -2152,7 +2244,10 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         let value = self.atom(value)?;
         match member {
-            Member::Word(found) => self.emit(found, None, Some(target), Some(value), Vec::new()),
+            Member::Word(found) => {
+                self.emit(found, None, Some(target.clone()), Some(value), Vec::new())?;
+                if found.subject == "pos" && kind.as_deref() == Some("pos") { self.put_back(object, &target) } else { Ok(()) }
+            }
             Member::Slot { space, slot } => {
                 let code = self.code(&format!("{space}_set_slot"))?;
                 self.push(code, vec![target, slot, value]);
@@ -2386,7 +2481,8 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Err(format!("this line does nothing: `.{}` is a value; give it one with `:=`", crate::pascal::camel(word, false)));
                 }
                 let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
-                self.emit(found, None, Some(target), None, given)
+                self.emit(found, None, Some(target.clone()), None, given)?;
+                if found.subject == "pos" && kind.as_deref() == Some("pos") { self.put_back(object, &target) } else { Ok(()) }
             }
             _ => self.call(callee, args),
         }
@@ -2546,7 +2642,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 self.test(expr)?;
                 let flag = neg(false);
                 if let Some(op) = self.ops.last_mut() {
-                    op.code |= flag;
+                    op.code ^= flag;
                 }
                 Ok(())
             }
@@ -2689,6 +2785,12 @@ impl<'n, 'a> Block<'n, 'a> {
             _ => Err("this is not a question".to_owned()),
         }
     }
+}
+
+/// The names of what a word is given, as they are shown: `position, seconds`.
+fn said_values(names: &[&str]) -> String {
+    let said: Vec<String> = names.iter().map(|name| crate::pascal::camel(name.trim_end_matches("_in_thousandths").trim_end_matches("_fixed_point"), false)).collect();
+    said.join(", ")
 }
 
 /// A type as the modder writes it.

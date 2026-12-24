@@ -795,7 +795,7 @@ impl<'n> Block<'n, '_> {
                         "integer" | "number" | "boolean" => Expr::Int(0),
                         "real" => Expr::Real(0),
                         "text" | "string" => Expr::Text(String::new()),
-                        "position" | "pos" => return Err(format!("`{shown}.{}` is a position, and a procedure keeps one in a variable of its own: `var {}: Position;`", camel(&member, false), camel(&member, false))),
+                        "position" | "pos" => Expr::List(vec![Expr::Int(0), Expr::Int(0)]),
                         _ => Expr::Int(-1),
                     };
                     plain.push((name.clone(), kind));

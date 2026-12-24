@@ -33,6 +33,8 @@ pub enum Is {
     Thing(String),
     /// a text: the name of a troop of its own, the one text a saved game keeps
     Text,
+    /// a position, packed into one number ([`Block::packed`])
+    Place,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +66,7 @@ impl Field {
             Is::Real => "real",
             Is::Flag => "boolean",
             Is::Text => "text",
+            Is::Place => "position",
             Is::Thing(kind) => kind,
         }
     }
@@ -79,7 +82,7 @@ impl Field {
             }
         };
         let of = self.of.as_ref().map_or("the mod's own".to_owned(), |of| format!("yours, kept on the {of}"));
-        format!("{list}{}, {of}", camel(self.is_word(), matches!(self.is, Is::Thing(_))))
+        format!("{list}{}, {of}", camel(self.is_word(), matches!(self.is, Is::Thing(_) | Is::Place)))
     }
 
     fn slots(&self) -> std::ops::RangeInclusive<i64> {
@@ -109,6 +112,16 @@ impl Field {
         }
     }
 }
+
+/// Around the number that is a position of the mod, and around a position that becomes one.
+pub(super) const PLACE_IN: &str = "uw_place_in";
+pub(super) const INTO_PLACE: &str = "uw_into_place";
+
+/// How far a kept position reaches, in centimetres: 2.6 kilometres to each side, 327 metres up and down.
+const SIDES: [(&str, i64); 3] = [("x", 1 << 19), ("y", 1 << 19), ("z", 1 << 16)];
+
+/// The middle of all three.
+const MIDDLE: i64 = (1 << 18) + (1 << 37) + (1 << 53);
 
 impl Native<'_> {
     /// What the modder told, checked; its slot is still to be given. That it is told twice is not looked at.
@@ -148,9 +161,7 @@ impl Native<'_> {
             "boolean" => Is::Flag,
             "text" | "string" if of.as_deref() == Some("agent") => return Err(format!("`{shown}` cannot be a text: too many agents come and go in a battle. Give it to their troop: `record Troop; {shown}: text; end;`")),
             "text" | "string" => Is::Text,
-            "position" | "pos" => {
-                return Err(format!("`{shown}` cannot hold a {}: a saved game keeps whole numbers, yes or no (`boolean`), and things (`Troop`, `Town` …)", told.is));
-            }
+            "position" | "pos" => Is::Place,
             word => match type_meant(word) {
                 kind if self.words.is_head(kind) && (super::is_called(kind) || self.words.heads.contains_key(kind) || space_of_kind(kind).is_some()) => Is::Thing(kind.to_owned()),
                 _ => return Err(format!("nothing is a `{}`; a field is an integer, a boolean, a Troop, a Town, a Faction, an Item …", camel(word, true))),
@@ -416,6 +427,7 @@ impl<'n> Block<'n, '_> {
                     Kind::Set(cell, match field.is {
                         Is::Thing(_) => kept(self.number(value)),
                         Is::Real => into_real(value),
+                        Is::Place => self.into_a_place(value),
                         _ => value,
                     })
                 }
@@ -656,11 +668,22 @@ impl<'n> Block<'n, '_> {
                     Expr::Call(Box::new(Expr::Name(kind.clone())), vec![(None, value)])
                 }
                 Is::Real => is_real(cell),
+                Is::Place => {
+                    self.counts.set(true);
+                    Expr::Call(Box::new(Expr::Name(PLACE_IN.to_owned())), vec![(None, cell)])
+                }
                 _ => cell,
             });
         }
         if let Some(value) = self.of_a_range(expr)? {
             return Ok(value);
+        }
+        // `Player.agent`: only the player has one the game can tell
+        if let Expr::Dot(object, word) = expr
+            && word == "agent"
+            && matches!(&**object, Expr::Dot(head, who) if who == "player" && matches!(&**head, Expr::Name(head) if head == "troop"))
+        {
+            return Ok(Expr::Dot(Box::new(Expr::Name("game".into())), "player_agent_no".into()));
         }
         if let Some(value) = self.random_of(expr)? {
             return Ok(value);
@@ -780,6 +803,22 @@ impl<'n> Block<'n, '_> {
         matches!(key, Expr::Name(name) if name.starts_with("key.")).then(|| Expr::Dot(Box::new(key.clone()), word.to_owned()))
     }
 
+    /// `ray(from, hit)`, `ray(from, hit, 50)`: is something in the way? The place where goes into `hit`.
+    fn ray(&self, expr: &Expr) -> Res<Option<Expr>> {
+        let Expr::Call(callee, args) = expr else { return Ok(None) };
+        if !matches!(&**callee, Expr::Name(name) if name == "ray" && self.native.script_params(name).is_none()) {
+            return Ok(None);
+        }
+        let ([(None, from), (None, hit @ Expr::Name(_))] | [(None, from), (None, hit @ Expr::Name(_)), _]) = args.as_slice() else {
+            return Err("a ray goes from a position, and tells in a variable where it hits something: `if ray(who.lookPosition, hit) then`".to_owned());
+        };
+        let mut all = vec![(None, Expr::Name("uw_ray".to_owned())), (None, hit.clone()), (None, self.value(from)?)];
+        if let Some((_, far)) = args.get(2) {
+            all.push((None, self.value(far)?));
+        }
+        Ok(Some(Expr::Call(Box::new(Expr::Name("cast_ray".to_owned())), all)))
+    }
+
     /// Can it only be asked (`Player.hasItem(Beef)`), and gives no value?
     fn only_asked(&self, expr: &Expr) -> bool {
         let (callee, given) = match expr {
@@ -853,6 +892,7 @@ impl<'n> Block<'n, '_> {
             }
             Cond::In(value, range) => Cond::In(self.value(value)?, self.value(range)?),
             Cond::Test(expr) if let Some(key) = Self::key_asked(expr) => Cond::Test(key),
+            Cond::Test(expr) if let Some(ray) = self.ray(expr)? => Cond::Test(ray),
             Cond::Test(expr) => match self.cell(expr, false)? {
                 Some((cell, Field { is: Is::Flag, .. })) => Cond::Compare("==", cell, Expr::Int(1)),
                 Some((cell, _)) => Cond::Compare("!=", cell, Expr::Int(0)),
@@ -865,6 +905,74 @@ impl<'n> Block<'n, '_> {
                 },
             },
         })
+    }
+
+    fn into_a_place(&self, value: Expr) -> Expr {
+        self.counts.set(true);
+        Expr::Call(Box::new(Expr::Name(INTO_PLACE.to_owned())), vec![(None, value)])
+    }
+
+    /// The position a number of [`Self::packed`] is.
+    pub(super) fn unpacked(&mut self, args: &[(Option<String>, Expr)], dest: Option<Arg>) -> Res<Arg> {
+        let [(_, cell)] = args else { return Err("a position is missing".to_owned()) };
+        let at = match dest {
+            Some(Arg::Int(n)) if n < super::REG0 => Arg::Int(n),
+            None => self.free_position(),
+            Some(_) => return Err("this is a position, and here a number is needed".to_owned()),
+        };
+        let rest = self.temp();
+        self.compute(cell, Some(rest.clone()))?;
+        let [add, sub, modulo, mul, div] = ["val_add", "val_sub", "store_mod", "val_mul", "val_div"].map(|op| self.code(op));
+        let (add, sub, modulo, mul, div) = (add?, sub?, modulo?, mul?, div?);
+        self.push(add, vec![rest.clone(), Arg::Int(MIDDLE)]);
+        let mut parts = Vec::new();
+        for (_, wide) in SIDES {
+            let part = self.temp();
+            self.push(modulo, vec![part.clone(), rest.clone(), Arg::Int(wide)]);
+            self.push(div, vec![rest.clone(), Arg::Int(wide)]);
+            self.push(sub, vec![part.clone(), Arg::Int(wide / 2)]);
+            self.push(mul, vec![part.clone(), Arg::Int(10)]);
+            parts.push(part);
+        }
+        let (init, turn) = (self.code("init_position")?, self.code("position_rotate_z")?);
+        self.push(init, vec![at.clone()]);
+        self.push(turn, vec![at.clone(), rest]);
+        for ((axis, _), part) in SIDES.iter().zip(parts) {
+            let set = self.code(&format!("position_set_{axis}"))?;
+            self.push(set, vec![at.clone(), part]);
+        }
+        Ok(at)
+    }
+
+    /// A position as one number, which any place of the mod can hold: where it is to the centimetre, and which way it
+    /// looks to the degree. 0 is the middle of the world, so a place nobody gave a value is one too.
+    pub(super) fn packed(&mut self, args: &[(Option<String>, Expr)], dest: Option<Arg>) -> Res<Arg> {
+        let [(_, value)] = args else { return Err("a position is missing".to_owned()) };
+        let at = self.atom(value)?;
+        let whole = self.temp();
+        let [add, sub, mul, div, modulo, clamp] = ["val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_clamp"].map(|op| self.code(op));
+        let (add, sub, mul, div, modulo, clamp) = (add?, sub?, mul?, div?, modulo?, clamp?);
+        let turned = self.code("position_get_rotation_around_z")?;
+        self.push(turned, vec![whole.clone(), at.clone()]);
+        self.push(add, vec![whole.clone(), Arg::Int(720)]);
+        self.push(modulo, vec![whole.clone(), Arg::Int(360)]);
+        for (axis, wide) in SIDES.iter().rev() {
+            let part = self.temp();
+            let get = self.code(&format!("position_get_{axis}"))?;
+            self.push(get, vec![part.clone(), at.clone()]);
+            // half a centimetre more, and never below zero when it is divided
+            self.push(add, vec![part.clone(), Arg::Int(wide * 5 + 5)]);
+            self.push(div, vec![part.clone(), Arg::Int(10)]);
+            self.push(clamp, vec![part.clone(), Arg::Int(0), Arg::Int(*wide)]);
+            self.push(mul, vec![whole.clone(), Arg::Int(*wide)]);
+            self.push(add, vec![whole.clone(), part]);
+        }
+        self.push(sub, vec![whole.clone(), Arg::Int(MIDDLE)]);
+        if let Some(dest) = dest {
+            self.push(self.native.codes.assign, vec![dest.clone(), whole]);
+            return Ok(dest);
+        }
+        Ok(whole)
     }
 
     /// The number a value always has, if it does: `none` is -1.
@@ -892,6 +1000,12 @@ impl<'n> Block<'n, '_> {
             Is::Thing(kind) => format!("a {kind}"),
             Is::Number | Is::Real => "a number".to_owned(),
             Is::Flag => "`true` or `false`".to_owned(),
+            Is::Place => {
+                return match self.kind(value).as_deref() {
+                    Some("pos") => Ok(()),
+                    _ => Err(format!("`{shown}` holds a position: `{shown} := MainParty.position;`, `{shown} := (10, 20);`")),
+                };
+            }
             Is::Text => {
                 return match self.plainly(value).filter(|got| got != "string") {
                     Some(got) => Err(format!("`{shown}` holds a text, and this is a {got}; write it into one: `'{{…}}'`")),
