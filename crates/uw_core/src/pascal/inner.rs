@@ -45,6 +45,8 @@ struct Proc {
     locals: Vec<Local>,
     /// the pieces of its first line and its variables, without the procedures between them
     head: Vec<Range<usize>>,
+    /// what its variables begin with
+    first: Vec<Range<usize>>,
     begin: usize,
     end: usize,
     inside: bool,
@@ -99,7 +101,7 @@ fn read(pieces: &[Piece], from: usize, parent: Option<usize>, out: &mut Vec<Proc
     let kind = from + usize::from(low(pieces.get(from)) == "extend");
     let name = pieces.get(kind + 1).and_then(word).filter(|_| is_procedure(pieces.get(kind)))?.to_owned();
     let alone = parent.map_or(String::new(), |parent| out[parent].alone.clone()) + &camel(&snake(&name), true);
-    let mut one = Proc { parent, name: snake(&name), alone, from, named: kind + 1, takes: 0, needs: 0, locals: Vec::new(), head: Vec::new(), begin: 0, end: 0, inside: false };
+    let mut one = Proc { parent, name: snake(&name), alone, from, named: kind + 1, takes: 0, needs: 0, locals: Vec::new(), head: Vec::new(), first: Vec::new(), begin: 0, end: 0, inside: false };
     let mut n = kind + 2;
     if is(pieces.get(n), "(") {
         n += 1;
@@ -128,7 +130,10 @@ fn read(pieces: &[Piece], from: usize, parent: Option<usize>, out: &mut Vec<Proc
                 n += 1;
                 while !matches!(low(pieces.get(n)).as_str(), "begin" | "var") && !is_procedure(pieces.get(n)) {
                     let end = stop(pieces, n).filter(|n| is(pieces.get(*n), ";"))?;
-                    told(pieces, n, end, &mut out[me].locals);
+                    if told(pieces, n, end, &mut out[me].locals) {
+                        let from = (n..end).find(|n| is(pieces.get(*n), ":=") || is(pieces.get(*n), "=")).unwrap_or(end);
+                        out[me].first.push(from + 1..end);
+                    }
                     n = end + 1;
                 }
                 out[me].head.push(first..n);
@@ -292,6 +297,7 @@ fn apart(text: &str, pieces: &[Piece], all: &[Proc], edits: &mut Vec<(Range<usiz
         .iter()
         .map(|one| {
             let mut out = Vec::new();
+            one.first.iter().for_each(|first| spots(text, pieces, first.start, first.end, 0, &mut out));
             spots(text, pieces, one.begin, one.end, 0, &mut out);
             out
         })
@@ -453,6 +459,13 @@ mod tests {
         assert_eq!(alone("procedure A;\nvar x: integer;\nbegin\nend;\n\nprocedure B;\nbegin\n  A;\nend;\n", &Uses::new()), Alone::default());
         // one that is still being written
         assert_eq!(alone("procedure A;\n\nprocedure B;\nbegin\n  A;\nend;\n", &Uses::new()), Alone::default());
+    }
+
+    #[test]
+    fn what_a_variable_begins_with_is_handed_over_too() {
+        let text = "procedure A(seed: integer);\n  function Twice: integer;\n  begin\n    result := seed * 2;\n  end;\n  procedure B;\n  var copy: integer := seed; more: integer := Twice;\n  begin\n    message('{copy} {more}');\n  end;\nbegin\n  B;\nend;\n";
+        let new = alone(text, &Uses::new()).text.unwrap();
+        assert!(new.contains("procedure AB(var seed: integer);") && new.contains("more: integer := ATwice(seed);") && new.contains("  AB(seed);"), "{new}");
     }
 
     #[test]

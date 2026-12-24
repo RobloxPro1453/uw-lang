@@ -10,6 +10,7 @@
 use std::borrow::Cow;
 
 use super::super::words::Part;
+use super::super::syntax::Stmt;
 use super::{is_script_head, Arg, Block, Cond, Expr, Kind, Res, Role, Word, FIRST_NUMBER, FIRST_TEXT, REG0};
 use crate::pascal::camel;
 
@@ -21,7 +22,16 @@ const IS: &str = "#is";
 const INTO: &str = "#into";
 
 /// More than any `real` can be, in whole ones: with it added nothing is below zero, and a division rounds down.
-const FAR: i64 = 1_000_000_000;
+/// (The game takes a number in its files for something else from 2^56 on.)
+const FAR: i64 = 10_000_000_000_000;
+
+/// What the modder's own lines let the game count in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Counts {
+    In(i64),
+    /// said on one way only, or by a value: the game is asked when it matters
+    Asked,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Of {
@@ -239,7 +249,7 @@ impl<'n> Block<'n, '_> {
                         let mut all = args.iter().map(|(_, arg)| self.real(arg, wanted)).collect::<Res<Vec<_>>>()?;
                         let real = all.iter().any(|(_, of)| *of == Of::Real);
                         if real {
-                            all = args.iter().map(|(_, arg)| Ok((self.as_real(arg)?, Of::Real))).collect::<Res<_>>()?;
+                            all = self.all_real(args.iter().map(|(_, arg)| arg), all)?.into_iter().map(|value| (value, Of::Real)).collect();
                         }
                         let args = args.iter().zip(all).map(|((label, _), (value, _))| (label.clone(), value)).collect();
                         Ok((Expr::Call(callee.clone(), args), if real { Of::Real } else { Of::Whole }))
@@ -285,8 +295,35 @@ impl<'n> Block<'n, '_> {
                 }
                 // `(1.5, 2)`: a place
                 self.counts.set(true);
-                Ok((Expr::List(items.iter().map(|item| self.as_real(item)).collect::<Res<_>>()?), Of::Whole))
+                Ok((Expr::List(self.all_real(items.iter(), all)?), Of::Whole))
             }
+        }
+    }
+
+    /// Each as a `real`. `read`: what they are; only what the game counts in parts is looked at again.
+    fn all_real<'e>(&self, items: impl Iterator<Item = &'e Expr>, read: Vec<(Expr, Of)>) -> Res<Vec<Expr>> {
+        items.zip(read).map(|(item, read)| if read.1 == Of::Fixed { self.as_real(item) } else { Ok(self.lifted(read)) }).collect()
+    }
+
+    /// What a loop goes over, and whether its variable is a `real` for as long as it lasts.
+    pub(super) fn real_over(&self, var: &str, over: Expr) -> Res<(Expr, Option<bool>)> {
+        let told = self.reals.contains(var);
+        if let Expr::List(items) = &over {
+            let all = items.iter().map(|item| self.real(item, false)).collect::<Res<Vec<_>>>()?;
+            if told || all.iter().any(|(_, of)| *of == Of::Real) {
+                return Ok((Expr::List(self.all_real(items.iter(), all)?), Some(!told)));
+            }
+        } else if told {
+            let var = camel(var, false);
+            return Err(format!("a loop counts whole ones: tell it `{var}: integer`, and work with `{var} / 2` or `{var} * 0.5` inside"));
+        }
+        Ok((self.real(&over, false)?.0, None))
+    }
+
+    /// Lines that may run or not, or again, say what the game counts in: from here on it is asked.
+    pub(super) fn may_count_otherwise(&mut self, body: &[Stmt]) {
+        if format!("{body:?}").contains("fixed_point_multiplier") {
+            self.multiplier = Some(Counts::Asked);
         }
     }
 
@@ -461,17 +498,31 @@ impl<'n> Block<'n, '_> {
     /// Runs `step` with the game counting in thousandths, if what was read before needs it.
     pub(super) fn in_thousandths(&mut self, step: impl FnOnce(&mut Self) -> Res<()>) -> Res<()> {
         let counts = self.counts.take();
+        let mut before = None;
         if counts {
             if self.multiplier.is_none() {
                 self.mixed.set((true, self.mixed.get().1));
             }
-            self.count_in(ONE)?;
+            match self.multiplier {
+                Some(Counts::In(ONE)) => {}
+                Some(Counts::In(n)) => before = Some(Arg::Int(n)),
+                // where nobody says, whoever asked this one may count on
+                None | Some(Counts::Asked) => {
+                    // one, in what the game counts in now
+                    let asked = self.temp();
+                    let parts = self.code("convert_to_fixed_point")?;
+                    self.push(self.native.codes.assign, vec![asked.clone(), Arg::Int(1)]);
+                    self.push(parts, vec![asked.clone()]);
+                    before = Some(asked);
+                }
+            }
+            self.count_in(Arg::Int(ONE))?;
         }
         let from = self.ops.len();
         step(self)?;
-        match self.multiplier.filter(|n| counts && *n != ONE) {
+        match before {
             Some(before) => {
-                self.put_back_before_asking(from, before)?;
+                self.put_back_before_asking(from, &before)?;
                 self.count_in(before)
             }
             None => Ok(()),
@@ -480,7 +531,7 @@ impl<'n> Block<'n, '_> {
 
     /// What asks may end the block, and what stands behind it then has to count as before: whatever is asked, the game
     /// counts in `before` by then.
-    fn put_back_before_asking(&mut self, from: usize, before: i64) -> Res<()> {
+    fn put_back_before_asking(&mut self, from: usize, before: &Arg) -> Res<()> {
         let codes = &self.native.codes;
         let mut depth = 0i32;
         let mut asked = Vec::new();
@@ -505,21 +556,21 @@ impl<'n> Block<'n, '_> {
                 end += 1;
             }
             let rest = self.ops.split_off(n);
-            self.count_in(before)?;
+            self.count_in(before.clone())?;
             let (asks, more) = rest.split_at(end + 1 - n);
             self.ops.extend_from_slice(asks);
             if end + 1 < last {
-                self.count_in(ONE)?;
+                self.count_in(Arg::Int(ONE))?;
                 self.ops.extend_from_slice(more);
             }
         }
         Ok(())
     }
 
-    fn count_in(&mut self, parts: i64) -> Res<()> {
+    fn count_in(&mut self, parts: Arg) -> Res<()> {
         self.counted = true;
         let code = self.code("set_fixed_point_multiplier")?;
-        self.push(code, vec![Arg::Int(parts)]);
+        self.push(code, vec![parts]);
         Ok(())
     }
 
@@ -529,8 +580,10 @@ impl<'n> Block<'n, '_> {
             return;
         }
         let Ok(code) = self.code("set_fixed_point_multiplier") else { return };
-        if let Some(op) = self.ops.get(from..).and_then(|ops| ops.iter().rfind(|op| op.code == code)) {
-            self.multiplier = if let [Arg::Int(n)] = op.args.as_slice() { Some(*n) } else { None };
+        // another procedure may say it too
+        let asks = self.native.codes.call_script;
+        if let Some(op) = self.ops.get(from..).and_then(|ops| ops.iter().rfind(|op| op.code == code || op.code == asks && self.multiplier.is_some())) {
+            self.multiplier = Some(if let (true, [Arg::Int(n)]) = (op.code == code, op.args.as_slice()) { Counts::In(*n) } else { Counts::Asked });
         }
     }
 

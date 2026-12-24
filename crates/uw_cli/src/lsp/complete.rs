@@ -112,6 +112,14 @@ struct Here<'c> {
 }
 
 impl Here<'_> {
+    /// The variables that are known here.
+    fn known(&self) -> Vec<&super::code::Var> {
+        let Some(item) = self.item else { return Vec::new() };
+        let mut seen = std::collections::HashSet::new();
+        let at = self.before.last().map_or(self.code.tokens[item.from].start, |last| last.end);
+        item.known(at).into_iter().filter(|var| var.role == Role::Point || seen.insert(&var.name)).collect()
+    }
+
     /// Could this name be meant? Thousands are asked, so nothing is made for those that cannot.
     fn may_be(&self, name: &str) -> bool {
         self.typed.is_empty() || super::nav::holds(name, &self.typed)
@@ -122,7 +130,7 @@ impl World<'_> {
     /// What a variable of `code` at this place is; empty when it is one and nobody said.
     fn variable(&self, here: &Here, name: &str, deep: u8) -> Option<String> {
         let item = here.item?;
-        let var = item.vars.iter().rfind(|var| var.name == name && matches!(var.role, Role::Param | Role::Local | Role::Loop))?;
+        let var = here.known().into_iter().find(|var| var.name == name && matches!(var.role, Role::Param | Role::Local | Role::Loop))?;
         // `goal := Praven` gives the mod's own variable a value and makes none
         if var.value.is_some() && self.index.called(name).any(|(_, decl)| decl.kind == "var") {
             return None;
@@ -260,7 +268,7 @@ impl World<'_> {
             _ if fits(is) => 1,
             rank => rank,
         };
-        for var in here.item.into_iter().flat_map(|item| &item.vars).filter(|var| matches!(var.role, Role::Param | Role::Local | Role::Loop)) {
+        for var in here.known().into_iter().filter(|var| matches!(var.role, Role::Param | Role::Local | Role::Loop)) {
             if var.value.is_some() && self.index.called(&var.name).any(|(_, decl)| decl.kind == "var") {
                 continue;
             }
@@ -280,7 +288,7 @@ impl World<'_> {
             }
         }
         // those that stand inside this one
-        for var in here.item.into_iter().flat_map(|item| &item.vars).filter(|var| var.role == Role::Inner && (wanted.is_none() || var.is == "function")) {
+        for var in here.known().into_iter().filter(|var| var.role == Role::Inner && (wanted.is_none() || var.is == "function")) {
             let asks = here.code.is(var.token + 1, "(");
             let label = here.code.said(var.token);
             out.push(Offer { snippet: asks.then(|| format!("{label}($0)")), ..Offer::new(label, FUNCTION, format!("{}, only here", var.is), 1) });

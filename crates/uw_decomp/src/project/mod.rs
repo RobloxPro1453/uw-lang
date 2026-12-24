@@ -395,6 +395,7 @@ pub fn bare(piece: &talk::Piece, schema: &Schema) -> String {
 
 /// The words of a card that are no field of the kit's: the line of each (from 1), and code that can only be read when
 /// there is such a word for the thing.
+/// `-1` stands for the value: every field takes that, a thing's as `none`.
 pub fn beyond(piece: &talk::Piece, schema: &Schema) -> Vec<(usize, String)> {
     let mut record = piece.text.clone();
     if schema.table == "parties" {
@@ -405,7 +406,7 @@ pub fn beyond(piece: &talk::Piece, schema: &Schema) -> Vec<(usize, String)> {
     take_names(&mut record, schema);
     let id = record.split_whitespace().nth(1).unwrap_or_default().trim_end_matches('{').to_owned();
     let given = cards::take(&mut record, schema, piece.card);
-    given.iter().filter(|given| !cards::is_told(piece.card, &given.word)).map(|given| (given.line + 1, cards::code_of(&schema.table, &id, &given.word, "1"))).collect()
+    given.iter().filter(|given| !cards::is_told(piece.card, &given.word)).map(|given| (given.line + 1, cards::code_of(&schema.table, &id, &given.word, "-1"))).collect()
 }
 
 /// Takes the project-only `owner` field out of a parties record, blanking its line so the record's

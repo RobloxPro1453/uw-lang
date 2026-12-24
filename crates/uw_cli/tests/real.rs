@@ -93,6 +93,21 @@ fn a_fraction_is_counted_shown_kept_and_given_on() {
             &[said, "left 0 0 300"],
         );
     }
+    // said on one way only, or by a value: the game is asked
+    for said in ["  set_fixed_point_multiplier(100);\n  if n > 5 then set_fixed_point_multiplier(10);", "  n := 100;\n  set_fixed_point_multiplier(n);", "  for i := 1 to 2 do begin spot.y := 2.5; set_fixed_point_multiplier(100); end;"] {
+        here.shows("", &format!("  var spot: Position := MainParty.position;\n{said}\n  spot.x := 2.5;\n  spot.y := 200;\n  n := spot.x;\n  set_fixed_point_multiplier(1000);\n  message('A {{n}} {{spot.x}} {{spot.y}}');"), &["A 250 2500 2000"]);
+    }
+    // a constant that is another one, and what a loop goes over
+    here.shows("const Speed = 1.5;\nconst Same = Speed;", "  message('A {Same} {Same * 2}');\n  for r in [Same, 2] do if r > 1.6 then message('B {r}') else message('C {r}');", &["A 1.5 3", "B 2", "C 1.5"]);
+    // what a value comes back to is settled before the call
+    here.shows(
+        "var kept: array[1..3] of real;\n\nprocedure Fill(var at: integer; var value: real);\nbegin\n  at := 2;\n  value := 2.5;\nend;\n",
+        "  n := 1;\n  Fill(n, kept[n]);\n  message('A {kept[1]} {kept[2]}');",
+        &["A 2.5 0", "left 0 0 2"],
+    );
+    // the deeper a list stands, the more there is to read, and no more than that
+    let deep = (0..40).fold("1.5".to_owned(), |inside, n| format!("max({n}, {inside})"));
+    here.shows("", &format!("  x := {deep};\n  message('A {{round(-1000000000.6)}} {{round(1000000000.6)}}');"), &["A -1000000001 1000000001", "left 39 0 0"]);
     // large ones
     here.shows("", "  x := 1000000 * 1.5;\n  y := x * x / x;", &["left 1500000 1500000 0"]);
 }
@@ -100,6 +115,14 @@ fn a_fraction_is_counted_shown_kept_and_given_on() {
 #[test]
 fn a_fraction_goes_nowhere_that_counts_whole_ones() {
     let Some(here) = Mod::new("whole") else { return };
+    for (told, word) in [
+        ("const Cap = 1.5;\nvar all: array[0..Cap] of integer;", "line 2: `Cap` is no whole number a list can begin or end with"),
+        ("const Cap = 1.5;\nconst Two = Cap * 2;", "line 2: `Cap` has a fraction, and a constant is not worked out with one"),
+    ] {
+        here.write(told);
+        let (ok, text) = here.uw(&["check", "modum"], "");
+        assert!(!ok && text.contains(word), "{told}\n{text}");
+    }
     for (lines, word) in [
         ("Player.gold := 1.5;", "`gold` is a whole number; write `round(1.5)`"),
         ("n := x;", "`n` is a whole number; write `round(x)`"),
@@ -110,6 +133,7 @@ fn a_fraction_goes_nowhere_that_counts_whole_ones() {
         ("n += 0.5;", "`n` is a whole number"),
         ("spot := game.playerAgentNo.position; spot.x := 2.5; n := spot.y;", "`n` is a whole number; write `round("),
         ("if x in 1..5 then n := 2;", "`>=` and `<=`"),
+        ("for x := 1 to 3 do n += 1;", "a loop counts whole ones: tell it `x: integer`"),
     ] {
         here.refused(lines, word);
     }
@@ -121,9 +145,7 @@ fn the_game_is_told_what_a_fraction_is_counted_in() {
     let Some(here) = Mod::new("parts") else { return };
     // 2124 set_fixed_point_multiplier, 729 position_set_x, 730 y, 731 z; the place is 43
     for (lines, wanted) in [
-        ("  spot.x := 2.5;\n  set_fixed_point_multiplier(100);\n  spot.y := 0.25;\n  spot.z := 7;", "2124 1 1000 729 2 43 2500 2124 1 100 2124 1 1000 730 2 43 250 2124 1 100 731 2 43 7"),
-        // nobody says what is counted in what: three is three, beside two and a half
-        ("  spot.z := 7;\n  spot.x := 2.5;\n  spot.y := 3;", "2124 1 1000 731 2 43 7000 2124 1 1000 729 2 43 2500 2124 1 1000 730 2 43 3000"),
+        ("  set_fixed_point_multiplier(100);\n  spot.y := 0.25;\n  spot.z := 7;", "2124 1 100 2124 1 1000 730 2 43 250 2124 1 100 731 2 43 7"),
         // no fraction, no change
         ("  spot.z := 7;", "731 2 43 7"),
     ] {
@@ -134,4 +156,10 @@ fn the_game_is_told_what_a_fraction_is_counted_in() {
         let code = built.split("\ntry -1\n").nth(1).expect("the procedure is there").lines().next().unwrap_or_default().trim_end().to_owned();
         assert!(code.ends_with(&format!(" {wanted}")) && !code.trim_end_matches(wanted).contains("2124"), "{lines}\n{code}");
     }
+    // nobody says what is counted in what: three is three, beside two and a half; who runs this one counts as before
+    here.shows(
+        "procedure Place;\nvar spot: Position;\nbegin\n  spot := MainParty.position;\n  spot.z := 7;\n  spot.x := 2.5;\n  spot.y := 3;\n  message('A {spot.x} {spot.y} {spot.z}');\nend;\n",
+        "  var there: Position := MainParty.position;\n  set_fixed_point_multiplier(100);\n  there.x := 250;\n  Place;\n  n := there.x;",
+        &["A 2.5 3 7", "left 0 0 250"],
+    );
 }

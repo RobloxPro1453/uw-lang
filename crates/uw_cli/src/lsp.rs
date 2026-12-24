@@ -1739,7 +1739,9 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                         let open = self.open_texts(&folder);
                         // it was read from the disk; what is not saved yet counts before any file is checked
                         for (uri, text) in open.iter().filter_map(|uri| Some((uri, self.docs.get(uri)?))) {
-                            self.texts.typed(&folder, &uri_to_path(uri), text);
+                            // a text the reader falls over is one file's trouble
+                            let texts = &mut self.texts;
+                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| texts.typed(&folder, &uri_to_path(uri), text)));
                         }
                         self.unread.extend(open);
                     }

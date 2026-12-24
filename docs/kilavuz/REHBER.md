@@ -134,8 +134,7 @@ end;
 ```
 
 Sıra 0'dan başlar. `Sky[sky]` adı yazı olarak verir (`Heavy storm`), `Sky.count` kaç tane olduğunu, `Random(Sky)` rastgele
-birini; `for each in Sky do` hepsini dolaşır. Alanlar ve parametreler de bu türden olabilir. Oyunda zaten olan bir ad (`Rain`
-gibi) kabul edilmez.
+birini; `for each in Sky do` hepsini dolaşır. Alanlar ve parametreler de bu türden olabilir.
 
 Oyundaki şeylere `record` ile kendi alanlarını ekle:
 

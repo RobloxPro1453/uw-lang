@@ -519,7 +519,7 @@ pub(super) struct Block<'n, 'a> {
     /// the line being written lets the game count otherwise by itself
     counted: bool,
     /// what the modder's own lines set the game to count in
-    multiplier: Option<i64>,
+    multiplier: Option<real::Counts>,
     /// with nothing said about it, the block lets the game count in thousandths; and hands it whole numbers too
     mixed: std::cell::Cell<(bool, bool)>,
     /// so those are whole ones of what a fraction is a part of: `p.y := 3` beside `p.x := 2.5`
@@ -819,6 +819,9 @@ impl<'n, 'a> Block<'n, 'a> {
             let at = |message: String| Error { line: stmt.line, message: said_reg0(message), judged: false };
             match &stmt.kind {
                 Kind::Arms(arms) => {
+                    if self.fractions {
+                        arms.iter().for_each(|(_, body)| self.may_count_otherwise(body));
+                    }
                     for (n, (cond, body)) in arms.iter().enumerate() {
                         let code = if n == 0 { self.native.codes.try_begin } else { self.native.codes.else_try };
                         self.push(code, Vec::new());
@@ -836,11 +839,19 @@ impl<'n, 'a> Block<'n, 'a> {
                         self.body(body, last)?;
                     }
                     self.push(self.native.codes.try_end, Vec::new());
+                    if self.fractions {
+                        arms.iter().for_each(|(_, body)| self.may_count_otherwise(body));
+                    }
                 }
                 Kind::For { var, over, backwards, only, body } => {
                     let mut over = self.own_value(over).map_err(at)?.into_owned();
+                    let mut counted = None;
                     if self.fractions && !self.of_game {
-                        over = self.real(&over, false).map_err(at)?.0;
+                        (over, counted) = self.real_over(var, over).map_err(at)?;
+                        if counted == Some(true) {
+                            self.reals.insert(var.clone());
+                        }
+                        self.may_count_otherwise(body);
                     }
                     self.loop_head(var, &over, *backwards).map_err(at)?;
                     if let Some(only) = only {
@@ -848,6 +859,12 @@ impl<'n, 'a> Block<'n, 'a> {
                     }
                     self.repeated(body)?;
                     self.push(self.native.codes.try_end, Vec::new());
+                    if counted == Some(true) {
+                        self.reals.remove(var);
+                    }
+                    if self.fractions && !self.of_game {
+                        self.may_count_otherwise(body);
+                    }
                 }
                 Kind::Continue => {
                     return Err(at("`continue` stands by itself in an `if` right inside a `for`: `if x == 0 { continue }`".to_owned()));
@@ -2257,6 +2274,7 @@ impl<'n, 'a> Block<'n, 'a> {
         }
         let given = self.placed(params.to_vec(), &plain)?;
         let script = Arg::Str(format!("script_{name}"));
+        self.settle_backs(&backs)?;
         self.push(self.native.codes.call_script, std::iter::once(script).chain(given).collect());
         self.take_back(name, &backs)
     }

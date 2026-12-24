@@ -497,7 +497,7 @@ impl Extended {
         let first = wish.body[part.first..part.end].iter().position(|line| !line.trim().is_empty() && !line.trim().starts_with("//")).unwrap_or(0);
         let called = if option { said.split_whitespace().nth(1).unwrap_or("").to_owned() } else { part.word.clone() };
         let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line + part.first + first)).trim_end_matches([' ', ':']).to_owned();
-        let key = (wish.kind.clone(), wish.name.clone(), format!("{}{called}", if option { "option " } else { "" }));
+        let key = (wish.kind.clone(), wish.name.clone(), if option { format!("option {called}") } else { one_name(&wish.kind, &called).to_owned() });
         if let Some((there, was)) = self.given.get(&key)
             && *was != said
             && there.split(": line ").next() != here.split(": line ").next()
@@ -728,6 +728,11 @@ mod tests {
         let text = |said: &str| format!("extend menu camp {{\n    text \"{said}\"\n}}\n");
         assert_eq!(clashes(&text("Ho"), &format!("\n{}", text("Hey"))), ["two.uw: line 3: `text` of `camp` is said in one.uw: line 2 too; this one counts"]);
         assert!(clashes(&text("Ho"), &text("Ho")).is_empty());
+        // the kit's name of a field and the plain one are one field
+        let sound = |field: &str, said: &str| format!("extend sound horn {{\n    {field} [\"{said}\"]\n}}\n");
+        let horn = "sound horn {\n    flags = 0\n    files [\"horn.ogg\"]\n}\n";
+        let mut texts = [("horn.uw", horn.to_owned()), ("one.uw", sound("files", "a.ogg")), ("two.uw", sound("field_3", "b.ogg"))].map(|(file, text)| (PathBuf::from(file), Ok(text)));
+        assert_eq!(put(&mut texts, Extended::default()).clashes.len(), 1);
         let option = |name: &str, does: &str| format!("extend menu camp {{\n    option {name} \"Go\" {{\n        {does}\n    }}\n}}\n");
         assert_eq!(clashes(&option("bank", "a = 1"), &option("bank", "b = 1")), ["two.uw: line 2: `bank` of `camp` is said in one.uw: line 2 too; both are in the menu"]);
         assert!(clashes(&option("bank", "a = 1"), &option("inn", "b = 1")).is_empty());

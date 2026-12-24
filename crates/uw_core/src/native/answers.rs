@@ -101,7 +101,9 @@ pub fn never_asked(text: &str) -> Vec<(usize, &str)> {
         let asked = text.lines().any(|line| {
             let line = line.trim_start();
             let after = if is_changed(line, name) { line.split_once('=').map_or("", |(_, value)| value) } else { line };
-            !line.starts_with("var ") && super::write::says(after, name)
+            // `party(5)` runs what the mod's own `party` holds
+            let runs = |held: &str| after.match_indices(held).any(|(at, _)| after[at + held.len()..].starts_with('(') && !after[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'));
+            !line.starts_with("var ") && (super::write::says(after, name) || name.strip_suffix(crate::pascal::names::OWN).is_some_and(runs))
         });
         if !marked && !asked {
             out.push((n, name));
@@ -270,7 +272,8 @@ pub(super) fn is_read_after(native: &Native, ops: &[Op], at: usize) -> bool {
         if op.code == native.codes.call_script {
             return true;
         }
-        let own = usize::from(output(native, op).is_some());
+        // `val_add` and its like read what they change
+        let own = usize::from(native.op_of(op.code).is_some_and(|info| info.lhs));
         op.args[own.min(op.args.len())..].iter().any(|arg| match arg {
             Arg::Int(n) => *n == REG0,
             Arg::Str(text) => shows(text) || native.atlas.resolve_ref(text).and_then(|(_, entry)| entry.value.get(1)?.as_str()).is_some_and(shows),

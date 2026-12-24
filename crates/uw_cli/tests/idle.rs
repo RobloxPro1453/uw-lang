@@ -271,6 +271,26 @@ fn what_nobody_asks_for_is_told() {
     assert!(text.contains("nothing in the mod calls `Lost`; "), "{text}");
 }
 
+/// Names the game has too, and what stands in one procedure inside another.
+#[test]
+fn what_is_ones_own_is_run_and_handed_over() {
+    let Some(here) = Mod::new("held") else { return };
+    let outside = "type Judge = function(gold: integer): integer;\nvar currentTown: Judge;\n\nfunction Double(gold: integer): integer;\nbegin\n  result := gold * 2;\nend;\n\n";
+    let text = format!("{outside}procedure Outer(seed: integer);\nvar party: Judge;\n  procedure Inner;\n  var copy: integer := seed;\n  begin\n    message('{{copy}}');\n  end;\nbegin\n  currentTown := Double;\n  party := Double;\n  message('{{currentTown(4)}} {{party(5)}}');\n  if party(4) = 8 then Inner;\nend;\n\nevery 1 day do Outer(3);\n");
+    let (ok, said) = here.build(&text);
+    assert!(ok && !said.contains("nothing asks for it"), "{said}");
+    // the compiler's own mark
+    let (ok, said) = here.build("var bank__own, bank: integer;\n");
+    assert!(!ok && said.contains("line 1: a name cannot have two underscores and then `own` in it"), "{said}");
+    // what was read once is not read again for each bracket around it
+    let deep = format!("{}9{}", "Ports[".repeat(40), "]".repeat(40));
+    let (ok, said) = here.build(&format!("const Ports = [1, 2];\n\nprocedure Deep;\nbegin\n  message('{{{deep}}}');\nend;\n"));
+    assert!(!ok && said.contains("line 5: `Ports` goes from `Ports[0]` to `Ports[1]`"), "{said}");
+    // an answer that is changed in its place was asked for
+    let (ok, said) = here.build("every 1 day do\nbegin\n  result := 5;\n  inc(result);\n  message('{result}');\nend;\n");
+    assert!(ok, "{said}");
+}
+
 /// The engine reads the texts it asks a procedure for from the result string or from `s0`, never from a number.
 #[test]
 fn a_text_the_game_asks_for_reaches_it() {

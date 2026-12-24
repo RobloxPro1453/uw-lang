@@ -19,6 +19,7 @@ use super::{path_key, path_to_uri};
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Target {
     /// a variable or parameter: of the item that begins at this byte
+    /// where it is known from, and its name
     Local(usize, String),
     Procedure(String),
     /// a kind of record, and its name
@@ -104,7 +105,7 @@ impl World<'_> {
                     Role::Field => return Some(Target::Field(item.name.map(|of| type_meant(&code.word(of)).to_owned()).unwrap_or_default(), word)),
                     Role::Own => return Some(Target::Var(word)),
                     Role::Loop if var.value.is_some() && own("var") => return Some(Target::Var(word)),
-                    _ => return Some(Target::Local(code.tokens[item.from].start, word)),
+                    _ => return Some(Target::Local(var.scope.0, word)),
                 }
             }
             if item.name == Some(at) {
@@ -132,11 +133,11 @@ impl World<'_> {
             }
         }
         if let Some(item) = item
-            && let Some(var) = item.vars.iter().find(|var| var.name == word && matches!(var.role, Role::Param | Role::Local | Role::Loop | Role::Inner))
+            && let Some(var) = item.known(name.token.start).into_iter().find(|var| var.name == word && matches!(var.role, Role::Param | Role::Local | Role::Loop | Role::Inner))
             && !(var.value.is_some() && own("var"))
             && self.index.is_told_so(code.said(var.token), said)
         {
-            return Some(Target::Local(code.tokens[item.from].start, word));
+            return Some(Target::Local(var.scope.0, word));
         }
         let called = name.at.is_some_and(|at| code.is(at + 1, "(")) || name.at.is_none() && code.text[name.token.end..].starts_with('(');
         if called && self.index.procedure(&word).is_some() {
@@ -321,6 +322,9 @@ impl World<'_> {
         if unsure > 0 {
             return Err(format!("{unsure} place{} may or may not mean this `{}`; nothing was changed", if unsure == 1 { "" } else { "s" }, camel(target.name(), false)));
         }
+        if word != target.name() && matches!(target, Target::Local(..) | Target::Var(_) | Target::Const(_)) && self.index.is_the_games(new) {
+            self.leaves_the_games(target, new, &word, here, folder)?;
+        }
         let mut changes = serde_json::Map::new();
         for (file, tokens) in found {
             let code = Code::read(&file.text);
@@ -344,6 +348,36 @@ impl World<'_> {
             changes.insert(path_to_uri(&file.path), Value::from(edits));
         }
         Ok(json!({ "changes": changes }))
+    }
+
+    /// Does no place that means the game's `new` mean the renamed one from then on?
+    fn leaves_the_games(&self, target: &Target, new: &str, word: &str, here: &Path, folder: &Path) -> Result<(), String> {
+        let big = |name: &str| name.starts_with(char::is_uppercase);
+        let flat = word.replace('_', "");
+        for (key, file) in self.index.files.iter().filter(|(_, file)| holds(&file.text, &flat)) {
+            let code = Code::read(&file.text);
+            // where a variable of a block is known
+            let reach = match target {
+                Target::Local(..) if *key != path_key(here) => continue,
+                Target::Local(from, name) => code.local(*from, name).map(|var| var.scope),
+                _ => None,
+            };
+            for name in names(&code, |other| other == word) {
+                let before: &[Token] = name.at.map_or(&name.before, |n| &code.tokens[..n]);
+                let member = before.last().is_some_and(|last| &code.text[last.start..last.end] == ".");
+                let given = name.at.is_some_and(|at| code.is(at + 1, ":=") && !code.begins(at));
+                let far = reach.is_some_and(|(from, to)| name.token.start < from || name.token.start > to);
+                let theirs = || code.item_at(name.token.end).is_some_and(|item| self.index.reads_theirs(&file.path, &code, item));
+                // a variable there has the name already
+                let known = code.item_at(name.token.end).is_some_and(|item| item.known(name.token.start).iter().any(|var| var.name == word));
+                if member || given || far || known || big(&code.text[name.token.start..name.token.end]) != big(new) || theirs() {
+                    continue;
+                }
+                let (line, _) = code.place(name.token.start);
+                return Err(format!("`{new}` is the game's in {} line {}, and would mean this one from then on", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), line + 1));
+            }
+        }
+        Ok(())
     }
 
     /// Can it be renamed? Its range and name, or why not.
@@ -382,8 +416,7 @@ impl World<'_> {
         let place = |file: &File, decl: &Decl| format!("{}:{}", file.path.strip_prefix(folder).unwrap_or(&file.path).display().to_string().replace('\\', "/"), decl.line + 1);
         match &target {
             Target::Local(from, name) => {
-                let item = code.items.iter().find(|item| code.tokens[item.from].start == *from)?;
-                let var = item.vars.iter().find(|var| var.name == *name)?;
+                let var = code.local(*from, name)?;
                 let path = Code::path(&code.tokens[..=var.token], &code.text, var.token + 1)?;
                 let is = self.kind_at(code, code.tokens[var.token].end, &path).unwrap_or_default();
                 let what = match var.role {

@@ -373,7 +373,22 @@ impl<'a> Native<'a> {
                 self.real_constants.insert(name.to_owned());
                 Arg::Int(parts)
             }
-            None => read::constant_value(self, value)?,
+            None => {
+                let words = || value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(str::trim);
+                if self.real_constants.contains(value.trim()) {
+                    // `const Copy = Rate;`
+                    self.real_constants.insert(name.to_owned());
+                } else if let Some(real) = words().find(|word| self.real_constants.contains(*word)) {
+                    return Err(format!("`{}` has a fraction, and a constant is not worked out with one: write the number itself, or a variable, `var {}: real;`", crate::pascal::camel(real, true), crate::pascal::camel(name, false)));
+                }
+                match read::constant_value(self, value) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        self.real_constants.remove(name);
+                        return Err(error);
+                    }
+                }
+            }
         };
         self.own_constants.insert(name.to_owned(), value);
         Ok(())

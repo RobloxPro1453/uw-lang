@@ -350,6 +350,39 @@ impl Block<'_, '_> {
         }
     }
 
+    /// Right before a call: which place of a list, or whose field, a value comes back to is settled now. The call may
+    /// change what says so.
+    pub(super) fn settle_backs(&mut self, backs: &[(String, usize)]) -> Res<()> {
+        for (_, at) in backs {
+            let mut place = self.backs.borrow()[*at].clone();
+            self.settle(&mut place, true)?;
+            self.backs.borrow_mut()[*at] = place;
+        }
+        Ok(())
+    }
+
+    fn settle(&mut self, place: &mut Expr, whole: bool) -> Res<()> {
+        match place {
+            Expr::Slot(object, at) => {
+                self.settle(object, false)?;
+                if !matches!(**at, Expr::Int(_)) {
+                    **at = self.kept_apart(at)?;
+                }
+            }
+            Expr::Dot(object, _) => self.settle(object, false)?,
+            Expr::Name(name) if !whole && self.is_local(name) => *place = self.kept_apart(place)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn kept_apart(&mut self, value: &Expr) -> Res<Expr> {
+        let Arg::Str(kept) = self.temp() else { return Ok(value.clone()) };
+        let kept = Expr::Name(kept.trim_start_matches(':').to_owned());
+        self.line(&Stmt { line: self.at, kind: Kind::Set(kept.clone(), value.clone()) })?;
+        Ok(kept)
+    }
+
     /// Right after a call: each value into its place.
     pub(super) fn take_back(&mut self, script: &str, backs: &[(String, usize)]) -> Res<()> {
         for (name, at) in backs {

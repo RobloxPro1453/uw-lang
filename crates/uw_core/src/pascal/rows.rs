@@ -148,10 +148,22 @@ impl Cards {
                 Token::Word(name) if !is(n.checked_sub(1).map(|before| &pieces[before]), ".") => self.one(text, &pieces, n, name, asked),
                 _ => Ok(None),
             };
-            let new = new.unwrap_or_else(|error| {
-                wrong.get_or_insert(error);
-                None
-            });
+            let new = match new {
+                Ok(new) => new,
+                Err(error) => {
+                    wrong.get_or_insert(error);
+                    // what stands between its brackets was read already
+                    let mut open = 0;
+                    let close = is(pieces.get(n + 1), "[").then(|| {
+                        pieces.iter().enumerate().skip(n + 1).find_map(|(at, piece)| {
+                            open += i32::from(is(Some(piece), "[")) - i32::from(is(Some(piece), "]"));
+                            (open == 0).then_some(at)
+                        })
+                    });
+                    n = close.flatten().unwrap_or(n) + 1;
+                    continue;
+                }
+            };
             let Some((next, new)) = new else {
                 n += 1;
                 continue;

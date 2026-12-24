@@ -297,6 +297,13 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
     if known.theirs {
         return Ok(());
     }
+    if laid.text.to_ascii_lowercase().contains(OWN) {
+        let marked = |piece: &&Piece| word(piece).is_some_and(|word| word.to_ascii_lowercase().contains(OWN));
+        if let Some(piece) = pieces(&laid.text, 0, 1).iter().find(marked) {
+            // [`as_said`] would take the mark out of what is told
+            return Err(Error { line: piece.line, message: "a name cannot have two underscores and then `own` in it, the compiler's mark for a name the game has too; call it something else".into() }.into());
+        }
+    }
     for (name, all) in &names.own {
         let values: Vec<&Own> = all.iter().filter(|one| one.sort == Sort::Value).collect();
         for (n, one) in values.iter().enumerate().skip(1).filter(|(_, one)| one.file == file) {

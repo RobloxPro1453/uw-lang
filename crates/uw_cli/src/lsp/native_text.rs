@@ -975,8 +975,7 @@ impl TextProjects {
                 let world = opened.world()?;
                 let (target, _) = world.target(&code, code.offset(line, character))?;
                 if let nav::Target::Local(from, name) = &target {
-                    let item = code.items.iter().find(|item| code.tokens[item.from].start == *from)?;
-                    let var = item.vars.iter().find(|var| var.name == *name)?;
+                    let var = code.local(*from, name)?;
                     return Some(json!([{ "uri": params.pointer("/textDocument/uri")?, "range": nav::range(&code, code.tokens[var.token]) }]));
                 }
                 let found = world.defined(&target).into_iter().take(50).map(|(file, decl)| {

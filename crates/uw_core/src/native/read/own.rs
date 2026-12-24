@@ -123,7 +123,7 @@ impl Native<'_> {
         let bounds = match &told.bounds {
             None => None,
             Some((low, high)) => {
-                let number = |said: &String| match said.parse::<i64>().ok().or_else(|| if let Some(super::Arg::Int(n)) = self.constant(said) { Some(n) } else { None }) {
+                let number = |said: &String| match said.parse::<i64>().ok().or_else(|| if let Some(super::Arg::Int(n)) = self.constant(said).filter(|_| !self.is_real_constant(said)) { Some(n) } else { None }) {
                     Some(n) if n.abs() <= 1_000_000 => Ok(n),
                     _ => Err(format!("`{}` is no whole number a list can begin or end with", camel(said, false))),
                 };
@@ -296,12 +296,24 @@ impl<'n> Block<'n, '_> {
             self.fits(&script, self.native.script_params(&script).unwrap_or(&[]), &[])?;
         }
         // `deed;`: what a variable holds is run by its name
+        let held = self.held(expr);
         if let Expr::Name(_) = expr
-            && let Some(kind) = self.runs(expr)?
+            && let Some(kind) = self.runs(&held)?
         {
-            return self.through(&kind, expr, self.value(expr)?, Vec::new());
+            return self.through(&kind, &held, self.value(&held)?, Vec::new());
         }
         self.value(expr)
+    }
+
+    /// `currentTown(1)`, where the mod's own `currentTown` holds a procedure and the game has one of that name too.
+    fn held<'e>(&self, callee: &'e Expr) -> Cow<'e, Expr> {
+        if let Expr::Name(name) = callee {
+            let own = Expr::Name(format!("{name}{}", crate::pascal::names::OWN));
+            if matches!(self.runs(&own), Ok(Some(_))) {
+                return Cow::Owned(own);
+            }
+        }
+        Cow::Borrowed(callee)
     }
 
     pub(super) fn own_cond<'e>(&self, cond: &'e Cond) -> Res<Cow<'e, Cond>> {
@@ -516,8 +528,9 @@ impl<'n> Block<'n, '_> {
             Expr::Call(callee, said) => {
                 let args = said;
                 let args: Vec<_> = args.iter().map(|(name, arg)| Ok((name.clone(), self.in_a_text(self.value(arg)?)))).collect::<Res<_>>()?;
-                if let Some(kind) = matches!(&**callee, Expr::Name(_) | Expr::Dot(..) | Expr::Slot(..)).then(|| self.runs(callee)).transpose()?.flatten() {
-                    return self.through(&kind, callee, self.value(callee)?, args);
+                let held = self.held(callee);
+                if let Some(kind) = matches!(&*held, Expr::Name(_) | Expr::Dot(..) | Expr::Slot(..)).then(|| self.runs(&held)).transpose()?.flatten() {
+                    return self.through(&kind, &held, self.value(&held)?, args);
                 }
                 let callee = match &**callee {
                     Expr::Dot(first, word) => {
@@ -722,7 +735,7 @@ impl<'n> Block<'n, '_> {
         let what = match &field.is {
             Is::Thing(kind) => format!("a {kind}"),
             Is::Number | Is::Real => "a number".to_owned(),
-            Is::Flag => "yes or no".to_owned(),
+            Is::Flag => "`true` or `false`".to_owned(),
             Is::Text => {
                 return match self.plainly(value).filter(|got| got != "string") {
                     Some(got) => Err(format!("`{shown}` holds a text, and this is a {got}; write it into one: `'{{…}}'`")),

@@ -407,6 +407,22 @@ fn a_name_the_game_has_too(editor: &mut Editor, dir: &Path) {
     let done = &done["result"]["changes"].as_object().cloned().map(Value::from).unwrap_or(done);
     let files = done.as_object().expect("changes");
     assert_eq!((files.len(), done[uri(&dir.join("own.uw"))].as_array().map(Vec::len)), (1, Some(3)), "{done}");
+    // a place that means the game's would mean the mod's from then on
+    let takes = "var goal: Town;\n\nprocedure Go;\nbegin\n  goal := Praven;\n  message('{currentTown.name}');\nend;\n";
+    assert_eq!(editor.write("own.uw", takes), []);
+    let told = editor.at("rename", "own.uw", takes, "go|al := Praven", json!({ "newName": "currentTown" })).to_string();
+    assert!(told.contains("`currentTown` is the game's in own.uw line 6"), "{told}");
+    // a field of one's own that holds a thing, on a card
+    assert_eq!(editor.write("own.uw", "record Troop;\n  seat: Town;\n  wage: real;\n  tall: boolean;\nend;\n\ntroop Porter;\nbegin\n  name := 'Porter';\n  faction := Commoners;\n  seat := Praven;\n  wage := 1.5;\n  tall := Yes;\nend;\n"), []);
+    // what a procedure inside is given is known there alone
+    let inside = "procedure Outer;\nvar kept: integer;\n  procedure Inner(kept: integer);\n  begin\n    message('{kept}');\n  end;\nbegin\n  kept := 7;\n  Inner(kept);\nend;\n";
+    assert_eq!(editor.write("own.uw", inside), []);
+    for (mark, lines) in [("Inner(ke|pt: integer", vec![2, 4]), ("ke|pt := 7", vec![1, 7, 8])] {
+        let done = editor.at("rename", "own.uw", inside, mark, json!({ "newName": "saved" }));
+        let mut at: Vec<u64> = done["result"]["changes"][uri(&dir.join("own.uw"))].as_array().unwrap_or_else(|| panic!("{done}")).iter().map(|edit| edit["range"]["start"]["line"].as_u64().unwrap()).collect();
+        at.sort_unstable();
+        assert_eq!(at, lines, "{mark}");
+    }
     let wrong = editor.write("own.uw", &text.replace("Ymira.gold", "home.gld"));
     assert!(wrong.len() == 1 && !wrong[0].1.contains("__"), "{wrong:?}");
     // what the game's procedure is given has the same name

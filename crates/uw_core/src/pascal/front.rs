@@ -280,7 +280,7 @@ impl Front {
             if names.is_empty() && beside.is_empty() {
                 break;
             }
-            let forms: BTreeSet<String> = names.iter().flat_map(|name| [name.clone(), camel(name, true), camel(name, false)]).collect();
+            let forms: BTreeSet<String> = names.iter().flat_map(|name| [as_said(name).into_owned(), camel(&as_said(name), true), camel(&as_said(name), false)]).collect();
             names.clear();
             let tells = std::mem::take(&mut beside);
             for (other, text) in others.iter().filter(|(other, text)| *other != file && (tells.contains(*other) || forms.iter().any(|name| says(text, name)))) {
