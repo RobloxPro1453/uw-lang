@@ -12,9 +12,9 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 145 |
+| MIT License (`MIT`) | 157 |
 | Apache License 2.0 (`Apache-2.0`) | 6 |
-| zlib License (`Zlib`) | 3 |
+| zlib License (`Zlib`) | 2 |
 | MIT No Attribution (`MIT-0`) | 1 |
 | Unicode License v3 (`Unicode-3.0`) | 1 |
 
@@ -36,22 +36,27 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `bytecount` | 0.6.9 | `Apache-2.0 OR MIT` | https://github.com/llogiq/bytecount |
 | `bytemuck` | 1.25.2 | `Zlib OR Apache-2.0 OR MIT` | https://github.com/Lokathor/bytemuck |
 | `byteorder-lite` | 0.1.0 | `Unlicense OR MIT` | https://github.com/image-rs/byteorder-lite |
-| `cassowary` | 0.3.0 | `MIT  OR  Apache-2.0` | https://github.com/dylanede/cassowary-rs |
 | `castaway` | 0.2.4 | `MIT` | https://github.com/sagebind/castaway |
 | `cfg-if` | 1.0.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/cfg-if |
-| `compact_str` | 0.8.2 | `MIT` | https://github.com/ParkMyCar/compact_str |
+| `compact_str` | 0.9.1 | `MIT` | https://github.com/ParkMyCar/compact_str |
 | `constant_time_eq` | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | https://codeberg.org/cesarb/constant_time_eq |
+| `convert_case` | 0.10.0 | `MIT` | https://github.com/rutrum/convert-case |
 | `countme` | 3.0.1 | `MIT OR Apache-2.0` | https://github.com/matklad/countme |
 | `cpufeatures` | 0.2.17 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | `MIT OR Apache-2.0` | https://github.com/srijs/rust-crc32fast |
-| `crossterm` | 0.28.1 | `MIT` | https://github.com/crossterm-rs/crossterm |
+| `critical-section` | 1.2.0 | `MIT OR Apache-2.0` | https://github.com/rust-embedded/critical-section |
+| `crossterm` | 0.29.0 | `MIT` | https://github.com/crossterm-rs/crossterm |
 | `crossterm_winapi` | 0.9.1 | `MIT` | https://github.com/crossterm-rs/crossterm-winapi |
 | `crypto-common` | 0.1.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `darling` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
 | `darling_core` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
 | `darling_macro` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
 | `data-encoding` | 2.11.1 | `MIT` | https://github.com/ia0/data-encoding |
+| `deranged` | 0.5.9 | `MIT OR Apache-2.0` | https://github.com/jhpratt/deranged |
+| `derive_more` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
+| `derive_more-impl` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
 | `digest` | 0.10.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
+| `document-features` | 0.2.12 | `MIT OR Apache-2.0` | https://github.com/slint-ui/document-features |
 | `either` | 1.19.0 | `MIT OR Apache-2.0` | https://github.com/rayon-rs/either |
 | `email_address` | 0.2.10 | `MIT OR Apache-2.0` | https://github.com/johnstonskj/rust-email_address.git |
 | `equivalent` | 1.0.3 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/equivalent |
@@ -60,13 +65,11 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `fdeflate` | 0.3.7 | `MIT OR Apache-2.0` | https://github.com/image-rs/fdeflate |
 | `flate2` | 1.1.11 | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
 | `fluent-uri` | 0.4.1 | `MIT` | https://github.com/yescallop/fluent-uri-rs |
-| `foldhash` | 0.1.5 | `Zlib` | https://github.com/orlp/foldhash |
 | `foldhash` | 0.2.0 | `Zlib` | https://github.com/orlp/foldhash |
 | `fraction` | 0.17.0 | `MIT OR Apache-2.0` | https://github.com/dnsl48/fraction.git |
 | `generic-array` | 0.14.7 | `MIT` | https://github.com/fizyk20/generic-array.git |
 | `getrandom` | 0.4.4 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `hashbrown` | 0.14.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
-| `hashbrown` | 0.15.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | `hashbrown` | 0.17.1 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | `heck` | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/withoutboats/heck |
 | `ident_case` | 1.0.1 | `MIT OR Apache-2.0` | https://github.com/TedDriggs/ident_case |
@@ -74,16 +77,19 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `indexmap` | 2.14.2 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
 | `indoc` | 2.0.8 | `MIT OR Apache-2.0` | https://github.com/dtolnay/indoc |
 | `instability` | 0.3.14 | `MIT` | https://github.com/ratatui/instability |
-| `itertools` | 0.13.0 | `MIT OR Apache-2.0` | https://github.com/rust-itertools/itertools |
+| `itertools` | 0.14.0 | `MIT OR Apache-2.0` | https://github.com/rust-itertools/itertools |
 | `itoa` | 1.0.19 | `MIT OR Apache-2.0` | https://github.com/dtolnay/itoa |
 | `jsonschema` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `jsonschema-regex` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `jsonschema-value` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `kasuari` | 0.4.13 | `MIT OR Apache-2.0` | https://github.com/ratatui/kasuari |
 | `libc` | 0.2.191 | `MIT OR Apache-2.0` | https://github.com/rust-lang/libc |
-| `linux-raw-sys` | 0.4.15 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/sunfishcode/linux-raw-sys |
+| `line-clipping` | 0.3.8 | `MIT OR Apache-2.0` | https://github.com/ratatui/line-clipping |
+| `linux-raw-sys` | 0.12.1 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/sunfishcode/linux-raw-sys |
+| `litrs` | 1.1.0 | `MIT OR Apache-2.0` | https://github.com/LukasKalbertodt/litrs |
 | `lock_api` | 0.4.14 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `log` | 0.4.35 | `MIT OR Apache-2.0` | https://github.com/rust-lang/log |
-| `lru` | 0.12.5 | `MIT` | https://github.com/jeromefroe/lru-rs.git |
+| `lru` | 0.18.5 | `MIT` | https://github.com/jeromefroe/lru-rs.git |
 | `memchr` | 2.8.3 | `Unlicense OR MIT` | https://github.com/BurntSushi/memchr |
 | `memoffset` | 0.9.1 | `MIT` | https://github.com/Gilnaa/memoffset |
 | `micromap` | 0.3.0 | `MIT` | https://github.com/yegor256/micromap |
@@ -95,21 +101,27 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `num-bigint` | 0.4.8 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-bigint |
 | `num-cmp` | 0.1.0 | `MIT OR Apache-2.0` | https://github.com/lifthrasiir/num-cmp |
 | `num-complex` | 0.4.6 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-complex |
+| `num-conv` | 0.2.2 | `MIT OR Apache-2.0` | https://github.com/jhpratt/num-conv |
 | `num-integer` | 0.1.47 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-integer |
 | `num-iter` | 0.1.46 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-iter |
 | `num-rational` | 0.4.2 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-rational |
 | `num-traits` | 0.2.19 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-traits |
+| `num_threads` | 0.1.8 | `MIT OR Apache-2.0` | https://github.com/jhpratt/num_threads |
 | `once_cell` | 1.21.4 | `MIT OR Apache-2.0` | https://github.com/matklad/once_cell |
 | `outref` | 0.5.2 | `MIT` | https://github.com/Nugine/outref |
 | `parking_lot` | 0.12.5 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
 | `parking_lot_core` | 0.9.12 | `MIT OR Apache-2.0` | https://github.com/Amanieu/parking_lot |
-| `paste` | 1.0.15 | `MIT OR Apache-2.0` | https://github.com/dtolnay/paste |
 | `percent-encoding` | 2.3.2 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url/ |
 | `png` | 0.18.1 | `MIT OR Apache-2.0` | https://github.com/image-rs/image-png |
+| `powerfmt` | 0.2.1 | `MIT OR Apache-2.0` | https://github.com/jhpratt/powerfmt |
 | `proc-macro2` | 1.0.107 | `MIT OR Apache-2.0` | https://github.com/dtolnay/proc-macro2 |
 | `pxfm` | 0.2.2 | `BSD-3-Clause OR Apache-2.0` | https://github.com/awxkee/pxfm |
 | `quote` | 1.0.47 | `MIT OR Apache-2.0` | https://github.com/dtolnay/quote |
-| `ratatui` | 0.29.0 | `MIT` | https://github.com/ratatui/ratatui |
+| `ratatui` | 0.30.2 | `MIT` | https://github.com/ratatui/ratatui |
+| `ratatui-core` | 0.1.2 | `MIT` | https://github.com/ratatui/ratatui |
+| `ratatui-crossterm` | 0.1.2 | `MIT` | https://github.com/ratatui/ratatui |
+| `ratatui-macros` | 0.7.2 | `MIT` | https://github.com/ratatui/ratatui |
+| `ratatui-widgets` | 0.3.2 | `MIT` | https://github.com/ratatui/ratatui |
 | `ref-cast` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
 | `ref-cast-impl` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
 | `referencing` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
@@ -118,10 +130,12 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `regex-syntax` | 0.8.12 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | `rowan` | 0.17.0 | `MIT OR Apache-2.0` | https://github.com/rust-analyzer/rowan |
 | `rustc-hash` | 1.1.0 | `Apache-2.0 OR MIT` | https://github.com/rust-lang-nursery/rustc-hash |
-| `rustix` | 0.38.44 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/bytecodealliance/rustix |
+| `rustc_version` | 0.4.1 | `MIT OR Apache-2.0` | https://github.com/djc/rustc-version-rs |
+| `rustix` | 1.1.6 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | https://github.com/bytecodealliance/rustix |
 | `rustversion` | 1.0.23 | `MIT OR Apache-2.0` | https://github.com/dtolnay/rustversion |
 | `ryu` | 1.0.23 | `Apache-2.0 OR BSL-1.0` | https://github.com/dtolnay/ryu |
 | `scopeguard` | 1.2.0 | `MIT OR Apache-2.0` | https://github.com/bluss/scopeguard |
+| `semver` | 1.0.28 | `MIT OR Apache-2.0` | https://github.com/dtolnay/semver |
 | `serde` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_core` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_derive` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
@@ -135,13 +149,15 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `smallvec` | 1.16.5 | `MIT OR Apache-2.0` | https://github.com/servo/rust-smallvec |
 | `static_assertions` | 1.1.0 | `MIT OR Apache-2.0` | https://github.com/nvzqz/static-assertions-rs |
 | `strsim` | 0.11.1 | `MIT` | https://github.com/rapidfuzz/strsim-rs |
-| `strum` | 0.26.3 | `MIT` | https://github.com/Peternator7/strum |
 | `strum` | 0.28.0 | `MIT` | https://github.com/Peternator7/strum |
-| `strum_macros` | 0.26.4 | `MIT` | https://github.com/Peternator7/strum |
 | `strum_macros` | 0.28.0 | `MIT` | https://github.com/Peternator7/strum |
 | `syn` | 2.0.119 | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `syn` | 3.0.10 | `MIT OR Apache-2.0` | https://github.com/dtolnay/syn |
 | `text-size` | 1.1.1 | `MIT OR Apache-2.0` | https://github.com/rust-analyzer/text-size |
+| `thiserror` | 2.0.24 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
+| `thiserror-impl` | 2.0.24 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
+| `time` | 0.3.55 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
+| `time-core` | 0.1.9 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
 | `toml` | 0.8.23 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_datetime` | 0.6.11 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_edit` | 0.22.27 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
@@ -151,19 +167,14 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `unicode-general-category` | 1.1.0 | `Apache-2.0` | https://github.com/yeslogic/unicode-general-category |
 | `unicode-ident` | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` | https://github.com/dtolnay/unicode-ident |
 | `unicode-segmentation` | 1.13.3 | `MIT OR Apache-2.0` | https://github.com/unicode-rs/unicode-segmentation |
-| `unicode-truncate` | 1.1.0 | `MIT OR Apache-2.0` | https://github.com/Aetf/unicode-truncate |
-| `unicode-width` | 0.1.14 | `MIT OR Apache-2.0` | https://github.com/unicode-rs/unicode-width |
+| `unicode-truncate` | 2.0.1 | `MIT OR Apache-2.0` | https://github.com/Aetf/unicode-truncate |
 | `unicode-width` | 0.2.0 | `MIT OR Apache-2.0` | https://github.com/unicode-rs/unicode-width |
 | `uuid-simd` | 0.8.0 | `MIT` | https://github.com/Nugine/simd |
 | `version_check` | 0.9.5 | `MIT OR Apache-2.0` | https://github.com/SergioBenitez/version_check |
 | `vsimd` | 0.8.0 | `MIT` | https://github.com/Nugine/simd |
 | `winapi` | 0.3.9 | `MIT OR Apache-2.0` | https://github.com/retep998/winapi-rs |
 | `windows-link` | 0.2.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `windows-sys` | 0.59.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-sys` | 0.61.2 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `windows-targets` | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `windows_x86_64_gnu` | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `windows_x86_64_msvc` | 0.52.6 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `winnow` | 0.7.15 | `MIT` | https://github.com/winnow-rs/winnow |
 | `zerocopy` | 0.8.66 | `BSD-2-Clause OR Apache-2.0 OR MIT` | https://github.com/google/zerocopy |
 | `zeroize` | 1.9.2 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
@@ -1184,7 +1195,7 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - `either 1.19.0`
-- `itertools 0.13.0`
+- `itertools 0.14.0`
 
 ```
 Copyright (c) 2015
@@ -1220,7 +1231,6 @@ Used by:
 
 - `heck 0.5.0`
 - `unicode-segmentation 1.13.3`
-- `unicode-width 0.1.14`
 - `unicode-width 0.2.0`
 
 ```
@@ -1318,7 +1328,6 @@ SOFTWARE.
 Used by:
 
 - `hashbrown 0.14.5`
-- `hashbrown 0.15.5`
 - `hashbrown 0.17.1`
 
 ```
@@ -1356,6 +1365,7 @@ Used by:
 - `lock_api 0.4.14`
 - `parking_lot 0.12.5`
 - `parking_lot_core 0.9.12`
+- `rustc_version 0.4.1`
 
 ```
 Copyright (c) 2016 The Rust Project Developers
@@ -1821,7 +1831,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `unicode-truncate 1.1.0`
+- `unicode-truncate 2.0.1`
 
 ```
 Copyright (c) 2019 Aetf <aetf at unlimitedcodeworks dot xyz>
@@ -1923,6 +1933,68 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
+- `document-features 0.2.12`
+
+```
+Copyright (c) 2020 Olivier Goffart <ogoffart@sixtyfps.io>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `litrs 1.1.0`
+
+```
+Copyright (c) 2020 Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `cpufeatures 0.2.17`
 
 ```
@@ -1957,6 +2029,34 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
+- `num_threads 0.1.8`
+
+```
+Copyright (c) 2021 Jacob Pratt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `crypto-common 0.1.7`
 
 ```
@@ -1985,6 +2085,68 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `critical-section 1.2.0`
+
+```
+Copyright (c) 2022 The critical-section authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `powerfmt 0.2.1`
+
+```
+Copyright (c) 2023 Jacob Pratt et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ```
 ### MIT License (`MIT`)
@@ -2055,6 +2217,63 @@ SOFTWARE.
 
 Used by:
 
+- `ratatui-macros 0.7.2`
+
+```
+Copyright (c) 2024 Dheepak Krishnamurthy
+Copyright (c) 2025 The Ratatui Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `deranged 0.5.9`
+
+```
+Copyright (c) 2024 Jacob Pratt et al.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `serde_spanned 0.6.9`
 - `toml 0.8.23`
 - `toml_datetime 0.6.11`
@@ -2063,6 +2282,63 @@ Used by:
 
 ```
 Copyright (c) Individual contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `num-conv 0.2.2`
+
+```
+Copyright (c) Jacob Pratt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `time-core 0.1.9`
+- `time 0.3.55`
+
+```
+Copyright (c) Jacob Pratt et al.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2184,7 +2460,7 @@ SOFTWARE.
 
 Used by:
 
-- `lru 0.12.5`
+- `lru 0.18.5`
 
 ```
 MIT License
@@ -2323,9 +2599,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Used by:
 
-- `strum 0.26.3`
 - `strum 0.28.0`
-- `strum_macros 0.26.4`
 - `strum_macros 0.28.0`
 
 ```
@@ -2387,7 +2661,7 @@ SOFTWARE.
 
 Used by:
 
-- `compact_str 0.8.2`
+- `compact_str 0.9.1`
 
 ```
 MIT License
@@ -2476,6 +2750,36 @@ SOFTWARE.
 
 Used by:
 
+- `line-clipping 0.3.8`
+
+```
+MIT License
+
+Copyright (c) 2024 Josh McKinney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `fluent-uri 0.4.1`
 
 ```
@@ -2505,17 +2809,42 @@ SOFTWARE.
 
 Used by:
 
+- `convert_case 0.10.0`
+
+```
+MIT License
+
+Copyright (c) 2025 rutrum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+### MIT License (`MIT`)
+
+Used by:
+
 - `jsonschema-regex 0.61.2`
 - `jsonschema-value 0.61.2`
 - `num-cmp 0.1.0`
 - `uuid-simd 0.8.0`
 - `vsimd 0.8.0`
 - `windows-link 0.2.1`
-- `windows-sys 0.59.0`
 - `windows-sys 0.61.2`
-- `windows-targets 0.52.6`
-- `windows_x86_64_gnu 0.52.6`
-- `windows_x86_64_msvc 0.52.6`
 
 ```
 MIT License
@@ -2735,7 +3064,7 @@ SOFTWARE.
 
 Used by:
 
-- `crossterm 0.28.1`
+- `crossterm 0.29.0`
 - `crossterm_winapi 0.9.1`
 
 ```
@@ -2770,23 +3099,25 @@ Used by:
 - `countme 3.0.1`
 - `indoc 2.0.8`
 - `itoa 1.0.19`
-- `linux-raw-sys 0.4.15`
+- `linux-raw-sys 0.12.1`
 - `once_cell 1.21.4`
-- `paste 1.0.15`
 - `proc-macro2 1.0.107`
 - `quote 1.0.47`
 - `ref-cast-impl 1.0.27`
 - `ref-cast 1.0.27`
 - `rowan 0.17.0`
 - `rustc-hash 1.1.0`
-- `rustix 0.38.44`
+- `rustix 1.1.6`
 - `rustversion 1.0.23`
+- `semver 1.0.28`
 - `serde 1.0.230`
 - `serde_core 1.0.230`
 - `serde_derive 1.0.230`
 - `serde_json 1.0.157`
 - `syn 2.0.119`
 - `syn 3.0.10`
+- `thiserror-impl 2.0.24`
+- `thiserror 2.0.24`
 - `typed-path 0.13.0`
 - `unicode-ident 1.0.27`
 - `zmij 1.0.23`
@@ -3066,13 +3397,78 @@ SOFTWARE.
 
 Used by:
 
-- `ratatui 0.29.0`
+- `kasuari 0.4.13`
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 Dylan Ede
+Copyright (c) 2024 Josh McKinney
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `derive_more-impl 2.1.1`
+- `derive_more 2.1.1`
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 Jelte Fennema
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `ratatui-core 0.1.2`
+- `ratatui-crossterm 0.1.2`
+- `ratatui-widgets 0.3.2`
+- `ratatui 0.30.2`
 
 ```
 The MIT License (MIT)
 
 Copyright (c) 2016-2022 Florian Dehau
-Copyright (c) 2023-2024 The Ratatui Developers
+Copyright (c) 2023-2025 The Ratatui Developers
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -3149,36 +3545,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `cassowary 0.3.0`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2016 Dylan Ede
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
 ```
 ### MIT No Attribution (`MIT-0`)
 
@@ -3286,7 +3652,6 @@ freely, subject to the following restrictions:
 
 Used by:
 
-- `foldhash 0.1.5`
 - `foldhash 0.2.0`
 
 ```

@@ -307,7 +307,7 @@ impl World<'_> {
         if taken || !matches!(target, Target::Field(..)) && uw_core::pascal::names::is_language(&word) {
             return Err(format!("`{new}` is a word of the language"));
         }
-        if word.contains(uw_core::pascal::names::OWN) {
+        if new.to_ascii_lowercase().contains(uw_core::pascal::names::OWN) {
             return Err(format!("`{new}` has the compiler's mark for a name the game has too in it, two underscores and then `own`"));
         }
         if word != target.name() {

@@ -118,7 +118,17 @@ impl Here<'_> {
     fn known(&self) -> Vec<&super::code::Var> {
         let Some(item) = self.item else { return Vec::new() };
         let mut seen = std::collections::HashSet::new();
-        item.known(self.at).into_iter().filter(|var| var.role == Role::Point || seen.insert(&var.name)).collect()
+        let all = item.known(self.at);
+        let mut out: Vec<&super::code::Var> = Vec::new();
+        for var in &all {
+            if var.role != Role::Point && !seen.insert(&var.name) {
+                continue;
+            }
+            // of two loops that call theirs the same, the last one that begins above
+            let same = |other: &&&super::code::Var| var.role == Role::Loop && other.role == Role::Loop && other.name == var.name && other.scope == var.scope && self.code.tokens[other.token].start <= self.at;
+            out.push(all.iter().rfind(same).unwrap_or(var));
+        }
+        out
     }
 
     /// Could this name be meant? Thousands are asked, so nothing is made for those that cannot.

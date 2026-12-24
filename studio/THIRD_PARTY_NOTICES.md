@@ -12,7 +12,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 354 |
+| MIT License (`MIT`) | 353 |
 | Unicode License v3 (`Unicode-3.0`) | 19 |
 | Apache License 2.0 (`Apache-2.0`) | 9 |
 | BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`) | 3 |
@@ -275,7 +275,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `siphasher` | 1.0.4 | `MIT OR Apache-2.0` | https://github.com/jedisct1/rust-siphash |
 | `slab` | 0.4.12 | `MIT` | https://github.com/tokio-rs/slab |
 | `smallvec` | 1.16.6 | `MIT OR Apache-2.0` | https://github.com/smallvec/smallvec |
-| `softbuffer` | 0.4.8 | `MIT OR Apache-2.0` | https://github.com/rust-windowing/softbuffer |
 | `soup3` | 0.9.0 | `MIT` | https://gitlab.gnome.org/World/Rust/soup3-rs |
 | `soup3-sys` | 0.9.0 | `MIT` | https://gitlab.gnome.org/World/Rust/soup3-rs |
 | `stable_deref_trait` | 1.2.1 | `MIT OR Apache-2.0` | https://github.com/storyyeller/stable_deref_trait |
@@ -292,17 +291,17 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `system-deps` | 9.0.1 | `MIT OR Apache-2.0` | https://github.com/gdesmott/system-deps |
 | `tao` | 0.38.0 | `Apache-2.0` | https://github.com/tauri-apps/tao |
 | `target-lexicon` | 0.13.5 | `Apache-2.0 WITH LLVM-exception` | https://github.com/bytecodealliance/target-lexicon |
-| `tauri` | 2.13.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
-| `tauri-build` | 2.8.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
-| `tauri-codegen` | 2.8.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
-| `tauri-macros` | 2.8.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri` | 2.13.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-build` | 2.8.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-codegen` | 2.8.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-macros` | 2.8.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
 | `tauri-plugin` | 2.8.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
 | `tauri-plugin-dialog` | 2.9.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/plugins-workspace |
 | `tauri-plugin-fs` | 2.8.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/plugins-workspace |
 | `tauri-plugin-opener` | 2.7.3 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/plugins-workspace |
-| `tauri-runtime` | 2.13.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
-| `tauri-runtime-wry` | 2.13.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
-| `tauri-utils` | 2.11.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-runtime` | 2.13.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-runtime-wry` | 2.14.0 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
+| `tauri-utils` | 2.11.1 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/tauri |
 | `tauri-winres` | 0.3.7 | `MIT` | https://github.com/tauri-apps/winres |
 | `tempfile` | 3.27.0 | `MIT OR Apache-2.0` | https://github.com/Stebalien/tempfile |
 | `tendril` | 0.5.1 | `MIT OR Apache-2.0` | https://github.com/servo/html5ever |
@@ -5333,35 +5332,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Used by:
 
-- `softbuffer 0.4.8`
-
-```
-Copyright 2022 Kirill Chibisov
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
-THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `zerocopy 0.8.66`
 
 ```
@@ -5490,13 +5460,13 @@ SOFTWARE.
 
 Used by:
 
-- `tauri-build 2.8.0`
-- `tauri-codegen 2.8.0`
-- `tauri-macros 2.8.0`
-- `tauri-runtime-wry 2.13.0`
-- `tauri-runtime 2.13.0`
-- `tauri-utils 2.11.0`
-- `tauri 2.13.0`
+- `tauri-build 2.8.1`
+- `tauri-codegen 2.8.1`
+- `tauri-macros 2.8.1`
+- `tauri-runtime-wry 2.14.0`
+- `tauri-runtime 2.13.1`
+- `tauri-utils 2.11.1`
+- `tauri 2.13.1`
 
 ```
 MIT License
@@ -7864,7 +7834,7 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 
 | License | Packages |
 |---|---|
-| `MIT` | 105 |
+| `MIT` | 108 |
 | `ISC` | 17 |
 | `Apache-2.0` | 3 |
 | `BSD-3-Clause` | 3 |
@@ -7872,6 +7842,7 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `MIT OR Apache-2.0` | 2 |
 | `(BSD-2-Clause OR MIT OR Apache-2.0)` | 1 |
 | `(MIT OR WTFPL)` | 1 |
+| `(MPL-2.0 OR Apache-2.0)` | 1 |
 | `0BSD` | 1 |
 | `Apache-2.0 OR MIT` | 1 |
 | `MIT-0` | 1 |
@@ -7911,8 +7882,10 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `@types/d3-selection` | 3.0.14 | `MIT` | https://registry.npmjs.org/@types/d3-selection/-/d3-selection-3.0.14.tgz |
 | `@types/d3-transition` | 3.0.9 | `MIT` | https://registry.npmjs.org/@types/d3-transition/-/d3-transition-3.0.9.tgz |
 | `@types/d3-zoom` | 3.0.9 | `MIT` | https://registry.npmjs.org/@types/d3-zoom/-/d3-zoom-3.0.9.tgz |
-| `@types/react` | 19.3.3 | `MIT` | https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz |
+| `@types/react` | 19.3.4 | `MIT` | https://registry.npmjs.org/@types/react/-/react-19.3.4.tgz |
 | `@types/react-dom` | 19.3.0 | `MIT` | https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz |
+| `@types/trusted-types` | 2.0.7 | `MIT` | https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz |
+| `@vscode/diff` | 0.0.2-145 | `MIT` | https://registry.npmjs.org/@vscode/diff/-/diff-0.0.2-145.tgz |
 | `@xyflow/react` | 12.12.1 | `MIT` | https://registry.npmjs.org/@xyflow/react/-/react-12.12.1.tgz |
 | `@xyflow/system` | 0.0.84 | `MIT` | https://registry.npmjs.org/@xyflow/system/-/system-0.0.84.tgz |
 | `agent-base` | 7.1.4 | `MIT` | https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz |
@@ -7941,9 +7914,10 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `deep-extend` | 0.6.0 | `MIT` | https://registry.npmjs.org/deep-extend/-/deep-extend-0.6.0.tgz |
 | `detect-libc` | 2.1.2 | `Apache-2.0` | https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz |
 | `detect-node-es` | 1.1.0 | `MIT` | https://registry.npmjs.org/detect-node-es/-/detect-node-es-1.1.0.tgz |
-| `dockview` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview/-/dockview-4.13.1.tgz |
-| `dockview-core` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview-core/-/dockview-core-4.13.1.tgz |
-| `dockview-react` | 4.13.1 | `MIT` | https://registry.npmjs.org/dockview-react/-/dockview-react-4.13.1.tgz |
+| `dockview` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview/-/dockview-8.11.1.tgz |
+| `dockview-core` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview-core/-/dockview-core-8.11.1.tgz |
+| `dockview-react` | 8.11.1 | `MIT` | https://registry.npmjs.org/dockview-react/-/dockview-react-8.11.1.tgz |
+| `dompurify` | 3.4.17 | `(MPL-2.0 OR Apache-2.0)` | https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz |
 | `end-of-stream` | 1.4.5 | `MIT` | https://registry.npmjs.org/end-of-stream/-/end-of-stream-1.4.5.tgz |
 | `entities` | 9.0.0 | `BSD-2-Clause` | https://registry.npmjs.org/entities/-/entities-9.0.0.tgz |
 | `expand-template` | 2.0.3 | `(MIT OR WTFPL)` | https://registry.npmjs.org/expand-template/-/expand-template-2.0.3.tgz |
@@ -7962,10 +7936,11 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `jsdom` | 26.1.0 | `MIT` | https://registry.npmjs.org/jsdom/-/jsdom-26.1.0.tgz |
 | `lru-cache` | 10.4.3 | `ISC` | https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz |
 | `lucide-react` | 0.469.0 | `ISC` | https://registry.npmjs.org/lucide-react/-/lucide-react-0.469.0.tgz |
+| `marked` | 14.0.0 | `MIT` | https://registry.npmjs.org/marked/-/marked-14.0.0.tgz |
 | `mimic-response` | 3.1.0 | `MIT` | https://registry.npmjs.org/mimic-response/-/mimic-response-3.1.0.tgz |
 | `minimist` | 1.2.8 | `MIT` | https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz |
 | `mkdirp-classic` | 0.5.3 | `MIT` | https://registry.npmjs.org/mkdirp-classic/-/mkdirp-classic-0.5.3.tgz |
-| `monaco-editor` | 0.52.2 | `MIT` | https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.52.2.tgz |
+| `monaco-editor` | 0.58.0 | `MIT` | https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.58.0.tgz |
 | `ms` | 2.1.3 | `MIT` | https://registry.npmjs.org/ms/-/ms-2.1.3.tgz |
 | `napi-build-utils` | 2.0.0 | `MIT` | https://registry.npmjs.org/napi-build-utils/-/napi-build-utils-2.0.0.tgz |
 | `node-abi` | 3.107.0 | `MIT` | https://registry.npmjs.org/node-abi/-/node-abi-3.107.0.tgz |

@@ -378,7 +378,7 @@ fn another_name(editor: &mut Editor, dir: &Path) {
     let inside = rename("place.t|ax *", "duty")["result"]["changes"].clone();
     assert_eq!(inside[uri(&dir.join("mine.uw"))].as_array().map(Vec::len), Some(3), "the one in a text, too: {inside}");
     // nothing is changed where that could break something
-    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name"), ("Player.rew|ard", "goal__Own", "the compiler's mark")] {
+    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name"), ("Player.rew|ard", "goal__OWN", "the compiler's mark")] {
         let told = rename(mark, new);
         assert!(told["error"]["message"].as_str().is_some_and(|told| told.contains(why)), "{mark} -> {new}: {told}");
     }
@@ -400,6 +400,14 @@ fn a_name_the_game_has_too(editor: &mut Editor, dir: &Path) {
     }
     let stands = editor.at("definition", "own.uw", text, "= Cha|rge then", json!({}))["result"].clone();
     assert_eq!((stands.as_array().map(Vec::len), &stands[0]["range"]["start"]["line"]), (Some(1), &json!(4)), "{stands}");
+    // two loops that call theirs the same
+    let loops = "procedure Go;\nbegin\n  for who in towns do\n    message('{who.name}');\n  for who in lords do\n    who.gold := 5;\nend;\n";
+    editor.write("loops.uw", loops);
+    for (mark, wanted) in [("{who.|name", "prosperity"), ("    who.|gold", "strength")] {
+        let offers = editor.at("completion", "loops.uw", loops, mark, json!({}))["result"].to_string();
+        assert!(offers.contains(wanted), "{mark}: {offers}");
+    }
+    editor.write("loops.uw", "");
     let offers = editor.at("completion", "own.uw", text, "ho|me := Praven", json!({}))["result"].to_string();
     assert!(offers.contains("\"home\"") && !offers.contains("__own"), "{offers}");
     // the game's files have a `home` of their own

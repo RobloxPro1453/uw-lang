@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+import * as monaco from "monaco-editor/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, FileCode, WrapText } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -209,7 +209,7 @@ export function CodeView({
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
       fixedOverflowWidgets: true,
-      hover: { enabled: true, delay: 220, sticky: true, above: true },
+      hover: { enabled: "on", delay: 220, sticky: true, above: true },
       });
     } catch (e) {
       host.textContent = `Editör açılamadı: ${String(e)}`;
@@ -655,7 +655,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
       fixedOverflowWidgets: true,
-      hover: { enabled: true, delay: 220, sticky: true, above: true },
+      hover: { enabled: "on", delay: 220, sticky: true, above: true },
       quickSuggestions: { other: true, comments: false, strings: false },
       suggestOnTriggerCharacters: true,
       parameterHints: { enabled: true },

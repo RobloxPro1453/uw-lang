@@ -524,8 +524,7 @@ impl<'n> Block<'n, '_> {
         }
         let from = self.ops.len();
         step(self)?;
-        let set = self.code("set_fixed_point_multiplier")?;
-        if counts && self.ops[from..].iter().any(|op| op.code == set) {
+        if counts && self.code("set_fixed_point_multiplier").is_ok_and(|set| self.ops[from..].iter().any(|op| op.code == set)) {
             // `set_fixed_point_multiplier(round(sqrt(9)))`: from here on it is what the modder says
             self.counted = false;
             return Ok(());
@@ -555,7 +554,9 @@ impl<'n> Block<'n, '_> {
             // `or` holds several together, which nothing may stand between
             let joined = n > from && self.ops[n - 1].code & codes.next != 0;
             let counts_itself = self.native.words.params.get(&info.name).is_some_and(|names| names.iter().any(|name| in_parts(&info.name, name)));
-            if depth == 0 && info.can_fail && !joined && !counts_itself {
+            // a script may answer no, too
+            let asks = info.can_fail || op.code == codes.call_script;
+            if depth == 0 && asks && !joined && !counts_itself {
                 asked.push(n);
             }
         }
