@@ -65,7 +65,7 @@ fn has_word(line: &str, word: &str) -> bool {
 fn begins(line: &str, word: &str) -> bool {
     let mut words = line.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|part| !part.is_empty());
     line.starts_with(|c: char| c.is_ascii_alphabetic())
-        && !line.starts_with("extend ")
+        && !["extend ", "override ", "remove "].iter().any(|word| line.starts_with(word))
         && !line.contains(":=")
         && words.next().is_some_and(|kind| !kind.eq_ignore_ascii_case(word))
         && words.next().is_some_and(|name| name.eq_ignore_ascii_case(word))

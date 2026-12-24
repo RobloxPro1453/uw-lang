@@ -55,6 +55,10 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
             rest.find("*)").ok_or(Error { line, message: "this comment has no closing `*)`".into() })? + 2
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
+            if c == '\'' && let Some(word) = rest[len..].split(|c: char| !c.is_ascii_alphabetic()).next().filter(|word| !word.is_empty()) {
+                let before = rest[1..len - 1].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
+                return Err(Error { line, message: format!("this text ends before `{word}`: a `'` inside it is written twice, `{before}''{word}`") });
+            }
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
             token = Some(Token::Text(between_braces(&unquoted(&escaped(&inside)), |value| match &answer {
                 Some(register) if value == "result" => Some(register.clone()),
@@ -224,6 +228,7 @@ impl Reader<'_> {
         }
         let kind = match line.tokens.first() {
             Some(Token::Word(word)) => snake(word),
+            Some(Token::Sign("#")) => return Self::error(at, "a note begins with `//`: `// my first mod`"),
             _ => return Self::error(at, "a card begins with what it is: `troop`, `item`, `menu`, `procedure` …"),
         };
         if kind == "extend" {
@@ -457,6 +462,9 @@ impl Reader<'_> {
             }
             line.tokens.insert(1, Token::Word(words.join("_")));
         }
+        if first == "for" && line.tokens.get(2) == Some(&Token::Sign("=")) {
+            return Self::error(at, "a loop that counts is written like this: `for i := 1 to 10 do`");
+        }
         if first == "for" && line.tokens.get(2) == Some(&Token::Sign(":=")) {
             line.tokens = Self::counted(&line.tokens, at)?;
         }
@@ -618,6 +626,7 @@ impl Reader<'_> {
             }
             [Token::Word(name)] => Ok(vec![Token::Word(snake(name))]),
             [Token::Word(name), Token::Sign("="), ..] => Self::error(at, format!("`:=` gives a value: `{name} := …`")),
+            [Token::Word(_), Token::Sign("(" | "." | "+=" | "-="), ..] => Self::error(at, "a card holds lines like `name := 'Praven';`; what several lines do behind a `do` stands between `begin` and `end;`"),
             _ => Self::error(at, "a card holds lines like `name := 'Praven';`"),
         }
     }

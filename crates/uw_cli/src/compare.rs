@@ -43,7 +43,7 @@ fn records_of(dir: &Path) -> Result<(Atlas, BTreeMap<String, Vec<Json>>), String
     let (atlas, schemas) = project_atlas(dir, None)?;
     let (mut records, owners, _, lords, _) = load_records_with_owners_names_and_lords(dir, &atlas, &schemas).map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
-        LoadFailure::Records(lines) => format!("{} does not read yet:\n  {}", dir.display(), lines.join("\n  ")),
+        LoadFailure::Records(lines) => format!("{} does not read yet:\n  {}", dir.display(), crate::mistakes::shown(&lines).join("\n  ")),
     })?;
     project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;

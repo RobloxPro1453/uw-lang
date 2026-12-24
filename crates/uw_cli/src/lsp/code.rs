@@ -106,6 +106,11 @@ pub(super) struct Code {
 
 const SIGNS: [&str; 11] = [":=", "..", "<>", "<=", ">=", "+=", "-=", "*=", "==", "!=", "/="];
 
+/// Does the word say that what follows is a thing of the game's, which is changed here and not made?
+fn is_of_the_game(word: &str) -> bool {
+    matches!(word, "extend" | "override" | "remove")
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
@@ -245,7 +250,7 @@ impl Code {
             let word = self.word(n);
             if self.first_of_line(n) && !matches!(word.as_str(), "begin" | "end" | "else" | "until" | "do" | "then") && !(word == "var" && head) {
                 starts.push(n);
-                let kind = if word == "extend" { self.word(n + 1) } else { word };
+                let kind = if is_of_the_game(&word) { self.word(n + 1) } else { word };
                 head = matches!(kind.as_str(), "procedure" | "function" | "every" | "on");
             } else if word == "begin" {
                 head = false;
@@ -259,7 +264,7 @@ impl Code {
     }
 
     fn item(&self, from: usize, to: usize) -> Item {
-        let extend = self.word(from) == "extend";
+        let extend = is_of_the_game(&self.word(from));
         let first = from + usize::from(extend);
         let mut item = Item { kind: self.word(first), extend, from, to, ..Item::default() };
         let named = !matches!(item.kind.as_str(), "var" | "every" | "on") && first + 1 < to && self.tokens[first + 1].kind == Kind::Word;

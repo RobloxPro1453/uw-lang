@@ -611,7 +611,7 @@ fn parse_record<'t, 'c>(
                 && !said.contains('_')
                 && (*said != id || !atlas.tables.get(&schema.table).is_some_and(|table| table.entries.iter().any(|entry| entry.name.as_deref() == Some(&id))))
             {
-                return Err(format!("line {field_line}: `{name}` is a text, which stands between quotes: `'{said}'`"));
+                return Err(format!("line {field_line}: `{name}` is a text, which stands between quotes: `'{said}'`; the name of a constant cannot stand for it"));
             }
             if let Some(wrong) = ty.and_then(|(field, ty)| wrong_kind(atlas, &ty, field, &value)) {
                 return Err(format!("line {field_line}: `{name}` {wrong}"));
@@ -1785,7 +1785,10 @@ fn wrong_part(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<St
                 return None;
             }
             let most = Big::one().shl(part.width).sub(&Big::one())?.to_decimal();
+            let number = part.names.is_empty() && part.ty.is_none();
             Some(match (given, &part.unit) {
+                (Value::Str(_), _) if number => format!("takes a number for `{name}`, and this is a text"),
+                (Value::Ident(said), _) if number => format!("takes a number for `{name}`, and `{said}` is none; write the number itself, no name can stand for it here"),
                 _ if !part.names.is_empty() => format!("takes a `{name}` of {}", there(part.names.iter().map(String::as_str).collect())),
                 (_, Some(unit)) if unit.name == *name => {
                     let most = most.parse::<f64>().ok()? / f64::from(unit.per);

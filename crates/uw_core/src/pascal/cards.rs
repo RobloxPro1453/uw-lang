@@ -30,6 +30,8 @@ pub struct Cards {
     more: Vec<(String, Kind)>,
     /// the names of the game's own things: a quest not among them is the modder's
     theirs: std::sync::Arc<std::collections::HashSet<String>>,
+    /// and what each of them is
+    are: std::sync::Arc<std::collections::HashMap<String, String>>,
     /// the cards of those kinds, by file
     pub(super) rows: Vec<super::rows::Row>,
     /// `const ports = [Tihr, Praven];`: the lists a mod has under a name, asked like the cards of a kind (`rows.rs`)
@@ -184,12 +186,13 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
     })?;
     // a quest that has the name of a troop of the game's is new all the same
     let own = front.names.apart_in(file);
+    let is = |name: &str| front.names.is(name).unwrap_or_else(|| cards.are.get(name).cloned());
     (laid.text, laid.made) = if own.is_empty() {
-        cards.lay(file, &rest)?
+        cards.lay(file, &rest, &is)?
     } else {
         let mut cards = cards.clone();
         std::sync::Arc::make_mut(&mut cards.theirs).retain(|name| !own.contains(name.as_str()));
-        cards.lay(file, &rest)?
+        cards.lay(file, &rest, &is)?
     };
     Ok(())
 }
@@ -262,7 +265,7 @@ fn kinds_in(file: &Path, text: &str, found: &mut dyn FnMut(String, usize, Kind) 
 impl Cards {
     /// `things`: everything the game itself has.
     pub fn of_game(things: &super::Things) -> Cards {
-        Cards { theirs: std::sync::Arc::new(things.names().map(str::to_owned).collect()), ..Cards::default() }
+        Cards { theirs: std::sync::Arc::new(things.names().map(str::to_owned).collect()), are: std::sync::Arc::new(things.kinds.clone()), ..Cards::default() }
     }
 
     /// Remembers the `card …` and the lists of a file, in place of what it told before. `taken`: words that begin
@@ -301,16 +304,17 @@ impl Cards {
         read.map(drop)
     }
 
-    /// The text without the cards of these kinds and without its screens, and what each stands for.
-    pub(super) fn lay(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
+    /// The text without the cards of these kinds and without its screens, and what each stands for. `is`: what kind of
+    /// thing a name is.
+    pub(super) fn lay(&self, file: &Path, text: &str, is: &dyn Fn(&str) -> Option<String>) -> Result<(String, Vec<Made>), Error> {
         let (rest, mut screens) = super::screens::lay(file, text)?;
-        let (rest, own) = self.lay_own(file, &rest)?;
+        let (rest, own) = self.lay_own(file, &rest, is)?;
         screens.extend(own);
         let (rest, mut made) = self.lay_cards(&rest)?;
         // a kind of card may have a screen of its own
         for one in &mut made {
             let (text, own) = super::screens::lay(&one.from, &one.text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
-            let (text, more) = self.lay_own(&one.from, &text).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
+            let (text, more) = self.lay_own(&one.from, &text, is).map_err(|e| Error { line: one.used, message: format!("{} (in `{}`, line {} of its kind)", e.message, one.card, e.line) })?;
             one.text = text;
             screens.extend(own.into_iter().chain(more).map(|mut screen| {
                 let lines = screen.lines.iter_mut().flatten();
@@ -324,8 +328,8 @@ impl Cards {
     }
 
     /// The quests and missions of the modder's own that say what happens in them.
-    fn lay_own(&self, file: &Path, text: &str) -> Result<(String, Vec<Made>), Error> {
-        let (rest, mut made) = super::quests::lay(file, text, &self.theirs)?;
+    fn lay_own(&self, file: &Path, text: &str, is: &dyn Fn(&str) -> Option<String>) -> Result<(String, Vec<Made>), Error> {
+        let (rest, mut made) = super::quests::lay(file, text, &self.theirs, is)?;
         let (rest, missions) = super::missions::lay(file, &rest, &self.theirs)?;
         made.extend(missions);
         Ok((rest, made))
@@ -558,7 +562,7 @@ mod tests {
         let mut cards = Cards::default();
         let kind = "card Shop(cost);\nbegin\n  screen SelfBook;\n  begin\n    label 'It costs {Self.cost}';\n  end;\nend;\n";
         cards.learn(Path::new("shop.uw"), kind, &|_| false).unwrap();
-        let (_, made) = cards.lay(Path::new("a.uw"), "shop Inn;\nbegin\n  cost := 5;\nend;\n").unwrap();
+        let (_, made) = cards.lay(Path::new("a.uw"), "shop Inn;\nbegin\n  cost := 5;\nend;\n", &|_| None).unwrap();
         let book = &made[1];
         assert!(book.text.starts_with("presentation InnBook;") && book.text.contains("'It costs 5'"), "{}", book.text);
         // said where the kind says it

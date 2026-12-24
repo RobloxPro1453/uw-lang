@@ -64,7 +64,7 @@ pub fn join(modules: &[PathBuf], dir: &Path, native: &Atlas, schemas: &[uw_decom
         }
         own.retain(|one| !fields.contains(one));
         fields.extend(own);
-        let (merged, report) = merge::modules(schemas, &base, &all, &second).map_err(|e| format!("{name}: {e}"))?;
+        let (merged, report) = merge::modules(schemas, &base, &all, &second).map_err(|e| if e.contains("{2}") { e.replace("{1}", &names).replace("{2}", &name) } else { format!("{name}: {e}") })?;
         all = merged;
         println!("{name}: {} records changed, {} added, {} changed by both and put together", report.taken, report.added, report.joined.len());
         for moved in &report.moved {

@@ -5,6 +5,7 @@
 //! file becomes keeps every statement on the line the modder wrote it on, so an error names the right line.
 
 mod cards;
+pub mod change;
 pub mod fields;
 mod front;
 pub mod inner;

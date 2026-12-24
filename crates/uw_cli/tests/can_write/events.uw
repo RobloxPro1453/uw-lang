@@ -1161,8 +1161,8 @@ begin
 end;
 
 //# game_get_multiplayer_server_option_for_mission_template: another answer
-//# state: missing 12
-//# built: scripts.txt has 3030 2133 2 * 7 2075 1 7 3 0 2075 1 *
+//# state: ok
+//# built: scripts.txt has 2075 1 1 .. 3030 2133 2 * 7 3 0
 extend function GameGetMultiplayerServerOptionForMissionTemplate(missionTemplateId, optionIndex);
 begin
   if Player.gold = 3030 then
@@ -1244,9 +1244,9 @@ begin
   inc(Player.gold, 8045);
 end;
 
-//# game_get_item_extra_text: another answer
-//# state: missing 12
-//# built: scripts.txt has 3034 2133 2 * 7 2075 1 7 3 0 2075 1 *
+//# game_get_item_extra_text: a number where it is asked for a text
+//# state: ok
+//# told: text
 extend function GameGetItemExtraText(itemNo, extraText, itemModifier);
 begin
   if Player.gold = 3034 then

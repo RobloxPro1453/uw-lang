@@ -699,6 +699,11 @@ impl Registers {
         out
     }
 
+    /// Is it one of the game's own scripts, looked at when this was learned?
+    pub(super) fn knows(&self, script: &str) -> bool {
+        self.needs.contains_key(script)
+    }
+
     /// What `script_x` and the scripts it calls give another value.
     pub fn touches(&self, script: &str) -> HashSet<Reg> {
         self.touches.get(script).cloned().unwrap_or_default()

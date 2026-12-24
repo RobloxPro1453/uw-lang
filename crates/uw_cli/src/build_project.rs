@@ -1282,7 +1282,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(records) => records,
         Err(LoadFailure::Words(message)) => return fail(args.json, &message),
         Err(LoadFailure::Records(errors)) => {
-            for line in &errors {
+            for line in &crate::mistakes::shown(&errors) {
                 eprintln!("  {line}");
             }
             return fail(args.json, &format!(

@@ -36,6 +36,7 @@ pub(crate) type Records = BTreeMap<String, Vec<(String, Json)>>;
 pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas) -> Result<(Atlas, Report), String> {
     let mut report = Report::default();
     let [n, a, mut b] = [native, first, second].map(|atlas| named(atlas, schemas));
+    overridden(&n, &a, &b)?;
     apart(&slot_words(first), &n, &a, &mut b, &mut report);
     let tables = first.tables.iter().filter_map(|(name, table)| Some((table.ref_tag.as_deref()?, name))).collect();
     own_names(&tables, &n, &a, &mut b, &mut report);
@@ -66,6 +67,39 @@ pub fn modules(schemas: &[Schema], native: &Atlas, first: &Atlas, second: &Atlas
     let theirs = second.globals.iter().map(|name| renamed.get(name).unwrap_or(name));
     out.globals.extend(theirs.filter(|name| !known.contains(name)).cloned());
     Ok((out.reindexed(), report))
+}
+
+/// Two mods that each `override` one procedure of the game's: only one of the two can run, and lines of both in one
+/// would be neither.
+fn overridden(n: &Records, a: &Records, b: &Records) -> Result<(), String> {
+    type Scripts = HashMap<String, (String, HashSet<String>)>;
+    let scripts = |records: &Records| -> Scripts {
+        let of = |value: &Json| {
+            let ops = items(value).and_then(|parts| parts.iter().find_map(list)).into_iter().flatten();
+            // one without anything behind it (`try_end`) is in every script, and so is what fetches the first value
+            let ops = ops.filter(|op| items(op).is_some_and(|op| op.len() > 1 && !(is_local(&op[1]).is_some() && op.len() == 3 && op[2].is_u64())));
+            (said(value), ops.map(said).collect())
+        };
+        records.get("scripts").into_iter().flatten().map(|(key, value)| (key.to_lowercase(), of(value))).collect()
+    };
+    let [n, a, b] = [n, a, b].map(scripts);
+    // `inherited` leaves the old lines there under another name; without it nothing is left of them
+    let keeps = |records: &Scripts, name: &str| records.contains_key(&uw_core::native::read::woven::the_games(name));
+    // (an operation or two may still be the same by chance)
+    let gone = |records: &Scripts, name: &str| records.get(name).is_some_and(|(_, ops)| 4 * ops.intersection(&n[name].1).count() < n[name].1.len());
+    let mut both: Vec<&String> = n
+        .keys()
+        .filter(|name| keeps(&a, name) && (keeps(&b, name) || gone(&b, name)) || keeps(&b, name) && gone(&a, name))
+        .filter(|name| a.get(*name).map(|(said, _)| said) != b.get(*name).map(|(said, _)| said))
+        .collect();
+    both.sort();
+    match both.as_slice() {
+        [] => Ok(()),
+        names => {
+            let names: Vec<String> = names.iter().map(|name| format!("`{}`", uw_core::pascal::camel(name, true))).collect();
+            Err(format!("{{1}} and {{2}} both have an `override procedure` for {}; the game can run only one of the two: in one of them write `extend procedure … after;` instead, or take it out", names.join(", ")))
+        }
+    }
 }
 
 /// The operations on slots, by number: whose (`troop`), and which part of the operation is the slot.
@@ -838,6 +872,17 @@ mod tests {
         let b = code(json!([4, [1, 5], [2, 2], 3]));
         let out = join(&n, &a, &b, "script x", &mut Report::default());
         assert!(is_whole(&out), "{out:?}");
+    }
+
+    #[test]
+    fn two_that_each_took_a_scripts_place_are_told() {
+        let of = |list: &[(&str, i64)]| -> Records { BTreeMap::from([("scripts".to_owned(), list.iter().map(|(key, n)| ((*key).to_owned(), json!([key, { "list": [[1, "$a", n]] }]))).collect())]) };
+        let n = of(&[("pay", 0)]);
+        let (a, b) = (of(&[("pay", 1), ("the_games_pay", 0)]), of(&[("pay", 2), ("the_games_pay", 0)]));
+        assert!(overridden(&n, &a, &b).unwrap_err().starts_with("{1} and {2} both have an `override procedure` for `Pay`;"));
+        assert!(overridden(&n, &a, &of(&[("pay", 2)])).is_err(), "nothing of the old one is left there");
+        assert_eq!(overridden(&n, &a, &n), Ok(()));
+        assert_eq!(overridden(&n, &a, &a), Ok(()));
     }
 
     #[test]

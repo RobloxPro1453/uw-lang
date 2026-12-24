@@ -203,6 +203,89 @@ fn the_editor_says_what_the_build_says() {
     let same = "card Post(who);\n";
     let twice = |file: &str, other: &str| format!("{file}: line 1: there is already a kind of card called `Post`, in {other}");
     assert_eq!(editor.as_the_build(&[("a.uw", same), ("b.uw", same)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
+    the_game_is_changed(&mut editor);
+
+    editor.end();
+}
+
+/// Mods as somebody writes them who never read the manual. Each mistake is told once, on its line, and nothing that is
+/// right or only follows from another one: typed in, opened from the disk and by `uw check`.
+#[test]
+fn every_true_mistake_and_no_other() {
+    let Some((mut editor, _)) = Editor::on_new_project("slips") else { return };
+    // `--- b.uw` begins another file; then what is wrong: the file, the line and a part of what is said
+    let cases: &[(&str, &[(&str, usize, &str)])] = &[
+        // a `begin` nobody ends is one mistake, in the thing it stands in
+        ("procedure A;\nbegin\n  if Player.gold > 5 then\n  begin\n    message('a');\nend;\n\nprocedure B;\nbegin\n  message('b');\nend;\n", &[("a.uw", 6, "`end` is missing for the `begin` in line 4")]),
+        ("procedure A;\nbegin\n  message('a');\nprocedure B;\nbegin\n  message('b');\nend;\n", &[("a.uw", 3, "`end` is missing for the `begin` in line 2")]),
+        ("menu Camp1;\nbegin\n  text := 'x';\n  option 'A' do\n  begin\n    message('a');\n\n  option 'B' do\n    Camp1.jump;\nend;\n\nmenu Camp2;\nbegin\n  text := 'x';\n  option 'A' do\n    Camp1.jump;\nend;\n", &[("a.uw", 10, "for the `begin` in line 5")]),
+        // each on its own line
+        ("var\n  goalOne: Twon;\n  goalTwo: Twon;\n", &[("a.uw", 2, "nothing is a `Twon`"), ("a.uw", 3, "nothing is a `Twon`")]),
+        // behind a wrong head or a lone statement the rest is read
+        ("procedure A;\nbegin\n  if Player.golld > 3 then\n    message('a');\n  foo();\n  for place in twns do\n    message('x');\n  while Player.golld > 3 do\n    zap();\n  Player.strenght := 3;\nend;\n", &[("a.uw", 3, "`.golld`"), ("a.uw", 5, "`foo`"), ("a.uw", 6, "`twns`"), ("a.uw", 8, "`.golld`"), ("a.uw", 9, "`zap`"), ("a.uw", 10, "`.strenght`")]),
+        ("menu Camp1;\nbegin\n  text := 'x';\n  option 'A' when Player.golld > 0 do\n    foo();\n  option 'B' do\n    bar();\nend;\n", &[("a.uw", 4, "`.golld`"), ("a.uw", 5, "`foo`"), ("a.uw", 7, "`bar`")]),
+        ("on afterMissionStart do foo();\n\non afterMissionStart do bar();\n", &[("a.uw", 1, "nobody would hear"), ("a.uw", 1, "`foo`"), ("a.uw", 3, "nobody would hear"), ("a.uw", 3, "`bar`")]),
+        ("extend troop Ymira;\nbegin\n  level := 'x'; zork := 2;\nend;\n", &[("a.uw", 3, "a number for `level`, and this is a text"), ("a.uw", 3, "`.zork`")]),
+        ("procedure Q;\nbegin\n  Player.golld := 5; Player.strenght := 3;\nend;\n", &[("a.uw", 3, "`.golld`"), ("a.uw", 3, "`.strenght`")]),
+        // what the file tells is known, though there is a mistake in it
+        ("var\n  coins: integer;\n\nprocedure Pay(who: Troop; much: integer);\nbegin\n  inc(who.gold, much);\nend;\n\nprocedure Q;\nbegin\n  coins := 5;\n  Pay(Player);\nend;\n\ntroop Bard like Ymira;\nbegin\n  name := 'B';\n  pluralName := 'B';\nend;\n\nprocedure R;\nbegin\n  Bard.gold := coins;\nend;\n", &[("a.uw", 12, "`Pay` takes 2 values")]),
+        ("item Lute like PracticeSword;\nbegin\n  name := 'L';\nend;\n--- b.uw\nitem Lute like PracticeSword;\nbegin\n  name := 'M';\nend;\n", &[("b.uw", 1, "`Lute`")]),
+        ("talk Hey with Ymira;\nbegin\n  say 'Hi';\n  goto nowhere;\nend;\n", &[("a.uw", 1, "nothing leads to the talk `Hey`"), ("a.uw", 4, "the talk goes on in `nowhere`")]),
+        // told with a mistake is told
+        ("const rent = twnty;\nprocedure P;\nbegin\n  dec(Player.gold, rent);\nend;\n", &[("a.uw", 1, "`twnty`")]),
+        ("record Town;\n  savings: integr;\nend;\n--- b.uw\nprocedure Q(place: Town; much: integer);\nbegin\n  inc(place.savings, much);\nend;\n", &[("a.uw", 2, "nothing is an `integr`")]),
+        ("function F(a: integer): integr;\nbegin\n  return a;\nend;\nprocedure P;\nbegin\n  message('{F(3)}');\nend;\n", &[("a.uw", 1, "`integr`")]),
+        ("procedure Save(place: Twn; much: integer);\nbegin\n  inc(Player.gold, much);\nend;\n--- b.uw\nprocedure P;\nbegin\n  Save(Praven, 3);\n  Save(Praven);\nend;\n", &[("a.uw", 1, "`Twn`"), ("b.uw", 4, "takes 2 values")]),
+        ("procedure P;\nbegin\n  message('a);\nend;\n", &[("a.uw", 3, "no closing `'`")]),
+        ("procdure B;\nbegin\n  message('a');\n  foo();\nend;\nprocedure C;\nbegin\n  B;\nend;\n", &[("a.uw", 1, "`procdure` is no kind of record; did you mean `procedure`?"), ("a.uw", 4, "`foo`")]),
+        // values of the wrong kind on a quest
+        ("quest FindIt;\nbegin\n  name := Find it;\n  description := Praven;\n  reward := Ymira\n  on finish do\n    Player.golld := 5;\nend;\n", &[("a.uw", 3, "`'Find it'`"), ("a.uw", 4, "`'Praven'`"), ("a.uw", 5, "`;` is missing"), ("a.uw", 5, "`reward` is a number, and `Ymira` is a troop"), ("a.uw", 7, "`.golld`")]),
+        // a procedure at a wrong place
+        ("procedure A;\nbegin\n  procedure B;\n  begin\n    foo();\n  end;\n  B;\nend;\n", &[("a.uw", 3, "`B` cannot stand here: a procedure inside another one stands above its `begin`"), ("a.uw", 5, "`foo`")]),
+        // above the `begin` it is right, and what is wrong in one tells nothing false of the other
+        ("var kept: integer;\n\nprocedure A;\n  procedure B(kept: integer);\n  begin\n    inc(kept, 1);\n  end;\nbegin\n  B(2);\nend;\n", &[("a.uw", 4, "`kept` is a variable of the whole mod already")]),
+        ("procedure A;\n  procedure B;\n  begin\n    dec(Player.gold, 1);\n  end;\nbegin\n  if Player.gold > 3 then\n  begin\n    B;\nend;\n", &[("a.uw", 10, "`end` is missing for the `begin` in line 8")]),
+        ("procedure A;\nbegin\n  message('a);\n  dec(Player.gold, 1);\nend;\n", &[("a.uw", 3, "this text has no closing")]),
+        ("procedure Outer;\nvar total: integer;\n  procedure Inner(n: integer);\n  begin\n    total := total + m;\n  end;\nbegin\n  Inner('five');\n  Inner(5, 6);\nend;\n", &[("a.uw", 5, "`m`"), ("a.uw", 8, "`n` of `Inner` is an integer"), ("a.uw", 9, "`Inner` takes one value")]),
+        // a name is said as it is written, with the right `a` before it
+        ("const lev = 5;\nextend troop Ymira;\nbegin\n  level := lev;\nend;\nprocedure P(a: Troop);\nbegin\n  GiveCenterToFactin(Praven, 3);\n  P(Praven);\nend;\n", &[("a.uw", 4, "write the number itself"), ("a.uw", 8, "`GiveCenterToFactin`"), ("a.uw", 9, "is a Troop, and this is a Party")]),
+        // what somebody would write who knows other languages
+        ("procedure Roll;\nvar dice: integer;\nbegin\n  dice := random(6);\n  case dice of\n    1: message('one');\n    2: Player.gld := 5;\n  end;\n  repeat\n    dice := dise - 1;\n  until dice < 0 or foo;\n  for i = 1 to 5 do\n    boo(dice);\nend;\n", &[("a.uw", 7, "`.gld`"), ("a.uw", 10, "`dise`"), ("a.uw", 11, "`foo`"), ("a.uw", 12, "`for i := 1 to 10 do`"), ("a.uw", 13, "`boo`")]),
+        ("talk start with BlakKnight;\nbegin\n  say 'Hi {Player.nam}';\n  reply 'Fight.' when Player.levl > 5 do\n    goto fight;\nend;\n", &[("a.uw", 1, "`BlakKnight`"), ("a.uw", 3, "`.nam`"), ("a.uw", 4, "`.levl`"), ("a.uw", 5, "`fight`")]),
+        ("var\n  score;\n  names: list of integer;\n\nprocedure Add(n: integer);\nbegin\n  score := score + n;\n  unknwn := unknwn + 1;\nend;\n", &[("a.uw", 2, "`score: integer;`"), ("a.uw", 3, "`stock: array[1..5] of integer;`"), ("a.uw", 8, "`unknwn`")]),
+        ("item LongAxe like GreatAxe1;\nbegin\n  name := 'Long Axe';\n  swingDamage := 'heavy';\nend;\n", &[("a.uw", 1, "`GreatAxe1`"), ("a.uw", 4, "`swingDamage`")]),
+        // right as it is
+        ("party MyCamp like Praven;\nbegin\n  name := 'My Camp';\n  x := 5;\n  y := 7.5;\nend;\n", &[]),
+    ];
+    for (text, wanted) in cases {
+        let mut files = vec![("a.uw", *text)];
+        if let Some((one, other)) = text.split_once("--- b.uw\n") {
+            files = vec![("a.uw", one), ("b.uw", other)];
+        }
+        let told = editor.as_the_build_and_the_disk(&files);
+        let mut left = told.clone();
+        for (file, line, part) in *wanted {
+            // `as_the_build` leaves out what comes behind that
+            let part = part.split("; did you mean").next().unwrap_or(part);
+            let at = left.iter().position(|said| said.starts_with(&format!("{file}: line {line}: ")) && said.contains(part));
+            left.remove(at.unwrap_or_else(|| panic!("{text}\nline {line} of {file}, {part}: {told:#?}")));
+        }
+        assert_eq!(left, Vec::<String>::new(), "{text}");
+    }
+    editor.end();
+}
+
+/// A mistake is told within about a second, though there are many.
+#[test]
+fn many_mistakes_are_no_longer_a_wait() {
+    let Some((mut editor, _)) = Editor::on_new_project("many") else { return };
+    let lines: String = (0..40).map(|n| format!("  if Player.golld{n} > 3 then\n    foo{n}();\n")).collect();
+    let text = format!("procedure P;\nbegin\n{lines}end;\n");
+    editor.write("a.uw", "");
+    let begun = std::time::Instant::now();
+    let told = editor.write("a.uw", &text);
+    assert!(begun.elapsed() < std::time::Duration::from_secs(4), "{:?}", begun.elapsed());
+    assert!(told.len() > 30, "{told:#?}");
     editor.end();
 }
 
@@ -359,7 +442,7 @@ fn from_a_name_to_what_it_means(editor: &mut Editor) {
     let call = editor.at("signatureHelp", "mine.uw", MINE, "Reward(Player,| 5", json!({}))["result"].clone();
     assert_eq!((&call["signatures"][0]["label"], &call["activeParameter"]), (&json!("Reward(who: Troop; much: integer)"), &json!(1)));
     let marks = "procedure Pay(all: integer; var left, more: integer; tip: integer := 5);\nbegin\n  Pay(1);\nend;\n";
-    editor.write("marks.uw", marks);
+    editor.type_in("marks.uw", marks);
     let call = editor.at("signatureHelp", "marks.uw", marks, "  Pay(1|)", json!({}))["result"].clone();
     assert_eq!(call["signatures"][0]["label"], json!("Pay(all: integer; var left: integer; var more: integer; tip: integer := 5)"));
     editor.write("marks.uw", "");
@@ -708,4 +791,35 @@ fn a_save_takes_names_away(editor: &mut Editor, dir: &Path) {
     let other = uri(&dir.join("other.uw"));
     let told = editor.wait(&|message| message["method"] == "textDocument/publishDiagnostics" && message["params"]["uri"] == other.as_str() && message["params"]["diagnostics"][0].is_object());
     assert!(told["params"]["diagnostics"][0]["message"].as_str().is_some_and(|told| told.contains("Reward")), "{told}");
+}
+
+/// What a mod puts in the place of the game's, adds behind it and takes out: the editor knows it, and what is wrong
+/// with it, as the build does.
+fn the_game_is_changed(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let renown = "override procedure ChangeTroopRenown(who, much);\nbegin\n  inherited(who, much * 2);\n  inc(who.gold, much);\nend;\n\noverride function GetTroopItemAmount;\nbegin\n  result := inherited + 1;\nend;\n";
+    let more = "extend procedure ChangeTroopRenown after;\nbegin\n  message('Well done.');\nend;\n\nextend menu Camp;\nbegin\n  remove option campCheat;\n  replace option campWaitHere 'Sleep.' do\n    ChangeTroopRenown(Player, 5);\nend;\n\nextend mission LeadCharge;\nbegin\n  remove on tabPressed;\nend;\n";
+    let gone = "remove menu CampCheat;\n";
+    assert_eq!(editor.as_the_build(&[("renown.uw", renown), ("more.uw", more), ("gone.uw", gone)]), none);
+
+    // one slip in each of them
+    let slip = |text: &str, from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replace(from, to)
+    };
+    assert_eq!(editor.as_the_build(&[("a.uw", &slip(renown, "who.gold, much", "who.gold, mch"))]), ["a.uw: line 4: nothing is called `mch` here"]);
+    let said = editor.as_the_build(&[("a.uw", &slip(renown, "(who, much);\nbegin", "(who);\nbegin"))]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 1: `ChangeTroopRenown` is given 2 values: `override procedure ChangeTroopRenown(troopNo, renownChange);`"), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", &slip(more, "option campCheat", "option campCheet"))]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 8: there is no `option campCheet` in menu `Camp`"), "{said:?}");
+    // two files that each take its place: the second one is told of the first
+    let said = editor.as_the_build(&[("a.uw", renown), ("b.uw", "\noverride procedure ChangeTroopRenown;\nbegin\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("b.uw: line 2: procedure `ChangeTroopRenown` is given another body in a.uw line 1 too"), "{said:?}");
+    // what may not go, what is gone, and what still uses it
+    let said = editor.as_the_build(&[("a.uw", "remove kingdom Nords;\n")]);
+    assert!(said.len() == 1 && said[0].contains("Nords.state := factionState.defeated;"), "{said:?}");
+    let opens = "\nprocedure Cheat;\nbegin\n  CampCheat.jump;\nend;\n";
+    assert_eq!(editor.as_the_build(&[("gone.uw", gone), ("more.uw", more), ("opens.uw", opens)]), ["opens.uw: line 4: uses menu `CampCheat`, which gone.uw line 1 removes"]);
+    let said = editor.as_the_build(&[("gone.uw", gone), ("more.uw", more), ("opens.uw", "extend menu CampCheat;\nbegin\n  text := 'Hm.';\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("opens.uw: line 1: menu `CampCheat` is taken out in gone.uw line 1"), "{said:?}");
 }

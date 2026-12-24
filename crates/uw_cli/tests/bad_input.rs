@@ -142,7 +142,7 @@ fn mistakes_of(dir: &std::path::Path, text: &str) -> Option<Vec<(usize, String)>
 fn every_mistake_is_told_at_once() {
     let dir = scratch("every-mistake");
     // the text, and for each line that is wrong a part of what is said of it
-    let cases: [(&str, &[(usize, &str)]); 9] = [
+    let cases: [(&str, &[(usize, &str)]); 10] = [
         // a procedure
         ("procedure P;\nbegin\n  Player.golld := 5;\n  Player.strenght := 5;\nend;\n", &[(3, "`.golld`"), (4, "`.strenght`")]),
         // a name told in a wrong line is not missed after it
@@ -150,7 +150,8 @@ fn every_mistake_is_told_at_once() {
         // what cannot be read hides nothing below it
         ("every 1 hour do\nbegin\n  Player.gold := 1.5;\n  x := ;\n  with Player do gold := 5;\n  foo();\nend;\n", &[(3, "`round(1.5)`"), (4, "a value is missing"), (5, "there is no `with`"), (6, "`foo`")]),
         // a card: each value of the wrong kind, a word it does not have, and what it lacks
-        ("troop Bard;\nbegin\n  faction := Praven;\n  inventory := [Swrd];\n  scene := Ymira;\n  zork := 3;\n  name := 5;\nend;\n", &[(1, "still needs `pluralName`"), (3, "takes a faction, and `Praven` is a party"), (4, "`Swrd`"), (5, "takes a scene, and `Ymira` is a troop"), (6, "`.zork`"), (7, "is a text, which stands between quotes: `'5'`")]),
+        ("troop Bard;\nbegin\n  faction := Praven;\n  inventory := [Swrd];\n  scene := Ymira;\n  zork := 3;\n  name := 5;\nend;\n", &[(3, "takes a faction, and `Praven` is a party"), (4, "`Swrd`"), (5, "takes a scene, and `Ymira` is a troop"), (6, "`.zork`"), (7, "is a text, which stands between quotes: `'5'`")]),
+        ("troop Bard;\nbegin\n  faction := Praven;\nend;\n", &[(1, "still needs `name`"), (3, "takes a faction")]),
         ("item Horn like PracticeSword;\nbegin\n  value := 'a';\n  name := Horn;\nend;\n", &[(3, "is a number, and this is a text"), (4, "is a text, which stands between quotes: `'Horn'`")]),
         // what is added to one of the game's
         ("extend troop Ymira;\nbegin\n  scene := Praven;\n  level := 'x';\nend;\n", &[(3, "takes a scene"), (4, "`level`")]),

@@ -13,6 +13,7 @@ mod answer;
 mod given;
 mod own;
 mod real;
+pub mod woven;
 
 use answer::Answer;
 pub use given::{called, is_called, Given};
@@ -129,6 +130,10 @@ fn compiled_as(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>
         return Err(Error { line: block.ats[op], message, judged: true });
     }
     let starts = block.starts(names);
+    if let Some(script) = script.filter(|_| native.is_strict()) {
+        block.ats.resize(block.ops.len(), block.at);
+        block.ops = woven::woven(native, script, text, exact, block.ops, &block.ats);
+    }
     block.ops.splice(..0, starts);
     Ok(block.ops)
 }
@@ -2775,7 +2780,7 @@ fn uw_nearest<'x>(wanted: &str, names: impl Iterator<Item = &'x str>) -> Option<
     let limit = (wanted.len() / 3).clamp(1, 3);
     names
         .filter(|name| name.len().abs_diff(wanted.len()) <= limit)
-        .map(|name| (crate::lower::edit_distance(wanted, name), name))
+        .map(|name| (uw_atlas::near::distance(wanted, name, limit), name))
         .filter(|(distance, _)| *distance <= limit)
         .min()
         .map(|(_, name)| name)

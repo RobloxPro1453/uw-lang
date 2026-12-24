@@ -243,6 +243,7 @@ end;
 
 //# a list called names
 //# state: ok
+//# mod: 3
 //# built: scripts.txt fill_names has 500 3 0 * *
 var
   names: array[1..5] of Troop;

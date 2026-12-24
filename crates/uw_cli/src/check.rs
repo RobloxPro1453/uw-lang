@@ -164,7 +164,7 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                 }
                 summary(true, errors.len());
             } else {
-                for line in crate::anlam::noted(errors.iter().map(|error| format!("  {error}"))) {
+                for line in crate::anlam::noted(crate::mistakes::shown(&errors).iter().map(|error| format!("  {error}"))) {
                     eprintln!("{line}");
                 }
             }

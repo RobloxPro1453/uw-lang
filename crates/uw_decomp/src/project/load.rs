@@ -643,7 +643,7 @@ pub fn load_warning(
     if second_text {
         for schema in schemas.iter().filter(|schema| schema.table != "dialogs") {
             let present = by_table.get(&schema.table).map(Vec::as_slice).unwrap_or(&[]);
-            removed.extend(super::removed::find(atlas, schema, present, &unread, &mut errors));
+            removed.extend(super::removed::find(atlas, schema, present, &unread, &|kind, name| sources.extended.gone(kind, name), &mut errors));
         }
         super::removed::uses(atlas, schemas, &removed, &by_table, &mut errors);
         if !removed.is_empty() {

@@ -8,6 +8,8 @@ use uw_core::pascal::{self, Made, Things};
 
 use crate::records::form::one_name;
 
+use super::change::{self, How};
+
 /// Lines that now stand in another file than the one they were written in.
 #[derive(Debug, Clone, PartialEq)]
 struct Moved {
@@ -36,8 +38,13 @@ pub struct Extended {
     likes: std::collections::HashMap<(String, String), String>,
     /// what an `extend` says of a thing (kind, name, which value) -> where it is said, and how
     given: std::collections::HashMap<(String, String, String), (String, String)>,
+    /// a thing whose place another one takes, or that is taken out: which (kind, name), where that is said, and whether
+    /// nothing is left of it
+    placed: std::collections::HashMap<(String, String), (String, bool)>,
     /// two files that `extend` one thing in the same place, each with its file and line
     pub clashes: Vec<String>,
+    /// the (kind, name) of what stands in files that are not looked at here: a wrong name may have meant one of them
+    pub known: Vec<(String, String)>,
     /// what the project's names mean, to say them as the modder does
     pub(super) things: pascal::Things,
 }
@@ -46,15 +53,16 @@ pub struct Extended {
 type Written<'e> = (PathBuf, usize, &'e str, Option<usize>);
 
 /// One entry of a card: its lines, counted from the card's first.
-struct Part {
-    first: usize,
-    end: usize,
-    word: String,
-    block: bool,
+#[derive(Debug)]
+pub(super) struct Part {
+    pub first: usize,
+    pub end: usize,
+    pub word: String,
+    pub block: bool,
 }
 
 /// The entries between a card's first line and its last. Notes and empty lines go with what follows them.
-fn parts(lines: &[&str]) -> Vec<Part> {
+pub(super) fn parts(lines: &[&str]) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     let mut gap = None;
     for (n, line) in lines.iter().enumerate() {
@@ -149,7 +157,7 @@ pub fn twice(texts: &[(PathBuf, Result<String, String>)]) -> Vec<String> {
             match seen.get(&(kind.to_owned(), name.clone())).copied() {
                 Some(there) if there.0 != at => {
                     let (own, game) = if size <= there.2 { (here, there) } else { (there, here) };
-                    wrong.push(format!("{}: line {}: there is already {} called `{name}`, in {}; to add to it write `extend` in front of the first line", texts[own.0].0.display(), own.1, a_kind(kind), texts[game.0].0.display()));
+                    wrong.push(format!("{}: line {}: there is already {} called `{name}`, in {}; to add to it write `extend` in front of the first line, to put this one in its place `override`", texts[own.0].0.display(), own.1, a_kind(kind), texts[game.0].0.display()));
                 }
                 Some(_) => {}
                 None => drop(seen.insert((kind.to_owned(), name), here)),
@@ -171,6 +179,7 @@ struct Wish {
     body: Vec<String>,
     /// said with `extend`, not in the thing's own card
     adds: bool,
+    how: How,
 }
 
 /// Takes every `extend` out of the texts and puts what it says where it belongs.
@@ -192,8 +201,9 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
                 n += 1;
                 continue;
             };
-            let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
-            wishes.push(Wish { file: file.clone(), line: n + 2, kind: kind.to_owned(), name, body, adds: true });
+            let mut body: Vec<String> = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
+            let how = change::how(&mut body, kind == "script");
+            wishes.push(Wish { file: file.clone(), line: n + 2, kind: kind.to_owned(), name, body, adds: true, how });
             lines[n..=end].fill("");
             n = end + 1;
         }
@@ -207,12 +217,20 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
         for n in 0..lines.len() {
             let (Some(like), Some(end)) = (like(lines[n]), card_end(&lines, n)) else { continue };
             let body = lines[n + 1..end].iter().map(|line| (*line).to_owned()).collect();
-            own.push(Wish { file: file.clone(), line: n + 2, kind: super::kind_meant(like.word).to_owned(), name: like.name, body, adds: false });
+            own.push(Wish { file: file.clone(), line: n + 2, kind: super::kind_meant(like.word).to_owned(), name: like.name, body, adds: false, how: How::Add });
             lines[n + 1..=end].fill("");
         }
         *plain = lines.join("\n");
     }
     let mut out = made.clone();
+    // what goes and what takes another's place first: the rest is added to what stands there then
+    let turn = |wish: &Wish| match wish.how {
+        How::Instead(_) | How::Gone => 0,
+        How::Add => 1,
+        How::After | How::Before => 2,
+    };
+    // the first file is the same one in an editor, which reads the open one last
+    wishes.sort_by(|a, b| (turn(a), &a.file, a.line).cmp(&(turn(b), &b.file, b.line)));
     let of_own = |wish: &Wish| own.iter().any(|own| own.kind == wish.kind && own.name == wish.name);
     let (later, first): (Vec<Wish>, Vec<Wish>) = wishes.into_iter().partition(of_own);
     first.into_iter().for_each(|wish| grant(wish, texts, &mut out, &made));
@@ -317,6 +335,9 @@ fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usiz
 
 /// `an item`, `a troop`, `a partyTemplate`.
 fn a_kind(kind: &str) -> String {
+    if matches!(kind, "fn" | "script") {
+        return "a procedure".to_owned();
+    }
     format!("{} {}", if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }, pascal::camel(super::kind_said(kind), false))
 }
 
@@ -330,12 +351,12 @@ fn answered(line: &str, text: bool) -> Option<&str> {
     if line == "return" { Some("") } else { line.strip_prefix("return ").or_else(|| line.strip_prefix("game.trigger_result = ")).or_else(|| line.strip_prefix("game.result_string = ")) }
 }
 
-fn is_result(word: &str) -> bool {
+pub(super) fn is_result(word: &str) -> bool {
     matches!(word, "result" | "reg0")
 }
 
 /// A line whose `result` is called `given`.
-fn answering(line: &str, given: &str) -> String {
+pub(super) fn answering(line: &str, given: &str) -> String {
     let mut out = String::new();
     for word in line.split_inclusive(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.') {
         let bare = word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');
@@ -352,20 +373,53 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
             text.as_ref().is_ok_and(|text| text.contains(&wish.name) && text.lines().any(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)))
         });
         let Some(place) = place else {
-            let names: Vec<String> = texts.iter().filter_map(|(_, text)| text.as_ref().ok()).flat_map(|text| text.lines()).filter_map(head).filter(|(kind, _)| *kind == wish.kind).map(|(_, name)| name).collect();
+            // `string s7_raiders = "…"` is one line
+            let is = |line: &str| line.split_once(' ').is_some_and(|(kind, rest)| super::kind_meant(kind) == wish.kind && rest.split(' ').next() == Some(wish.name.as_str()) && !line.ends_with('{'));
+            let one = texts.iter().enumerate().find_map(|(at, (_, text))| Some((at, text.as_ref().ok()?.split('\n').position(is)?)));
+            if let (How::Gone, Some((at, n))) = (&wish.how, one)
+                && let Ok(text) = &mut texts[at].1
+            {
+                *text = text.split('\n').enumerate().map(|(line, said)| if line == n { "" } else { said }).collect::<Vec<_>>().join("\n");
+                let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line - 1));
+                out.placed.insert((wish.kind, wish.name), (here.trim_end_matches([' ', ':']).to_owned(), true));
+                return;
+            }
+            if let Some((there, true)) = out.placed.get(&(wish.kind.clone(), wish.name.clone())) {
+                if wish.how == How::Gone {
+                    return;
+                }
+                let what = change::shown(&wish.kind, &wish.name);
+                let error = format!("{}: line {}: {what} is taken out in {}, so nothing can be done with it here", wish.file.display(), wish.line - 1, short(there));
+                let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
+                own.1 = Err(made.said(error));
+                return;
+            }
+            let here = texts.iter().filter_map(|(_, text)| text.as_ref().ok()).flat_map(|text| text.lines()).filter_map(head);
+            let names: Vec<String> = here.chain(out.known.iter().map(|(kind, name)| (kind.as_str(), name.clone()))).filter(|(kind, _)| *kind == wish.kind).map(|(_, name)| name).collect();
             let shown = |name: &str| format!("`{}`", pascal::camel(name, true));
             let near: Vec<String> = uw_atlas::near::near(&wish.name, names.iter().map(String::as_str)).iter().take(3).map(|name| shown(name)).collect();
             let near = if near.is_empty() { String::new() } else { format!("; did you mean {}?", near.join(" or ")) };
+            // `remove menus Camp;`
+            let one = |kind: &&str| kind.len() < wish.kind.len() && (wish.kind == format!("{kind}s") || wish.kind.strip_suffix("ies").is_some_and(|start| **kind == format!("{start}y")));
+            let kinds = || texts.iter().filter_map(|(_, text)| text.as_ref().ok()).flat_map(|text| text.lines()).filter_map(head).map(|(kind, _)| kind);
+            let near = kinds().find(one).map_or(near, |kind| format!("; write `{} {}`", pascal::camel(super::kind_said(kind), false), pascal::camel(&wish.name, true)));
             let kind = pascal::camel(if matches!(wish.kind.as_str(), "fn" | "script") { "procedure" } else { super::kind_said(&wish.kind) }, false);
             let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
-            own.1 = Err(made.said(format!("{}: line {}: there is no {kind} called {} to extend{near}", wish.file.display(), wish.line - 1, shown(&wish.name))));
+            own.1 = Err(made.said(format!("{}: line {}: there is no {kind} called {} to {}{near}", wish.file.display(), wish.line - 1, shown(&wish.name), wish.verb())));
             return;
         };
         let file = texts[place].0.clone();
         let Ok(text) = &mut texts[place].1 else { return };
         let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let body: Vec<&str> = wish.body.iter().map(String::as_str).collect();
         let code = wish.kind == "script";
+        if wish.how != How::Add {
+            match change_whole(&wish, &file, &mut lines, out, made) {
+                Ok(()) => *text = lines.join("\n"),
+                Err(message) => refuse(&wish, 0, &message, texts, made),
+            }
+            return;
+        }
+        let body: Vec<&str> = wish.body.iter().map(String::as_str).collect();
         let pieces = if code { vec![Part { first: 0, end: body.len(), word: String::new(), block: true }] } else { parts(&body) };
         // the steps of an animation are one thing: whoever says one says them all
         if wish.kind == "animation" && pieces.iter().any(|piece| piece.word == "step") {
@@ -377,11 +431,39 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 out.moves(&file, at, 0, count, made.written(&wish.file, wish.line));
             }
         }
+        // where the entry stood that the next one takes the place of
+        let mut instead_of: Option<usize> = None;
         for piece in pieces {
             let all: Vec<&str> = lines.iter().map(String::as_str).collect();
             let from = all.iter().position(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)).expect("found above");
             let Some(end) = card_end(&all, from) else { break };
             let there = parts(&all[from + 1..end]);
+            if matches!(piece.word.as_str(), pascal::change::REMOVE | pascal::change::REPLACE) {
+                let (line, said) = (piece.first..piece.end).find_map(|n| Some((n, body[n].split_once('"')?.1.trim_end().trim_end_matches('"')))).unwrap_or((piece.first, ""));
+                let place = |n: usize| out.placed(format!("{}: line {}: ", file.display(), from + 2 + n)).trim_end_matches([':', ' ']).to_owned();
+                let found = change::entry(&all[from + 1..end], &there, said, (&wish.kind, &wish.name), &file.file_name().unwrap_or_default().to_string_lossy(), &place);
+                match found {
+                    Ok((first, last)) => {
+                        let count = last - first;
+                        lines.drain(from + 1 + first..from + 1 + last);
+                        out.moves(&file, from + 1 + first, 0, count, made.written(&wish.file, wish.line + line));
+                        instead_of = (piece.word == pascal::change::REPLACE).then_some(from + 1 + first);
+                    }
+                    Err(message) => return refuse(&wish, line + 1, &message, texts, made),
+                }
+                continue;
+            }
+            let instead_of = instead_of.take();
+            // `option camp_action "…" {` where the menu has one of that name
+            let option = |lines: &[&str]| lines.iter().find_map(|line| line.trim().strip_prefix("option ")?.split([' ', '(']).next().filter(|name| !name.is_empty() && !name.starts_with('"')).map(str::to_owned));
+            if let (None, "option", Some(name)) = (instead_of, piece.word.as_str(), option(&body[piece.first..piece.end]))
+                && there.iter().any(|part| part.word == "option" && option(&all[from + 1 + part.first..from + 1 + part.end]).as_ref() == Some(&name))
+            {
+                let line = (piece.first..piece.end).find(|n| body[*n].trim().starts_with("option ")).unwrap_or(piece.first);
+                let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line + line)).trim_end_matches([' ', ':']).to_owned();
+                let name = pascal::camel(&name, false);
+                out.clashes.push(format!("{here}: {} has an `option {name}` already and now shows both; to put this one in its place write `replace option {name} …`, or call it something else", change::shown(&wish.kind, &wish.name)));
+            }
             let same: Vec<&Part> = there.iter().filter(|part| !piece.word.is_empty() && (part.word == piece.word || one_name(&wish.kind, &part.word) == one_name(&wish.kind, &piece.word))).collect();
             // `level := 9` stands among a troop's attributes
             let said: Vec<usize> = (piece.first..piece.end).filter(|n| !body[*n].trim().is_empty() && !body[*n].trim().starts_with("//")).collect();
@@ -400,17 +482,21 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                 out.gives(&wish, &piece, made);
             }
             let mut kept = None;
-            let text = code && matches!(answers::of_script(&wish.name), Some(answers::Asked::Text { .. }));
+            let words = code && matches!(answers::of_script(&wish.name), Some(answers::Asked::Text { .. }));
             // where a function answers last, and with what
             let ending = there.last().filter(|_| code).map(|last| (from + 1 + last.first, last));
-            let answer = ending.as_ref().and_then(|(first, last)| (*first..from + 1 + last.end).find_map(|at| Some((at, answered(all[at], text)?))));
+            let answer = ending.as_ref().and_then(|(first, last)| (*first..from + 1 + last.end).find_map(|at| Some((at, answered(all[at], words)?))));
             let nested = answer.is_some_and(|(at, _)| all[at].starts_with("     "));
             let asked = body.iter().position(|line| code && answering(line, "") != *line);
             // an answer given once more, after all of the game's, is the one that counts
             let given_anew = nested && !answer.is_some_and(|(at, _)| all[at].trim().starts_with("return")) && body.iter().all(|line| answering(line, "") == *line || line.trim().strip_prefix("reg0 = ").is_some_and(|value| answering(value, "") == value));
-            if let (true, Some(line)) = (nested && !given_anew, asked) {
-                let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
-                own.1 = Err(made.said(format!("{}: line {}: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in {}", wish.file.display(), wish.line + line, file.display())));
+            if nested && !given_anew && asked.is_some() {
+                // the game answers in more than one place: its answer is known when all of its lines are over
+                let after = Wish { how: How::After, body: wish.body.clone(), file: wish.file.clone(), kind: wish.kind.clone(), name: wish.name.clone(), ..wish };
+                match change_whole(&after, &file, &mut lines, out, made) {
+                    Ok(()) => *text = lines.join("\n"),
+                    Err(message) => refuse(&after, 0, &message, texts, made),
+                }
                 return;
             }
             // `result` is the answer, whatever the game's own lines call it
@@ -432,13 +518,15 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
                     (register == "s0").then(|| register.to_owned())
                 }
                 // the text stands in `s0` when the game has said all of its own
-                None if text && !nested && asked.is_some() => Some("s0".to_owned()),
+                None if words && !nested && asked.is_some() => Some("s0".to_owned()),
                 None => None,
             };
             let opens = |line: &str| line.trim() == "on open {";
             let says_open = |lines: &[&str], part: &Part| lines[part.first..part.end].iter().position(|line| opens(line)).map(|n| part.first + n);
             let (mut first, mut last) = (piece.first, piece.end);
-            let (at, instead) = if let (Some(mine), Some(open)) = (says_open(&body, &piece), same.iter().find(|part| says_open(&all[from + 1..end], part).is_some())) {
+            let (at, instead) = if let Some(at) = instead_of {
+                (at, 0)
+            } else if let (Some(mine), Some(open)) = (says_open(&body, &piece), same.iter().find(|part| says_open(&all[from + 1..end], part).is_some())) {
                 // a menu opens once: what is said goes after what the game does there
                 (first, last) = (mine + 1, piece.end - 1);
                 (from + open.end, 0)
@@ -469,6 +557,130 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
         }
         *text = lines.join("\n");
     }
+}
+
+/// Says in the file the wish came from why it cannot be granted; `line` is counted from its first one.
+fn refuse(wish: &Wish, line: usize, message: &str, texts: &mut Texts, made: &Extended) {
+    let own = texts.iter_mut().find(|(file, _)| *file == wish.file).expect("the wish came from it");
+    own.1 = Err(made.said(format!("{}: line {}: {message}", wish.file.display(), wish.line - 1 + line)));
+}
+
+/// `C:/mods/mine/camp.uw: line 3` inside of a message: `camp.uw line 3`.
+pub(super) fn short(at: &str) -> String {
+    let (file, line) = at.rsplit_once(": line ").unwrap_or((at, ""));
+    format!("{} line {line}", Path::new(file).file_name().map_or(file.into(), |name| name.to_string_lossy()))
+}
+
+impl Extended {
+    /// Where the modder took a thing out: `mine.uw: line 3`.
+    pub(super) fn gone(&self, kind: &str, name: &str) -> Option<String> {
+        self.placed.get(&(kind.to_owned(), name.to_owned())).filter(|(_, gone)| *gone).map(|(at, _)| at.clone())
+    }
+
+    /// All that is taken out: kind, name and where that is said.
+    pub(super) fn all_gone(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.placed.iter().filter(|(_, (_, gone))| *gone).map(|((kind, name), (at, _))| (kind.as_str(), name.as_str(), at.as_str()))
+    }
+}
+
+impl Wish {
+    /// What the modder wanted to do with it.
+    fn verb(&self) -> &'static str {
+        match self.how {
+            How::Instead(_) => "override",
+            How::Gone => "remove",
+            _ => "extend",
+        }
+    }
+}
+
+/// Puts `new` in place of the lines `at..at + instead` of `file`. Each of them stands for a line of `from`, counted from
+/// its line `first`.
+fn put_in(lines: &mut Vec<String>, out: &mut Extended, file: &Path, (at, instead): (usize, usize), new: Vec<(String, usize)>, origin: &dyn Fn(&Extended, usize) -> (PathBuf, usize, String, Option<usize>)) {
+    let origins: Vec<_> = new.iter().map(|(_, n)| origin(out, *n)).collect();
+    lines.splice(at..at + instead, new.into_iter().map(|(line, _)| line));
+    let mut instead = instead;
+    let mut n = 0;
+    if origins.is_empty() {
+        out.moves(file, at, 0, instead, (file.to_path_buf(), at + 1, "", None));
+    }
+    while n < origins.len() {
+        // lines that stand behind each other there and here go together
+        let (from, first, of, card) = &origins[n];
+        let count = 1 + origins[n + 1..].iter().zip(1..).take_while(|(one, by)| (&one.0, one.1, &one.2, &one.3) == (from, first + by, of, card)).count();
+        out.moves(file, at + n, count, std::mem::take(&mut instead), (from.clone(), *first, of, *card));
+        n += count;
+    }
+}
+
+/// An `extend` that is about the whole of a thing.
+fn change_whole(wish: &Wish, file: &Path, lines: &mut Vec<String>, out: &mut Extended, made: &Extended) -> Result<(), String> {
+    let all: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let from = all.iter().position(|line| head(line).is_some_and(|(kind, name)| kind == wish.kind && name == wish.name)).expect("found above");
+    let end = card_end(&all, from).ok_or("its last line is not found")?;
+    let own: Vec<String> = lines[from + 1..end].to_vec();
+    let theirs = |out: &Extended, n: usize| {
+        let (file, line, of, card) = out.written(file, from + 2 + n);
+        (file, line, of.to_owned(), card)
+    };
+    let mine = |_: &Extended, n: usize| {
+        let (file, line, of, card) = made.written(&wish.file, wish.line + n);
+        (file, line, of.to_owned(), card)
+    };
+    let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line - 1)).trim_end_matches([' ', ':']).to_owned();
+    let key = (wish.kind.clone(), wish.name.clone());
+    match &wish.how {
+        How::Gone => {
+            if let Some((there, false)) = out.placed.get(&key) {
+                return Err(format!("{} is taken out here and gets another one in its place in {}; only one of the two can be", change::shown(&wish.kind, &wish.name), short(there)));
+            }
+            out.placed.insert(key, (here, true));
+            // the lines stay, so that all others are where they were
+            lines[from..=end].iter_mut().for_each(String::clear);
+        }
+        How::Instead(given) => {
+            if let Some((there, _)) = out.placed.get(&key) {
+                let again = if wish.kind == "script" { format!("; the game can run only one of the two: put both into one, or let one of them only add to it: `extend procedure {} after;`", pascal::camel(&wish.name, true)) } else { "; only one of the two can stand there: put both into one, or let one of them only add to it with `extend`".to_owned() };
+                return Err(format!("{} is given another body in {} too{again}", change::shown(&wish.kind, &wish.name), short(there)));
+            }
+            out.placed.insert(key, (here.clone(), false));
+            if wish.kind != "script" {
+                let new = wish.body.iter().cloned().zip(0..).collect();
+                put_in(lines, out, file, (from + 1, end - from - 1), new, &mine);
+                return Ok(());
+            }
+            let new = change::instead(&wish.name, &lines[from], &own, &wish.body, given)?;
+            out.clashes.extend(new.note.map(|note| format!("{here}: {note}")));
+            if let Some((first, body)) = new.old {
+                // the game's own stand behind all others, so that none of those gets another number
+                let at = lines.len();
+                let end_line = own.len();
+                let old: Vec<(String, usize)> = [(first, 0)].into_iter().chain(body.into_iter().map(|(line, n)| (line, n + 1))).chain([("}".to_owned(), end_line + 1), (String::new(), end_line + 1)]).collect();
+                let before = |out: &Extended, n: usize| {
+                    let (file, line, of, card) = out.written(file, from + 1 + n);
+                    (file, line, of.to_owned(), card)
+                };
+                put_in(lines, out, file, (at, 0), old, &before);
+            }
+            put_in(lines, out, file, (from + 1, end - from - 1), new.body, &mine);
+            lines[from] = new.head;
+        }
+        How::After => {
+            let (theirs_now, new) = change::after(&wish.name, &own, &wish.body);
+            let count = theirs_now.len();
+            if theirs_now.iter().map(|(line, _)| line).ne(own.iter()) {
+                put_in(lines, out, file, (from + 1, end - from - 1), theirs_now, &theirs);
+            }
+            put_in(lines, out, file, (from + 1 + count, 0), new, &mine);
+        }
+        How::Before => {
+            // what tells the kinds of what it is given stays ahead
+            let told = own.iter().take_while(|line| line.starts_with("    var ") || line.starts_with("    params ") || line.trim().is_empty()).count();
+            put_in(lines, out, file, (from + 1 + told, 0), change::before(&wish.body), &mine);
+        }
+        How::Add => unreachable!("it is added entry by entry"),
+    }
+    Ok(())
 }
 
 /// Added to the number of a line that is said as the modder wrote it.
@@ -600,7 +812,7 @@ impl Extended {
         };
         let text = std::fs::read_to_string(place.0.trim_start()).unwrap_or_default();
         let line = text.lines().nth(place.1.saturating_sub(1)).unwrap_or_default();
-        format!("{}: line {}: {}", place.0, place.1, pascal::hints::told(message, line, &text, &self.things))
+        format!("{}: line {}: {}", place.0, place.1, pascal::hints::told(&change::said(message), line, &text, &self.things))
     }
 
     /// [`Extended::said`] for a place alone: nothing is read for it.
@@ -708,7 +920,7 @@ mod tests {
     fn a_thing_written_twice_is_said_where_the_modder_wrote_it() {
         let own = "menu camp {\n    text \"x\"\n}\n";
         let texts = [(PathBuf::from("a.uw"), Ok(own.to_owned())), (PathBuf::from("camp.uw"), Ok(CAMP.to_owned()))];
-        assert_eq!(twice(&texts), ["a.uw: line 1: there is already a menu called `camp`, in camp.uw; to add to it write `extend` in front of the first line"]);
+        assert_eq!(twice(&texts), ["a.uw: line 1: there is already a menu called `camp`, in camp.uw; to add to it write `extend` in front of the first line, to put this one in its place `override`"]);
         let texts = [(PathBuf::from("camp#1.uw"), Ok(CAMP.to_owned())), (PathBuf::from("camp#2.uw"), Ok(CAMP.to_owned()))];
         assert!(twice(&texts).is_empty());
     }
@@ -766,10 +978,13 @@ mod tests {
         let (game, _, extended) = run(&wage.replace("result = result", "result = 0"), "extend fn wage {\n    result = 5\n}\n");
         assert_eq!(game, "fn wage(who) {\n    result = a\n    reg0 = 0\n    result = 5\n    game.trigger_result = reg0\n}\n");
         assert_eq!(extended.said("camp.uw: line 4: bad".into()), "own.uw: line 2: bad");
+        // where it answers in several places the change comes behind all of them
         let two = "fn wage(who) {\n    if who > 1 {\n        return 1\n    }\n}\n";
         assert_eq!(run(two, "extend fn wage {\n    a = 1\n}\n").0, "fn wage(who) {\n    a = 1\n    if who > 1 {\n        return 1\n    }\n}\n");
-        let (_, own, _) = run(two, "extend fn wage {\n    result = 5\n}\n");
-        assert_eq!(own, "own.uw: line 2: the game gives its answer in more than one place here, so `result` cannot change it; change those lines in camp.uw");
+        let (game, ..) = run(two, "extend fn wage {\n    result = 5\n}\n");
+        assert_eq!(game, "fn wage(who) {\n    if who > 1 {\n        reg0 = 1\n    }\n    // uw_after\n    uw_answer = reg0\n    uw_answer = 5\n    // uw_over\n    reg0 = uw_answer\n}\n");
+        let (_, own, _) = run("fn pay() {\n}\n", "extend fn pay {\n    uw_remove\n}\n\nextend fn pay {\n    a = 1\n}\n");
+        assert_eq!(own, "own.uw: line 5: procedure `Pay` is taken out in own.uw line 1, so nothing can be done with it here");
         let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");
         assert_eq!(own, "own.uw: line 2: there is no menu called `Kamp` to extend; did you mean `Camp`?");
     }

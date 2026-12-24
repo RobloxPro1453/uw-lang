@@ -354,7 +354,7 @@ mod tests {
         cards.learn(Path::new("trouble.uw"), &kind, &|_| false).unwrap();
         // the second file is read first
         for (file, text) in [("b.uw", "trouble Rain;\nbegin\n  what := 'It rains.';\n  who := KingHarlaus;\nend;\n"), ("a.uw", "trouble Toll;\nbegin\n  what := 'A toll.';\n  cost := 5;\nend;\n")] {
-            let (_, made) = cards.lay(Path::new("a.uw"), text).unwrap();
+            let (_, made) = cards.lay(Path::new("a.uw"), text, &|_| None).unwrap();
             cards.count(Path::new(file), &made);
         }
         cards

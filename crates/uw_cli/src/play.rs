@@ -1960,7 +1960,7 @@ fn project(dir: &Path, atlas: Option<PathBuf>) -> Result<(Atlas, Tables), String
     let loaded = load_records_with_owners_names_and_lords(dir, &atlas, &schemas);
     let (mut records, owners, _, lords, report) = loaded.map_err(|failure| match failure {
         LoadFailure::Words(message) => message,
-        LoadFailure::Records(lines) => lines.join("\n  "),
+        LoadFailure::Records(lines) => crate::mistakes::shown(&lines).join("\n  "),
     })?;
     uw_decomp::project::apply_owners(&atlas, &mut records, &owners).map_err(|e| e.join("\n  "))?;
     uw_decomp::project::apply_lords(&atlas, &mut records, &owners, &lords).map_err(|e| e.join("\n  "))?;

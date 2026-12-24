@@ -2,8 +2,8 @@
 //!
 //! A removed record keeps its place: the numbers of the records after it, the places the engine counts on
 //! and a player's save all stay as they were. What stands there does nothing any more: a script or menu is
-//! empty, an item is sold nowhere, a party is switched off. What still uses the record is an error that
-//! names the file and the line.
+//! empty, an item is sold nowhere, a party is switched off, and it is called `removed_7`. What still uses the
+//! record is an error that names the file and the line.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -24,6 +24,8 @@ pub struct Removed {
     pub index: usize,
     /// `lords`, when the game goes through a run of records this one stands in.
     pub range: Option<String>,
+    /// `mine.uw: line 3`, where the modder said `remove …`; nothing when its text was taken out of the game's file.
+    pub(super) at: Option<String>,
     /// The engine needs it, so it cannot go; who else uses it does not matter then.
     pub(super) fixed: bool,
 }
@@ -46,12 +48,20 @@ fn hardwired() -> HashSet<(String, String)> {
     read.record.into_iter().map(|record| (record.table, record.id)).collect()
 }
 
+/// The name the project's files know a record of the game by.
+fn called(atlas: &Atlas, schema: &Schema, entry: &Entry) -> String {
+    // a people has a number only, and says its name itself
+    let own = || (schema.table == "skins").then(|| parts(&mut entry.value.clone())?.first()?.as_str().map(str::to_owned)).flatten();
+    entry.id.as_deref().and_then(|id| atlas.game_name(id)).map(str::to_owned).or_else(own).unwrap_or_else(|| super::record_id(schema, entry))
+}
+
 /// The records of `entries` that `present` does not have, and an error for each the engine needs.
 pub(super) fn find(
     atlas: &Atlas,
     schema: &Schema,
     present: &[Parsed],
     unread: &HashSet<(String, String)>,
+    told: &dyn Fn(&str, &str) -> Option<String>,
     errors: &mut Vec<String>,
 ) -> Vec<Removed> {
     let Some(table) = atlas.tables.get(&schema.table) else { return Vec::new() };
@@ -66,7 +76,7 @@ pub(super) fn find(
             *count -= 1;
             continue;
         }
-        let name = entry.id.as_deref().and_then(|id| atlas.game_name(id)).unwrap_or(&id).to_owned();
+        let name = called(atlas, schema, entry);
         // it is there, it only does not read: its own error says so
         if [&id, &name].iter().any(|name| unread.contains(&(schema.table.clone(), (*name).clone()))) {
             continue;
@@ -74,6 +84,7 @@ pub(super) fn find(
         out.push(Removed {
             table: schema.table.clone(),
             kind: schema.kind.clone(),
+            at: told(&schema.kind, &name).or_else(|| told(&schema.kind, &id)),
             name,
             index: entry.index,
             range: matches!(schema.table.as_str(), "troops" | "parties").then(|| range_of(atlas, &schema.table, entry.index)).flatten(),
@@ -83,19 +94,95 @@ pub(super) fn find(
     if !out.is_empty() {
         let fixed = hardwired();
         for gone in &mut out {
-            let entry = &table.entries[gone.index];
-            let id = entry.id.clone().unwrap_or_default();
-            let called = schema.table == "scripts" && entry.name.as_deref().is_some_and(|name| name.starts_with("game_"));
-            if called || fixed.contains(&(schema.table.clone(), id)) {
+            if let Some(why) = stays(atlas, schema, gone, &fixed) {
                 gone.fixed = true;
-                errors.push(format!(
-                    "{} {}: the game itself uses this one; change it, but do not remove it (put the record back)",
-                    super::kind_said(&gone.kind), gone.name
-                ));
+                errors.push(why);
             }
         }
     }
     out
+}
+
+/// Why the engine or the game cannot do without it, and what to write instead.
+fn stays(atlas: &Atlas, schema: &Schema, gone: &Removed, fixed: &HashSet<(String, String)>) -> Option<String> {
+    let entry = &atlas.tables.get(&schema.table)?.entries[gone.index];
+    // a modder who says `remove` wants it gone, and the game goes through these by their numbers
+    if let Some(at) = gone.at.as_ref()
+        && let Some(why) = met(atlas, gone)
+    {
+        return Some(format!("{at}: {why}"));
+    }
+    let id = entry.id.clone().unwrap_or_default();
+    // the engine asks for these by their name, and has a number of its own for each movement and people
+    let called = matches!(schema.table.as_str(), "scripts" | "presentations" | "particle_systems" | "tableau_materials")
+        && entry.name.as_deref().is_some_and(|name| name.starts_with("game_"));
+    let counted = matches!(schema.table.as_str(), "animations" | "skins");
+    if !called && !counted && !fixed.contains(&(schema.table.clone(), id)) {
+        return None;
+    }
+    let Some(at) = &gone.at else {
+        return Some(format!("{} {}: the game itself uses this one; change it, but do not remove it (put the record back)", super::kind_said(&gone.kind), gone.name));
+    };
+    let what = super::change::shown(&gone.kind, &gone.name);
+    let bare = what.replace('`', "");
+    let instead = match schema.table.as_str() {
+        "scripts" => format!("to have it do nothing write `override {bare}; begin end;`"),
+        _ => format!("change it with `extend {bare};`, or leave it as it is and use another one"),
+    };
+    Some(format!("{at}: the engine itself uses {what}, so it cannot be taken out; {instead}"))
+}
+
+/// What is wrong with taking out what `extended` takes out, for an editor: each `mine.uw: line 3: …`. And what may be
+/// taken out, for [`used`]: kind, name and where that is said.
+pub fn told(atlas: &Atlas, schemas: &[Schema], extended: &super::extend::Extended) -> (Vec<String>, Vec<(String, String, String)>) {
+    let fixed = hardwired();
+    let (mut wrong, mut left) = (Vec::new(), Vec::new());
+    for (kind, name, at) in extended.all_gone() {
+        let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else { continue };
+        let Some(table) = atlas.tables.get(&schema.table) else { continue };
+        let is = |entry: &&Entry| super::record_id(schema, entry) == name || called(atlas, schema, entry) == name;
+        let Some(entry) = table.entries.iter().find(is) else { continue };
+        let gone = Removed { table: schema.table.clone(), kind: kind.to_owned(), name: name.to_owned(), index: entry.index, range: None, at: Some(at.to_owned()), fixed: false };
+        match stays(atlas, schema, &gone, &fixed) {
+            Some(why) => wrong.push(why),
+            None => left.push((kind.to_owned(), name.to_owned(), at.to_owned())),
+        }
+    }
+    (wrong, left)
+}
+
+/// The lines of a record (from 0) that use what is taken out, and what is said of each.
+pub fn used(gone: &[(String, String, String)], record: &str) -> Vec<(usize, String)> {
+    let of = |(kind, name, at): &(String, String, String)| lines_with(record, name).into_iter().map(|line| (line, uses_it(kind, name, Some(at)))).collect::<Vec<_>>();
+    gone.iter().flat_map(of).collect()
+}
+
+fn uses_it(kind: &str, name: &str, at: Option<&String>) -> String {
+    let who = at.map_or_else(|| "this project removed".to_owned(), |at| format!("{} removes", super::extend::short(at)));
+    format!("uses {} `{}`, which {who}", uw_core::pascal::camel(super::kind_said(kind), false), uw_core::pascal::camel(name, true))
+}
+
+/// Why a kingdom, a place that belongs to one, or a lord cannot be taken out, and what to write instead: prices,
+/// towns and wars are kept by its place in its row, so the rest would go on with what is not there.
+fn met(atlas: &Atlas, gone: &Removed) -> Option<String> {
+    let name = uw_core::pascal::camel(&gone.name, true);
+    let range = range_of(atlas, &gone.table, gone.index)?;
+    let start = |lines: &str| format!("`extend procedure GameStart after; begin {lines} end;`");
+    Some(match (gone.table.as_str(), range.as_str()) {
+        ("factions", "kingdoms" | "npc_kingdoms") => format!(
+            "the game counts through all kingdoms by their numbers, so `{name}` has to stay in its place; to have it ended when a game begins, its lands and lords another kingdom's (`Other`), write {}",
+            start(&format!("for place in centers where place.faction = {name} do GiveCenterToFaction(place, Other); for lord in activeNpcs where lord.faction = {name} do ChangeTroopFaction(lord, Other); {name}.state := factionState.defeated;"))
+        ),
+        ("parties", "towns" | "castles" | "villages" | "walled_centers" | "centers") => format!(
+            "the game counts through all towns, castles and villages by their numbers, so `{name}` has to stay in its place; give it another `name`, `owner` or place on the map in an `extend`, or make it part of another kingdom (`Other`) when a game begins: {}",
+            start(&format!("GiveCenterToFaction({name}, Other);"))
+        ),
+        ("troops", "lords" | "kings" | "pretenders" | "companions" | "kingdom_ladies" | "active_npcs" | "original_kingdom_heroes" | "heroes") => format!(
+            "the game counts through all lords, ladies and companions by their numbers, so `{name}` has to stay in its place; to keep a lord off the map write {}",
+            start(&format!("{name}.occupation := occupation.inactive;"))
+        ),
+        _ => return None,
+    })
 }
 
 /// The narrowest `x_begin..x_end` of the kit around a record.
@@ -149,8 +236,23 @@ pub(super) fn placeholder(atlas: &Atlas, schema: &Schema, entry: &Entry, blocks:
         "menus" => put("options", &|_| Some(json!({ "list": [] }))),
         "items" => put("item_flags", &|old| Some(json!(old.as_u64()? & !flag("itp_merchandise")))),
         "parties" => put("party_flags", &|old| Some(json!(old.as_u64()? | flag("pf_disabled")))),
-        "music" => put(schema.fields.get(2).map_or("", |field| field.name.as_str()), &|_| Some(json!(0))),
+        "music" => {
+            put(schema.fields.get(2).map_or("", |field| field.name.as_str()), &|_| Some(json!(0)));
+            // the file has to be there no more
+            let first = atlas.tables["music"].entries.first().and_then(|first| parts(&mut first.value.clone())?.get(1).cloned());
+            put(schema.fields.get(1).map_or("", |field| field.name.as_str()), &|_| first.clone());
+        }
+        "info_pages" => [1, 2].into_iter().for_each(|n| put(schema.fields.get(n).map_or("", |field| field.name.as_str()), &|_| Some(json!(" ")))),
         _ => {}
+    }
+    // the first one of a run gives the run its name (`trp_walkers_begin`), the one behind it too
+    let named = |name: &str| atlas.ranges.iter().any(|range| range.value.as_str() == Some(name));
+    let tag = atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref()).unwrap_or_default();
+    let (id, name) = (entry.id.as_deref().unwrap_or_default(), entry.name.as_deref().unwrap_or_default());
+    if !named(id) && !named(&format!("{tag}_{name}"))
+        && let Some(first) = parts(&mut value).and_then(|parts| parts.first_mut()).filter(|first| first.as_str().is_some_and(|first| first == name))
+    {
+        *first = json!(format!("removed_{}", entry.index));
     }
     value
 }
@@ -202,7 +304,7 @@ pub(super) fn uses(atlas: &Atlas, schemas: &[Schema], removed: &[Removed], recor
                     lines.push(0);
                 }
                 for line in lines {
-                    errors.push(format!("{}: line {}: uses {} `{}`, which this project removed", record.file.display(), record.line(line), super::kind_said(&gone.kind), gone.name));
+                    errors.push(format!("{}: line {}: {}", record.file.display(), record.line(line), uses_it(&gone.kind, &gone.name, gone.at.as_ref())));
                 }
             }
             if schema.table == "dialogs"
@@ -261,7 +363,8 @@ fn lines_with(text: &str, name: &str) -> Vec<usize> {
     let inside = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
     let says = |line: &str| {
         let code = line.split("//").next().unwrap_or(line);
-        code.match_indices(name).any(|(at, _)| !inside(code[..at].chars().next_back()) && !inside(code[at + name.len()..].chars().next()))
+        // an option may be called as the menu it opens
+        code.match_indices(name).any(|(at, _)| !code[..at].ends_with("option ") && !inside(code[..at].chars().next_back()) && !inside(code[at + name.len()..].chars().next()))
     };
     text.lines().enumerate().filter(|(_, line)| says(line)).map(|(n, _)| n).collect()
 }
@@ -273,6 +376,12 @@ pub(super) fn block_paths(atlas: &Atlas) -> HashMap<(String, usize), Vec<Vec<usi
         paths.entry((block.table, block.index)).or_default().push(block.path);
     }
     paths
+}
+
+#[test]
+fn an_option_called_as_a_menu_does_not_use_it() {
+    let menu = "menu camp {\n    option camp_cheat \"Go\" {\n        menu.camp_cheat.jump()\n    }\n}\n";
+    assert_eq!(lines_with(menu, "camp_cheat"), [2]);
 }
 
 /// The name a record that does not read is written with: `menu camp {` -> `camp`.

@@ -21,7 +21,7 @@
 //! are not shown are kept in `.uw/native.talk`; a line without one there gets a name of its own.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use uw_atlas::Atlas;
@@ -540,6 +540,58 @@ pub fn pieces(text: &str, talks: &Talks) -> Vec<Result<Piece, (usize, String)>> 
             Ok(lines) => out.extend(lines.into_iter().map(Ok)),
             Err(error) => out.push(Err(error)),
         }
+    }
+    out
+}
+
+/// One line of talk, as far as the way through it goes.
+pub struct Step {
+    pub from: String,
+    pub to: String,
+    /// where it begins, and where it says what comes after it
+    first: usize,
+    last: usize,
+}
+
+impl Step {
+    /// `dialog start -> ask {`
+    pub fn of(piece: &Piece) -> Option<Step> {
+        let head = piece.text.lines().next()?.strip_prefix("dialog ")?;
+        let (from, to) = head.trim_end_matches('{').split_once("->")?;
+        let last = piece.map.last().copied().unwrap_or(piece.start);
+        Some(Step { from: from.trim().to_owned(), to: to.trim().to_owned(), first: piece.line(1), last })
+    }
+}
+
+/// The states of the game's own talks that somebody answers in.
+pub fn answered(atlas: &Atlas) -> BTreeSet<String> {
+    let entries = atlas.tables.get("dialogs").into_iter().flat_map(|table| &table.entries);
+    entries.filter_map(|entry| Some(entry.value.get("list")?.get(1)?.as_str()?.to_owned())).collect()
+}
+
+/// The steps that go on where nobody answers, and the first of each talk that nothing leads to: the line and what is
+/// wrong, in the words of a build (`removed.rs`). `native`: where somebody of the game's own answers.
+pub fn lost(steps: &[Step], answered: &BTreeSet<String>, led_to: &BTreeSet<String>, native: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut told = HashSet::new();
+    for step in steps {
+        let (from, to) = (step.from.as_str(), step.to.as_str());
+        if !FIXED.contains(&to) && !answered.contains(to) && !native.contains(to) {
+            out.push((step.last, format!("the talk goes on in `{to}`, but there is no such talk")));
+        }
+        if native.contains(from) || led_to.contains(from) || FIXED.contains(&from) || !told.insert(from) {
+            continue;
+        }
+        let bare = |name: &str| name.replace('_', "").to_ascii_lowercase();
+        let mut near: Vec<&str> = native.iter().map(String::as_str).filter(|name| bare(name).starts_with(&bare(from))).collect();
+        near.sort_by_key(|name| (!name.ends_with("_talk"), name.len(), *name));
+        let near: Vec<String> = near.iter().take(3).map(|name| format!("`talk {};`", uw_core::pascal::camel(name, false))).collect();
+        let said = uw_core::pascal::camel(from, false);
+        let so = match near.is_empty() {
+            true => format!("a talk begins with `talk start with Ymira;`, or another line goes on here with `goto {said};`"),
+            false => format!("to add to one of the game's: {}", near.join(", ")),
+        };
+        out.push((step.first, format!("nothing leads to the talk `{said}`, so nobody ever holds it; {so}")));
     }
     out
 }
