@@ -137,7 +137,7 @@ impl Sources {
         use std::hash::{Hash, Hasher};
         let read = each(files.iter().collect(), &|file: &PathBuf| (file, raw(file)));
         let mut hasher = std::hash::DefaultHasher::new();
-        (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok(), atlas.is_some()).hash(&mut hasher);
+        (dir, super::text_version(dir), &read, std::fs::read(dir.join(THINGS)).ok(), atlas.map(|atlas| (&atlas.kit_hash, atlas.ops.len()))).hash(&mut hasher);
         let key = hasher.finish();
         let mut last = LAST.lock().unwrap_or_else(|last| last.into_inner());
         if let Some(last) = last.as_ref().filter(|last| last.key == key) {

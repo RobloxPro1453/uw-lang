@@ -378,7 +378,7 @@ fn another_name(editor: &mut Editor, dir: &Path) {
     let inside = rename("place.t|ax *", "duty")["result"]["changes"].clone();
     assert_eq!(inside[uri(&dir.join("mine.uw"))].as_array().map(Vec::len), Some(3), "the one in a text, too: {inside}");
     // nothing is changed where that could break something
-    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name")] {
+    for (mark, new, why) in [("King|Harlaus", "Boss", "belongs to the game"), ("who.go|ld", "coins", "word of the game"), ("my|Goal := place", "cost", "something else in mine.uw line"), ("Player.rew|ard", "PriceOf", "means something else"), ("Player.rew|ard", "begin", "word of the language"), ("Player.rew|ard", "a b", "is no name"), ("Player.rew|ard", "goal__Own", "the compiler's mark")] {
         let told = rename(mark, new);
         assert!(told["error"]["message"].as_str().is_some_and(|told| told.contains(why)), "{mark} -> {new}: {told}");
     }

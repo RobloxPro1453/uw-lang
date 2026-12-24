@@ -97,8 +97,14 @@ fn a_fraction_is_counted_shown_kept_and_given_on() {
     for said in ["  set_fixed_point_multiplier(100);\n  if n > 5 then set_fixed_point_multiplier(10);", "  n := 100;\n  set_fixed_point_multiplier(n);", "  for i := 1 to 2 do begin spot.y := 2.5; set_fixed_point_multiplier(100); end;"] {
         here.shows("", &format!("  var spot: Position := MainParty.position;\n{said}\n  spot.x := 2.5;\n  spot.y := 200;\n  n := spot.x;\n  set_fixed_point_multiplier(1000);\n  message('A {{n}} {{spot.x}} {{spot.y}}');"), &["A 250 2500 2000"]);
     }
+    // worked out with a root, it is still what the modder says; a text that only speaks of it says nothing
+    here.shows("", "  var spot: Position := MainParty.position;\n  set_fixed_point_multiplier(round(sqrt(9)));\n  spot.x := 6;\n  set_fixed_point_multiplier(1000);\n  message('A {spot.x}');", &["A 2000"]);
+    here.shows("", "  var spot: Position := MainParty.position;\n  if n > 5 then message('set_fixed_point_multiplier');\n  spot.x := 2.5;\n  spot.y := 3;\n  message('A {spot.x} {spot.y}');", &["A 2.5 3"]);
     // a constant that is another one, and what a loop goes over
     here.shows("const Speed = 1.5;\nconst Same = Speed;", "  message('A {Same} {Same * 2}');\n  for r in [Same, 2] do if r > 1.6 then message('B {r}') else message('C {r}');", &["A 1.5 3", "B 2", "C 1.5"]);
+    here.shows("", "  set_fixed_point_multiplier(100);\n  for r in [sqrt(9), 1.5] do begin message('A {r}'); set_fixed_point_multiplier(10); end;\n  for i := 1 to round(sqrt(4)) do message('B {i}');", &["A 3", "A 1.5", "B 1", "B 2"]);
+    // a text is no name of a constant
+    here.shows("const speedLimit = 1.5;\nconst about = 'speedLimit';", "  n := about;\n  message('A {about} {n}');", &["A speedLimit speedLimit"]);
     // what a value comes back to is settled before the call
     here.shows(
         "var kept: array[1..3] of real;\n\nprocedure Fill(var at: integer; var value: real);\nbegin\n  at := 2;\n  value := 2.5;\nend;\n",

@@ -498,8 +498,10 @@ impl Extended {
         let called = if option { said.split_whitespace().nth(1).unwrap_or("").to_owned() } else { part.word.clone() };
         let here = made.said(format!("{}: line {}: ", wish.file.display(), wish.line + part.first + first)).trim_end_matches([' ', ':']).to_owned();
         let key = (wish.kind.clone(), wish.name.clone(), if option { format!("option {called}") } else { one_name(&wish.kind, &called).to_owned() });
+        // the kit's name of a field and the plain one say the same
+        let value = |said: &str| said.strip_prefix(if option { "" } else { said.split_whitespace().next().unwrap_or_default() }).unwrap_or(said).to_owned();
         if let Some((there, was)) = self.given.get(&key)
-            && *was != said
+            && value(was) != value(&said)
             && there.split(": line ").next() != here.split(": line ").next()
         {
             let what = if option { "both are in the menu" } else { "this one counts" };
@@ -733,6 +735,8 @@ mod tests {
         let horn = "sound horn {\n    flags = 0\n    files [\"horn.ogg\"]\n}\n";
         let mut texts = [("horn.uw", horn.to_owned()), ("one.uw", sound("files", "a.ogg")), ("two.uw", sound("field_3", "b.ogg"))].map(|(file, text)| (PathBuf::from(file), Ok(text)));
         assert_eq!(put(&mut texts, Extended::default()).clashes.len(), 1);
+        let mut texts = [("horn.uw", horn.to_owned()), ("one.uw", sound("files", "a.ogg")), ("two.uw", sound("field_3", "a.ogg"))].map(|(file, text)| (PathBuf::from(file), Ok(text)));
+        assert!(put(&mut texts, Extended::default()).clashes.is_empty());
         let option = |name: &str, does: &str| format!("extend menu camp {{\n    option {name} \"Go\" {{\n        {does}\n    }}\n}}\n");
         assert_eq!(clashes(&option("bank", "a = 1"), &option("bank", "b = 1")), ["two.uw: line 2: `bank` of `camp` is said in one.uw: line 2 too; both are in the menu"]);
         assert!(clashes(&option("bank", "a = 1"), &option("inn", "b = 1")).is_empty());

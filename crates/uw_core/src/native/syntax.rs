@@ -55,6 +55,45 @@ pub enum Kind {
     Continue,
 }
 
+impl Expr {
+    /// Is one of its names, or one behind a dot, such a one?
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match self {
+            Expr::Int(_) | Expr::Real(_) | Expr::Text(_) => false,
+            Expr::Name(name) => is(name),
+            Expr::Dot(object, word) => is(word) || object.names(is),
+            Expr::Call(callee, args) => callee.names(is) || args.iter().any(|(_, arg)| arg.names(is)),
+            Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => a.names(is) || b.names(is),
+            Expr::List(items) => items.iter().any(|item| item.names(is)),
+        }
+    }
+}
+
+impl Cond {
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match self {
+            Cond::And(all) | Cond::Or(all) => all.iter().any(|one| one.names(is)),
+            Cond::Not(one) => one.names(is),
+            Cond::Compare(_, a, b) | Cond::In(a, b) => a.names(is) || b.names(is),
+            Cond::Test(one) => one.names(is),
+        }
+    }
+}
+
+impl Stmt {
+    /// [`Expr::names`] of all that stands in the line, and in the lines inside it.
+    pub fn names(&self, is: &dyn Fn(&str) -> bool) -> bool {
+        match &self.kind {
+            Kind::Params(_) | Kind::Var(_) | Kind::Continue => false,
+            Kind::Set(a, b) | Kind::Change(_, a, b) => a.names(is) || b.names(is),
+            Kind::Run(one) | Kind::Return(one) | Kind::Ask(one) => one.names(is),
+            Kind::Require(cond) => cond.names(is),
+            Kind::Arms(arms) => arms.iter().any(|(cond, body)| cond.as_ref().is_some_and(|cond| cond.names(is)) || body.iter().any(|stmt| stmt.names(is))),
+            Kind::For { over, only, body, .. } => over.names(is) || only.as_ref().is_some_and(|only| only.names(is)) || body.iter().any(|stmt| stmt.names(is)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     Word(String),

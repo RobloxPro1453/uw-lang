@@ -104,6 +104,8 @@ const TALKS: [(&str, &str); 5] = [("say", "say '$1';"), ("reply", "reply '$1' do
 struct Here<'c> {
     code: &'c Code,
     item: Option<&'c Item>,
+    /// the byte of the file
+    at: usize,
     /// the words before it; in a text those between its braces
     before: Vec<Token>,
     in_text: bool,
@@ -116,8 +118,7 @@ impl Here<'_> {
     fn known(&self) -> Vec<&super::code::Var> {
         let Some(item) = self.item else { return Vec::new() };
         let mut seen = std::collections::HashSet::new();
-        let at = self.before.last().map_or(self.code.tokens[item.from].start, |last| last.end);
-        item.known(at).into_iter().filter(|var| var.role == Role::Point || seen.insert(&var.name)).collect()
+        item.known(self.at).into_iter().filter(|var| var.role == Role::Point || seen.insert(&var.name)).collect()
     }
 
     /// Could this name be meant? Thousands are asked, so nothing is made for those that cannot.
@@ -171,7 +172,7 @@ impl World<'_> {
 
     /// What a path is that stands at this byte of the file.
     pub fn kind_at(&self, code: &Code, offset: usize, path: &[Part]) -> Option<String> {
-        self.is(&Here { code, item: code.item_at(offset), before: Vec::new(), in_text: false, typed: String::new() }, path, 0).filter(|is| !is.is_empty())
+        self.is(&Here { code, item: code.item_at(offset), at: offset, before: Vec::new(), in_text: false, typed: String::new() }, path, 0).filter(|is| !is.is_empty())
     }
 
     fn is_card(&self, decl: &Decl) -> bool {
@@ -360,7 +361,7 @@ impl World<'_> {
 /// What a value is that stands from one token to another.
 pub(super) fn kind_of(world: &World, code: &Code, from: usize, to: usize) -> Option<String> {
     let path = Code::path(&code.tokens[..to], &code.text, to).filter(|_| path_start(&code.tokens[..to], &code.text) == from)?;
-    let here = Here { code, item: code.item_at(code.tokens[from].end), before: Vec::new(), in_text: false, typed: String::new() };
+    let here = Here { code, item: code.item_at(code.tokens[from].end), at: code.tokens[from].end, before: Vec::new(), in_text: false, typed: String::new() };
     world.is(&here, &path, 0)
 }
 
@@ -478,7 +479,7 @@ pub(super) fn at(world: &World, code: &Code, offset: usize) -> (usize, Vec<Offer
         None => code.tokens.iter().copied().take_while(|token| token.start < start).collect(),
     };
     let typed = text[start..offset].to_ascii_lowercase();
-    let here = Here { code, item, in_text: braces.is_some(), before, typed: typed.replace(['_', '&'], "") };
+    let here = Here { code, item, at: start, in_text: braces.is_some(), before, typed: typed.replace(['_', '&'], "") };
     offers(world, &here, start, &mut out);
     let mut out: Vec<(u8, Offer)> = out
         .into_iter()

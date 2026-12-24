@@ -374,7 +374,8 @@ impl<'a> Native<'a> {
                 Arg::Int(parts)
             }
             None => {
-                let words = || value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(str::trim);
+                // what stands in a text is no name
+                let words = || value.split('"').step_by(2).flat_map(|said| said.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')));
                 if self.real_constants.contains(value.trim()) {
                     // `const Copy = Rate;`
                     self.real_constants.insert(name.to_owned());

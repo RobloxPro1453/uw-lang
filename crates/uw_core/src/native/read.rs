@@ -1008,14 +1008,19 @@ impl<'n, 'a> Block<'n, 'a> {
         let [begin, otherwise, end, eq] = ["try_begin", "else_try", "try_end", "eq"].map(|op| self.code(op));
         let (begin, otherwise, end, eq) = (begin?, otherwise?, end?, eq?);
         let mut kinds: Vec<Option<String>> = Vec::new();
+        // `[sqrt(2), 3]`: each is worked out in its own turn, whatever the lines of the loop count in
+        let counts = self.counts.take();
         for (n, thing) in things.iter().enumerate() {
+            self.counts.set(counts);
             self.push(if n == 0 { begin } else { otherwise }, vec![]);
             self.push(eq, vec![turn.clone(), Arg::Int(n as i64)]);
             let kind = self.kind(thing);
-            let value = self.atom(thing)?;
-            kinds.push(kind.or_else(|| self.kind_of_value(&value)));
-            let place = self.place(&Expr::Name(var.to_owned()))?;
-            self.store(None, place, value)?;
+            self.in_thousandths(|block| {
+                let value = block.atom(thing)?;
+                kinds.push(kind.or_else(|| block.kind_of_value(&value)));
+                let place = block.place(&Expr::Name(var.to_owned()))?;
+                block.store(None, place, value)
+            })?;
         }
         self.push(end, vec![]);
         self.set.insert(var.to_owned());
@@ -1036,7 +1041,11 @@ impl<'n, 'a> Block<'n, 'a> {
         let place = self.place(&Expr::Name(var.to_owned()))?;
         let (op, mut args, kind) = match over {
             Expr::Range(lo, hi) => {
-                let args = vec![self.atom(lo)?, self.atom(hi)?];
+                let mut args = Vec::new();
+                self.in_thousandths(|block| {
+                    args = vec![block.atom(lo)?, block.atom(hi)?];
+                    Ok(())
+                })?;
                 let kind = self.kind_of_value(&args[0]);
                 (if backwards { "try_for_range_backwards" } else { "try_for_range" }.to_owned(), args, kind)
             }
@@ -1614,7 +1623,8 @@ impl<'n, 'a> Block<'n, 'a> {
             };
             let value = if choice.is_empty() && !real { self.with_name(value, inside)? } else { value };
             rest = after;
-            let words = real || self.is_text(&value);
+            // `const Hi = 'x';` is shown as it reads
+            let words = real || self.is_text(&value) || choice.is_empty() && self.strict() && self.holds_text(&value);
             if words && !choice.is_empty() {
                 return Err(format!("`{{{inside}?…}}` chooses by a number, and `{inside}` is a text"));
             }
@@ -1660,6 +1670,10 @@ impl<'n, 'a> Block<'n, 'a> {
                 } else if matches!(&value, Expr::Dot(object, word) if self.atom_is_plain(object, word)) {
                     let value = self.atom(&value)?;
                     self.store(Some(Register::Text), place, value)?;
+                } else if self.holds_text(&value) {
+                    let value = self.atom(&value)?;
+                    let code = self.code("str_store_string")?;
+                    self.push(code, vec![place, value]);
                 } else {
                     self.compute(&value, Some(place))?;
                 }

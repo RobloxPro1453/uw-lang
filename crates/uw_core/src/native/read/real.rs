@@ -310,7 +310,11 @@ impl<'n> Block<'n, '_> {
         let told = self.reals.contains(var);
         if let Expr::List(items) = &over {
             let all = items.iter().map(|item| self.real(item, false)).collect::<Res<Vec<_>>>()?;
-            if told || all.iter().any(|(_, of)| *of == Of::Real) {
+            let real = all.iter().position(|(_, of)| *of == Of::Real);
+            if let Some(real) = real.filter(|_| !told && (self.given.iter().any(|(given, _)| given == var) || self.numbers.contains(var) || self.told.contains_key(var))) {
+                return Err(too_fine(&format!("`{}`", camel(var, false)), &items[real]));
+            }
+            if told || real.is_some() {
                 return Ok((Expr::List(self.all_real(items.iter(), all)?), Some(!told)));
             }
         } else if told {
@@ -322,7 +326,7 @@ impl<'n> Block<'n, '_> {
 
     /// Lines that may run or not, or again, say what the game counts in: from here on it is asked.
     pub(super) fn may_count_otherwise(&mut self, body: &[Stmt]) {
-        if format!("{body:?}").contains("fixed_point_multiplier") {
+        if body.iter().any(|stmt| stmt.names(&|name| name == "set_fixed_point_multiplier")) {
             self.multiplier = Some(Counts::Asked);
         }
     }
@@ -520,6 +524,12 @@ impl<'n> Block<'n, '_> {
         }
         let from = self.ops.len();
         step(self)?;
+        let set = self.code("set_fixed_point_multiplier")?;
+        if counts && self.ops[from..].iter().any(|op| op.code == set) {
+            // `set_fixed_point_multiplier(round(sqrt(9)))`: from here on it is what the modder says
+            self.counted = false;
+            return Ok(());
+        }
         match before {
             Some(before) => {
                 self.put_back_before_asking(from, &before)?;
