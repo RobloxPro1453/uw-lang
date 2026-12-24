@@ -109,10 +109,11 @@ fn gives(line: &str, word: &str) -> bool {
     line.trim_start().strip_prefix(word).and_then(|rest| rest.strip_prefix(' ')).is_some_and(|rest| ["= ", "+= ", "-= ", "*= ", "/= ", "%= "].iter().any(|sign| rest.starts_with(sign)))
 }
 
-/// The number the modder's lines call `result`, while other procedures are run and use its register.
-const ANSWER: &str = "uw_answer";
+/// The number the modder's lines call `result`, while other procedures are run and use its register. No name a modder
+/// gives is written like this: `uwAnswer` is `uw_answer`.
+const ANSWER: &str = "uw__answer";
 /// They have given one.
-const GIVEN: &str = "uw_answer_given";
+const GIVEN: &str = "uw__answer_given";
 
 /// How the messages call those.
 pub(super) fn said(message: &str) -> String {
@@ -177,6 +178,8 @@ fn with_answer(name: &str, old: &Answers, lines: &mut Vec<(String, usize)>, star
     }
     for (line, n) in lines.drain(..) {
         let blank = line.len() - line.trim_start().len();
+        // more lines follow, so it goes on from here
+        let line = line[blank..].strip_prefix("return ").map_or_else(|| line.clone(), |value| format!("{}reg0 = {value}", &line[..blank]));
         if old.handed && gives(&line, "reg0") {
             out.push((format!("{}{GIVEN} = 1", &line[..blank]), n));
         }
@@ -439,7 +442,7 @@ mod tests {
         let New { head, body, old, note } = instead("wage", "fn wage(who) {", &lines("    a = 1\n    return a"), &lines("    inherited\n    reg0 += pay(1)"), &["man".into()]).unwrap();
         let body: Vec<&str> = body.iter().map(|(line, _)| line.trim()).collect();
         assert_eq!((head.as_str(), note), ("fn wage(man) {", None));
-        assert_eq!(body, ["uw_answer = 0", "uw_answer = the_games_wage(man)", "uw_answer += pay(1)", OVER, "reg0 = uw_answer"]);
+        assert_eq!(body, ["uw__answer = 0", "uw__answer = the_games_wage(man)", "uw__answer += pay(1)", OVER, "reg0 = uw__answer"]);
         assert_eq!(old.unwrap().0, "fn the_games_wage(who) {");
         assert!(instead("wage", "fn wage(who) {", &[], &[], &["a".into(), "b".into()]).err().unwrap().contains("`override procedure Wage(who);`"));
     }

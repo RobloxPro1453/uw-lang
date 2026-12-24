@@ -203,7 +203,7 @@ expect $whose = Nords
 
 /// What is said with `after` comes whatever ended the lines before it, and whoever called gets the answer it got.
 const AFTERS: &str = "var
-  ran, first, second_, calls, amount, no, answer, wage, whose: integer;
+  ran, first, second_, calls, amount, centers_, no, answer, wage, whose: integer;
   town: Party;
 
 function Busy: integer;
@@ -250,6 +250,16 @@ begin
   answer := Busy;
 end;
 
+// `return` hands on what it says, and a variable may be called as it likes
+extend function GetNumberOfHeroCenters after;
+var
+  uwAnswer: integer;
+begin
+  uwAnswer := 3;
+  answer := Busy;
+  return result + uwAnswer;
+end;
+
 // one that may say no still does, and only then
 extend procedure CfSelectRandomTownWithFaction after;
 begin
@@ -263,6 +273,7 @@ begin
   ChangeTroopRenown(Player, 3);
   amount := GetTroopItemAmount(Player, ManualOfArms);
   wage := GameGetTroopWage(Looter, 0);
+  centers_ := GetNumberOfHeroCenters(Player);
   if CfSelectRandomTownWithFaction(Outlaws) then
     no := 1
   else
@@ -290,6 +301,7 @@ expect $first = 2
 expect $ran = 201
 expect $amount = 0
 expect $wage = 10
+expect $centers_ = 3
 expect $no = 2
 expect $whose = Swadia
 run try_no

@@ -282,7 +282,7 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("procedure Where;\nbegin\n  message('{game.currentTown.name}');\nend;\n", "`currentTown` alone is enough"),
         ("procedure Heal;\nbegin\n  Player.agent.hitPoints += 5;\nend;\n", "the player's is `game.playerAgentNo`"),
         ("item MyPike like Spear;\nbegin\n  price := 5;\nend;\n", "on its card it is `value`"),
-        ("partyTemplat Foes like Looters;\nbegin\nend;\n", "`partyTemplate Foes like Looters;`"),
+        ("partyTemplat Foes like Looters;\nbegin\nend;\n", "`partyTemplat` is no kind of record; did you mean `partyTemplate`?"),
         ("procedure Dark;\nbegin\n  if isNight then\n    message('Dark.');\nend;\n", "did you mean `game.isCurrentlyNight`"),
         ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
         ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),

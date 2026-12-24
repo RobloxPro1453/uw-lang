@@ -40,6 +40,11 @@ fn not_a_procedure(line: &Line) -> Result<(), Error> {
     }
 }
 
+/// Words that go on behind a value, with or without a blank: `case 'a'else`.
+fn goes_on(word: &str) -> bool {
+    ["and", "div", "do", "downto", "else", "end", "in", "mod", "of", "or", "then", "to", "until"].contains(&word.to_ascii_lowercase().as_str())
+}
+
 fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
     let mut out = Vec::new();
     let (mut rest, mut line, mut before) = (text.trim_start_matches('\u{feff}'), 1, None);
@@ -55,7 +60,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
             rest.find("*)").ok_or(Error { line, message: "this comment has no closing `*)`".into() })? + 2
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
-            if c == '\'' && let Some(word) = rest[len..].split(|c: char| !c.is_ascii_alphabetic()).next().filter(|word| !word.is_empty()) {
+            if c == '\'' && let Some(word) = rest[len..].split(|c: char| !c.is_ascii_alphabetic()).next().filter(|word| !word.is_empty() && !goes_on(word)) {
                 let before = rest[1..len - 1].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
                 return Err(Error { line, message: format!("this text ends before `{word}`: a `'` inside it is written twice, `{before}''{word}`") });
             }

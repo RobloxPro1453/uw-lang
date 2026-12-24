@@ -457,6 +457,7 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
             // `option camp_action "…" {` where the menu has one of that name
             let option = |lines: &[&str]| lines.iter().find_map(|line| line.trim().strip_prefix("option ")?.split([' ', '(']).next().filter(|name| !name.is_empty() && !name.starts_with('"')).map(str::to_owned));
             if let (None, "option", Some(name)) = (instead_of, piece.word.as_str(), option(&body[piece.first..piece.end]))
+                && !out.is_another(&wish, &piece, &name)
                 && there.iter().any(|part| part.word == "option" && option(&all[from + 1 + part.first..from + 1 + part.end]).as_ref() == Some(&name))
             {
                 let line = (piece.first..piece.end).find(|n| body[*n].trim().starts_with("option ")).unwrap_or(piece.first);
@@ -697,10 +698,21 @@ pub fn as_written(error: String) -> String {
     }
 }
 
+/// The lines of a part, without blanks and comments.
+fn code_of(wish: &Wish, part: &Part) -> String {
+    wish.body[part.first..part.end].iter().map(|line| line.trim()).filter(|line| !line.is_empty() && !line.starts_with("//")).collect::<Vec<_>>().join("\n")
+}
+
 impl Extended {
+    /// Did another file of the mod add another option of this name? [`Extended::gives`] tells that.
+    fn is_another(&self, wish: &Wish, part: &Part, name: &str) -> bool {
+        let there = self.given.get(&(wish.kind.clone(), wish.name.clone(), format!("option {name}")));
+        there.is_some_and(|(at, was)| *was != code_of(wish, part) && at.split(": line ").next() != Some(&wish.file.display().to_string()))
+    }
+
     /// Keeps where an `extend` gives a value or an option, and tells when another file already did.
     fn gives(&mut self, wish: &Wish, part: &Part, made: &Extended) {
-        let said = wish.body[part.first..part.end].iter().map(|line| line.trim()).filter(|line| !line.is_empty() && !line.starts_with("//")).collect::<Vec<_>>().join("\n");
+        let said = code_of(wish, part);
         let option = part.word == "option";
         if part.block && !option || matches!(part.word.as_str(), "spawn" | "step") {
             // these stand beside each other
@@ -982,7 +994,7 @@ mod tests {
         let two = "fn wage(who) {\n    if who > 1 {\n        return 1\n    }\n}\n";
         assert_eq!(run(two, "extend fn wage {\n    a = 1\n}\n").0, "fn wage(who) {\n    a = 1\n    if who > 1 {\n        return 1\n    }\n}\n");
         let (game, ..) = run(two, "extend fn wage {\n    result = 5\n}\n");
-        assert_eq!(game, "fn wage(who) {\n    if who > 1 {\n        reg0 = 1\n    }\n    // uw_after\n    uw_answer = reg0\n    uw_answer = 5\n    // uw_over\n    reg0 = uw_answer\n}\n");
+        assert_eq!(game, "fn wage(who) {\n    if who > 1 {\n        reg0 = 1\n    }\n    // uw_after\n    uw__answer = reg0\n    uw__answer = 5\n    // uw_over\n    reg0 = uw__answer\n}\n");
         let (_, own, _) = run("fn pay() {\n}\n", "extend fn pay {\n    uw_remove\n}\n\nextend fn pay {\n    a = 1\n}\n");
         assert_eq!(own, "own.uw: line 5: procedure `Pay` is taken out in own.uw line 1, so nothing can be done with it here");
         let (_, own, _) = run(CAMP, "\nextend menu kamp {\n    text \"x\"\n}\n");

@@ -129,7 +129,7 @@ fn told_names(message: &str, line: &str, file: &str, things: &Things) -> String 
     let inner = |name: &str| {
         let name = snake(name);
         let ends = |one: &&&String| name.strip_suffix(&snake(one)).is_some_and(|outer| procedures.iter().any(|other| outer.strip_suffix('_').is_some_and(|outer| outer == snake(other) || outer.starts_with(&format!("{}_", snake(other))))));
-        procedures.iter().find(ends).map(|one| one.to_string())
+        procedures.iter().filter(ends).max_by_key(|one| one.len()).map(|one| one.to_string())
     };
     let shown = |name: &str| match here.iter().find(|word| snake(word) == name) {
         Some(word) => word.clone(),
@@ -221,6 +221,8 @@ mod tests {
         let says = |message: &str| told(message, "  GiveCenterToFactin(Praven, 3);", file, &things);
         assert!(says("there is no script called `giveCenterToFactin`").starts_with("there is no script called `GiveCenterToFactin`"));
         assert_eq!(says("`n` of `OuterInner` is a integer, and this is a text"), "`n` of `Inner` is an integer, and this is a text");
+        let more = format!("{file}procedure Foo;\nbegin\nend;\nprocedure Bar;\n  procedure BarFoo;\n  begin\n  end;\nbegin\nend;\n");
+        assert_eq!(told("`n` of `BarBarFoo` is wrong", "", &more, &things), "`n` of `BarFoo` is wrong");
         assert_eq!(says("nothing is a `Integr`; a one, a `Town`"), "nothing is an `Integr`; a one, a `Town`");
         assert_eq!(says("`&Inner` stands here, `a && b`"), "`Inner` stands here, `a && b`");
         // what is to be written stands as it does

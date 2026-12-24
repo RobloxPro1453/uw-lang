@@ -132,7 +132,7 @@ fn compiled_as(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>
     let starts = block.starts(names);
     if let Some(script) = script.filter(|_| native.is_strict()) {
         block.ats.resize(block.ops.len(), block.at);
-        block.ops = woven::woven(native, script, text, exact, block.ops, &block.ats);
+        block.ops = woven::woven(native, script, text, exact, block.ops, &block.ats).map_err(|message| Error { line: 1, message, judged: true })?;
     }
     block.ops.splice(..0, starts);
     Ok(block.ops)

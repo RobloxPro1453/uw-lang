@@ -145,7 +145,12 @@ fn read(text: &str, pieces: &[Piece], begin: usize, end: usize, are: &dyn Fn(&st
                 other => other.to_owned(),
             };
             // the next line begins before this one ends
-            let next = (n + 3..past).find(|at| pieces[*at].line > pieces[at - 1].line && (matches!(low(pieces.get(*at)).as_str(), "on" | "every") || is(pieces.get(at + 1), ":=")));
+            let mut depth = 0i32;
+            let next = (n + 2..past).find(|at| {
+                let outside = depth == 0;
+                depth += i32::from(["(", "["].iter().any(|sign| is(pieces.get(*at), sign))) - i32::from([")", "]"].iter().any(|sign| is(pieces.get(*at), sign)));
+                outside && *at > n + 2 && pieces[*at].line > pieces[at - 1].line && (matches!(low(pieces.get(*at)).as_str(), "on" | "every") || is(pieces.get(at + 1), ":="))
+            });
             if let Some(next) = next {
                 return wrong(pieces[next - 1].line, "`;` is missing at the end of this line");
             }
@@ -562,6 +567,7 @@ mod tests {
             assert!(said.starts_with(wanted), "{line}: {said}");
         }
         assert!(quest("  name := 'A';\n  giver := Ymira;\n  reward := prize;").is_ok());
+        assert!(quest("  name := 'A';\n  reward := Prize(\n    amount := 20);").map_or_else(|said| !said.contains("`;` is missing"), |_| true));
     }
 
     #[test]

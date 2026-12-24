@@ -66,9 +66,32 @@ fn const_block(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// The text with blanks for what stands in `(* … *)`.
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let quoted = if matches!(c, '\'' | '"') { super::token::text_end(rest, true) } else { None };
+        let line = if rest.starts_with("//") { Some(rest.find('\n').unwrap_or(rest.len())) } else { None };
+        let len = match rest.strip_prefix("(*") {
+            Some(inside) => {
+                let len = inside.find("*)").map_or(rest.len(), |end| end + 4);
+                out.extend(rest[..len].chars().map(|c| if c == '\n' { c } else { ' ' }));
+                rest = &rest[len..];
+                continue;
+            }
+            None => quoted.or(line).unwrap_or(c.len_utf8()),
+        };
+        out.push_str(&rest[..len]);
+        rest = &rest[len..];
+    }
+    out
+}
+
 /// `most := 5;` under a `const`, which says it with `=`.
 fn const_given(text: &str) -> Option<Error> {
     let mut inside = false;
+    let text = without_comments(text);
     for (n, line) in text.lines().enumerate() {
         let told = line.trim_start();
         if told.len() == line.len() && !told.is_empty() && !told.starts_with("//") {
@@ -413,6 +436,8 @@ mod tests {
     fn a_constant_is_not_given_a_value() {
         let said = |text: &str| const_given(text).map(|error| error.to_string());
         assert_eq!(said("const\n  least = 1;\n\n// more\n  most := 5;\n").as_deref(), Some("line 5: a constant is told with `=`: `most = 5;`"));
+        assert_eq!(said("const\n  most = 5; (* once it was\n  most := 6; *)\n"), None);
+        assert_eq!(said("const\n  sign = '(*';\n  most := 6;\n").as_deref(), Some("line 3: a constant is told with `=`: `most = 5;`"));
         assert_eq!(said("const rent := 5;\n").as_deref(), Some("line 1: a constant is told with `=`: `rent = 5;`"));
         assert_eq!(said("const\n  most = 5;\n\nprocedure P;\nbegin\n  x := 5;\nend;\n"), None);
     }

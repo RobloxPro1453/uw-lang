@@ -89,7 +89,11 @@ fn overridden(n: &Records, a: &Records, b: &Records) -> Result<(), String> {
     let gone = |records: &Scripts, name: &str| records.get(name).is_some_and(|(_, ops)| 4 * ops.intersection(&n[name].1).count() < n[name].1.len());
     let mut both: Vec<&String> = n
         .keys()
-        .filter(|name| keeps(&a, name) && (keeps(&b, name) || gone(&b, name)) || keeps(&b, name) && gone(&a, name))
+        .filter(|name| {
+            let (a_gone, b_gone) = (gone(&a, name), gone(&b, name));
+            // (of a few lines nothing is left soon: two that change those are told line by line)
+            keeps(&a, name) && (keeps(&b, name) || b_gone) || keeps(&b, name) && a_gone || a_gone && b_gone && n[*name].1.len() >= 4
+        })
         .filter(|name| a.get(*name).map(|(said, _)| said) != b.get(*name).map(|(said, _)| said))
         .collect();
     both.sort();

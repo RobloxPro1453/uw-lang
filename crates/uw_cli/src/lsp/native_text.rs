@@ -397,7 +397,10 @@ impl Opened {
             Some((kind, _)) => called.any(|(_, decl)| kind_meant(&decl.kind) == kind_meant(&kind.replace(' ', "_"))),
             None if message.contains("` has no `.") => {
                 let field = message.split('`').nth(3).map(|name| snake(name.trim_matches('.'))).unwrap_or_default();
-                self.index.called(&field).any(|(_, decl)| !decl.game && decl.kind == "field")
+                // `troop` has it when a troop does; of what is no kind of record nobody knows more
+                let whose = message.strip_prefix('`').and_then(|_| message.split('`').nth(1)).map(|name| uw_core::native::words::type_meant(&snake(name)).to_owned());
+                let whose = whose.filter(|kind| self.schemas.iter().any(|schema| schema.kind == *kind));
+                self.index.called(&field).any(|(_, decl)| !decl.game && decl.kind == "field" && whose.as_ref().is_none_or(|whose| uw_core::native::words::type_meant(&decl.of) == whose))
             }
             None => message.starts_with("nothing is called") && called.any(|(_, decl)| decl.kind != "field"),
         }
@@ -851,9 +854,12 @@ impl Opened {
         let mut known: Vec<&str> = if self.things.is_some() { vec!["procedure", "function", "const", "var", "record", "type", "extend"] } else { vec!["fn"] };
         known.extend(["talk", "every", "on", "override", "remove"].into_iter().chain(of_the_game));
         let near = known.iter().copied().find(|kind| word.len() > 2 && kind.starts_with(word)).or_else(|| uw_atlas::near::near(word, known.iter().copied()).first().copied());
-        match near {
+        // as a file says them: `partyTemplate`
+        let shown = |word: &str| if self.things.is_some() { camel(word, false) } else { word.to_owned() };
+        let word = shown(word);
+        match near.map(shown) {
             Some(near) => format!("`{word}` is no kind of record; did you mean `{near}`?"),
-            None => format!("`{word}` is no kind of record; a file holds: {}", known.join(", ")),
+            None => format!("`{word}` is no kind of record; a file holds: {}", known.into_iter().map(shown).collect::<Vec<_>>().join(", ")),
         }
     }
 

@@ -391,10 +391,19 @@ impl Names {
         (out, hidden)
     }
 
+    /// What a card of the mod's own kind `kind` makes.
+    fn made_by(&self, kind: &str) -> Option<&str> {
+        self.makes.values().flatten().find(|(card, _)| card == kind).map(|(_, made)| made.as_str())
+    }
+
     /// What kind of thing the mod has under this name, `None` in it for a value; `None` when it has nothing.
     pub(super) fn is(&self, name: &str) -> Option<Option<String>> {
         let one = self.own.get(&snake(name))?.first()?;
-        Some(if let Sort::Thing { is, .. } = &one.sort { Some(is.clone()) } else { None })
+        Some(match &one.sort {
+            // `guard RedJack;` is the troop it makes
+            Sort::Thing { kind, is, .. } => Some(self.made_by(kind).unwrap_or(is).to_owned()),
+            _ => None,
+        })
     }
 
     /// Is it said already that the mod has two of this name?
@@ -581,8 +590,7 @@ impl<'w> Walk<'w> {
             _ if !own.apart => None,
             Sort::Thing { kind, is, theirs: None } => {
                 // `guard RedJack;` is the troop it makes
-                let made = names.makes.values().flatten().find(|(card, _)| card == kind).map(|(_, made)| made.as_str());
-                let is = made.unwrap_or(is);
+                let is = names.made_by(kind).unwrap_or(is);
                 (!is.is_empty()).then(|| format!("{}.{written}", camel(is, false)))
             }
             _ => Some(format!("{written}{OWN}")),

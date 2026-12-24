@@ -358,11 +358,34 @@ fn texts<'j>(value: &'j Json, each: &mut impl FnMut(&'j str)) {
     }
 }
 
+/// The line with blanks for its comment and for what its texts say; what `{…}` in one asks for stays.
+fn without_texts(line: &str) -> String {
+    let (mut quoted, mut depth, mut before) = (false, 0usize, ' ');
+    let mut out = String::with_capacity(line.len());
+    for (at, c) in line.char_indices() {
+        let escaped = quoted && before == '\\';
+        before = if escaped { ' ' } else { c };
+        match c {
+            '/' if !quoted && line[at..].starts_with("//") => break,
+            '"' if !escaped => (quoted, depth) = (!quoted, 0),
+            '{' if quoted => depth += 1,
+            '}' if quoted => depth = depth.saturating_sub(1),
+            _ if quoted && depth == 0 => {
+                out.push(' ');
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The lines of a record (from 0) that say `name`.
 fn lines_with(text: &str, name: &str) -> Vec<usize> {
     let inside = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
     let says = |line: &str| {
-        let code = line.split("//").next().unwrap_or(line);
+        let code = without_texts(line);
         // an option may be called as the menu it opens
         code.match_indices(name).any(|(at, _)| !code[..at].ends_with("option ") && !inside(code[..at].chars().next_back()) && !inside(code[at + name.len()..].chars().next()))
     };
@@ -376,6 +399,12 @@ pub(super) fn block_paths(atlas: &Atlas) -> HashMap<(String, usize), Vec<Vec<usi
         paths.entry((block.table, block.index)).or_default().push(block.path);
     }
     paths
+}
+
+#[test]
+fn a_name_in_a_text_is_no_use_of_the_thing() {
+    let says = "script x {\n    message(\"sword of old\")\n    message(\"{sword.name} // sword\")\n    a = sword // sword\n    b = 1 // sword\n}\n";
+    assert_eq!(lines_with(says, "sword"), [2, 3]);
 }
 
 #[test]

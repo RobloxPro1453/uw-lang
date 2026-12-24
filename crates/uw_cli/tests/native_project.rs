@@ -321,7 +321,7 @@ end;
         ("inventory := [MyBlade]", "skills := (ridding: 3)", "`skills` has no `ridding`; it has `riding`"),
         ("  value := 5;\n", "", "this item still needs `value`"),
         ("with MyGuard", "with MyGurd", "there is nobody called `MyGurd`"),
-        ("faction MyLand;", "country MyLand;", "a file has no `country`"),
+        ("faction MyLand;", "country MyLand;", "`country` is no kind of record"),
     ];
     std::fs::remove_file(dir.join("own.uw")).expect("remove");
     let wrong_file = dir.join("own_wrong.uw");

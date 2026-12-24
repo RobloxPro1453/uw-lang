@@ -341,7 +341,7 @@ impl Walk<'_> {
     }
 
     fn no_inherited(&mut self, from: usize, to: usize) {
-        let found = (from..to.min(self.all.len())).find(|n| self.low(*n) == "inherited" && (self.sign(n + 1, ";") || self.sign(n + 1, "(") || self.low(n + 1) == "end"));
+        let found = (from..to.min(self.all.len())).find(|n| self.low(*n) == "inherited" && !self.sign(n.wrapping_sub(1), ".") && (self.sign(n + 1, ";") || self.sign(n + 1, "(") || self.low(n + 1) == "end"));
         if let Some(n) = found {
             self.says(n, "`inherited` is the game's own procedure inside `override procedure …;`; what `extend` adds needs no such line, the game's own run by themselves".into());
         }

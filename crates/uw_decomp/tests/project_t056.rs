@@ -110,11 +110,11 @@ fn a_deleted_record_keeps_only_its_place() {
 
     let values = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect("a record may be taken out");
-    // saved games count records: its place stays, its id stays, what it was is gone
+    // saved games count records: its place stays; what it was is gone, its id with it
     let entries = &atlas.tables["factions"].entries;
     assert_eq!(values["factions"].len(), 2);
     assert_eq!(values["factions"][0], entries[0].value);
-    assert_eq!(values["factions"][1][0], entries[1].value[0]);
+    assert_eq!(values["factions"][1][0], "removed_1");
 
     std::fs::remove_dir_all(&root).ok();
 }

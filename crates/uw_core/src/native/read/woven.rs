@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use super::super::tidy::{register_of, Exact, Reg};
+use super::super::tidy::{every_position, positions, register_of, Exact, Reg};
 use super::super::{answers, text_answer, Arg, Native, Op, REG0};
 use super::FREE_TEXTS;
 
@@ -50,19 +50,21 @@ struct Weave<'w, 'a> {
     script: &'w str,
     /// how many places were made to keep something in
     kept: usize,
+    /// something that is read afterwards found no place to be kept in
+    full: bool,
 }
 
 /// The operations of a script with what its marks ask for.
-pub(super) fn woven(native: &Native, script: &str, text: &str, exact: &Exact, ops: Vec<Op>, ats: &[u32]) -> Vec<Op> {
+pub(super) fn woven(native: &Native, script: &str, text: &str, exact: &Exact, ops: Vec<Op>, ats: &[u32]) -> Result<Vec<Op>, String> {
     let own = format!("script_{}", the_games(script));
     let calls_old = ops.iter().any(|op| op.code == native.codes.call_script && op.args.first() == Some(&Arg::Str(own.clone())));
     if !calls_old && !text.contains("// uw_") {
-        return ops;
+        return Ok(ops);
     }
     let last = ats.last().copied().unwrap_or(1);
     let mut all: Vec<At> = ops.into_iter().enumerate().map(|(n, op)| (ats.get(n).copied().unwrap_or(last), op)).collect();
     let marks = |mark: &str| text.lines().enumerate().filter(|(_, line)| line.trim() == mark).map(|(n, _)| n as u32 + 1).collect::<Vec<_>>();
-    let mut weave = Weave { native, exact, script, kept: 0 };
+    let mut weave = Weave { native, exact, script, kept: 0, full: false };
     let overs = marks(OVER);
     let behind = |all: &[At], line: u32| all.iter().position(|(at, _)| *at > line).unwrap_or(all.len());
     for line in marks(BEFORE) {
@@ -82,7 +84,11 @@ pub(super) fn woven(native: &Native, script: &str, text: &str, exact: &Exact, op
         let over = overs.last().map_or(all.len(), |over| behind(&all, *over));
         weave.inherited(&mut all, &own, over);
     }
-    all.into_iter().map(|(_, op)| op).collect()
+    if weave.full {
+        let shown = crate::pascal::camel(text_answer(script).map_or(script, |(name, _)| name), true);
+        return Err(format!("the game's own `{shown}` leaves more texts and positions than can be kept while other procedures are run here; call fewer of them"));
+    }
+    Ok(all.into_iter().map(|(_, op)| op).collect())
 }
 
 impl Weave<'_, '_> {
@@ -152,7 +158,8 @@ impl Weave<'_, '_> {
             Some(registers) => registers.reads_first(self.native, &all[to..].iter().map(|(_, op)| op.clone()).collect::<Vec<_>>()),
             None => return,
         };
-        self.keep(all, &[], from, from, to, &reads);
+        let reads = self.certain(reads);
+        self.keep(all, &[], from, from, to, &reads, &reads);
     }
 
     /// `true`: the game's own lines may end early, which the script has to do at its end.
@@ -161,7 +168,7 @@ impl Weave<'_, '_> {
         if self.may_stop(&all[from..to]) {
             to += self.tried(all, from, to, false);
         }
-        self.keep(all, &[], from, from, to, &left);
+        self.keep(all, &[], from, from, to, &left, &self.read());
         let head = self.head(all).min(from);
         let stops = self.may_stop(&all[head..from]);
         if stops {
@@ -176,7 +183,7 @@ impl Weave<'_, '_> {
         let codes = &self.native.codes;
         let old = format!("script_{}", self.script);
         let (known, touched, read) = match &self.exact.registers {
-            Some(registers) if registers.knows(&old) => (true, registers.touches(&old), registers.after(self.script)),
+            Some(registers) if registers.knows(&old) => (true, registers.touches(&old), self.read()),
             _ => (false, HashSet::new(), HashSet::new()),
         };
         let mut left = &touched | &read;
@@ -186,7 +193,7 @@ impl Weave<'_, '_> {
         }
         let calls: Vec<usize> = (0..all.len()).filter(|n| self.is_call(&all[*n].1) == Some(own)).collect();
         let first = calls[0];
-        self.keep(all, &calls, 0, first, over, &left);
+        self.keep(all, &calls, 0, first, over, &left, &self.read());
         // a script that is no question goes on when the game's own lines ended early
         if !self.script.starts_with("cf_") && (!known || self.native.can_stop.contains(&old)) {
             let calls: Vec<usize> = (0..all.len()).filter(|n| self.is_call(&all[*n].1) == Some(own)).collect();
@@ -204,7 +211,7 @@ impl Weave<'_, '_> {
         let mut out = match &self.exact.registers {
             Some(registers) => {
                 let mut out = registers.given(self.native, &ops);
-                out.extend(registers.after(self.script));
+                out.extend(self.read());
                 out
             }
             None => ops.iter().filter_map(|op| self.gives(op)).collect(),
@@ -216,36 +223,82 @@ impl Weave<'_, '_> {
         out
     }
 
+    /// What is read once the script is done.
+    fn read(&self) -> HashSet<Reg> {
+        self.exact.registers.as_ref().map_or_else(HashSet::new, |registers| self.certain(registers.after(self.script)))
+    }
+
+    /// Where the engine may be the one who reads, every position is said to be read ([`Registers::after`] goes on to
+    /// what its scripts call); of those only the ones the game's own lines touch count.
+    ///
+    /// [`Registers::after`]: super::super::tidy::Registers::after
+    fn certain(&self, mut regs: HashSet<Reg>) -> HashSet<Reg> {
+        if let Some(registers) = &self.exact.registers
+            && every_position().all(|reg| regs.contains(&reg))
+        {
+            let theirs = registers.touches(&format!("script_{}", self.script));
+            regs.retain(|reg| !matches!(reg, Reg::Position(_)) || theirs.contains(reg));
+        }
+        regs
+    }
+
     /// The register one operation fills by itself.
     fn gives(&self, op: &Op) -> Option<Reg> {
         let info = self.native.op_of(op.code)?;
+        if gives_position(&info.name) {
+            let at = op.args.iter().enumerate().find(|(n, _)| self.native.takes_position(op.code, *n));
+            return at.and_then(|(_, arg)| if let Arg::Int(n) = arg { Some(Reg::Position(*n)) } else { None });
+        }
         let reg = op.args.first().and_then(register_of)?;
         (info.name.starts_with("str_store_") || info.lhs && matches!(reg, Reg::Number(_))).then_some(reg)
     }
 
     /// Keeps what stands in the registers `left` over the operations up to `to`. It is taken at `at`, or right after each
     /// of `calls`, and again where a line of its own, from `from` on, gives one of them a value.
-    fn keep(&mut self, all: &mut Vec<At>, calls: &[usize], from: usize, at: usize, to: usize, left: &HashSet<Reg>) {
+    /// `read`: those of them somebody reads later.
+    #[expect(clippy::too_many_arguments, reason = "three places in one list of operations, and what to keep between them")]
+    fn keep(&mut self, all: &mut Vec<At>, calls: &[usize], from: usize, at: usize, to: usize, left: &HashSet<Reg>, read: &HashSet<Reg>) {
         let codes = &self.native.codes;
         let mut lost: HashSet<Reg> = HashSet::new();
+        // what they are kept in has to be nobody else's: not of these lines, nor of what they call
+        let mut used: HashSet<Reg> = &self.exact.avoid | left;
+        let mut own = false;
         for (n, (_, op)) in all.iter().enumerate().take(to).skip(at) {
             let Some(script) = self.is_call(op).filter(|_| !calls.contains(&n)) else { continue };
             match &self.exact.registers {
-                Some(registers) if registers.knows(script) => lost.extend(registers.touches(script).intersection(left)),
+                Some(registers) if registers.knows(script) => {
+                    let touches = registers.touches(script);
+                    lost.extend(touches.intersection(left));
+                    used.extend(touches);
+                }
                 // one of the mod's own: nobody knows what it uses
-                _ => lost.extend(left),
+                _ => {
+                    lost.extend(left);
+                    own = true;
+                }
             }
         }
         if lost.is_empty() {
             return;
         }
         let mut lost: Vec<Reg> = lost.into_iter().collect();
-        // the places for texts are few: those the game's own code reads afterwards come first
-        let read = self.exact.registers.as_ref().map_or_else(HashSet::new, |registers| registers.after(self.script));
-        lost.sort_by_key(|reg| (!read.contains(reg), *reg));
-        let used: HashSet<Reg> = all.iter().filter_map(|(_, op)| self.gives(op)).chain(all.iter().flat_map(|(_, op)| &op.args).filter_map(|arg| if let Arg::Str(text) = arg { Some(super::super::tidy::mentioned(text)) } else { None }).flatten()).chain(left.iter().copied()).collect();
-        let mut words = FREE_TEXTS.into_iter().chain(56..64).filter(|n| !used.contains(&Reg::Text(*n)));
-        let mut spots = (24..40).filter(|n| !used.contains(&Reg::Position(*n)));
+        // the places for texts are few: those somebody reads afterwards come first
+        // (of what the game's own lines leave alone it is only known that some way through a caller may read it)
+        let theirs = self.exact.registers.as_ref().map_or_else(HashSet::new, |registers| registers.touches(&format!("script_{}", self.script)));
+        let needed = |reg: &Reg| read.contains(reg) && theirs.contains(reg);
+        lost.sort_by_key(|reg| (!needed(reg), !read.contains(reg), *reg));
+        for (_, op) in all.iter() {
+            used.extend(self.gives(op));
+            used.extend(positions(self.native, std::slice::from_ref(op)));
+            used.extend(op.args.iter().filter_map(|arg| if let Arg::Str(text) = arg { Some(super::super::tidy::mentioned(text)) } else { None }).flatten());
+        }
+        // another script that keeps something may be run in between: each begins somewhere else
+        let turned = self.script.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into()));
+        // the texts of a mod's own procedures stand in the free ones
+        let free = FREE_TEXTS.into_iter().filter(|_| !own);
+        let mut words = (0..8).map(|n| 56 + (turned as i64 + n).rem_euclid(8)).chain(free).filter(|n| !used.contains(&Reg::Text(*n)));
+        let mut spots = (0..16).map(|n| 24 + (turned as i64 + n).rem_euclid(16)).filter(|n| !used.contains(&Reg::Position(*n)));
+        let mut full = false;
         let turn = self.kept;
         self.kept += 1;
         let code = |name: &str| self.native.atlas.op(name).map(|op| op.code);
@@ -258,15 +311,20 @@ impl Weave<'_, '_> {
                     Some((reg, self.op(codes.assign, vec![place.clone(), Arg::Int(REG0 + n)]), self.op(codes.assign, vec![Arg::Int(REG0 + n), place])))
                 }
                 Reg::Text(n) => {
-                    let (copy, place) = (code("str_store_string_reg")?, words.next()?);
+                    let (copy, place) = (code("str_store_string_reg")?, words.next());
+                    full |= place.is_none() && needed(&reg);
+                    let place = place?;
                     Some((reg, self.op(copy, vec![Arg::Int(place), Arg::Int(n)]), self.op(copy, vec![Arg::Int(n), Arg::Int(place)])))
                 }
                 Reg::Position(n) => {
-                    let (copy, place) = (code("copy_position")?, spots.next()?);
+                    let (copy, place) = (code("copy_position")?, spots.next());
+                    full |= place.is_none() && needed(&reg);
+                    let place = place?;
                     Some((reg, self.op(copy, vec![Arg::Int(place), Arg::Int(n)]), self.op(copy, vec![Arg::Int(n), Arg::Int(place)])))
                 }
             })
             .collect();
+        self.full |= full;
         // is there a way through that never comes by a place where they are put away?
         let mut depth = 0i32;
         let mut sure = calls.is_empty();
@@ -315,9 +373,29 @@ impl Weave<'_, '_> {
     }
 }
 
+/// Does the operation give the first position it is told another value? One that asks for a place far away
+/// (`position_get_x`, `get_distance_between_positions`) only reads.
+fn gives_position(op: &str) -> bool {
+    let changes = |what: &str| ["copy_", "move_", "rotate_", "set_", "normalize_", "transform_", "get_screen_projection"].iter().any(|how| what.starts_with(how));
+    match op.strip_prefix("position_") {
+        Some(what) => changes(what),
+        None => matches!(op, "init_position" | "copy_position" | "get_trigger_object_position" | "cast_ray") || !op.starts_with("get_") && op.contains("_get_") && op.contains("position"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_that_is_only_read_is_not_given() {
+        for op in ["init_position", "copy_position", "position_set_x", "position_move_y", "agent_get_position", "map_get_random_position_around_position", "position_transform_position_to_local"] {
+            assert!(gives_position(op), "{op}");
+        }
+        for op in ["position_get_x", "get_distance_between_positions", "agent_set_position", "position_is_behind_position", "party_set_position", "position_get_distance_to_terrain", "assign"] {
+            assert!(!gives_position(op), "{op}");
+        }
+    }
 
     #[test]
     fn the_old_one_has_a_name_that_leads_back() {
