@@ -8,17 +8,46 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FileCode, WrapText } from "lucide-react";
+import { AlertTriangle, Eye, FileCode, WrapText } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, severityOf } from "../../api";
+import { detectScreenNames } from "../../lib/pascalDetect";
+import { UW_FILE_SAVED_EVENT } from "../preview";
 import { useStudio } from "../../store";
 import {
+  createUwModel,
   ensureMonaco,
   invalidateUwSymbols,
+  notifyUwDocumentSaved,
   resolveUwDefinition,
   setUwIntelligenceWorkspace,
+  trackUwVirtualModel,
+  untrackUwModel,
   UW_LANG,
 } from "../../monacoSetup";
+import {
+  retryUwLsp,
+  subscribeUwLspNotice,
+  useUwLspStatus,
+  type UwLspStatus,
+} from "./lspClient";
+import {
+  installWorkspaceSymbolShortcut,
+  openWorkspaceSymbolPalette,
+  registerWorkspaceSymbolOpenHandler,
+} from "./symbolPalette";
+
+/** Unique synthetic `.uw` path for each read-only CodeView model. The file is
+ *  never written to disk; `uw lsp` only receives the buffer through didOpen so
+ *  hover works on Decompile blocks/records. It lives directly under the
+ *  workspace root (not inside the generated `uw/` project) so the server does
+ *  not schedule full workspace checks for every content change. */
+let codeViewModelSeq = 0;
+
+function nextCodeViewPath(root: string): string {
+  codeViewModelSeq += 1;
+  return `${root.replace(/[\\/]+$/, "")}/.uw-studio-view-${codeViewModelSeq}.uw`;
+}
 
 /** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
  *  is plain text — the UW Monarch keywords must not paint plain prose
@@ -127,7 +156,7 @@ const secondaryBtnBase: CSSProperties = {
   background: "var(--btn-secondary)",
   boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -151,6 +180,70 @@ function primaryHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: b
 
 {}
 
+// Language-server status banner: an explicit warning when `uw` cannot be
+// started (missing/invalid path or an incompatible/old binary), when the
+// server version differs from Studio, or when the server dies unexpectedly.
+interface LspBannerInfo {
+  message: string;
+  tone: "warning" | "info";
+  canRetry: boolean;
+}
+
+function lspBannerFor(status: UwLspStatus): LspBannerInfo | null {
+  if (status.kind === "ready" && status.warning) {
+    return {
+      message: status.warning,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  if (status.kind === "unavailable") {
+    if (status.reason === "browser") {
+      return {
+        message:
+          "UW dili sunucusu yalnız masaüstü uygulamasında çalışır — tarayıcı önizlemesinde dil zekâsı kapalı.",
+        tone: "info",
+        canRetry: false,
+      };
+    }
+    if (status.reason === "uw-not-found") {
+      return {
+        message:
+          "UW dili sunucusu başlatılamadı: `uw` ikilisi bulunamadı. UW'yi Studio'nun yanına koyun, uw.path ayarını ya da UW_EXE ortam değişkenini tanımlayın (PATH son çare olarak denenir); tamamlama, hover, tanıma git, yeniden adlandırma ve simge arama şu an kapalı.",
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    if (status.reason === "uw-path-invalid") {
+      return {
+        message: `UW dili sunucusu başlatılamadı: uw.path ayarındaki ikili kullanılamıyor — ${status.detail || "yol geçersiz"}. uw.path ayarını geçerli bir uw.exe dosyasına yönlendirin ya da ayarı kaldırıp UW_EXE ortam değişkenini/Studio yanındaki ikiliyi kullanın; dil özellikleri şu an kapalı.`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    if (status.reason === "incompatible") {
+      return {
+        message: `UW dili sunucusu uyumsuz: ${status.detail || "sunucu LSP el sıkışmasını tamamlayamadı"}. Studio ile uyumlu güncel bir uw ikilisi kullanın (uw update); UW'yi Studio'nun yanına koyun ya da uw.path ayarını/UW_EXE'yi güncel ikiliye yönlendirin. Dil özellikleri şu an kapalı.`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    return {
+      message: `UW dili sunucusu başlatılamadı: ${status.detail || "bilinmeyen hata"}`,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  if (status.kind === "disconnected") {
+    return {
+      message: `UW dili sunucusu beklenmedik biçimde kapandı${status.detail ? `: ${status.detail}` : ""}.`,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // CodeView — controlled Monaco preview (no toolbar, no minimap).
 // ---------------------------------------------------------------------------
@@ -173,11 +266,27 @@ export function CodeView({
   const initialContentRef = useRef(content);
   const initialLanguageRef = useRef(language);
   const initialReadOnlyRef = useRef(readOnly);
+  const store = useStudio();
+  const workspace = store.workspace;
+  const virtualPathRef = useRef<string | null>(
+    workspace ? nextCodeViewPath(workspace) : null,
+  );
+  const virtualRootRef = useRef<string | null>(workspace);
+  const modelWithUriRef = useRef(false);
   // Shared persisted view options ("uw-editor-view", same loader EditorPanel
   // uses): read once at mount so this preview honors the editor's word-wrap
   // and font size instead of hardcoding 13px/no-wrap.
   const [initialViewOpts] = useState<EditorViewOptions>(loadEditorViewOptions);
   const initialViewOptsRef = useRef(initialViewOpts);
+  const lspStatus = useUwLspStatus();
+  const codeBannerInfo = lspBannerFor(lspStatus);
+  const codeBanner = codeBannerInfo && codeBannerInfo.tone === "warning" ? codeBannerInfo : null;
+
+  // A decompile-only workspace may not have an EditorPanel mounted; start the
+  // LSP session here too so CodeView hover reaches `uw lsp`.
+  useEffect(() => {
+    if (workspace) setUwIntelligenceWorkspace(workspace);
+  }, [workspace]);
 
   // Create editor + model exactly once for this mount.
   useEffect(() => {
@@ -188,10 +297,23 @@ export function CodeView({
     let model: TextModel;
     let editor: StandaloneEditor;
     try {
-      model = monaco.editor.createModel(
-        initialContentRef.current,
-        initialLanguageRef.current,
-      );
+      let createdUri: monaco.Uri | null = null;
+      const initialVirtualPath = virtualPathRef.current;
+      if (initialVirtualPath) {
+        try {
+          const candidate = monaco.Uri.file(initialVirtualPath);
+          if (!monaco.editor.getModel(candidate)) createdUri = candidate;
+        } catch {
+          createdUri = null;
+        }
+      }
+      model = createdUri
+        ? monaco.editor.createModel(initialContentRef.current, initialLanguageRef.current, createdUri)
+        : monaco.editor.createModel(initialContentRef.current, initialLanguageRef.current);
+      modelWithUriRef.current = createdUri !== null;
+      if (createdUri && initialVirtualPath && initialLanguageRef.current === UW_LANG) {
+        trackUwVirtualModel(model, initialVirtualPath);
+      }
       editor = monaco.editor.create(host, {
       model,
       theme: documentThemeName(),
@@ -234,6 +356,23 @@ export function CodeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Workspace switch: move the virtual view URI under the new root so hover
+  // keeps resolving the current project's Native docs.
+  useEffect(() => {
+    if (!workspace || workspace === virtualRootRef.current) return;
+    virtualRootRef.current = workspace;
+    if (!modelWithUriRef.current) return;
+    const model = modelRef.current;
+    if (!model) return;
+    const nextPath = nextCodeViewPath(workspace);
+    const prevPath = virtualPathRef.current;
+    virtualPathRef.current = nextPath;
+    if (model.getLanguageId() === UW_LANG) {
+      if (prevPath) untrackUwModel(model);
+      trackUwVirtualModel(model, nextPath);
+    }
+  }, [workspace]);
+
   // Controlled value: only touch the model when the prop really differs.
   useEffect(() => {
     const model = modelRef.current;
@@ -246,6 +385,13 @@ export function CodeView({
     if (!model) return;
     if (model.getLanguageId() !== language) {
       monaco.editor.setModelLanguage(model, language);
+    }
+    if (language === UW_LANG) {
+      if (virtualPathRef.current && modelWithUriRef.current) {
+        trackUwVirtualModel(model, virtualPathRef.current);
+      }
+    } else if (modelWithUriRef.current) {
+      untrackUwModel(model);
     }
   }, [language]);
 
@@ -310,9 +456,45 @@ export function CodeView({
 
   return (
     <div
-      ref={hostRef}
-      style={{ position: "absolute", inset: 0, minWidth: 0, minHeight: 0 }}
-    />
+      style={{
+        position: "absolute",
+        inset: 0,
+        minWidth: 0,
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {codeBanner ? (
+        <div
+          role="alert"
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 8px",
+            background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: "3px solid var(--warning)",
+            fontSize: "var(--fs-md)",
+            color: "var(--text)",
+            minWidth: 0,
+          }}
+        >
+          <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+          <span
+            style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}
+            title={codeBanner.message}
+          >
+            {codeBanner.message}
+          </span>
+        </div>
+      ) : null}
+      <div style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
+      </div>
+    </div>
   );
 }
 
@@ -349,6 +531,25 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     setUwIntelligenceWorkspace(workspace);
   }, [workspace]);
 
+  // Ctrl+T workspace symbol quick-pick: route a chosen symbol into the shell's
+  // openEditor action. The shortcut is installed once even if several editor
+  // panels mount.
+  useEffect(() => {
+    const unregister = registerWorkspaceSymbolOpenHandler((targetPath, targetLine) => {
+      openEditorRef.current(targetPath, targetLine);
+    });
+    installWorkspaceSymbolShortcut();
+    return unregister;
+  }, []);
+
+  const lspStatus = useUwLspStatus();
+  const lspReady = lspStatus.kind === "ready";
+
+  useEffect(
+    () => subscribeUwLspNotice((notice) => pushConsole(notice.message)),
+    [pushConsole],
+  );
+
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
   const modelRef = useRef<TextModel | null>(null);
@@ -379,6 +580,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const [editorReady, setEditorReady] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [formatting, setFormatting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -589,7 +791,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       dirtyByKeyRef.current.set(path, nowDirty);
       syncDirtyToStore();
       if (modelRef.current === model) setDirtyBoth(nowDirty);
-      if (path.toLowerCase().endsWith(".uw")) invalidateUwSymbols();
+      if (path.toLowerCase().endsWith(".uw")) {
+        notifyUwDocumentSaved(model);
+        invalidateUwSymbols();
+        window.dispatchEvent(new CustomEvent(UW_FILE_SAVED_EVENT, { detail: { path } }));
+      }
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -624,6 +830,37 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     saveRef.current = handleSave;
   }, [handleSave]);
 
+  const formatRef = useRef<(() => Promise<void>) | null>(null);
+  const handleFormat = useCallback(async () => {
+    const editor = editorRef.current;
+    const model = modelRef.current;
+    if (!inTauri || !editor || !model || !path || readOnly || formatting) return;
+    if (!path.toLowerCase().endsWith(".uw")) return;
+    setFormatting(true);
+    try {
+      const current = model.getValue();
+      const formatted = await api.formatUwText(workspaceRef.current ?? null, path, current);
+      if (formatted !== current && modelRef.current === model) {
+        editor.executeEdits("uw-fmt", [
+          {
+            range: model.getFullModelRange(),
+            text: formatted,
+            forceMoveMarkers: true,
+          },
+        ]);
+        pushConsole(`Biçimlendirildi: ${path}`);
+      }
+    } catch (e) {
+      pushConsole(`✖ Biçimlendirme hatası: ${String(e)}`);
+    } finally {
+      setFormatting(false);
+    }
+  }, [path, readOnly, formatting, pushConsole]);
+
+  useEffect(() => {
+    formatRef.current = handleFormat;
+  }, [handleFormat]);
+
   // Create the editor exactly once for this panel mount.
   useEffect(() => {
     const host = hostRef.current;
@@ -634,9 +871,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     try {
       // Explicit model creation guarantees Monaco will never auto-dispose the
       // initial model when switching targets via `editor.setModel(...)`.
-      const initialModel = monaco.editor.createModel(
+      // File-backed `.uw` models get a real file:// URI so `uw lsp` can sync them.
+      const initialModel = createUwModel(
         initialContentRef.current,
         languageForPath(path),
+        initialPathRef.current,
       );
       editor = monaco.editor.create(host, {
       model: initialModel,
@@ -660,6 +899,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       suggestOnTriggerCharacters: true,
       parameterHints: { enabled: true },
       folding: true,
+      "semanticHighlighting.enabled": true,
       });
     } catch (e) {
       setError(`Editör açılamadı: ${String(e)}`);
@@ -729,6 +969,16 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         void saveRef.current?.();
       },
     );
+    const formatAction = editor.addAction({
+      id: "uw.formatDocument",
+      label: "Belgeyi Biçimlendir (UW)",
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 1.5,
+      run: () => {
+        void formatRef.current?.();
+      },
+    });
 
     const jumpToDefAt = async (pos: monaco.Position | null) => {
       const m = editor.getModel();
@@ -757,6 +1007,17 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       },
     });
 
+    const symbolAction = editor.addAction({
+      id: "uw.workspaceSymbol",
+      label: "Çalışma Alanında Simge Ara (UW)",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyT],
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.6,
+      run: () => {
+        openWorkspaceSymbolPalette();
+      },
+    });
+
     const ctrlClickSub = editor.onMouseDown((ev) => {
       if ((ev.event.ctrlKey || ev.event.metaKey) && ev.target.position) {
         void jumpToDefAt(ev.target.position);
@@ -776,6 +1037,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       focusSub?.dispose();
       contentSub.dispose();
       gotoAction.dispose();
+      symbolAction.dispose();
+      formatAction.dispose();
       ctrlClickSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
@@ -837,7 +1100,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       let resultDirty: boolean;
       let next = modelsRef.current.get(key);
       if (!next) {
-        next = monaco.editor.createModel(value, languageForPath(path));
+        next = createUwModel(value, languageForPath(path), path);
         modelsRef.current.set(key, next);
         savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
         savedTextByKeyRef.current.set(key, next.getValue());
@@ -965,7 +1228,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   useEffect(() => {
     const model = modelRef.current;
     if (!editorReady || !model) return;
-    if (!path) {
+    // While the LSP session is ready, `uw lsp` publishes authoritative markers
+    // under the "uw-lsp" owner; keep the store diagnostics only as the fallback
+    // (no session / non-UW files) so the two sources never double-report.
+    const isUwFile = !!path && path.toLowerCase().endsWith(".uw");
+    if (!path || (isUwFile && lspReady)) {
       monaco.editor.setModelMarkers(model, "uw-check", []);
       return;
     }
@@ -993,7 +1260,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         };
       }),
     );
-  }, [diagnostics, editorReady, path, modelKey]);
+  }, [diagnostics, editorReady, path, modelKey, lspReady]);
 
   // Jump to requested line once per distinct value (after content loaded).
   // Latch inside the rAF (after layout) so a hidden-at-birth panel can
@@ -1026,6 +1293,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     if (!externallyChanged) setSaveBlockedExternal(false);
   }, [externallyChanged]);
 
+  const lspBanner = lspBannerFor(lspStatus);
+
   const breadcrumb = useMemo(() => {
     if (!path) return [fileName];
     const normPath = path.replace(/\\/g, "/");
@@ -1035,6 +1304,12 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     }
     return dirPath ? [dirPath.replace(/[/\\]+$/, ""), fileName] : [fileName];
   }, [path, fileName, dirPath, store.workspace]);
+
+  const detectedScreens = useMemo(() => {
+    const model = modelRef.current;
+    if (!model || !path?.toLowerCase().endsWith(".uw")) return [];
+    return detectScreenNames(model.getValue());
+  }, [path, modelKey, loading, dirty]);
 
   return (
     <div
@@ -1057,7 +1332,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           padding: "0 10px",
           background: "var(--bg)",
           borderBottom: "1px solid var(--border)",
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           minWidth: 0,
         }}
       >
@@ -1121,6 +1396,42 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           </span>
         ) : null}
         <span style={{ flex: 1 }} />
+        {path?.toLowerCase().endsWith(".uw") && !readOnly && inTauri ? (
+          <button
+            type="button"
+            className="uw-btn uw-btn-sm"
+            disabled={formatting}
+            title="uw fmt ile biçimlendir (Shift+Alt+F)"
+            onClick={() => void handleFormat()}
+            style={{
+              height: 20,
+              padding: "0 8px",
+              fontSize: "var(--fs-xs)",
+            }}
+          >
+            {formatting ? "Biçimlendiriliyor…" : "Biçimlendir"}
+          </button>
+        ) : null}
+        {detectedScreens.length > 0 && inTauri ? (
+          <button
+            type="button"
+            className="uw-btn uw-btn-sm"
+            title={`Yan sekmede canlı önizle: ${detectedScreens[0]}`}
+            onClick={() =>
+              store.openPanel("preview", {
+                title: "Ekran Önizleme",
+                params: { screen: detectedScreens[0] },
+              })
+            }
+            style={{
+              height: 20,
+              padding: "0 8px",
+              fontSize: "var(--fs-xs)",
+            }}
+          >
+            <Eye size={12} /> Önizle: {detectedScreens[0]}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-pressed={viewOpts.wordWrap}
@@ -1168,7 +1479,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
             background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
             borderBottom: "1px solid var(--border)",
             borderLeft: "3px solid var(--warning)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--text)",
             minWidth: 0,
           }}
@@ -1246,6 +1557,48 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         </div>
       ) : null}
 
+      {lspBanner ? (
+        <div
+          role={lspBanner.tone === "warning" ? "alert" : "status"}
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 8px",
+            background:
+              lspBanner.tone === "warning"
+                ? "color-mix(in srgb, var(--warning) 12%, var(--surface))"
+                : "var(--surface)",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: `3px solid ${lspBanner.tone === "warning" ? "var(--warning)" : "var(--muted)"}`,
+            fontSize: "var(--fs-md)",
+            color: "var(--text)",
+            minWidth: 0,
+          }}
+        >
+          {lspBanner.tone === "warning" ? (
+            <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+          ) : null}
+          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={lspBanner.message}>
+            {lspBanner.message}
+          </span>
+          <span style={{ flex: 1 }} />
+          {lspBanner.canRetry ? (
+            <button
+              type="button"
+              title="UW dili sunucusunu yeniden başlatmayı dene"
+              style={{ ...secondaryBtnBase, cursor: "pointer" }}
+              onMouseEnter={(e) => secondaryHover(e, false, true)}
+              onMouseLeave={(e) => secondaryHover(e, false, false)}
+              onClick={() => retryUwLsp()}
+            >
+              Yeniden dene
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Editor surface */}
       <div style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
         <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
@@ -1261,7 +1614,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
               pointerEvents: "none",
             }}
           >
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>Yükleniyor…</span>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>Yükleniyor…</span>
           </div>
         ) : error ? (
           <div
@@ -1276,7 +1629,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
               textAlign: "center",
             }}
           >
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 480 }}>{error}</span>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 480 }}>{error}</span>
           </div>
         ) : null}
       </div>

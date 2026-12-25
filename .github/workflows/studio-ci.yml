@@ -1,0 +1,209 @@
+# UW Studio cloud CI: typecheck, frontend build & tests, Rust clippy/tests
+# (Linux + Windows), and on-demand Windows uw-studio.exe artifact packaging.
+# Runs off the owner's machine so heavy builds never heat up the local PC.
+name: Studio CI
+
+on:
+  push:
+    branches: [studio-ci, main]
+    paths:
+      - "studio/**"
+      - ".github/workflows/studio-ci.yml"
+  workflow_dispatch:
+    inputs:
+      build_exe:
+        description: "Build downloadable Windows uw-studio.exe artifact"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: studio-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  studio-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Install Studio frontend dependencies
+        working-directory: studio
+        run: npm ci
+
+      - name: Typecheck Studio frontend
+        working-directory: studio
+        run: npx tsc --noEmit
+
+      - name: Run Studio frontend unit tests
+        working-directory: studio
+        run: |
+          set -euo pipefail
+          out_dir="${RUNNER_TEMP:-/tmp}/uw-studio-tests"
+          mkdir -p "$out_dir"
+          for f in $(find src -name '*.test.ts' | sort); do
+            out="$out_dir/$(basename "$f" .ts).mjs"
+            ./node_modules/.bin/esbuild "$f" --bundle --platform=node --format=esm --outfile="$out"
+            node --test "$out"
+          done
+
+      - name: Build Studio frontend bundle
+        working-directory: studio
+        run: npm run build
+
+  studio-backend-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Linux system dependencies for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            pkg-config \
+            wget
+
+      - name: Install Rust stable toolchain (with clippy)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          components: clippy
+
+      - name: Cache Rust build (studio/src-tauri)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "studio/src-tauri -> target"
+          key: studio-tauri-v2
+
+      - name: Create Studio dist directory
+        run: mkdir -p studio/dist
+
+      - name: Clippy Studio Rust backend (Linux)
+        run: |
+          set -o pipefail
+          if ! cargo clippy --manifest-path studio/src-tauri/Cargo.toml --no-deps --all-targets -- -D warnings 2>&1 | tee /tmp/studio-clippy.log; then
+            grep -E '(error\[|error:|warning:|--> )' /tmp/studio-clippy.log | head -n 40 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
+            exit 1
+          fi
+
+      - name: Test Studio Rust backend (Linux)
+        run: |
+          set -o pipefail
+          if ! cargo test --manifest-path studio/src-tauri/Cargo.toml --locked 2>&1 | tee /tmp/studio-test.log; then
+            grep -E '(FAILED|panicked at|assertion|error\[)' /tmp/studio-test.log | head -n 30 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
+            exit 1
+          fi
+
+  studio-backend-windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust stable toolchain (with clippy)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          components: clippy
+
+      - name: Cache Rust build (studio/src-tauri)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "studio/src-tauri -> target"
+          key: studio-tauri-v2
+
+      - name: Create Studio dist directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path studio/dist | Out-Null
+
+      - name: Clippy Studio Rust backend (Windows)
+        shell: pwsh
+        run: |
+          $out = cargo clippy --manifest-path studio/src-tauri/Cargo.toml --no-deps --all-targets -- -D warnings 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Output $_ }
+          if ($code -ne 0) {
+            $out | Select-String -Pattern 'error\[|error:|warning:|--> ' | Select-Object -First 40 | ForEach-Object {
+              Write-Output "::error::$($_.Line)"
+            }
+            exit $code
+          }
+
+      - name: Test Studio Rust backend (Windows)
+        shell: pwsh
+        run: |
+          $out = cargo test --manifest-path studio/src-tauri/Cargo.toml --locked 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Output $_ }
+          if ($code -ne 0) {
+            $out | Select-String -Pattern 'FAILED|panicked at|assertion|error\[' | Select-Object -First 30 | ForEach-Object {
+              Write-Output "::error::$($_.Line)"
+            }
+            exit $code
+          }
+
+  studio-windows-bundle:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_exe == true
+    needs: [studio-frontend, studio-backend-windows]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+
+      - name: Cache Rust build (studio/src-tauri)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "studio/src-tauri -> target"
+          key: studio-tauri-v2-release
+
+      - name: Install Studio frontend dependencies
+        working-directory: studio
+        run: npm ci
+
+      - name: Build UW Studio Windows executable (no-bundle)
+        working-directory: studio
+        shell: pwsh
+        run: npx tauri build --no-bundle
+
+      - name: Upload uw-studio.exe artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: uw-studio-windows-x64
+          path: studio/src-tauri/target/release/uw-studio.exe
+          if-no-files-found: error

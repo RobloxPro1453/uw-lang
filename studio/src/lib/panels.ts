@@ -1,38 +1,35 @@
-// Central registry of UW Studio panels: single source of truth for ActivityBar,
-// TitleBar ("Görünüm" menu), CommandPalette, and Welcome launcher cards.
-// Keeps the left icon rail focused on daily modder tools while making every
-// secondary/developer panel discoverable with its name and description.
+// Single panel registry for UW Studio v2.
+// Every workspace panel (Home, Code, Live Screen Preview, Pieces, Test & Play,
+// Compare & Balance, Community Tools, Problems, Console) lives here.
 
+import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
-  Anvil,
-  BookOpen,
-  Box,
   Boxes,
   Bug,
-  ClipboardCheck,
   Eye,
-  FlaskConical,
-  Gauge,
-  GraduationCap,
-  Image as ImageIcon,
-  Languages,
-  Layers,
-  Map as MapIcon,
-  MessageSquare,
+  FileCode2,
+  Home,
   Package,
   Play,
-  Search,
-  Shapes,
-  Table,
+  Puzzle,
+  Scale,
   Terminal,
-  User,
-  Users,
-  Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { PHOTO_PANEL_HIDDEN, type PanelKind } from "../store";
 
-export type PanelCategory = "modding" | "assets" | "run" | "tools" | "diagnostics";
+export type PanelKind =
+  | "welcome"
+  | "editor"
+  | "preview"
+  | "pieces"
+  | "play"
+  | "inspect"
+  | "tools"
+  | "release"
+  | "problems"
+  | "console";
+
+export type PanelCategory = "general" | "tools" | "run" | "diagnostics";
 
 export interface PanelCategoryMeta {
   id: PanelCategory;
@@ -40,261 +37,131 @@ export interface PanelCategoryMeta {
 }
 
 export const PANEL_CATEGORIES: readonly PanelCategoryMeta[] = [
-  { id: "modding", label: "Modlama ve Veri" },
-  { id: "assets", label: "Varlıklar ve 3B" },
-  { id: "run", label: "Çalıştır ve Yayınla" },
-  { id: "tools", label: "Kod ve Gelişmiş" },
+  { id: "general", label: "Genel" },
+  { id: "tools", label: "Modlama ve Kod" },
+  { id: "run", label: "Önizle, Test ve Oyna" },
   { id: "diagnostics", label: "Çıktı" },
 ];
 
-export type RailPlacement = "primary-top" | "primary-mid" | "overflow" | "bottom";
+export type RailPlacement = "primary" | "bottom";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type PanelComponent = LazyExoticComponent<ComponentType<any>>;
 
 export interface PanelMeta {
   kind: PanelKind;
+  /** Window/tab title and default openPanel title. */
   title: string;
-  /** Compact 1-word label displayed under the icon on the left rail. */
   shortLabel: string;
   /** Tooltip / menu label. */
   label: string;
-  /** Short 2–4 word hint shown in the launcher popover and command palette. */
+  /** Short hint shown in the command palette. */
   hint: string;
   icon: LucideIcon;
   category: PanelCategory;
-  rail: RailPlacement;
-  hidden?: boolean;
+  rail: RailPlacement | null;
+  component: PanelComponent;
+  /** Center anchor priority for store.openPanel (lower = more stable). */
+  centerRank?: number;
 }
 
-const ALL_PANELS: readonly PanelMeta[] = [
-  // --- Modlama ve Veri (daily core tools) ---
+export const PANEL_REGISTRY: readonly PanelMeta[] = [
   {
-    kind: "tables",
-    title: "Tablo Editörü",
-    shortLabel: "Tablo",
-    label: "Tablo Editörü: kayıtları düzenle",
-    hint: "asker, eşya, parti kayıtları",
-    icon: Table,
-    category: "modding",
-    rail: "primary-top",
+    kind: "welcome",
+    title: "Ana Sayfa",
+    shortLabel: "Ana Sayfa",
+    label: "Ana Sayfa: proje aç, yeni Pascal modu başlat",
+    hint: "proje aç, yeni mod",
+    icon: Home,
+    category: "general",
+    rail: "primary",
+    centerRank: 0,
+    component: lazy(() => import("../panels/welcome")),
   },
   {
-    kind: "character",
-    title: "Karakter Stüdyosu",
-    shortLabel: "Karakter",
-    label: "Karakter Stüdyosu: asker + ekipman",
-    hint: "asker istatistik ve ekipmanı",
-    icon: User,
-    category: "modding",
-    rail: "primary-top",
+    kind: "editor",
+    title: "Kod",
+    shortLabel: "Kod",
+    label: "Kod: Pascal (.uw) dosyalarını düzenle",
+    hint: "UW kodu düzenle",
+    icon: FileCode2,
+    category: "tools",
+    rail: null,
+    centerRank: 1,
+    component: lazy(() => import("../panels/editor")),
   },
   {
-    kind: "dialog",
-    title: "Diyalog Grafı",
-    shortLabel: "Diyalog",
-    label: "Diyalog Grafı: konuşma ve menü akışı",
-    hint: "konuşma ve menü akışı",
-    icon: MessageSquare,
-    category: "modding",
-    rail: "primary-top",
+    kind: "pieces",
+    title: "Parçalar",
+    shortLabel: "Parçalar",
+    label: "Parçalar: hazır UW parçalarını (uw add) ekle",
+    hint: "bank, ledger, inn, caravan…",
+    icon: Puzzle,
+    category: "tools",
+    rail: "primary",
+    centerRank: 2,
+    component: lazy(() => import("../panels/pieces")),
   },
   {
-    kind: "map",
-    title: "Harita Editörü",
-    shortLabel: "Harita",
-    label: "Harita Editörü: Calradia parti konumları",
-    hint: "parti konumlarını düzenle",
-    icon: MapIcon,
-    category: "modding",
-    rail: "primary-top",
-  },
-  {
-    kind: "sceneprop",
-    title: "Sahne / Prop",
-    shortLabel: "Sahne",
-    label: "Sahne / Prop: sahne kayıtları ve proplar",
-    hint: "sahne kayıtları ve .sco",
-    icon: Boxes,
-    category: "modding",
-    rail: "overflow",
-  },
-  {
-    kind: "translate",
-    title: "Çeviri",
-    shortLabel: "Çeviri",
-    label: "Çeviri: strings tablosu",
-    hint: "strings ve dil CSV dosyaları",
-    icon: Languages,
-    category: "modding",
-    rail: "overflow",
-  },
-
-  // --- Varlıklar ve 3B ---
-  {
-    kind: "model3d",
-    title: "3B Model",
-    shortLabel: "3B",
-    label: "3B Model: BRF ağ önizleme",
-    hint: "BRF 3B ağ önizleme",
-    icon: Box,
-    category: "assets",
-    rail: "primary-mid",
-  },
-  {
-    kind: "assets",
-    title: "Varlıklar",
-    shortLabel: "Varlık",
-    label: "Varlıklar: BRF / doku / ses",
-    hint: "BRF, doku ve ses tarayıcı",
-    icon: Shapes,
-    category: "assets",
-    rail: "primary-mid",
-  },
-  {
-    kind: "audit",
-    title: "Varlık Denetimi",
-    shortLabel: "Denetim",
-    label: "Varlık Denetimi: eksik mesh / doku / ses",
-    hint: "eksik mesh, doku, ses tara",
-    icon: ClipboardCheck,
-    category: "assets",
-    rail: "overflow",
-  },
-  {
-    kind: "photo",
-    title: "Fotoğraf",
-    shortLabel: "Foto",
-    label: "Fotoğraf tezgâhı (tam ekran)",
-    hint: "doku düzenleyici",
-    icon: ImageIcon,
-    category: "assets",
-    rail: "overflow",
-    hidden: PHOTO_PANEL_HIDDEN,
-  },
-
-  // --- Çalıştır ve Yayınla ---
-  {
-    kind: "play",
-    title: "Oyna",
-    shortLabel: "Oyna",
-    label: "Oyna: oyunu başlat + log",
-    hint: "Warband başlat ve rgl_log izle",
-    icon: Play,
-    category: "run",
-    rail: "primary-mid",
-  },
-  {
-    kind: "watch",
-    title: "Watch",
-    shortLabel: "Watch",
-    label: "Watch: otomatik kontrol / derleme",
-    hint: "kayıt sonrası otomatik kontrol",
+    kind: "preview",
+    title: "Ekran Önizleme",
+    shortLabel: "Önizleme",
+    label: "Ekran Önizleme: 1000×750 ekran ve HUD denetimi (uw preview)",
+    hint: "canlı SVG ekran önizleme",
     icon: Eye,
     category: "run",
-    rail: "overflow",
+    rail: "primary",
+    centerRank: 3,
+    component: lazy(() => import("../panels/preview")),
   },
   {
-    kind: "sim",
-    title: "Simülasyon",
-    shortLabel: "Sim",
-    label: "Simülasyon: betiği VM'de koş",
-    hint: "betiği sanal makinede dene",
-    icon: FlaskConical,
+    kind: "play",
+    title: "Test & Oyna",
+    shortLabel: "Oyna",
+    label: "Test & Oyna: Warband başlat, robotla test et, simülasyon oyna",
+    hint: "uw run, uw test, uw play",
+    icon: Play,
     category: "run",
-    rail: "overflow",
+    rail: "primary",
+    centerRank: 4,
+    component: lazy(() => import("../panels/play")),
   },
   {
-    kind: "package",
-    title: "Paketleme",
-    shortLabel: "Paket",
-    label: "Paketleme: yayın zip'i oluştur",
-    hint: "modu yayın için paketle",
+    kind: "inspect",
+    title: "Fark & Denge",
+    shortLabel: "İncele",
+    label: "Fark & Denge: Native farkları (uw compare) ve ekonomi dengesi (uw balance)",
+    hint: "uw compare, uw balance",
+    icon: Scale,
+    category: "tools",
+    rail: "primary",
+    centerRank: 5,
+    component: lazy(() => import("../panels/inspect")),
+  },
+  {
+    kind: "tools",
+    title: "Topluluk Araçları",
+    shortLabel: "Araçlar",
+    label: "Topluluk Araçları: OpenBRF, Thorgrim, Morgh, Cartographer",
+    hint: "dış araçları indir, kur, aç",
+    icon: Boxes,
+    category: "tools",
+    rail: "primary",
+    centerRank: 6,
+    component: lazy(() => import("../panels/tools")),
+  },
+  {
+    kind: "release",
+    title: "Yayınla",
+    shortLabel: "Yayınla",
+    label: "Yayınla: ön kontrol ve deterministik .zip mod paketi",
+    hint: "modu paketle ve paylaş",
     icon: Package,
     category: "run",
-    rail: "overflow",
+    rail: "primary",
+    centerRank: 7,
+    component: lazy(() => import("../panels/release")),
   },
-
-  // --- Kod ve Gelişmiş ---
-  {
-    kind: "references",
-    title: "Referanslar",
-    shortLabel: "Ara",
-    label: "Referanslar: nerede kullanılıyor",
-    hint: "projede metin / sembol ara",
-    icon: Search,
-    category: "tools",
-    rail: "primary-mid",
-  },
-  {
-    kind: "atlas",
-    title: "Atlas",
-    shortLabel: "Atlas",
-    label: "Atlas: UW sözlük ve işlemler",
-    hint: "UW dil sözlüğü",
-    icon: BookOpen,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "flow",
-    title: "Flow",
-    shortLabel: "Flow",
-    label: "Flow şeması: mod akış grafı",
-    hint: "mod akış grafı",
-    icon: Workflow,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "forge",
-    title: "Forge",
-    shortLabel: "Forge",
-    label: "Forge: kayıt ızgarası",
-    hint: "decompile kayıt ızgarası",
-    icon: Anvil,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "decompile",
-    title: "Decompile",
-    shortLabel: "Decomp",
-    label: "Decompile blokları",
-    hint: "geri derlenmiş kod blokları",
-    icon: Layers,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "team",
-    title: "Ekip",
-    shortLabel: "Ekip",
-    label: "Ekip: değişiklikler ve notlar",
-    hint: "git değişiklikleri ve notlar",
-    icon: Users,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "academy",
-    title: "Akademi",
-    shortLabel: "Akademi",
-    label: "Akademi: UW öğrenme yolu",
-    hint: "adım adım UW dersleri",
-    icon: GraduationCap,
-    category: "tools",
-    rail: "overflow",
-  },
-  {
-    kind: "coverage",
-    title: "Kapsam",
-    shortLabel: "Kapsam",
-    label: "Kapsam: derleyici kapsama durumu",
-    hint: "geliştirici kapsam ölçümü",
-    icon: Gauge,
-    category: "tools",
-    rail: "overflow",
-  },
-
-  // --- Çıktı (bottom pinned) ---
   {
     kind: "problems",
     title: "Sorunlar",
@@ -304,6 +171,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Bug,
     category: "diagnostics",
     rail: "bottom",
+    component: lazy(() => import("../panels/problems")),
   },
   {
     kind: "console",
@@ -314,19 +182,31 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Terminal,
     category: "diagnostics",
     rail: "bottom",
+    component: lazy(() => import("../panels/console")),
   },
 ];
 
-export const VISIBLE_PANELS: readonly PanelMeta[] = ALL_PANELS.filter((p) => !p.hidden);
-
-export function panelsByRail(placement: RailPlacement): PanelMeta[] {
-  return VISIBLE_PANELS.filter((p) => p.rail === placement);
-}
-
-export function panelsByCategory(category: PanelCategory): PanelMeta[] {
-  return VISIBLE_PANELS.filter((p) => p.category === category);
-}
+/** Dockview component loaders keyed by panel kind. */
+export const PANEL_COMPONENTS = Object.fromEntries(
+  PANEL_REGISTRY.map((panel) => [panel.kind, panel.component]),
+) as Record<PanelKind, PanelComponent>;
 
 export function panelByKind(kind: PanelKind): PanelMeta | undefined {
-  return VISIBLE_PANELS.find((p) => p.kind === kind);
+  return PANEL_REGISTRY.find((p) => p.kind === kind);
 }
+
+/** Default window/tab title for a panel kind. */
+export function panelTitle(kind: PanelKind): string {
+  return panelByKind(kind)?.title ?? kind;
+}
+
+/** Bottom-dock kinds (Konsol / Sorunlar), derived from rail placement. */
+export const BOTTOM_PANEL_KINDS: ReadonlySet<string> = new Set(
+  PANEL_REGISTRY.filter((p) => p.rail === "bottom").map((p) => p.kind),
+);
+
+/** Center reference anchors, most stable first (by centerRank). */
+export const CENTER_PANEL_ORDER: readonly PanelKind[] = PANEL_REGISTRY.filter((p) => p.centerRank !== undefined)
+  .slice()
+  .sort((a, b) => (a.centerRank ?? 0) - (b.centerRank ?? 0))
+  .map((p) => p.kind);

@@ -1,65 +1,93 @@
 // Clean, centered-search 34px Enterprise Top Bar (VS Code integrated chrome):
-// Left: real woodcut logo + 5 clean menus (Dosya · Kod · Mod · Çalıştır · Ayarlar)
+// Left: real woodcut logo + registry-driven menus (Dosya · Kod · Mod · Görünüm ·
+// Çalıştır · Ayarlar · Yardım). Panel entries are generated from the single
+// panel registry (lib/panels.ts) through lib/commands.ts.
 // Center: VS Code Command Center search bar
 // Right: cohesive monochrome action icons + Sidebar/Bottom layout toggles + Window controls
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  AlertCircle,
-  BookOpen,
-  Box,
   Check,
   CheckCircle2,
+  ChevronRight,
   Code2,
-  Cpu,
   Eye,
   FileCode2,
   FilePlus2,
-  FolderKanban,
   FolderOpen,
   FolderPlus,
-  Gauge,
-  GitBranch,
-  GraduationCap,
   Hammer,
-  Home,
   Info,
   Keyboard,
-  Landmark,
-  Languages,
   Layers,
   Loader2,
   LogOut,
-  Map as MapIcon,
-  MessagesSquare,
   Minus,
   Monitor,
   Moon,
-  Package,
   PanelBottom,
   PanelLeft,
   Play,
+  Redo2,
   Scroll,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Square,
   Sun,
-  Table2,
-  Terminal,
-  UserRound,
-  Users,
-  Wrench,
+  Undo2,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { api, inTauri, validateCreateName } from "../api";
-import { baseName, joinUnder, normalizePath } from "../lib/paths";
-import { useStudio, type PanelKind } from "../store";
+import { joinUnder, normalizePath } from "../lib/paths";
+import { PANEL_REGISTRY, panelByKind, panelTitle, type PanelKind } from "../lib/panels";
+import {
+  CONTINUATION_LABEL,
+  LOCAL_ACTION_LABELS,
+  MAX_MENU_OPTIONS,
+  buildTitleMenus,
+  requestOpenSettings,
+  shortcutHelpRows,
+  type LocalActionId,
+  type MenuEntry as RegistryMenuEntry,
+} from "../lib/commands";
+import { COMMANDS, COMMAND_BY_ID, chordsOf, useKeybindings } from "../keybindings";
+import { useStudio } from "../store";
 import BrandLogo from "./BrandLogo";
 import pkg from "../../package.json";
 
 export const EXPLORER_REFRESH_EVENT = "uw-explorer-refresh";
+
+const TITLE_MENUS = buildTitleMenus(PANEL_REGISTRY);
+
+const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
+  "project.openFolder": FolderOpen,
+  "project.check": CheckCircle2,
+  "project.build": Hammer,
+  "project.decompile": FileCode2,
+  "edit.undo": Undo2,
+  "edit.redo": Redo2,
+  "view.commandPalette": Search,
+  "view.toggleSidebar": PanelLeft,
+  "view.toggleBottomPanel": PanelBottom,
+  "view.openSettings": SlidersHorizontal,
+  "view.editKeybindings": Keyboard,
+  "theme.dark": Moon,
+  "theme.light": Sun,
+  "theme.warband": Scroll,
+  "theme.system": Monitor,
+  "help.shortcuts": Keyboard,
+};
+
+const LOCAL_ACTION_ICONS: Readonly<Record<LocalActionId, LucideIcon>> = {
+  newFile: FilePlus2,
+  newFolder: FolderPlus,
+  exit: LogOut,
+  shortcutReference: Keyboard,
+  about: Info,
+  photoToCode: Code2,
+};
 
 function CaptionButton({
   title,
@@ -155,16 +183,19 @@ function ChromeIconBtn({
   );
 }
 
-interface MenuItem {
+interface ResolvedMenuItem {
+  kind: "item";
+  id: string;
   label: string;
   icon?: ReactNode;
   shortcut?: string;
   checked?: boolean;
   disabled?: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
+  children?: ResolvedMenuEntry[];
 }
 
-type MenuEntry = MenuItem | { separator: true } | { heading: string };
+type ResolvedMenuEntry = ResolvedMenuItem | { kind: "separator" } | { kind: "heading"; heading: string };
 
 function MenuTopButton({
   label,
@@ -197,7 +228,7 @@ function MenuTopButton({
         borderRadius: 0,
         background: active ? "var(--surface-elevated)" : hover ? "var(--surface-hover)" : "transparent",
         color: active || hover ? "var(--text-strong)" : "var(--text)",
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
         fontWeight: active ? 600 : 400,
         cursor: "pointer",
         flexShrink: 0,
@@ -206,6 +237,10 @@ function MenuTopButton({
       {label}
     </button>
   );
+}
+
+function iconNode(Icon: LucideIcon): ReactNode {
+  return <Icon size={13.5} strokeWidth={1.65} />;
 }
 
 export default function TitleBar({
@@ -235,18 +270,25 @@ export default function TitleBar({
     setWorkMode,
     workMode,
     pushConsole,
+    dock,
+    historyState,
+    historyUndo,
+    historyRedo,
   } = useStudio();
+  const keybindings = useKeybindings();
 
   const canRunProject = inTauri && workspace !== null && workspaceMode === "uw" && jobLabel === null;
   const canDecompile = inTauri && workspace !== null && workspaceMode !== "uw" && jobLabel === null;
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
   const [searchHover, setSearchHover] = useState(false);
   const [createKind, setCreateKind] = useState<"dir" | "file" | null>(null);
   const [createName, setCreateName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [helpDialog, setHelpDialog] = useState<"shortcuts" | "about" | null>(null);
+  const [helpLimit, setHelpLimit] = useState(MAX_MENU_OPTIONS);
   const menuBarRef = useRef<HTMLElement | null>(null);
   const createInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -259,10 +301,16 @@ export default function TitleBar({
     void p.catch((e) => pushConsole(`✖ Pencere komutu başarısız: ${String(e)}`));
   };
 
+  const closeMenus = () => {
+    setOpenMenu(null);
+    setOpenSubmenu(null);
+  };
+
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (menuBarRef.current && !menuBarRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
+        setOpenSubmenu(null);
       }
     };
     const onKey = (e: KeyboardEvent) => {
@@ -275,6 +323,7 @@ export default function TitleBar({
       } else if (openMenu) {
         e.stopPropagation();
         setOpenMenu(null);
+        setOpenSubmenu(null);
       }
     };
     document.addEventListener("mousedown", onDown, true);
@@ -291,6 +340,10 @@ export default function TitleBar({
       createInputRef.current?.select();
     }
   }, [createKind]);
+
+  useEffect(() => {
+    if (helpDialog) setHelpLimit(MAX_MENU_OPTIONS);
+  }, [helpDialog]);
 
   const startCreate = (kind: "dir" | "file") => {
     setCreateName(kind === "file" ? "yeni.uw" : "");
@@ -346,100 +399,312 @@ export default function TitleBar({
     }
   };
 
-  const open = (kind: PanelKind, title: string) => {
-    openPanel(kind, { title });
+  const open = (kind: PanelKind) => {
+    openPanel(kind, { title: panelTitle(kind) });
   };
 
-  const mi = (el: ReactNode) => el;
-  const menus: Array<{ id: string; label: string; items: MenuEntry[] }> = [
-    {
-      id: "dosya",
-      label: "Dosya",
-      items: [
-        { label: "Klasör Aç…", icon: mi(<FolderOpen size={13.5} strokeWidth={1.65} />), disabled: !inTauri, onSelect: () => void openFolderDialog() },
-        { label: "Başlangıç / Yeni Proje", icon: mi(<Home size={13.5} strokeWidth={1.65} />), onSelect: () => open("welcome", "Başlangıç") },
-        { separator: true },
-        { label: "Yeni Dosya…", icon: mi(<FilePlus2 size={13.5} strokeWidth={1.65} />), disabled: !workspace || !inTauri, onSelect: () => startCreate("file") },
-        { label: "Yeni Klasör…", icon: mi(<FolderPlus size={13.5} strokeWidth={1.65} />), disabled: !workspace || !inTauri, onSelect: () => startCreate("dir") },
-        { separator: true },
-        { label: "Çıkış", icon: mi(<LogOut size={13.5} strokeWidth={1.65} />), shortcut: "Alt+F4", onSelect: () => act(win()?.close()) },
-      ],
-    },
-    {
-      id: "kod",
-      label: "Kod",
-      items: [
-        { label: "Dosya Gezgini", icon: mi(<PanelLeft size={13.5} strokeWidth={1.65} />), shortcut: "Ctrl+B", checked: sidebarOpen, onSelect: onToggleSidebar },
-        { label: "Projede Ara (Referanslar)", icon: mi(<Search size={13.5} strokeWidth={1.65} />), shortcut: "Ctrl+Shift+F", onSelect: () => open("references", "Referanslar") },
-        { label: "Sözlük (Atlas)", icon: mi(<BookOpen size={13.5} strokeWidth={1.65} />), onSelect: () => open("atlas", "Atlas") },
-        { separator: true },
-        { label: "Simülasyon", icon: mi(<Cpu size={13.5} strokeWidth={1.65} />), onSelect: () => open("sim", "Simülasyon") },
-        { label: "Watch (Otomatik Kontrol)", icon: mi(<Eye size={13.5} strokeWidth={1.65} />), onSelect: () => open("watch", "Watch") },
-        { label: "Kapsam Ölçümü", icon: mi(<Gauge size={13.5} strokeWidth={1.65} />), onSelect: () => open("coverage", "Kapsam") },
-        { separator: true },
-        { label: "Sorunlar", icon: mi(<AlertCircle size={13.5} strokeWidth={1.65} />), onSelect: () => open("problems", "Sorunlar") },
-        { label: "Konsol", icon: mi(<Terminal size={13.5} strokeWidth={1.65} />), onSelect: () => open("console", "Konsol") },
-        { separator: true },
-        { heading: "Öğrenme ve Ekip" },
-        { label: "UW Akademi", icon: mi(<GraduationCap size={13.5} strokeWidth={1.65} />), onSelect: () => open("academy", "Akademi") },
-        { label: "Ekip Notları", icon: mi(<Users size={13.5} strokeWidth={1.65} />), onSelect: () => open("team", "Ekip") },
-      ],
-    },
-    {
-      id: "mod",
-      label: "Mod",
-      items: [
-        { heading: "Veri ve Dünya" },
-        { label: "Tablo Editörü", icon: mi(<Table2 size={13.5} strokeWidth={1.65} />), onSelect: () => open("tables", "Tablo Editörü") },
-        { label: "Karakter Stüdyosu", icon: mi(<UserRound size={13.5} strokeWidth={1.65} />), onSelect: () => open("character", "Karakter Stüdyosu") },
-        { label: "Harita Editörü", icon: mi(<MapIcon size={13.5} strokeWidth={1.65} />), onSelect: () => open("map", "Harita Editörü") },
-        { label: "Diyalog Grafı", icon: mi(<MessagesSquare size={13.5} strokeWidth={1.65} />), onSelect: () => open("dialog", "Diyalog Grafı") },
-        { label: "Çeviri", icon: mi(<Languages size={13.5} strokeWidth={1.65} />), onSelect: () => open("translate", "Çeviri") },
-        { label: "Sahne / Prop", icon: mi(<Landmark size={13.5} strokeWidth={1.65} />), onSelect: () => open("sceneprop", "Sahne / Prop") },
-        { separator: true },
-        { heading: "3B ve Varlıklar" },
-        { label: "3B Model (BRF)", icon: mi(<Box size={13.5} strokeWidth={1.65} />), onSelect: () => open("model3d", "3B Model") },
-        { label: "Varlık Tarayıcı", icon: mi(<FolderKanban size={13.5} strokeWidth={1.65} />), onSelect: () => open("assets", "Varlıklar") },
-        { label: "Varlık Denetimi", icon: mi(<ShieldCheck size={13.5} strokeWidth={1.65} />), onSelect: () => open("audit", "Varlık Denetimi") },
-        { separator: true },
-        { heading: "Mod İnceleme" },
-        { label: "Decompile", icon: mi(<FileCode2 size={13.5} strokeWidth={1.65} />), onSelect: () => open("decompile", "Decompile") },
-        { label: "Menü Akışı (Flow)", icon: mi(<GitBranch size={13.5} strokeWidth={1.65} />), onSelect: () => open("flow", "Flow") },
-        { label: "Forge", icon: mi(<Wrench size={13.5} strokeWidth={1.65} />), onSelect: () => open("forge", "Forge") },
-      ],
-    },
-    {
-      id: "calistir",
-      label: "Çalıştır",
-      items: [
-        { label: "Kontrol Et (uw check)", icon: mi(<CheckCircle2 size={13.5} strokeWidth={1.65} />), disabled: !canRunProject, onSelect: () => void runCheck() },
-        { label: "Derle (uw build)", icon: mi(<Hammer size={13.5} strokeWidth={1.65} />), shortcut: "Ctrl+Shift+B", disabled: !canRunProject, onSelect: () => void runBuild() },
-        { label: "Decompile Et", icon: mi(<FileCode2 size={13.5} strokeWidth={1.65} />), disabled: !canDecompile, onSelect: () => void runDecompile() },
-        { separator: true },
-        { label: "Oyna ve Günlük İzle", icon: mi(<Play size={13.5} strokeWidth={1.65} />), onSelect: () => open("play", "Oyna") },
-        { label: "Paketleme (.zip)", icon: mi(<Package size={13.5} strokeWidth={1.65} />), onSelect: () => open("package", "Paketleme") },
-      ],
-    },
-    {
-      id: "ayarlar",
-      label: "Ayarlar",
-      items: [
-        { label: "Ayarlar ve Tema…", icon: mi(<SlidersHorizontal size={13.5} strokeWidth={1.65} />), onSelect: onOpenSettings },
-        { separator: true },
-        { heading: "Tema" },
-        { label: "Koyu", icon: mi(<Moon size={13.5} strokeWidth={1.65} />), checked: themePref === "dark", onSelect: () => setTheme("dark") },
-        { label: "Açık", icon: mi(<Sun size={13.5} strokeWidth={1.65} />), checked: themePref === "light", onSelect: () => setTheme("light") },
-        { label: "UWLang", icon: mi(<Scroll size={13.5} strokeWidth={1.65} />), checked: themePref === "warband", onSelect: () => setTheme("warband") },
-        { label: "Sistem", icon: mi(<Monitor size={13.5} strokeWidth={1.65} />), checked: themePref === "system", onSelect: () => setTheme("system") },
-        ...(workMode === "photo"
-          ? [{ separator: true } as const, { label: "Kod Görünümüne Dön", icon: mi(<Code2 size={13.5} strokeWidth={1.65} />), onSelect: () => void setWorkMode("code") }]
-          : []),
-        { separator: true },
-        { label: "Klavye Kısayolları", icon: mi(<Keyboard size={13.5} strokeWidth={1.65} />), onSelect: () => setHelpDialog("shortcuts") },
-        { label: "UW Studio Hakkında", icon: mi(<Info size={13.5} strokeWidth={1.65} />), onSelect: () => setHelpDialog("about") },
-      ],
-    },
-  ];
+  const toggleBottomPanel = () => {
+    const api = dock as unknown as {
+      panels?: Array<{ id?: string; api?: { close?: () => void } }>;
+    } | null;
+    if (!api) return;
+    let panels: Array<{ id?: string; api?: { close?: () => void } }> = [];
+    try {
+      panels = api.panels ?? [];
+    } catch {
+      panels = [];
+    }
+    const bottom = panels.filter((panel) => {
+      const base = (panel.id ?? "").split(":")[0];
+      return base === "console" || base === "problems";
+    });
+    if (bottom.length > 0) {
+      for (const panel of bottom) {
+        try {
+          panel.api?.close?.();
+        } catch {
+          /* best effort */
+        }
+      }
+    } else {
+      open("console");
+    }
+  };
+
+  const executeLocal = (action: LocalActionId) => {
+    switch (action) {
+      case "newFile":
+        startCreate("file");
+        return;
+      case "newFolder":
+        startCreate("dir");
+        return;
+      case "exit":
+        act(win()?.close());
+        return;
+      case "shortcutReference":
+        setHelpDialog("shortcuts");
+        return;
+      case "about":
+        setHelpDialog("about");
+        return;
+      case "photoToCode":
+        void setWorkMode("code");
+        return;
+    }
+  };
+
+  const executeCommand = (commandId: string, panelKind?: PanelKind) => {
+    if (commandId.startsWith("panel.open.")) {
+      const kind = panelKind ?? (commandId.slice("panel.open.".length) as PanelKind);
+      open(kind);
+      return;
+    }
+    switch (commandId) {
+      case "project.openFolder":
+        void openFolderDialog();
+        return;
+      case "project.welcome":
+        open("welcome");
+        return;
+      case "project.check":
+        void runCheck();
+        return;
+      case "project.build":
+        void runBuild();
+        return;
+      case "project.decompile":
+        void runDecompile();
+        return;
+      case "edit.undo":
+        void historyUndo();
+        return;
+      case "edit.redo":
+        void historyRedo();
+        return;
+      case "view.commandPalette":
+        onOpenPalette();
+        return;
+      case "view.toggleSidebar":
+        onToggleSidebar();
+        return;
+      case "view.toggleBottomPanel":
+        toggleBottomPanel();
+        return;
+      case "view.openSettings":
+        onOpenSettings();
+        return;
+      case "view.editKeybindings":
+      case "help.shortcuts":
+        requestOpenSettings("shortcuts");
+        return;
+      case "theme.dark":
+        setTheme("dark");
+        return;
+      case "theme.light":
+        setTheme("light");
+        return;
+      case "theme.warband":
+        setTheme("warband");
+        return;
+      case "theme.system":
+        setTheme("system");
+        return;
+      default:
+        return;
+    }
+  };
+
+  const commandDisabled = (commandId: string): boolean => {
+    switch (commandId) {
+      case "project.openFolder":
+        return !inTauri;
+      case "project.check":
+      case "project.build":
+        return !canRunProject;
+      case "project.decompile":
+        return !canDecompile;
+      case "edit.undo":
+        return !historyState.canUndo || historyState.busy;
+      case "edit.redo":
+        return !historyState.canRedo || historyState.busy;
+      default:
+        return false;
+    }
+  };
+
+  const commandChecked = (commandId: string): boolean => {
+    if (commandId === "view.toggleSidebar") return sidebarOpen;
+    if (commandId.startsWith("theme.")) return themePref === commandId.slice("theme.".length);
+    return false;
+  };
+
+  const commandIconNode = (commandId: string, panelKind?: PanelKind): ReactNode => {
+    if (panelKind) {
+      const panel = panelByKind(panelKind);
+      if (panel) return iconNode(panel.icon);
+    }
+    const Icon = COMMAND_ICONS[commandId] ?? Keyboard;
+    return iconNode(Icon);
+  };
+
+  const resolveEntry = (entry: RegistryMenuEntry): ResolvedMenuEntry | null => {
+    if (entry.kind === "separator") return { kind: "separator" };
+    if (entry.kind === "heading") return { kind: "heading", heading: entry.heading };
+    if (entry.kind === "submenu") {
+      const children = entry.entries
+        .map(resolveEntry)
+        .filter((child): child is ResolvedMenuEntry => child !== null);
+      if (children.length === 0) return null;
+      return { kind: "item", id: entry.id, label: entry.label, children };
+    }
+    if (entry.whenPhoto && workMode !== "photo") return null;
+    if (entry.kind === "local") {
+      const Icon = LOCAL_ACTION_ICONS[entry.action];
+      const disabled =
+        (entry.action === "newFile" || entry.action === "newFolder") && (!workspace || !inTauri);
+      return {
+        kind: "item",
+        id: `local.${entry.action}`,
+        label: LOCAL_ACTION_LABELS[entry.action],
+        icon: iconNode(Icon),
+        shortcut: entry.shortcut,
+        disabled,
+        onSelect: () => executeLocal(entry.action),
+      };
+    }
+    const command = COMMAND_BY_ID[entry.commandId];
+    const panel = entry.panelKind ? panelByKind(entry.panelKind) : undefined;
+    const keys = chordsOf(keybindings.bindings, entry.commandId);
+    return {
+      kind: "item",
+      id: entry.commandId,
+      label: command?.title ?? panel?.title ?? entry.commandId,
+      icon: commandIconNode(entry.commandId, entry.panelKind),
+      shortcut: keys[0],
+      checked: commandChecked(entry.commandId),
+      disabled: commandDisabled(entry.commandId),
+      onSelect: () => executeCommand(entry.commandId, entry.panelKind),
+    };
+  };
+
+  const menus = TITLE_MENUS.map((menu) => ({
+    id: menu.id,
+    label: menu.label,
+    items: menu.entries
+      .map(resolveEntry)
+      .filter((item): item is ResolvedMenuEntry => item !== null),
+  }));
+
+  const helpRows = useMemo(() => shortcutHelpRows(COMMANDS, keybindings.bindings), [keybindings.bindings]);
+  const visibleHelpRows = helpRows.slice(0, helpLimit);
+
+  const renderMenuEntries = (menuId: string, items: ResolvedMenuEntry[]): ReactNode =>
+    items.map((entry, i) => {
+      if (entry.kind === "separator") {
+        return <div key={`sep-${i}`} aria-hidden className="uw-menu-sep" />;
+      }
+      if (entry.kind === "heading") {
+        return (
+          <div
+            key={`hdr-${i}`}
+            style={{
+              padding: "5px 12px 2px",
+              fontSize: "var(--fs-xs)",
+              fontWeight: 600,
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+              color: "var(--faint)",
+            }}
+          >
+            {entry.heading}
+          </div>
+        );
+      }
+      if (entry.children) {
+        const submenuId = `${menuId}-${entry.id}-${i}`;
+        const submenuOpen = openSubmenu === submenuId;
+        return (
+          <div key={submenuId} style={{ position: "relative" }}>
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={submenuOpen}
+              className="uw-menu-item"
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseEnter={() => setOpenSubmenu(submenuId)}
+              onClick={() => setOpenSubmenu((cur) => (cur === submenuId ? null : submenuId))}
+            >
+              <span
+                style={{
+                  width: 15,
+                  height: 15,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  color: "var(--muted)",
+                }}
+              >
+                {entry.icon ?? null}
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>{entry.label}</span>
+              <ChevronRight size={12} strokeWidth={2} style={{ color: "var(--muted)", flexShrink: 0, marginLeft: 8 }} />
+            </button>
+            {submenuOpen && (
+              <div
+                role="menu"
+                aria-label={entry.label}
+                className="uw-menu-dropdown"
+                style={{ top: -4, left: "100%", minWidth: 210 }}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                {renderMenuEntries(submenuId, entry.children)}
+              </div>
+            )}
+          </div>
+        );
+      }
+      return (
+        <button
+          key={`${entry.id}-${i}`}
+          type="button"
+          role="menuitem"
+          disabled={entry.disabled}
+          className="uw-menu-item"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            if (entry.disabled) return;
+            closeMenus();
+            entry.onSelect?.();
+          }}
+        >
+          <span
+            style={{
+              width: 15,
+              height: 15,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              color: entry.checked ? "var(--text-strong)" : "var(--muted)",
+            }}
+          >
+            {entry.icon ?? (entry.checked ? <Check size={12} strokeWidth={2.2} /> : null)}
+          </span>
+          <span style={{ flex: 1, minWidth: 0 }}>{entry.label}</span>
+          {entry.checked && entry.icon && (
+            <Check
+              size={12}
+              strokeWidth={2.3}
+              style={{ color: "var(--accent)", flexShrink: 0, marginLeft: 8 }}
+            />
+          )}
+          {entry.shortcut && <span className="uw-menu-shortcut">{entry.shortcut}</span>}
+        </button>
+      );
+    });
 
   const handleChromeMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -471,11 +736,11 @@ export default function TitleBar({
         zIndex: 50,
       }}
     >
-      {/* Left: Real Woodcut Logo + 5 Clean Menus */}
+      {/* Left: Real Woodcut Logo + Registry-driven Menus */}
       <button
         type="button"
         title="Başlangıç ekranına dön"
-        onClick={() => open("welcome", "Başlangıç")}
+        onClick={() => open("welcome")}
         style={{
           display: "inline-flex",
           alignItems: "center",
@@ -494,7 +759,7 @@ export default function TitleBar({
         <span
           className="uw-display-title"
           style={{
-            fontSize: 12.5,
+            fontSize: "var(--fs-md)",
             fontWeight: 600,
             color: "var(--text-strong)",
             whiteSpace: "nowrap",
@@ -509,83 +774,36 @@ export default function TitleBar({
         aria-label="Ana menü"
         style={{ display: "flex", alignItems: "center", position: "relative", flexShrink: 0 }}
       >
-        {menus.map((menu) => (
-          <div key={menu.id} style={{ position: "relative", flexShrink: 0 }}>
-            <MenuTopButton
-              label={menu.label}
-              active={openMenu === menu.id}
-              onClick={() => setOpenMenu((cur) => (cur === menu.id ? null : menu.id))}
-              onEnter={() => {
-                if (openMenu && openMenu !== menu.id) setOpenMenu(menu.id);
-              }}
-            />
-            {openMenu === menu.id && (
-              <div
-                role="menu"
-                aria-label={menu.label}
-                className="uw-menu-dropdown"
-                onMouseDown={(e) => e.stopPropagation()}
-              >
-                {menu.items.map((entry, i) =>
-                  "separator" in entry ? (
-                    <div key={`sep-${i}`} aria-hidden className="uw-menu-sep" />
-                  ) : "heading" in entry ? (
-                    <div
-                      key={`hdr-${i}`}
-                      style={{
-                        padding: "5px 12px 2px",
-                        fontSize: 10,
-                        fontWeight: 600,
-                        letterSpacing: "0.05em",
-                        textTransform: "uppercase",
-                        color: "var(--faint)",
-                      }}
-                    >
-                      {entry.heading}
-                    </div>
-                  ) : (
-                    <button
-                      key={`${menu.id}-${entry.label}-${i}`}
-                      type="button"
-                      role="menuitem"
-                      disabled={entry.disabled}
-                      className="uw-menu-item"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={() => {
-                        if (entry.disabled) return;
-                        setOpenMenu(null);
-                        entry.onSelect();
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 15,
-                          height: 15,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                          color: entry.checked ? "var(--text-strong)" : "var(--muted)",
-                        }}
-                      >
-                        {entry.icon ?? (entry.checked ? <Check size={12} strokeWidth={2.2} /> : null)}
-                      </span>
-                      <span style={{ flex: 1, minWidth: 0 }}>{entry.label}</span>
-                      {entry.checked && entry.icon && (
-                        <Check
-                          size={12}
-                          strokeWidth={2.3}
-                          style={{ color: "var(--accent)", flexShrink: 0, marginLeft: 8 }}
-                        />
-                      )}
-                      {entry.shortcut && <span className="uw-menu-shortcut">{entry.shortcut}</span>}
-                    </button>
-                  ),
-                )}
-              </div>
-            )}
-          </div>
-        ))}
+        {/* One "Menü" button instead of an IDE menu bar (TASARIM_SISTEMI §5);
+            every former menu is a titled section inside it. */}
+        <div style={{ position: "relative", flexShrink: 0 }}>
+          <MenuTopButton
+            label="Menü"
+            active={openMenu === "all"}
+            onClick={() => {
+              setOpenMenu(openMenu === "all" ? null : "all");
+              setOpenSubmenu(null);
+            }}
+            onEnter={() => undefined}
+          />
+          {openMenu === "all" && (
+            <div
+              role="menu"
+              aria-label="Menü"
+              className="uw-menu-dropdown"
+              style={{ maxHeight: "calc(100vh - 60px)", overflowY: "auto" }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {menus.map((menu, mi) => (
+                <div key={menu.id}>
+                  {mi > 0 ? <div aria-hidden className="uw-menu-sep" /> : null}
+                  <div className="uw-menu-section">{menu.label}</div>
+                  {renderMenuEntries(menu.id, menu.items)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </nav>
 
       {/* Center: VS Code Command Center Search Bar */}
@@ -611,7 +829,7 @@ export default function TitleBar({
             border: "1px solid var(--border-strong)",
             borderRadius: "var(--radius-control)",
             color: "var(--muted)",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             cursor: "pointer",
           }}
         >
@@ -624,7 +842,7 @@ export default function TitleBar({
               color: workspace ? "var(--text)" : "var(--muted)",
             }}
           >
-            {workspace ? baseName(workspace) : "Komut veya araç ara…"}
+            Ara veya komut çalıştır (Ctrl+K)
           </span>
         </button>
       </div>
@@ -641,14 +859,28 @@ export default function TitleBar({
               {jobLabel ? <Loader2 size={14} className="uw-spin" /> : <CheckCircle2 size={14} strokeWidth={1.6} />}
             </ChromeIconBtn>
             <ChromeIconBtn
+              title="Ekran Önizleme (uw preview)"
+              disabled={!inTauri}
+              onClick={() => open("preview")}
+            >
+              <Eye size={14} strokeWidth={1.6} />
+            </ChromeIconBtn>
+            <ChromeIconBtn
               title="Derle (uw build · Ctrl+Shift+B)"
               disabled={!canRunProject}
               onClick={() => void runBuild()}
             >
               <Hammer size={14} strokeWidth={1.6} />
             </ChromeIconBtn>
-            <ChromeIconBtn title="Oyna ve rgl_log izle" onClick={() => open("play", "Oyna")}>
+            <ChromeIconBtn title="Test & Oyna" disabled={!inTauri} onClick={() => open("play")}>
               <Play size={14} strokeWidth={1.6} />
+            </ChromeIconBtn>
+            <ChromeIconBtn
+              title={sidebarOpen ? "Kenar çubuğunu gizle (Ctrl+B)" : "Kenar çubuğunu göster (Ctrl+B)"}
+              active={sidebarOpen}
+              onClick={onToggleSidebar}
+            >
+              <PanelLeft size={14} strokeWidth={1.6} />
             </ChromeIconBtn>
             <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px" }} />
           </>
@@ -662,28 +894,12 @@ export default function TitleBar({
             >
               {jobLabel ? <Loader2 size={14} className="uw-spin" /> : <Layers size={14} strokeWidth={1.6} />}
             </ChromeIconBtn>
-            <ChromeIconBtn title="Oyna" onClick={() => open("play", "Oyna")}>
+            <ChromeIconBtn title="Oyna" onClick={() => open("play")}>
               <Play size={14} strokeWidth={1.6} />
             </ChromeIconBtn>
             <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px" }} />
           </>
         )}
-
-        {/* VS Code-style Sidebar & Bottom Drawer toggles (never trapped!) */}
-        <ChromeIconBtn
-          title={sidebarOpen ? "Dosya gezginini gizle (Ctrl+B)" : "Dosya gezginini göster (Ctrl+B)"}
-          active={sidebarOpen}
-          onClick={onToggleSidebar}
-        >
-          <PanelLeft size={14} strokeWidth={1.6} />
-        </ChromeIconBtn>
-        <ChromeIconBtn
-          title="Konsol / Sorunlar alt panelini aç"
-          active={false}
-          onClick={() => open("console", "Konsol")}
-        >
-          <PanelBottom size={14} strokeWidth={1.6} />
-        </ChromeIconBtn>
 
         {inTauri && (
           <>
@@ -738,7 +954,7 @@ export default function TitleBar({
             </div>
             <div className="uw-dialog-body">
               {workspace && (
-                <div className="mono" style={{ fontSize: 11, color: "var(--muted)", wordBreak: "break-all" }}>
+                <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", wordBreak: "break-all" }}>
                   {workspace}
                 </div>
               )}
@@ -766,7 +982,7 @@ export default function TitleBar({
                 style={{ userSelect: "text" }}
               />
               {createError && (
-                <div role="alert" style={{ fontSize: 12, color: "var(--error)" }}>
+                <div role="alert" style={{ fontSize: "var(--fs-md)", color: "var(--error)" }}>
                   {createError}
                 </div>
               )}
@@ -811,6 +1027,7 @@ export default function TitleBar({
             aria-modal="true"
             aria-label={helpDialog === "shortcuts" ? "Kısayollar" : "Hakkında"}
             className="uw-dialog"
+            style={{ width: helpDialog === "shortcuts" ? "min(560px, calc(100vw - 32px))" : undefined }}
             onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="uw-dialog-header">
@@ -824,51 +1041,53 @@ export default function TitleBar({
                 <X size={13} />
               </button>
             </div>
-            <div className="uw-dialog-body" style={{ padding: helpDialog === "shortcuts" ? 0 : "14px 16px" }}>
+            <div
+              className="uw-dialog-body"
+              style={{
+                padding: helpDialog === "shortcuts" ? 0 : "14px 16px",
+                maxHeight: "min(70vh, 560px)",
+                overflowY: "auto",
+              }}
+            >
               {helpDialog === "shortcuts" ? (
-                <table className="uw-table">
-                  <tbody>
-                    <tr>
-                      <td style={{ width: 140 }}>
-                        <kbd>Ctrl+K</kbd>
-                      </td>
-                      <td>Komut paletini aç / kapat</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <kbd>Ctrl+B</kbd>
-                      </td>
-                      <td>Dosya gezginini aç / kapat</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <kbd>Ctrl+Shift+F</kbd>
-                      </td>
-                      <td>Projede referans ara</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <kbd>Ctrl+Shift+B</kbd>
-                      </td>
-                      <td>Aktif UW projesini derle</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <kbd>Esc</kbd>
-                      </td>
-                      <td>Açık menüyü veya diyalogu kapat</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <>
+                  <table className="uw-table">
+                    <tbody>
+                      {visibleHelpRows.map((row) => (
+                        <tr key={row.id}>
+                          <td style={{ width: 180 }}>
+                            {row.keys.map((chord) => (
+                              <kbd key={chord} style={{ marginRight: 4 }}>
+                                {chord}
+                              </kbd>
+                            ))}
+                          </td>
+                          <td>{row.title}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {helpRows.length > visibleHelpRows.length && (
+                    <div style={{ padding: "8px 12px" }}>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-sm"
+                        onClick={() => setHelpLimit((n) => n + MAX_MENU_OPTIONS)}
+                      >
+                        {CONTINUATION_LABEL} ({helpRows.length - visibleHelpRows.length})
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                     <BrandLogo theme={theme} size={44} />
                     <div>
-                      <div className="uw-display-title" style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+                      <div className="uw-display-title" style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
                         UW Studio
                       </div>
-                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                         Universal Warband Mod Geliştirme Ortamı
                       </div>
                     </div>
@@ -893,6 +1112,18 @@ export default function TitleBar({
               )}
             </div>
             <div className="uw-dialog-footer">
+              {helpDialog === "shortcuts" && (
+                <button
+                  type="button"
+                  className="uw-btn"
+                  onClick={() => {
+                    setHelpDialog(null);
+                    requestOpenSettings("shortcuts");
+                  }}
+                >
+                  Kısayolları Düzenle…
+                </button>
+              )}
               <button type="button" className="uw-btn uw-btn-primary" onClick={() => setHelpDialog(null)} autoFocus>
                 Kapat
               </button>

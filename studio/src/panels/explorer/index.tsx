@@ -12,10 +12,12 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import {
   Box,
@@ -39,12 +41,23 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
+import { api, inTauri, opener, severityOf, validateCreateName, type FileEntry, type ProjectSearchResult } from "../../api";
+import { filterExplorerMine } from "../../lib/pascalDetect";
 import { baseName } from "../../lib/paths";
 import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/workspaceEvents";
 import { invalidateUwSymbols } from "../../monacoSetup";
 import { normalizePath, useStudio } from "../../store";
 import { copyToClipboard, useContextMenu, type ContextMenuEntry } from "../../components/ContextMenu";
+import {
+  SEPARATE_PROJECT_BADGE,
+  folderContainsMainUw,
+  isMainUwEntry,
+  mainUwAt,
+  mainUwDeleteWarning,
+  mainUwProtectedMoveWarning,
+  moveBoundaryError,
+  projectRootOfEntry,
+} from "./projectRelations";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
@@ -55,6 +68,8 @@ const CODE_EXTS = new Set([
 const DATA_EXTS = new Set(["json", "toml"]);
 
 const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target", ".evrim", "__pycache__"]);
+// Crash-leftover atomic `slots.lock` temp files (`slots.lock.<pid>.<counter>.new`).
+const LOCK_TEMP_FILE = /^slots\.lock\..*\.new$/i;
 
 const ROW_HEIGHT = 24;
 const OVERSCAN = 18;
@@ -73,6 +88,13 @@ function joinWorkspacePath(root: string, relClean: string): string {
   const trimmedRoot = root.replace(/[\\/]+$/, "");
   if (!relClean) return trimmedRoot;
   return `${trimmedRoot}${sep}${relClean.replace(/\//g, sep)}`;
+}
+
+// `features/a/x.uw` -> `a.x`, `lib/sight.uw` -> `lib.sight` (same form as `import …` in main.uw).
+function relToImportPath(rel: string): string {
+  const noExt = cleanRel(rel).replace(/\.uw$/i, "");
+  const stripped = noExt.startsWith("features/") ? noExt.slice("features/".length) : noExt;
+  return stripped.split("/").filter(Boolean).join(".");
 }
 
 const headerBtnStyle: CSSProperties = {
@@ -105,10 +127,11 @@ function extOf(entry: FileEntry): string {
   return (entry.ext || "").toLowerCase().replace(/^\./, "").trim();
 }
 
-function isInSkippedDir(entry: FileEntry): boolean {
+function isHiddenInExplorer(entry: FileEntry): boolean {
   const parts = cleanRel(entry.rel).split("/").filter((p) => p !== "");
   const dirParts = entry.kind === "dir" ? parts : parts.slice(0, -1);
-  return dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()));
+  if (dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()))) return true;
+  return entry.kind === "file" && LOCK_TEMP_FILE.test(entry.name || "");
 }
 
 function foldVariants(s: string): string[] {
@@ -144,8 +167,10 @@ function TreeRow({
   chevron,
   label,
   title,
+  badge,
   dirty,
   selected,
+  faded,
   top,
   isRenaming,
   renameValue,
@@ -155,14 +180,23 @@ function TreeRow({
   onClick,
   onDoubleClick,
   onContextMenu,
+  dragEnabled,
+  dropTarget,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 }: {
   depth: number;
   icon: ReactNode;
   chevron?: ReactNode;
   label: string;
   title?: string;
+  badge?: string;
   dirty?: boolean;
   selected?: boolean;
+  faded?: boolean;
   top: number;
   isRenaming?: boolean;
   renameValue?: string;
@@ -172,6 +206,13 @@ function TreeRow({
   onClick: () => void;
   onDoubleClick?: () => void;
   onContextMenu: (e: MouseEvent<HTMLDivElement>) => void;
+  dragEnabled?: boolean;
+  dropTarget?: boolean;
+  onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
+  onDragOver?: (e: DragEvent<HTMLDivElement>) => void;
+  onDragLeave?: (e: DragEvent<HTMLDivElement>) => void;
+  onDrop?: (e: DragEvent<HTMLDivElement>) => void;
 }) {
   const [hover, setHover] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -199,9 +240,16 @@ function TreeRow({
         onDoubleClick?.();
       }}
       onContextMenu={onContextMenu}
+      draggable={dragEnabled === true}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title={title ?? label}
+      data-faded={faded ? "true" : undefined}
       style={{
         position: "absolute",
         top,
@@ -214,13 +262,17 @@ function TreeRow({
         paddingLeft: 8 + depth * 14,
         paddingRight: 8,
         cursor: "pointer",
-        background: selected
+        background: dropTarget
           ? "var(--list-selected)"
-          : hover
-            ? "var(--surface-hover)"
-            : "transparent",
+          : selected
+            ? "var(--list-selected)"
+            : hover
+              ? "var(--surface-hover)"
+              : "transparent",
+        boxShadow: dropTarget ? "inset 0 0 0 1px var(--accent)" : undefined,
         color: selected ? "var(--text-strong)" : "var(--text)",
-        fontSize: 12.5,
+        opacity: faded ? 0.55 : 1,
+        fontSize: "var(--fs-md)",
         userSelect: "none",
         boxSizing: "border-box",
       }}
@@ -279,7 +331,7 @@ function TreeRow({
             minWidth: 0,
             height: 20,
             padding: "0 5px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             borderRadius: 2,
             border: "1px solid var(--accent)",
             background: "var(--input-bg)",
@@ -299,6 +351,24 @@ function TreeRow({
           }}
         >
           {label}
+        </span>
+      )}
+      {badge && !isRenaming && (
+        <span
+          title="Kendi main.uw dosyası var; ayrı bir UW projesi"
+          style={{
+            flexShrink: 0,
+            fontSize: "var(--fs-xs)",
+            lineHeight: "14px",
+            padding: "0 4px",
+            borderRadius: 3,
+            border: "1px solid var(--border)",
+            background: "var(--surface-subtle)",
+            color: "var(--muted)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {badge}
         </span>
       )}
       {dirty && !isRenaming && (
@@ -327,8 +397,6 @@ export default function Explorer({
     dock,
     openFolderDialog,
     openEditor,
-    openPhoto,
-    openPanel,
     pushConsole,
     dirtyPaths,
   } = useStudio();
@@ -336,6 +404,15 @@ export default function Explorer({
 
   const dirtySet = useMemo(() => new Set(dirtyPaths.map(normalizePath)), [dirtyPaths]);
   const [entries, setEntries] = useState<FileEntry[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<"files" | "search">("files");
+  const [projSearchQuery, setProjSearchQuery] = useState("");
+  const [projSearchPart, setProjSearchPart] = useState(true);
+  const [projSearchRes, setProjSearchRes] = useState<ProjectSearchResult | null>(null);
+  const [projSearchBusy, setProjSearchBusy] = useState(false);
+  const [projSearchErr, setProjSearchErr] = useState<string | null>(null);
+  const projSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [changedFiles, setChangedFiles] = useState<string[] | null>(null);
+  const [scope, setScope] = useState<"mine" | "all">("all");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -353,7 +430,53 @@ export default function Explorer({
   const renameBusyRef = useRef(false);
 
   const [refreshTick, setRefreshTick] = useState(0);
-  const refresh = useCallback(() => setRefreshTick((t) => t + 1), []);
+  // Separate tick for the compiler check behind the "unimported .uw" hint, so a
+  // plain window-focus refresh does not spawn `uw check` every few seconds.
+  const [checkTick, setCheckTick] = useState(0);
+  const refresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+    setCheckTick((t) => t + 1);
+  }, []);
+  const [unimportedPaths, setUnimportedPaths] = useState<Set<string>>(() => new Set());
+
+  const dragRelRef = useRef<string | null>(null);
+  const [draggingRel, setDraggingRel] = useState<string | null>(null);
+  const [dropTargetRel, setDropTargetRel] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSidebarTab("search");
+        requestAnimationFrame(() => projSearchInputRef.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const runProjectSearch = useCallback(
+    async (q: string, part: boolean) => {
+      if (!workspace || !inTauri) return;
+      const trimmed = q.trim();
+      if (!trimmed) {
+        setProjSearchRes(null);
+        setProjSearchErr(null);
+        return;
+      }
+      setProjSearchBusy(true);
+      setProjSearchErr(null);
+      try {
+        const res = await api.findInProject(workspace, trimmed, part);
+        setProjSearchRes(res);
+      } catch (e) {
+        setProjSearchErr(e instanceof Error ? e.message : String(e));
+      } finally {
+        setProjSearchBusy(false);
+      }
+    },
+    [workspace],
+  );
 
   // Virtual scroll state
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -391,6 +514,7 @@ export default function Explorer({
         invalidateUwSymbols();
       }
       setRefreshTick((t) => t + 1);
+      setCheckTick((t) => t + 1);
     };
     window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
 
@@ -425,6 +549,9 @@ export default function Explorer({
     setRenamingRel(null);
     setQuery("");
     setScrollTop(0);
+    dragRelRef.current = null;
+    setDraggingRel(null);
+    setDropTargetRel(null);
   }, [workspace]);
 
   useEffect(() => {
@@ -441,8 +568,24 @@ export default function Explorer({
       .listFiles(workspace)
       .then((res) => {
         if (cancelled) return;
-        setEntries(res.entries.filter((e) => !isInSkippedDir(e)));
+        const clean = res.entries.filter((e) => !isHiddenInExplorer(e));
+        setEntries(clean);
         setLoading(false);
+        if (clean.length > 120) {
+          void api
+            .listChangedFiles(workspace)
+            .then((mine) => {
+              if (cancelled) return;
+              setChangedFiles(mine);
+              if (mine.length > 0) setScope("mine");
+            })
+            .catch(() => {
+              if (!cancelled) setChangedFiles(null);
+            });
+        } else {
+          setChangedFiles(null);
+          setScope("all");
+        }
       })
       .catch((e) => {
         if (cancelled) return;
@@ -455,11 +598,62 @@ export default function Explorer({
     };
   }, [workspace, refreshTick, pushConsole]);
 
+  // Compiler truth for "this .uw file is not built": `uw check --json` warns
+  // `not built: main.uw does not import it ...` for every file outside main.uw's
+  // import chain. No guessing from source here.
+  useEffect(() => {
+    if (!workspace || !inTauri) {
+      setUnimportedPaths(new Set());
+      return;
+    }
+    let cancelled = false;
+    setUnimportedPaths(new Set());
+    const root = workspace;
+    api
+      .runCheck(root)
+      .then((diags) => {
+        if (cancelled) return;
+        const normRoot = normalizePath(root);
+        const next = new Set<string>();
+        for (const d of diags) {
+          if (severityOf(d) !== "warning") continue;
+          if (!d.message.trimStart().toLowerCase().startsWith("not built:")) continue;
+          const normFile = normalizePath(d.file);
+          if (!normFile) continue;
+          let rel = normFile;
+          if (normFile === normRoot) rel = "";
+          else if (normFile.startsWith(`${normRoot}/`)) rel = normFile.slice(normRoot.length + 1);
+          rel = rel.replace(/^\.?\//, "");
+          if (rel) next.add(rel);
+        }
+        setUnimportedPaths(next);
+      })
+      .catch(() => {
+        if (!cancelled) setUnimportedPaths(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, checkTick]);
+
   const entryByRel = useMemo(() => {
     const map = new Map<string, FileEntry>();
     for (const e of entries) map.set(cleanRel(e.rel), e);
     return map;
   }, [entries]);
+
+  const isInCoreProject = useCallback(
+    (rel: string): boolean => {
+      let dir = parentRelOf(cleanRel(rel));
+      for (;;) {
+        const mainEntry = entryByRel.get(dir ? `${dir}/main.uw` : "main.uw");
+        if (mainEntry && mainEntry.kind === "file") return true;
+        if (!dir) return false;
+        dir = parentRelOf(dir);
+      }
+    },
+    [entryByRel],
+  );
 
   const resolveTargetDirRel = useCallback(
     (explicitRel?: string | null): string => {
@@ -530,6 +724,34 @@ export default function Explorer({
       refresh();
       if (creating.kind === "file") {
         openEditor(full);
+        const isUw = check.name.toLowerCase().endsWith(".uw");
+        const isMain = check.name.toLowerCase() === "main.uw";
+        if (isUw && !isMain && isInCoreProject(targetRel)) {
+          try {
+            const addImport = await ask(
+              `“${check.name}” oluşturuldu.\n\nmain.uw'ye import eklensin mi?`,
+              {
+                title: "UW Studio",
+                kind: "info",
+                okLabel: "Evet",
+                cancelLabel: "Hayır",
+              },
+            );
+            if (addImport) {
+              const added = await invoke<boolean>("ensure_file_import", {
+                root: workspace,
+                path: full,
+              });
+              if (added) {
+                pushConsole(`✓ main.uw'ye import eklendi: ${targetRel}`);
+              } else {
+                pushConsole(`• main.uw'de import zaten var ya da gerek yok: ${targetRel}`);
+              }
+            }
+          } catch (e) {
+            pushConsole(`✖ main.uw'ye import eklenemedi: ${String(e)}`);
+          }
+        }
       }
     } catch (e) {
       setCreateError(String(e));
@@ -537,7 +759,7 @@ export default function Explorer({
     } finally {
       setCreateBusy(false);
     }
-  }, [workspace, creating, createBusy, createName, expandAncestors, openEditor, pushConsole, refresh]);
+  }, [workspace, creating, createBusy, createName, expandAncestors, openEditor, isInCoreProject, pushConsole, refresh]);
 
   const onCreateKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -583,9 +805,14 @@ export default function Explorer({
       if (!workspace || !inTauri) return;
       const isDir = entry.kind === "dir";
       const relClean = cleanRel(entry.rel);
-      const msg = isDir
-        ? `“${entry.name}” klasörü ve içindeki tüm dosyalar kalıcı olarak silinsin mi?\n\n(${relClean})`
-        : `“${entry.name}” dosyası kalıcı olarak silinsin mi?\n\n(${relClean})`;
+      const containsMainUw = isDir
+        ? folderContainsMainUw(entryByRel, relClean)
+        : isMainUwEntry(entry);
+      const msg = containsMainUw
+        ? mainUwDeleteWarning(entry.name, isDir, relClean)
+        : isDir
+          ? `“${entry.name}” klasörü ve içindeki tüm dosyalar Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`
+          : `“${entry.name}” dosyası Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`;
       const ok = await confirmDialog(msg);
       if (!ok) return;
       try {
@@ -600,7 +827,91 @@ export default function Explorer({
         pushConsole(`✖ Silinemedi (${relClean}): ${String(e)}`);
       }
     },
-    [workspace, closeTabsForPath, selectedRel, pushConsole, refresh],
+    [workspace, entryByRel, closeTabsForPath, selectedRel, pushConsole, refresh],
+  );
+
+  // Shared by inline/context-menu rename AND drag-drop move: both go through
+  // `api.renameEntry` -> backend `rename_entry` -> `rename_entry_inner`, which
+  // rewrites project import lines and prepares the `slots.lock` update before
+  // touching disk and rolls the move back on failure.
+  const performMove = useCallback(
+    async (
+      entry: FileEntry,
+      nextRel: string,
+      renaming: boolean,
+      doneLabel: string,
+      failLabel: string,
+    ): Promise<boolean> => {
+      if (!workspace || !inTauri) return false;
+      const oldRel = cleanRel(entry.rel);
+      const nextPath = joinWorkspacePath(workspace, nextRel);
+      const isDir = entry.kind === "dir";
+      const boundaryError = moveBoundaryError(entryByRel, entry, nextRel);
+      if (boundaryError) {
+        pushConsole(`✖ ${boundaryError}`);
+        return false;
+      }
+      const touchesMainUw = isDir
+        ? folderContainsMainUw(entryByRel, oldRel)
+        : isMainUwEntry(entry);
+      if (touchesMainUw) {
+        const ok = await confirmDialog(
+          mainUwProtectedMoveWarning(entry.name, isDir, oldRel, nextRel, renaming),
+        );
+        if (!ok) {
+          pushConsole(`• main.uw korundu; ${isDir ? "klasör" : "dosya"} taşınmadı: ${oldRel}`);
+          return false;
+        }
+      }
+      try {
+        await api.renameEntry(entry.path, nextPath, workspace);
+        closeTabsForPath(entry.path, isDir);
+        setSelectedRel(nextRel);
+        pushConsole(`✓ ${doneLabel}: ${oldRel} → ${nextRel}`);
+        if (
+          isInCoreProject(oldRel) &&
+          !projectRootOfEntry(entryByRel, entry).isProjectRoot
+        ) {
+          const movedUw = isDir
+            ? entries
+                .filter(
+                  (e) =>
+                    e.kind === "file" &&
+                    extOf(e) === "uw" &&
+                    cleanRel(e.rel).startsWith(`${oldRel}/`),
+                )
+                .map((e) => cleanRel(e.rel))
+                .sort()
+            : extOf(entry) === "uw"
+              ? [oldRel]
+              : [];
+          if (movedUw.length > 0) {
+            const mappings = movedUw.map((oldFile) => {
+              const suffix = isDir ? oldFile.slice(oldRel.length) : "";
+              const newFile = isDir ? `${nextRel}${suffix}` : nextRel;
+              return `import ${relToImportPath(oldFile)} → import ${relToImportPath(newFile)}`;
+            });
+            const shown = mappings.slice(0, 3);
+            const more = mappings.length > 3 ? ` (+${mappings.length - 3} dosya daha)` : "";
+            pushConsole(`✓ Import satırları güncellendi: ${shown.join(", ")}${more}`);
+          }
+        }
+        refresh();
+        return true;
+      } catch (e) {
+        pushConsole(`✖ ${failLabel}: ${String(e)}`);
+        return false;
+      }
+    },
+    [
+      workspace,
+      entries,
+      entryByRel,
+      isInCoreProject,
+      closeTabsForPath,
+      pushConsole,
+      refresh,
+    ],
   );
 
   const beginRename = useCallback((entry: FileEntry) => {
@@ -633,28 +944,115 @@ export default function Explorer({
     }
     const parent = parentRelOf(renamingRel);
     const nextRel = parent ? `${parent}/${check.name}` : check.name;
-    const nextPath = joinWorkspacePath(workspace, nextRel);
     renameBusyRef.current = true;
     try {
-      await api.renameEntry(entry.path, nextPath, workspace);
-      closeTabsForPath(entry.path, entry.kind === "dir");
-      setSelectedRel(nextRel);
-      pushConsole(`✓ Yeniden adlandırıldı: ${renamingRel} → ${nextRel}`);
-      refresh();
-    } catch (e) {
-      pushConsole(`✖ Yeniden adlandırılamadı: ${String(e)}`);
+      await performMove(entry, nextRel, true, "Yeniden adlandırıldı", "Yeniden adlandırılamadı");
     } finally {
       renameBusyRef.current = false;
       setRenamingRel(null);
     }
-  }, [workspace, renamingRel, renameValue, entryByRel, closeTabsForPath, pushConsole, refresh]);
+  }, [workspace, renamingRel, renameValue, entryByRel, performMove, pushConsole]);
+
+  const canDropIntoDir = useCallback(
+    (sourceRel: string, targetDirRel: string): boolean => {
+      const source = entryByRel.get(sourceRel);
+      if (!source) return false;
+      const srcRel = cleanRel(source.rel);
+      if (parentRelOf(srcRel) === targetDirRel) return false;
+      if (
+        source.kind === "dir" &&
+        (targetDirRel === srcRel || targetDirRel.startsWith(`${srcRel}/`))
+      ) {
+        return false;
+      }
+      return true;
+    },
+    [entryByRel],
+  );
+
+  const dropEntryIntoDir = useCallback(
+    async (sourceRel: string, targetDirRel: string) => {
+      if (!workspace || !inTauri || renameBusyRef.current) return;
+      const source = entryByRel.get(sourceRel);
+      if (!source) return;
+      const srcRel = cleanRel(source.rel);
+      const targetDir = cleanRel(targetDirRel);
+      if (source.kind === "dir" && (targetDir === srcRel || targetDir.startsWith(`${srcRel}/`))) {
+        pushConsole("✖ Bir klasör kendi içine taşınamaz.");
+        return;
+      }
+      if (parentRelOf(srcRel) === targetDir) return;
+      const nextRel = targetDir ? `${targetDir}/${source.name}` : source.name;
+      if (nextRel === srcRel) return;
+      renameBusyRef.current = true;
+      try {
+        await performMove(source, nextRel, false, "Taşındı", "Taşınamadı");
+      } finally {
+        renameBusyRef.current = false;
+      }
+    },
+    [workspace, entryByRel, performMove, pushConsole],
+  );
+
+  const beginEntryDrag = useCallback((e: DragEvent<HTMLDivElement>, entry: FileEntry) => {
+    if (!inTauri) {
+      e.preventDefault();
+      return;
+    }
+    e.stopPropagation();
+    const relClean = cleanRel(entry.rel);
+    dragRelRef.current = relClean;
+    setDraggingRel(relClean);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", relClean);
+  }, []);
+
+  const endEntryDrag = useCallback(() => {
+    dragRelRef.current = null;
+    setDraggingRel(null);
+    setDropTargetRel(null);
+  }, []);
+
+  const dragOverFolder = useCallback(
+    (e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+      const sourceRel = dragRelRef.current;
+      if (!sourceRel || !canDropIntoDir(sourceRel, targetDirRel)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      setDropTargetRel((prev) => (prev === targetDirRel ? prev : targetDirRel));
+    },
+    [canDropIntoDir],
+  );
+
+  const dragLeaveFolder = useCallback((e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropTargetRel((prev) => (prev === targetDirRel ? null : prev));
+  }, []);
+
+  const dropOnFolder = useCallback(
+    (e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const sourceRel = dragRelRef.current;
+      dragRelRef.current = null;
+      setDraggingRel(null);
+      setDropTargetRel(null);
+      if (sourceRel) void dropEntryIntoDir(sourceRel, targetDirRel);
+    },
+    [dropEntryIntoDir],
+  );
 
   const searching = query.trim().length > 0;
 
   const visible = useMemo(() => {
+    const baseEntries =
+      scope === "mine" && changedFiles && changedFiles.length > 0
+        ? filterExplorerMine(entries, changedFiles)
+        : entries;
     const q = query.trim();
     const qVariants = q ? foldVariants(q) : [];
-    const filtered = entries.filter((e) => {
+    const filtered = baseEntries.filter((e) => {
       if (!searching) return true;
       return matchesQuery(e.name, qVariants) || matchesQuery(e.rel, qVariants);
     });
@@ -667,7 +1065,7 @@ export default function Explorer({
       return false;
     };
     return filtered.filter((e) => !isHidden(cleanRel(e.rel)));
-  }, [entries, query, searching, collapsedDirs]);
+  }, [entries, scope, changedFiles, query, searching, collapsedDirs]);
 
   const toggleDir = useCallback((relClean: string) => {
     setCollapsedDirs((prev) => {
@@ -689,15 +1087,13 @@ export default function Explorer({
   const openFile = useCallback(
     (entry: FileEntry) => {
       const ext = extOf(entry);
-      if (MODEL_EXTS.has(ext)) {
-        openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
-      } else if (IMAGE_EXTS.has(ext)) {
-        openPhoto(entry.path);
+      if (MODEL_EXTS.has(ext) || IMAGE_EXTS.has(ext)) {
+        void opener.open(entry.path).catch((e: unknown) => console.warn("open failed", e));
       } else {
         openEditor(entry.path);
       }
     },
-    [openEditor, openPanel, openPhoto],
+    [openEditor],
   );
 
   const onTreeKeyDown = useCallback(
@@ -736,6 +1132,9 @@ export default function Explorer({
       const isDir = entry.kind === "dir";
       setSelectedRel(relClean);
       const targetDir = isDir ? relClean : parentRelOf(relClean);
+      const showImportActions =
+        !isDir && extOf(entry) === "uw" && entry.name.toLowerCase() !== "main.uw";
+      const canEditMainImport = showImportActions && isInCoreProject(relClean);
 
       const items: ContextMenuEntry[] = isDir
         ? [
@@ -809,6 +1208,88 @@ export default function Explorer({
               icon: <FileCode2 size={13} />,
               onSelect: () => openFile(entry),
             },
+            ...(showImportActions
+              ? [
+                  {
+                    label: "Tüm eksik importları düzelt (uw fix)",
+                    icon: <Check size={13} />,
+                    disabled: !inTauri || !workspace,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const out = await api.fixProjectImports(workspace, true);
+                        const summary = (out.stdout || out.stderr || "Tamamlandı").trim().split("\n")[0];
+                        pushConsole(`✓ uw fix imports: ${summary}`);
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ uw fix imports başarısız: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  { separator: true } satisfies ContextMenuEntry,
+                  {
+                    label: "main.uw'ye import ekle",
+                    icon: <FileCode2 size={13} />,
+                    disabled: !inTauri || !canEditMainImport,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const added = await invoke<boolean>("ensure_file_import", {
+                          root: workspace,
+                          path: entry.path,
+                        });
+                        if (added) {
+                          pushConsole(`✓ main.uw'ye import eklendi: ${relClean}`);
+                        } else {
+                          pushConsole(`• main.uw'de import zaten var ya da gerek yok: ${relClean}`);
+                        }
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ main.uw'ye import eklenemedi: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  {
+                    label: "main.uw'deki importu kaldır",
+                    icon: <X size={13} />,
+                    disabled: !inTauri || !canEditMainImport,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const removed = await invoke<boolean>("remove_file_import", {
+                          root: workspace,
+                          path: entry.path,
+                        });
+                        if (removed) {
+                          pushConsole(`✓ main.uw'deki import kaldırıldı: ${relClean}`);
+                        } else {
+                          pushConsole(`• main.uw'de bu dosyanın importu yok: ${relClean}`);
+                        }
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ main.uw'deki import kaldırılamadı: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  {
+                    label: "Tüm eksik importları düzelt (uw fix)",
+                    icon: <Check size={13} />,
+                    disabled: !inTauri || !workspace,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const out = await api.fixProjectImports(workspace, true);
+                        const summary = (out.stdout || out.stderr || "Tamamlandı").trim().split("\n")[0];
+                        pushConsole(`✓ uw fix imports: ${summary}`);
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ uw fix imports başarısız: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  { separator: true } satisfies ContextMenuEntry,
+                ]
+              : []),
             {
               label: "Bu Klasörde Yeni Dosya…",
               icon: <FilePlus2 size={13} />,
@@ -877,6 +1358,9 @@ export default function Explorer({
       beginRename,
       deleteItem,
       openFile,
+      workspace,
+      isInCoreProject,
+      refresh,
       pushConsole,
       openContextMenu,
     ],
@@ -958,7 +1442,7 @@ export default function Explorer({
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             fontWeight: 600,
             letterSpacing: "0.05em",
             color: "var(--muted)",
@@ -1045,7 +1529,7 @@ export default function Explorer({
 
       {!workspace ? (
         <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-          <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
+          <p style={{ margin: 0, fontSize: "var(--fs-md)", lineHeight: 1.5, color: "var(--muted)" }}>
             Klasör açık değil.
           </p>
           <button
@@ -1061,6 +1545,182 @@ export default function Explorer({
         </div>
       ) : (
         <>
+          <div className="uw-explorer-filter-bar" role="tablist" aria-label="Kenar çubuğu görünümü">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === "files"}
+              className={`uw-explorer-filter-btn${sidebarTab === "files" ? " active" : ""}`}
+              onClick={() => setSidebarTab("files")}
+            >
+              Dosyalar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === "search"}
+              className={`uw-explorer-filter-btn${sidebarTab === "search" ? " active" : ""}`}
+              onClick={() => {
+                setSidebarTab("search");
+                requestAnimationFrame(() => projSearchInputRef.current?.focus());
+              }}
+            >
+              Ara
+            </button>
+          </div>
+
+          {sidebarTab === "search" ? (
+            <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runProjectSearch(projSearchQuery, projSearchPart);
+                }}
+                style={{
+                  padding: "6px 8px",
+                  borderBottom: "1px solid var(--border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div className="uw-search" style={{ width: "100%", minWidth: 0, height: 26, padding: "0 6px" }}>
+                  <Search size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
+                  <input
+                    ref={projSearchInputRef}
+                    value={projSearchQuery}
+                    onChange={(e) => setProjSearchQuery(e.target.value)}
+                    placeholder="Projede ara (.uw ve .csv)…"
+                    aria-label="Projede ara"
+                    style={{ fontSize: "var(--fs-sm)", minWidth: 0, width: "100%", userSelect: "text" }}
+                  />
+                  {projSearchQuery ? (
+                    <button
+                      type="button"
+                      aria-label="Temizle"
+                      onClick={() => {
+                        setProjSearchQuery("");
+                        setProjSearchRes(null);
+                      }}
+                      style={{
+                        display: "grid",
+                        placeItems: "center",
+                        padding: 0,
+                        border: "none",
+                        background: "transparent",
+                        color: "var(--muted)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  ) : null}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)", color: "var(--muted)", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!projSearchPart}
+                      onChange={(e) => {
+                        const nextPart = !e.target.checked;
+                        setProjSearchPart(nextPart);
+                        if (projSearchQuery.trim()) void runProjectSearch(projSearchQuery, nextPart);
+                      }}
+                    />
+                    Tam sözcük
+                  </label>
+                  <button type="submit" className="uw-btn uw-btn-sm" disabled={projSearchBusy}>
+                    {projSearchBusy ? "Aranıyor…" : "Ara"}
+                  </button>
+                </div>
+              </form>
+
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "6px 0" }}>
+                {projSearchErr ? (
+                  <div style={{ padding: "6px 10px", fontSize: "var(--fs-xs)", color: "var(--error)" }}>
+                    {projSearchErr}
+                  </div>
+                ) : null}
+                {projSearchRes ? (
+                  <>
+                    <div style={{ padding: "2px 10px 6px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
+                      {projSearchRes.hits.length} sonuç ({projSearchRes.searchedFiles} dosya)
+                      {projSearchRes.truncated ? " · kısaltıldı" : ""}
+                    </div>
+                    {projSearchRes.hits.length === 0 ? (
+                      <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
+                        Eşleşme bulunamadı.
+                      </div>
+                    ) : (
+                      projSearchRes.hits.map((h, i) => (
+                        <button
+                          key={`${h.relPath}:${h.line}:${i}`}
+                          type="button"
+                          onClick={() => openEditor(h.file, h.line)}
+                          title={`${h.relPath}:${h.line}`}
+                          style={{
+                            width: "100%",
+                            textAlign: "left",
+                            padding: "4px 10px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--text)",
+                            cursor: "pointer",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 1,
+                          }}
+                        >
+                          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                            {h.relPath}:{h.line}
+                          </span>
+                          <span
+                            className="mono"
+                            style={{
+                              fontSize: "var(--fs-xs)",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {h.text}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </>
+                ) : (
+                  <div style={{ padding: "10px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
+                    Kısayol: Ctrl+Shift+F. Tüm .uw ve languages/*.csv dosyalarında arar.
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+          {changedFiles && changedFiles.length > 0 ? (
+            <div className="uw-explorer-filter-bar" role="tablist" aria-label="Dosya kapsamı">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === "mine"}
+                className={`uw-explorer-filter-btn${scope === "mine" ? " active" : ""}`}
+                onClick={() => setScope("mine")}
+              >
+                Benim Dosyalarım ({changedFiles.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === "all"}
+                className={`uw-explorer-filter-btn${scope === "all" ? " active" : ""}`}
+                onClick={() => setScope("all")}
+              >
+                Tüm Oyun ({entries.length})
+              </button>
+            </div>
+          ) : null}
+
           {/* Full-width filter row (minWidth: 0 guarantees zero clipping at any sidebar width) */}
           <div
             style={{
@@ -1080,7 +1740,7 @@ export default function Explorer({
                 }}
                 placeholder="Filtrele…"
                 aria-label="Dosya filtrele"
-                style={{ fontSize: 11.5, minWidth: 0, width: "100%", userSelect: "text" }}
+                style={{ fontSize: "var(--fs-sm)", minWidth: 0, width: "100%", userSelect: "text" }}
               />
               {query && (
                 <button
@@ -1120,7 +1780,7 @@ export default function Explorer({
             >
               <div
                 style={{
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   color: "var(--muted)",
                   display: "flex",
                   alignItems: "center",
@@ -1133,7 +1793,7 @@ export default function Explorer({
                 </span>
                 <span
                   className="mono"
-                  title={creating.parentRel || "(kök dizin)"}
+                  title={creating.parentRel || "(kök klasör)"}
                   style={{
                     color: "var(--text-strong)",
                     overflow: "hidden",
@@ -1158,7 +1818,7 @@ export default function Explorer({
                   placeholder={creating.kind === "dir" ? "klasor_adi" : "dosya.uw"}
                   aria-label={creating.kind === "dir" ? "Yeni klasör adı" : "Yeni dosya adı"}
                   className="uw-input"
-                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: "0 6px" }}
+                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: "var(--fs-md)", padding: "0 6px" }}
                 />
                 <button
                   type="button"
@@ -1182,7 +1842,7 @@ export default function Explorer({
                 </button>
               </div>
               {createError && (
-                <div style={{ fontSize: 11, color: "var(--error)", lineHeight: 1.35 }}>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--error)", lineHeight: 1.35 }}>
                   {createError}
                 </div>
               )}
@@ -1209,13 +1869,13 @@ export default function Explorer({
             }}
           >
             {loading && entries.length === 0 && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>Yükleniyor…</div>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--faint)" }}>Yükleniyor…</div>
             )}
             {error && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--error)" }}>{error}</div>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--error)" }}>{error}</div>
             )}
             {!loading && !error && visible.length === 0 && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--faint)" }}>
                 {searching ? "Eşleşen dosya yok." : "Klasörde dosya yok."}
               </div>
             )}
@@ -1230,6 +1890,9 @@ export default function Explorer({
                   const dirty = !isDir && dirtySet.has(normalizePath(entry.path));
                   const isSelected = selectedRel === relClean;
                   const isRenaming = renamingRel === relClean;
+                  const unimported =
+                    !isDir && extOf(entry) === "uw" && unimportedPaths.has(relClean.toLowerCase());
+                  const isDropTarget = isDir && dropTargetRel === relClean && draggingRel !== null;
                   return (
                     <TreeRow
                       key={entry.path}
@@ -1256,9 +1919,26 @@ export default function Explorer({
                         )
                       }
                       label={searching ? entry.rel : entry.name}
-                      title={entry.rel}
+                      title={
+                        unimported
+                          ? `${entry.rel} — main.uw import etmiyor, derlenmez`
+                          : entry.rel
+                      }
+                      badge={
+                        isDir && relClean !== "" && mainUwAt(entryByRel, relClean)
+                          ? SEPARATE_PROJECT_BADGE
+                          : undefined
+                      }
                       dirty={dirty}
                       selected={isSelected}
+                      faded={unimported}
+                      dragEnabled={inTauri && !isRenaming}
+                      dropTarget={isDropTarget}
+                      onDragStart={(e) => beginEntryDrag(e, entry)}
+                      onDragEnd={endEntryDrag}
+                      onDragOver={isDir ? (e) => dragOverFolder(e, relClean) : undefined}
+                      onDragLeave={isDir ? (e) => dragLeaveFolder(e, relClean) : undefined}
+                      onDrop={isDir ? (e) => dropOnFolder(e, relClean) : undefined}
                       isRenaming={isRenaming}
                       renameValue={renameValue}
                       onRenameChange={setRenameValue}
@@ -1276,6 +1956,8 @@ export default function Explorer({
               </div>
             )}
           </div>
+            </>
+          )}
         </>
       )}
     </div>

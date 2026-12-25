@@ -12,34 +12,23 @@ import React, {
 } from "react";
 import type { DockviewApi } from "dockview-react";
 import { api, dialogs, inTauri, type Diagnostic, type ModSummary } from "./api";
+import {
+  BOTTOM_PANEL_KINDS,
+  CENTER_PANEL_ORDER,
+  panelTitle,
+  type PanelKind,
+} from "./lib/panels";
+import {
+  HistoryManager,
+  type ExecuteOptions,
+  type HistoryCommand,
+  type HistoryResult,
+  type HistorySnapshot,
+} from "./history";
 
-export type PanelKind =
-  | "welcome"
-  | "editor"
-  | "flow"
-  | "decompile"
-  | "console"
-  | "problems"
-  | "forge"
-  | "photo"
-  | "model3d"
-  | "play"
-  | "translate"
-  | "atlas"
-  | "team"
-  | "assets"
-  | "coverage"
-  | "references"
-  | "tables"
-  | "character"
-  | "dialog"
-  | "map"
-  | "audit"
-  | "watch"
-  | "package"
-  | "academy"
-  | "sceneprop"
-  | "sim";
+// PanelKind and the panel registry live in lib/panels.ts; re-exported here so
+// existing imports from "../store" keep working.
+export type { PanelKind } from "./lib/panels";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -52,15 +41,11 @@ export type StudioTheme = "dark" | "light" | "warband";
 export type ThemePreference = StudioTheme | "system";
 
 /** Semantic kind of the currently opened workspace folder:
- *  - "uw": editable UW mod project (`uw.toml` or `main.uw` + `features/`)
+ *  - "uw": editable UW mod project (`uw.toml` or `main.uw`)
  *  - "decompile": read-only decompiled mod inspection folder (`rawops.json` / `.decompile` / loaded mod)
  *  - "compiled": compiled Warband module (`module.ini` + `.txt`, not yet decompiled)
  *  - "plain": general folder */
 export type WorkspaceMode = "uw" | "decompile" | "compiled" | "plain" | null;
-
-// Sahip kararı (2026-12-11): fotoğraf editörü şimdilik gizli, sonra düşünülür.
-// Panel kodu durur; tüm girişler (ray, menü, palet, dosya tıklama, 3B) bu bayrakla kapanır.
-export const PHOTO_PANEL_HIDDEN = true;
 
 /** Nedenle çıkış koruyucusu soruluyor: fotoğraf tezgâhından koda dönüş,
  *  uygulama penceresi kapatma, sekme kapatma ya da kod paneli açma. */
@@ -212,6 +197,22 @@ export interface StudioStore {
   /** Sahibin (panel örneği gibi) kirli yollarını toplu bildirir; boş liste
    *  sahibin kaydını kaldırır. Panel kapanışında boş listeyle çağrılmalı. */
   setDirtyPaths(owner: string, paths: string[]): void;
+  /** Shared undo/redo command stack for the open workspace (S28). Every
+   *  workshop pushes the same HistoryCommand objects; the manager is replaced
+   *  and disposed when the workspace folder changes. */
+  history: HistoryManager;
+  /** Reactive snapshot of the shared history (palette, status bar, dirty). */
+  historyState: HistorySnapshot;
+  /** Executes a step through the shared stack; failures are logged to the
+   *  console and returned as `{ ok: false, error }`. */
+  historyExecute(command: HistoryCommand, options?: ExecuteOptions): Promise<HistoryResult>;
+  /** Undoes the last shared step and logs the outcome. */
+  historyUndo(): Promise<HistoryResult>;
+  /** Redoes the next shared step and logs the outcome. */
+  historyRedo(): Promise<HistoryResult>;
+  /** Marks the current stack position as saved (draft panels call this
+   *  after a successful save of their in-memory commands). */
+  historyMarkSaved(label?: string): void;
   /** Genel çıkış koruyucusu kaydeder; dönen işlev kaydı kaldırır. */
   registerGuard(guard: ExitGuard): () => void;
   /** Kayıtlı koruyucuları sırayla sorar. Hepsi izin verirse `true`.
@@ -257,6 +258,10 @@ export interface StudioStore {
   checkState: CheckState;
   consoleLines: string[];
   jobLabel: string | null;
+  activeJob: { id: string; label: string; stage: string | null } | null;
+  cancelActiveJob(): Promise<void>;
+  watchEnabled: boolean;
+  setWatchEnabled(v: boolean): void;
   theme: StudioTheme;
   themePref: ThemePreference;
   selectedBlock: string | null;
@@ -284,12 +289,13 @@ export interface StudioStore {
 
 const Ctx = createContext<StudioStore | null>(null);
 
-/** Bottom-dock panels (Konsol/Sorunlar). Every other kind is a center panel:
- *  dockview's plain addPanel lands in the *active* group, so when the bottom
- *  group has focus a new editor used to open inside the slim bottom strip
- *  instead of the center. openPanel therefore always names a reference
- *  panel in the target area ("within" = a tab in that panel's group). */
-const BOTTOM_KINDS = new Set<string>(["console", "problems"]);
+/** Bottom-dock panels (Konsol/Sorunlar) come from the panel registry. Every
+ *  other kind is a center panel: dockview's plain addPanel lands in the
+ *  *active* group, so when the bottom group has focus a new editor used to
+ *  open inside the slim bottom strip instead of the center. openPanel
+ *  therefore always names a reference panel in the target area ("within" =
+ *  a tab in that panel's group). */
+const BOTTOM_KINDS = BOTTOM_PANEL_KINDS;
 const BOTTOM_HEIGHT_KEY = "uw-bottom-panel-height";
 const LAST_WORKSPACE_KEY = "uw-last-workspace";
 
@@ -321,33 +327,6 @@ export function readLastWorkspace(): string | null {
     return null;
   }
 }
-
-/** Center reference preference, most stable anchor first. */
-const CENTER_PREFERENCE = [
-  "welcome",
-  "editor",
-  "decompile",
-  "flow",
-  "forge",
-  "play",
-  "translate",
-  "atlas",
-  "team",
-  "assets",
-  "model3d",
-  "coverage",
-  "references",
-  "tables",
-  "character",
-  "dialog",
-  "map",
-  "audit",
-  "watch",
-  "package",
-  "academy",
-  "sceneprop",
-  "sim",
-];
 
 function basePanelId(id: string): string {
   return id.split(":")[0] ?? id;
@@ -390,6 +369,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
   const [consoleLines, setConsoleLines] = useState<string[]>([]);
   const [jobLabel, setJobLabel] = useState<string | null>(null);
+  const [activeJob, setActiveJob] = useState<{ id: string; label: string; stage: string | null } | null>(null);
+  const [watchEnabled, setWatchEnabledState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("uw-watch-enabled") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setWatchEnabled = useCallback((v: boolean) => {
+    setWatchEnabledState(v);
+    try {
+      localStorage.setItem("uw-watch-enabled", v ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const [themePref, setThemePrefState] = useState<ThemePreference>(() => {
     try {
       const v = localStorage.getItem("uw-theme");
@@ -627,6 +622,58 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const clearConsole = useCallback(() => setConsoleLines([]), []);
 
+  // Shared undo/redo stack (S28): one manager per opened workspace. Switching
+  // folders creates a fresh manager and disposes the old one so commands
+  // captured for the old folder can never write into it after the switch.
+  const historyKey = workspace ?? "";
+  const history = useMemo(
+    () => new HistoryManager({ workspaceKey: historyKey }),
+    [historyKey],
+  );
+  const [historyState, setHistoryState] = useState<HistorySnapshot>(() => history.getState());
+  const prevHistoryRef = useRef<HistoryManager | null>(null);
+  useEffect(() => {
+    const prev = prevHistoryRef.current;
+    if (prev && prev !== history) prev.dispose();
+    prevHistoryRef.current = history;
+    setHistoryState(history.getState());
+    return history.subscribe((event) => setHistoryState(event.state));
+  }, [history]);
+  const liveHistoryState =
+    historyState.workspaceKey === historyKey ? historyState : history.getState();
+  const historyExecute = useCallback(
+    async (command: HistoryCommand, options?: ExecuteOptions): Promise<HistoryResult> => {
+      const result = await history.execute(command, options);
+      if (!result.ok && result.error) pushConsole(`✖ ${result.error.message}`);
+      return result;
+    },
+    [history, pushConsole],
+  );
+  const historyUndo = useCallback(async (): Promise<HistoryResult> => {
+    const result = await history.undo();
+    if (result.ok && result.performed) {
+      pushConsole(`↶ Geri alındı: ${result.label ?? "adım"}`);
+    } else if (!result.ok) {
+      pushConsole(`✖ Geri alınamadı: ${result.error?.message ?? "bilinmeyen hata"}`);
+    }
+    return result;
+  }, [history, pushConsole]);
+  const historyRedo = useCallback(async (): Promise<HistoryResult> => {
+    const result = await history.redo();
+    if (result.ok && result.performed) {
+      pushConsole(`↷ Yinelendi: ${result.label ?? "adım"}`);
+    } else if (!result.ok) {
+      pushConsole(`✖ Yinelenemedi: ${result.error?.message ?? "bilinmeyen hata"}`);
+    }
+    return result;
+  }, [history, pushConsole]);
+  const historyMarkSaved = useCallback(
+    (label?: string) => {
+      history.markSaved(label);
+    },
+    [history],
+  );
+
   const reloadExternalFile = useCallback(
     async (path: string): Promise<string | null> => {
       if (!inTauri) return null;
@@ -657,6 +704,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!inTauri) return;
     let unlisten: (() => void) | undefined;
+    let unlistenJob: (() => void) | undefined;
     // StrictMode: cleanup can run before onLog's promise resolves. Without
     // the flag the late listener would leak and double every log line.
     let cancelled = false;
@@ -669,22 +717,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .catch((e) => {
         if (!cancelled) pushConsole(`✖ İş çıktısı dinleyicisi kurulamadı (komut çıktıları görünmeyebilir): ${String(e)}`);
       });
+    api
+      .onJobEvent((ev) => {
+        if (ev.kind === "started") {
+          setActiveJob({ id: ev.jobId, label: ev.label, stage: ev.stage });
+        } else if (ev.kind === "stage") {
+          setActiveJob((prev) =>
+            prev && prev.id === ev.jobId
+              ? { ...prev, stage: ev.stage ?? prev.stage }
+              : { id: ev.jobId, label: ev.label, stage: ev.stage },
+          );
+        } else if (ev.kind === "finished" || ev.kind === "cancelled") {
+          setActiveJob((prev) => (prev && prev.id === ev.jobId ? null : prev));
+        }
+      })
+      .then((u) => {
+        if (cancelled) u();
+        else unlistenJob = u;
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       unlisten?.();
+      unlistenJob?.();
     };
   }, [pushConsole]);
 
+  const cancelActiveJob = useCallback(async () => {
+    if (!inTauri || !activeJob) return;
+    try {
+      const ok = await api.cancelJob(activeJob.id);
+      if (ok) pushConsole(`■ İş iptal istendi: ${activeJob.label}`);
+    } catch (e) {
+      pushConsole(`✖ İş iptal edilemedi: ${String(e)}`);
+    }
+  }, [activeJob, pushConsole]);
+
   const openPhoto = useCallback(
     (path?: string) => {
-      if (PHOTO_PANEL_HIDDEN) {
-        pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
-        return;
-      }
       if (path) setPhotoPath(path);
       void setWorkMode("photo");
     },
-    [pushConsole, setWorkMode],
+    [setWorkMode],
   );
 
   // Actual dock operation; requires a live dock handle (see the queuing
@@ -739,7 +813,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return gid != null && bottomGroupIds.has(gid);
       };
       const centerRef =
-        CENTER_PREFERENCE.map((pref) => panels.find((p) => basePanelId(p.id) === pref && !inBottomGroup(p))).find(Boolean) ??
+        CENTER_PANEL_ORDER.map((pref) => panels.find((p) => basePanelId(p.id) === pref && !inBottomGroup(p))).find(Boolean) ??
         panels.find((p) => !inBottomGroup(p));
       const bottomRef = panels.find((p) => BOTTOM_KINDS.has(basePanelId(p.id)));
 
@@ -759,7 +833,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const added = dock.addPanel({
           id,
           component: kind,
-          title: opts?.title ?? kind,
+          title: opts?.title ?? panelTitle(kind),
           params: opts?.params ?? {},
           ...(position ? { position } : {}),
           ...(savedBottomH ? { initialHeight: savedBottomH } : {}),
@@ -792,7 +866,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dock.addPanel({
             id,
             component: kind,
-            title: opts?.title ?? kind,
+            title: opts?.title ?? panelTitle(kind),
             params: opts?.params ?? {},
           });
         } catch {
@@ -805,16 +879,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const openPanel = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
-      if (kind === "photo") {
-        if (PHOTO_PANEL_HIDDEN) {
-          pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
-          return;
-        }
-        const p = opts?.params?.path;
-        if (typeof p === "string") setPhotoPath(p);
-        void setWorkMode("photo");
-        return;
-      }
       // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır:
       // setWorkMode photo-exit koruyucularını tek kez sorar. Reddedilirse
       // mod photo kalır; panel açılmaz ve tezgâhta kalınır (kaydedilmemiş
@@ -833,7 +897,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         openPanelInDock(kind, opts);
       })();
     },
-    [dock, openPanelInDock, setWorkMode, pushConsole],
+    [dock, openPanelInDock, setWorkMode],
   );
 
   useEffect(() => {
@@ -859,7 +923,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (label: string) => {
       // Store first so the panel (already open or just opened) picks it up.
       setSelectedBlock(label);
-      openPanel("decompile", { title: "Decompile", params: { select: label } });
     },
     [openPanel],
   );
@@ -924,16 +987,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const listed = await api.listFiles(path);
         if (folderSeqRef.current !== seq) return;
         const rootNames = new Set<string>();
-        let hasFeaturesUw = false;
         for (const e of listed.entries) {
           const clean = e.rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
           const parts = clean.split("/");
           if (parts.length === 1 && parts[0]) rootNames.add(parts[0].toLowerCase());
-          if (parts.length >= 2 && parts[0]?.toLowerCase() === "features" && clean.toLowerCase().endsWith(".uw")) {
-            hasFeaturesUw = true;
-          }
         }
-        if (rootNames.has("uw.toml") || (rootNames.has("main.uw") && (rootNames.has("features") || hasFeaturesUw))) {
+        if (rootNames.has("uw.toml") || rootNames.has("main.uw")) {
           detectedMode = "uw";
         } else if (rootNames.has("rawops.json") || rootNames.has(".decompile")) {
           detectedMode = "decompile";
@@ -955,7 +1014,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         if (summary.blockCount === 0 && summary.recordCount === 0) {
-          pushConsole(`Klasör açıldı (decompile çıktısı boş): ${path}`);
+          pushConsole(detectedMode === "uw" ? `Proje açıldı: ${path}` : `Klasör açıldı: ${path}`);
           return;
         }
         setMod(summary);
@@ -976,7 +1035,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           (/no such file|cannot find|os error 2\b/i.test(message) ||
             /run `uw decompile/i.test(message));
         if (isMissingOutput) {
-          pushConsole(`Klasör açıldı (${detectedMode === "uw" ? "UW projesi" : "decompile çıktısı yok"}): ${path}`);
+          pushConsole(detectedMode === "uw" ? `Proje açıldı: ${path}` : `Klasör açıldı: ${path}`);
         } else {
           pushConsole(`✖ Decompile çıktısı yüklenemedi: ${message}`);
           openPanel("console", { title: "Konsol" });
@@ -1034,6 +1093,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [workspace, openPanel, pushConsole]);
 
+  // Watch mode: when enabled, run a quiet background `uw check` (900ms debounce)
+  // whenever a `.uw` file is saved, updating diagnostics & status bar without stealing focus.
+  useEffect(() => {
+    if (!inTauri || !watchEnabled || !workspace) return;
+    let timer: number | null = null;
+    const onSaved = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const seq = ++checkSeqRef.current;
+        const folderSeq = folderSeqRef.current;
+        const root = workspace;
+        setCheckState({ status: "running" });
+        void api
+          .runCheck(root)
+          .then((diags) => {
+            if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
+            setDiagnostics(diags);
+            setCheckState({ status: "clean" });
+          })
+          .catch((e) => {
+            if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
+            setCheckState({ status: "failed", message: String(e) });
+          });
+      }, 900);
+    };
+    window.addEventListener("uw-file-saved", onSaved);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener("uw-file-saved", onSaved);
+    };
+  }, [watchEnabled, workspace]);
+
   const runBuild = useCallback(async () => {
     if (!workspace) {
       pushConsole("Önce bir klasör açın.");
@@ -1065,6 +1156,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setWorkMode,
       dirtyPaths,
       setDirtyPaths,
+      history,
+      historyState: liveHistoryState,
+      historyExecute,
+      historyUndo,
+      historyRedo,
+      historyMarkSaved,
       registerGuard,
       consultGuards,
       externalChangedPaths,
@@ -1082,6 +1179,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       checkState,
       consoleLines,
       jobLabel,
+      activeJob,
+      cancelActiveJob,
+      watchEnabled,
+      setWatchEnabled,
       theme,
       themePref,
       selectedBlock,
@@ -1108,6 +1209,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       workMode,
       dirtyPaths,
       setDirtyPaths,
+      history,
+      liveHistoryState,
+      historyExecute,
+      historyUndo,
+      historyRedo,
+      historyMarkSaved,
       registerGuard,
       consultGuards,
       externalChangedPaths,
@@ -1125,6 +1232,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       checkState,
       consoleLines,
       jobLabel,
+      activeJob,
+      cancelActiveJob,
+      watchEnabled,
+      setWatchEnabled,
       theme,
       themePref,
       selectedBlock,

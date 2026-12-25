@@ -18,7 +18,7 @@ const headerBtnBase: CSSProperties = {
   border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -41,7 +41,7 @@ const ConsoleLine = memo(function ConsoleLine({ text }: { text: string }) {
     <div
       style={{
         fontFamily: "'Cascadia Code', Consolas, monospace",
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
         lineHeight: 1.55,
         color: lineColor(text),
         whiteSpace: "pre-wrap",
@@ -201,7 +201,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
                 alignItems: "center",
                 gap: 5,
                 color: "var(--link)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 minWidth: 0,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -261,7 +261,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               padding: "3px 10px",
               borderBottom: "1px solid var(--border)",
               color: "var(--muted)",
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
             }}
           >
             <span>
@@ -271,7 +271,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             <button
               type="button"
               title="Tüm satırları göster (yavaş olabilir)"
-              style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+              style={{ ...headerBtnBase, height: 20, fontSize: "var(--fs-sm)" }}
               onClick={() => {
                 pinnedRef.current = false;
                 setShowAll(true);
@@ -290,14 +290,14 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               padding: "3px 10px",
               borderBottom: "1px solid var(--border)",
               color: "var(--muted)",
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
             }}
           >
             <span>Tüm eşleşen satırlar gösteriliyor ({filteredLines.length}).</span>
             <button
               type="button"
               title="Yalnız son satırları göster"
-              style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+              style={{ ...headerBtnBase, height: 20, fontSize: "var(--fs-sm)" }}
               onClick={() => {
                 pinnedRef.current = true;
                 setShowAll(false);
@@ -321,14 +321,14 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
           }}
         >
           {consoleLines.length === 0 ? (
-            <div style={{ color: "var(--muted)", fontSize: 12, paddingTop: 8 }}>
+            <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", paddingTop: 8 }}>
               Henüz çıktı yok. Derleme ve kontrol kayıtları burada görünür.
             </div>
           ) : viewLines.length === 0 ? (
             <div
               style={{
                 color: "var(--muted)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 paddingTop: 8,
                 display: "flex",
                 alignItems: "center",
@@ -339,7 +339,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               <button
                 type="button"
                 title="Gizlenen satırları yeniden göster"
-                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+                style={{ ...headerBtnBase, height: 20, fontSize: "var(--fs-sm)" }}
                 onClick={() => setClearedCount(0)}
               >
                 Göster
@@ -349,7 +349,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             <div
               style={{
                 color: "var(--muted)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 paddingTop: 8,
                 display: "flex",
                 alignItems: "center",
@@ -360,7 +360,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               <button
                 type="button"
                 title="Filtreyi temizle"
-                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+                style={{ ...headerBtnBase, height: 20, fontSize: "var(--fs-sm)" }}
                 onClick={() => setFilter("")}
               >
                 Filtreyi temizle

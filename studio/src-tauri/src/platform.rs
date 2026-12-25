@@ -119,7 +119,7 @@ pub(crate) fn locate_uw_inner() -> Result<String, String> {
 }
 pub(crate) fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
@@ -178,23 +178,12 @@ pub(crate) fn ensure_text_readable(path: &str, len: u64) -> Result<(), String> {
     }
     Ok(())
 }
-pub(crate) fn write_bytes_with_parents(path: &str, bytes: &[u8]) -> Result<(), String> {
-    ensure_write_allowed(path)?;
-    let p = Path::new(path);
-    if let Some(parent) = p.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-        }
-    }
-    write_file_atomically(p, bytes)
-}
 
 /// Write `bytes` over `path` atomically: a temp file in the same directory
 /// (flushed + synced) is renamed over the target, so a crash or power loss
 /// mid-write can never leave a truncated file behind — the old content
 /// stays intact until the rename lands. The temp file is removed again
-/// when any step fails. Parent directories are NOT created here (callers
-/// that need that use `write_bytes_with_parents`).
+/// when any step fails. Parent directories are NOT created here.
 pub(crate) fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
     let dir = path
@@ -248,11 +237,13 @@ pub(crate) const KIT_DIR_NAME: &str = "Module_system 1.171";
 /// identifiers. Semver 2.0 precedence, tolerating a `v`/`V` prefix, leading
 /// zeros, missing trailing core components (`1.2` == `1.2.0`) and build
 /// metadata (validated, then ignored for precedence).
+#[cfg(test)]
 struct ParsedVersion {
     core: Vec<u64>,
     prerelease: Option<Vec<PrereleaseId>>,
 }
 
+#[cfg(test)]
 enum PrereleaseId {
     Num(u64),
     Text(String),
@@ -262,6 +253,7 @@ enum PrereleaseId {
 /// `None` for empty/garbage input: no digits in the core, an empty core or
 /// prerelease identifier, a non-numeric or overflowing core component, or
 /// characters outside `[0-9A-Za-z-]` in prerelease/build metadata.
+#[cfg(test)]
 fn parse_version_tag(raw: &str) -> Option<ParsedVersion> {
     let trimmed = raw.trim().trim_start_matches('\u{FEFF}').trim();
     let trimmed = if trimmed.starts_with('v') || trimmed.starts_with('V') {
@@ -325,6 +317,7 @@ fn parse_version_tag(raw: &str) -> Option<ParsedVersion> {
     Some(ParsedVersion { core, prerelease })
 }
 
+#[cfg(test)]
 fn cmp_prerelease_id(a: &PrereleaseId, b: &PrereleaseId) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     match (a, b) {
@@ -336,6 +329,7 @@ fn cmp_prerelease_id(a: &PrereleaseId, b: &PrereleaseId) -> std::cmp::Ordering {
     }
 }
 
+#[cfg(test)]
 fn cmp_parsed_versions(a: &ParsedVersion, b: &ParsedVersion) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     for i in 0..a.core.len().max(b.core.len()) {
@@ -387,6 +381,7 @@ pub(crate) fn compare_version_tags(a: &str, b: &str) -> Option<std::cmp::Orderin
 /// Note GitHub's `/releases/latest` never returns a prerelease, so the
 /// prerelease arms only bite if that endpoint or a hand-written marker
 /// ever produces one.
+#[cfg(test)]
 pub(crate) fn photocraft_update_needed(
     current_marker: &str,
     latest_tag: &str,
@@ -540,6 +535,7 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
 
 /// Lowercase hex SHA-256 of a file, streamed in 64 KiB chunks so a large
 /// download is never held whole in memory just to be hashed.
+#[allow(dead_code)]
 pub(crate) fn sha256_hex_of_file(path: &Path) -> Result<String, String> {
     use std::io::Read as _;
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;

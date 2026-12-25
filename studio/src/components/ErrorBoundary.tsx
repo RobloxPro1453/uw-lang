@@ -53,17 +53,17 @@ export default class PanelErrorBoundary extends React.Component<Props, State> {
             gap: 10,
           }}
         >
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+          <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
             {this.props.panelLabel} paneli durduruldu
           </div>
-          <div className="uw-code-block" style={{ fontSize: 11.5, wordBreak: "break-word" }}>
+          <div className="uw-code-block" style={{ fontSize: "var(--fs-sm)", wordBreak: "break-word" }}>
             {this.state.error?.message ?? String(this.state.error)}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <button type="button" className="uw-btn" onClick={this.reset}>
               Tekrar Dene
             </button>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Diğer açık paneller etkilenmedi.
             </span>
           </div>
