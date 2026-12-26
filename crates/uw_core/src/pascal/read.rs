@@ -432,6 +432,17 @@ impl Reader<'_> {
         }
         let (mut line, end) = self.words()?;
         line.at = at;
+        if code && !more && first == "spawn"
+            && let Some(node) = self.spawned(&line)?
+        {
+            return Ok(node);
+        }
+        // `for barrel in props of Barrel do`
+        if first == "for" && let Some(n) = (3..line.tokens.len()).find(|n| [(n - 1, "props"), (*n, "of")].iter().all(|(n, said)| matches!(&line.tokens[*n], Token::Word(word) if word.eq_ignore_ascii_case(said)))) {
+            let end = (n + 1..line.tokens.len()).find(|n| matches!(&line.tokens[*n], Token::Word(word) if ["where", "backwards"].contains(&word.to_ascii_lowercase().as_str()))).unwrap_or(line.tokens.len());
+            line.tokens[n] = Token::Sign("(");
+            line.tokens.insert(end, Token::Sign(")"));
+        }
         // `runners.sort by level;`, `runners.sort by level backwards;`
         if code && let Some(n) = (2..line.tokens.len()).find(|n| line.tokens[n - 1] == Token::Sign(".") && matches!(&line.tokens[*n], Token::Word(word) if word.eq_ignore_ascii_case("sort"))) {
             let is = |token: Option<&Token>, said: &str| matches!(token, Some(Token::Word(word)) if word.eq_ignore_ascii_case(said));
@@ -538,6 +549,58 @@ impl Reader<'_> {
             body.splice(when..when, begin);
         }
         Ok(Node::Block { head: line, body, more })
+    }
+
+    /// `spawn 5 SwadianFootman at who.position team 0;`: `Troop(SwadianFootman).spawn(who.position, 0)`, five times.
+    /// `None`: another line that begins so.
+    fn spawned(&self, line: &Line) -> Result<Option<Node>, Error> {
+        let (at, tokens) = (line.at, &line.tokens);
+        if !matches!(tokens.get(1), Some(Token::Word(_) | Token::Number(_))) {
+            return Ok(None);
+        }
+        let mut open = 0;
+        let mut said = |word: &str, from: usize| {
+            (from..tokens.len()).find(|n| {
+                match &tokens[*n] {
+                    Token::Sign("(" | "[") => open += 1,
+                    Token::Sign(")" | "]") => open -= 1,
+                    _ => {}
+                }
+                open == 0 && matches!(&tokens[*n], Token::Word(other) if other.eq_ignore_ascii_case(word))
+            })
+        };
+        let wrong = || Self::error(at, "soldiers come like this: `spawn 5 SwadianFootman at who.position team 0;`");
+        let Some(place) = said("at", 1) else { return wrong() };
+        let team = said("team", place + 1).filter(|n| tokens[n - 1] != Token::Sign("."));
+        // the last name before `at`, with what stands before its dots, is who comes
+        let mut who = place - 1;
+        while who > 2 && tokens[who - 1] == Token::Sign(".") {
+            who -= 2;
+        }
+        let position = &tokens[place + 1..team.unwrap_or(tokens.len())];
+        if who == 0 || position.is_empty() || !matches!(tokens[who], Token::Word(_)) || team.is_some_and(|n| n + 1 == tokens.len()) {
+            return wrong();
+        }
+        let word = |text: &str| Token::Word(text.into());
+        let mut one = vec![word("troop"), Token::Sign("(")];
+        one.extend_from_slice(&tokens[who..place]);
+        one.extend([Token::Sign(")"), Token::Sign("."), word("spawn"), Token::Sign("(")]);
+        one.extend_from_slice(position);
+        if let Some(team) = team {
+            one.push(Token::Sign(","));
+            one.extend_from_slice(&tokens[team + 1..]);
+        }
+        one.push(Token::Sign(")"));
+        let one = Node::Line(Line { at, tokens: self.code(&one, at)?, note: None });
+        let many = &tokens[1..who];
+        if many.is_empty() {
+            return Ok(Some(one));
+        }
+        let mut head = vec![word("for"), word("uw_spawned"), word("in"), Token::Number("0".into()), Token::Sign(".."), Token::Sign("(")];
+        head.extend_from_slice(many);
+        head.push(Token::Sign(")"));
+        let head = self.code(&head, at)?;
+        Ok(Some(Node::Block { head: Line { at, tokens: head, note: None }, body: vec![one], more: false }))
     }
 
     /// `for i := 1 to 10`, `for i := 10 downto 1`: `for i in 1..11`, `… backwards`

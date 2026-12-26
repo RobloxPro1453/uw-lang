@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- **New: every operation of the engine has a word.** `Player.agent`, `scene.spawnProp(Barrel, place)`, `spawn 5 SwadianFootman at place team 0;` in the middle of a fight, `particle.burst(…)`, `mission.speed := 0.5`, `camera.moveTo(…)`, `key.leftMouse`, `party.template`, `for barrel in props of Barrel do`. A test looks at all 1060. `uw words store_sin` finds the word by the Module System's name.
+- **New: a `Position` is a value.** Variables of the mod, fields, lists, records and parameters hold one, and the save keeps it: `camp := MainParty.position; camp.move(0, 5, 0);`.
+- **Fixed: `place.distanceTo((7, 9))`** beside a number with a fraction measured to a place a thousand times nearer to the middle.
+- A name tried first and wrong is told the right one: `one.hp`, `one.weapon`, `one.kill`, `one.pos`, `Wolves.attack`. `uw explain` no longer says of an operation that nothing uses it.
+- `uw check` of a mod with mistakes takes about half the time, and no longer leaves files out because it took too long.
+- UW Studio is built with newer libraries (Vite 8, React Flow 13).
 - **New: lists that grow, grids and records.** `guests: list[20] of Troop` with `add`, `remove`, `sort by level` and `for one in guests where …`; `board: array[1..8, 1..8] of integer`; `type Debt = record who: Troop; much: integer; end;`, alone or in a list. A place outside a list harms nothing. Procedures may have such lists of their own.
 - **New: texts everywhere.** `sayings: list[10] of text`, a text in a record, and `record Town; nickname: text; end;` for every town, all kept in the save.
 - **New: change the game from a file of your own.** `override procedure X;` stands in place of the game's, with `inherited` for what it did; `extend procedure X after;` runs once the game's lines are over; `remove option`, `replace option … ` and `remove on …` inside an `extend`; `remove menu X;` takes a whole thing out and names every line that still uses it. Two mods that override one procedure are told when they are put together.

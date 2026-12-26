@@ -353,6 +353,10 @@ fn used_by(detail: &Detail, all: bool) -> String {
         }
     }
     let sites: usize = detail.uses.iter().map(|g| g.sites.len()).sum();
+    if sites == 0 && detail.kind.starts_with("operation") {
+        // the lines that use an operation are not counted here: "nothing" would not be true
+        return out;
+    }
     if sites == 0 {
         out.push_str("  used by:  nothing in Native (no operation mentions it)\n");
         return out;

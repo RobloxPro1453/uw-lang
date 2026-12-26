@@ -204,6 +204,7 @@ fn the_editor_says_what_the_build_says() {
     let twice = |file: &str, other: &str| format!("{file}: line 1: there is already a kind of card called `Post`, in {other}");
     assert_eq!(editor.as_the_build(&[("a.uw", same), ("b.uw", same)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
     the_game_is_changed(&mut editor);
+    the_words_of_the_engine(&mut editor);
 
     editor.end();
 }
@@ -822,4 +823,25 @@ fn the_game_is_changed(editor: &mut Editor) {
     assert_eq!(editor.as_the_build(&[("gone.uw", gone), ("more.uw", more), ("opens.uw", opens)]), ["opens.uw: line 4: uses menu `CampCheat`, which gone.uw line 1 removes"]);
     let said = editor.as_the_build(&[("gone.uw", gone), ("more.uw", more), ("opens.uw", "extend menu CampCheat;\nbegin\n  text := 'Hm.';\nend;\n")]);
     assert!(said.len() == 1 && said[0].starts_with("opens.uw: line 1: menu `CampCheat` is taken out in gone.uw line 1"), "{said:?}");
+}
+
+/// Places that are kept, and the words of a fight: right as the build says it, and a first guess is told the word.
+fn the_words_of_the_engine(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let guide = include_str!("../../../docs/guide.md");
+    let kept = guide.split("### Where things are").nth(1).and_then(|rest| rest.split("```uw\n").nth(1)).and_then(|rest| rest.split("```").next()).expect("the guide's block");
+    assert_eq!(editor.as_the_build(&[("a.uw", kept)]), none);
+    for (line, part) in [
+        ("one.hp := 3", "`hitPoints`"),
+        ("one.kill", "`one.hit(who, damage)`"),
+        ("one.weapon := 3", "`wieldedItem(0)`"),
+        ("MainParty.pos := place", "`Wolves.position := place;`"),
+        ("MainParty.attack(MainParty)", "`aiBehavior`"),
+        ("MainParty.slot(50) := 3", "`Wolves[50] := 3;`"),
+        ("sound.play(SndHorn)", "nothing is called `sound` here"),
+        ("scene.spawnProps(Barrel, place)", "`uw words scene`"),
+    ] {
+        let said = editor.as_the_build(&[("a.uw", &format!("procedure Try(one: Agent; place: Position);\nbegin\n  {line};\nend;\n"))]);
+        assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{line}: {said:?}");
+    }
 }

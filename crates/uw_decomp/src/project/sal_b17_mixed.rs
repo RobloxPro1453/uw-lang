@@ -63,7 +63,7 @@ pub fn base_mode(dir: &Path) -> Result<BaseMode, String> {
         return Ok(BaseMode::NativeExport);
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value: toml::Value = text.parse().map_err(|e| format!("{}: {e}", path.display()))?;
+    let value: toml::Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     let Some(base) = value.get("base") else {
         return Ok(BaseMode::NativeExport);
     };

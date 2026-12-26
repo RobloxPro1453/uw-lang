@@ -452,6 +452,10 @@ impl<'a> Native<'a> {
         if let Some(value) = self.atlas.constant(name).and_then(|c| c.value.as_i64()) {
             return Some(Arg::Int(value));
         }
+        // `key.leftMouse` is `key.leftMouseButton`
+        if name.starts_with("key") && name.ends_with("_mouse") {
+            return self.constant(&format!("{name}_button"));
+        }
         let (_, entry) = self.atlas.entry_by_id(name)?;
         (entry.id.as_deref() == Some(name) && !name.contains(':')).then(|| Arg::Int(entry.index as i64))
     }

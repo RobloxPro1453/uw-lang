@@ -13,12 +13,12 @@
     "@tauri-apps/api": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.2.0",
     "@tauri-apps/plugin-opener": "^2.2.0",
-    "@xyflow/react": "^12.3.6",
+    "@xyflow/react": "^13.1.0",
     "cmdk": "^1.0.4",
     "dockview": "^8.11.1",
     "dockview-react": "^8.11.1",
     "fabric": "^7.4.0",
-    "lucide-react": "^0.469.0",
+    "lucide-react": "^1.96.0",
     "monaco-editor": "^0.52.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -30,9 +30,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.4.0",
     "typescript": "~5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^8.4.6"
   },
   "overrides": {
     "parse5": "^8.1.1"

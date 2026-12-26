@@ -15,11 +15,10 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
-  applyNodeChanges,
   useReactFlow,
   type Edge,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   type NodeTypes,
 } from "@xyflow/react";
@@ -402,8 +401,8 @@ function DialogInner(_props: IDockviewPanelProps) {
     return out;
   }, [doc, visibleIds, showEdges, selectedId]);
 
-  const onNodesChange = useCallback((changes: NodeChange<GraphNodeT>[]) => {
-    setXyNodes((nds) => applyNodeChanges(changes, nds));
+  const onNodesChange = useCallback((changes: NodeChangeset<GraphNodeT>) => {
+    setXyNodes((nds) => changes.applyTo(nds));
   }, []);
 
   const selectedNode: FlowGraphNode | null =

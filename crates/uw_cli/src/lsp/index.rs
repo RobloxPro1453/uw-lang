@@ -89,6 +89,8 @@ pub(super) struct File {
     mine: bool,
     /// kind of card, field, and the words of its value
     said: Vec<(String, String, Vec<String>)>,
+    /// see [`File::changes_the_game`]
+    changes: std::sync::OnceLock<bool>,
 }
 
 /// What the game's own cards say in one field: how many do, and the words they give it.
@@ -112,6 +114,12 @@ pub(super) struct Index {
 }
 
 impl File {
+    /// Does it put something in the place of the game's, or take it out? Each file is asked once: every file that is
+    /// looked at wants to know it of all the others.
+    pub fn changes_the_game(&self) -> bool {
+        *self.changes.get_or_init(|| !uw_core::pascal::change::whole(&self.text).is_empty())
+    }
+
     fn read(path: &Path, text: String, game: &dyn Fn(&str, &str) -> bool, fields: bool) -> File {
         let code = Code::read(&text);
         let (mut decls, mut said) = (Vec::new(), Vec::new());
@@ -152,7 +160,7 @@ impl File {
             }
         }
         let mine = code.items.iter().any(|item| item.extend);
-        File { path: path.to_path_buf(), text, decls, mine, said }
+        File { path: path.to_path_buf(), text, decls, mine, said, changes: std::sync::OnceLock::new() }
     }
 }
 

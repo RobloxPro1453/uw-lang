@@ -1179,7 +1179,7 @@ fn fallback_player_aspects() -> Vec<PlayerAspect> {
 /// resolves exactly as before.
 pub fn player_aspects_from_toml(text: &str) -> Vec<PlayerAspect> {
     let mut aspects = fallback_player_aspects();
-    let Ok(toml::Value::Table(table)) = text.parse::<toml::Value>() else { return aspects };
+    let Ok(toml::Value::Table(table)) = toml::from_str::<toml::Value>(text) else { return aspects };
     for aspect in &mut aspects {
         match table.get(&aspect.name) {
             Some(toml::Value::String(getter)) => {

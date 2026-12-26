@@ -843,6 +843,41 @@ kapanınca geri gelir.
 
 Oyun, sorduğun tuşu kendi işi için de kullanmaya devam eder: Shift yakınlaştırır, R kamerayı çevirir; başka tuş seç.
 
+### Bir şeyin yeri
+
+```uw
+var
+  camp: Position;
+  posts: list[10] of Position;
+
+extend mission LeadCharge;
+begin
+  on afterMissionStart do
+  begin
+    camp := Player.agent.position;
+    camp.move(0, 5, 0);                   // five metres forward
+    posts.add(camp);
+    scene.spawnProp(Barrel, camp);
+  end;
+
+  every 60 seconds once do
+    spawn 3 SwadianFootman at camp team 0;
+
+  every 1 seconds do
+    if key.leftMouse.isDown and Player.agent.position.distanceTo(camp) < 500 then
+      particle.burst(GameHoofDust, camp, 10);
+
+  every 5 seconds do
+    for barrel in props of Barrel do
+      for one in agents where one.isHuman and one.position.distanceTo(barrel.position) < 300 do
+        one.moveTo(posts[1]);
+end;
+```
+
+`Position` (yer) öteki değerler gibidir: değişkende, `record` alanında, listede ve yordam parametresinde durur, kayıtta da saklanır. `(12, 7)` metre olarak bir yerdir; `x`, `y`, `z` okunur ve yazılır, `move` baktığı yöne göre sağa, ileri ve yukarı götürür, `rotate(0, 0, 90)` döndürür. `distanceTo` santimetre sayar. Sakladığın yer santimetresine ve derecesine kadar doğrudur, haritanın ortasından 2600 metreye kadar; eğimi saklanmaz.
+
+Motorun yapabildiği her şeyin böyle bir sözcüğü var: `uw words agent` bir askerin nesi olduğunu sıralar. Module System'deki adını biliyorsan `uw words agent_set_scripted_destination` burada nasıl yazıldığını söyler.
+
 ## Kendi savaşın
 
 ```uw
