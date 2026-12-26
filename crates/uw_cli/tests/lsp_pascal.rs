@@ -205,6 +205,7 @@ fn the_editor_says_what_the_build_says() {
     assert_eq!(editor.as_the_build(&[("a.uw", same), ("b.uw", same)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
     the_game_is_changed(&mut editor);
     the_words_of_the_engine(&mut editor);
+    what_happens_later(&mut editor);
 
     editor.end();
 }
@@ -838,10 +839,34 @@ fn the_words_of_the_engine(editor: &mut Editor) {
         ("MainParty.pos := place", "`Wolves.position := place;`"),
         ("MainParty.attack(MainParty)", "`aiBehavior`"),
         ("MainParty.slot(50) := 3", "`Wolves[50] := 3;`"),
+        ("camera.moveTo(entry(5), 4)", "`entryPoint.position(5)`"),
         ("sound.play(SndHorn)", "nothing is called `sound` here"),
         ("scene.spawnProps(Barrel, place)", "`uw words scene`"),
     ] {
         let said = editor.as_the_build(&[("a.uw", &format!("procedure Try(one: Agent; place: Position);\nbegin\n  {line};\nend;\n"))]);
         assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{line}: {said:?}");
+    }
+}
+
+fn what_happens_later(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let guide = include_str!("../../../docs/guide.md");
+    let lent = guide.split("### Later").nth(1).and_then(|rest| rest.split("```uw\n").nth(1)).and_then(|rest| rest.split("```").next()).expect("the guide's block");
+    assert_eq!(editor.as_the_build(&[("a.uw", lent)]), none);
+    // the mistake is told on its line, and nothing of what was made of the lines around it
+    let inside = "procedure Try(who: Troop; much: integer);\nbegin\n  after 1 day do\n  begin\n    who.golld := much;\n    message('{whoo.name}');\n  end;\n  wait 2 hours;\n  foo();\nend;\n";
+    let said = editor.as_the_build(&[("a.uw", inside)]);
+    assert_eq!(said.iter().map(|one| one.split(": ").nth(1).unwrap_or_default()).collect::<Vec<_>>(), ["line 5", "line 6", "line 9"], "{said:?}");
+    for (text, part) in [
+        ("every 1 hour do\nbegin\n  wait 3 seconds;\n  message('x');\nend;\n", "time stands still here; write `after 3 hours do`"),
+        ("procedure P;\nbegin\n  wait(3);\n  message('x');\nend;\n", "say how long: `wait 3 seconds;`"),
+        ("procedure P;\nbegin\n  wait;\n  message('x');\nend;\n", "say how long: `wait 3 seconds;`"),
+        ("procedure P;\nbegin\n  wait 3;\n  message('x');\nend;\n", "say how long: `wait 3 seconds;`"),
+        ("procedure P;\nbegin\n  after 3 do message('x');\nend;\n", "say when: `after 2 seconds do …` in a fight"),
+        ("function F: integer;\nbegin\n  wait 1 second;\n  result := 1;\nend;\n", "a function has to answer at once"),
+        ("procedure P;\nbegin\n  for one in agents do\n  begin\n    wait 1 second;\n    one.hitPoints := 50;\n  end;\nend;\n", "may be another one after a `wait`"),
+    ] {
+        let said = editor.as_the_build(&[("a.uw", text)]);
+        assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{text}: {said:?}");
     }
 }

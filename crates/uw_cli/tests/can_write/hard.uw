@@ -78,7 +78,8 @@ begin
 end;
 
 //# slow motion at the last blow
-//# state: missing 14
+//# state: ok
+//# built: mission_templates.txt mst_bandit_lair has -26.000000 .. 2003 1 300 .. 1 1 *
 extend mission BanditLair;
 begin
   on agentKilledOrWounded(dead, killer) do
@@ -102,14 +103,15 @@ begin
 end;
 
 //# a camera that tells a story
-//# state: missing 14
+//# state: ok
+//# built: mission_templates.txt mst_town_center has 1.000000 0.000000 100000000.000000 .. 2001 3 1 0 0 2017 2 * 1 1 1 *
 extend mission TownCenter;
 begin
   every 1 second once do
   begin
     camera.lookAt(Player.agent);
     wait 3 seconds;
-    camera.moveTo(entry(5), 4);
+    camera.moveTo(entryPoint.position(5), 4);
     wait 4 seconds;
     camera.free;
   end;

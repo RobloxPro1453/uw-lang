@@ -522,7 +522,8 @@ begin
 end;
 
 //# first this, and two seconds later that
-//# state: missing 14
+//# state: ok
+//# built: scripts.txt has 4 0 71 1 25 1106 1 * 2365 1 * 2105 2 * 2000 1 2 * * 5 0 3 0
 extend mission SneakCaughtFight;
 begin
   every frame do
@@ -535,7 +536,8 @@ begin
 end;
 
 //# a moment later in a fight
-//# state: missing 14
+//# state: ok
+//# built: mission_templates.txt mst_back_alley_revolt has -27.000000 .. 2365 1 * 2105 2 * 2000 1 2 *
 extend mission BackAlleyRevolt;
 begin
   on agentKnockedDown(who, striker) do

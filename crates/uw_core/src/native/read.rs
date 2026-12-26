@@ -12,6 +12,7 @@ use super::{register, Arg, BARE_REG0, Error, Native, Op, Register, REG0};
 mod answer;
 mod given;
 mod lists;
+pub use lists::NOWHERE;
 mod own;
 mod real;
 pub mod woven;
@@ -2407,6 +2408,12 @@ impl<'n, 'a> Block<'n, 'a> {
             if matches!(name.as_str(), "print" | "println" | "writeln" | "write" | "show" | "echo" | "log" | "display" | "messege" | "mesage" | "massage") {
                 return Err("a text is shown with `message('…');`".to_owned());
             }
+            if name == "wait" {
+                return Err("say how long: `wait 3 seconds;`".to_owned());
+            }
+            if name == "entry" {
+                return Err("the place of an entry point is `entryPoint.position(5)`".to_owned());
+            }
             return Err(match uw_nearest(name, known) {
                 Some(near) => format!("there is no script called `{name}`; did you mean `{near}`?"),
                 None => format!("there is no script called `{name}`"),
@@ -2448,7 +2455,11 @@ impl<'n, 'a> Block<'n, 'a> {
             });
         }
         let Expr::Call(callee, args) = expr else {
-            return Err("this line does nothing: a call needs `()`".to_owned());
+            return Err(match expr {
+                Expr::Name(name) if name == "wait" && !self.is_set(name) => "say how long: `wait 3 seconds;`",
+                _ => "this line does nothing: a call needs `()`",
+            }
+            .to_owned());
         };
         match &**callee {
             Expr::Name(name) if name == "neg" || name == "this_or_next" => {

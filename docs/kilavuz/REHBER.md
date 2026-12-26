@@ -407,6 +407,48 @@ end;
 | bir şey alınıp satılınca | `GameEventBuyItem`, `GameEventSellItem` (`itemKind`) |
 | yeni oyun başlayınca | `GameStart` |
 
+### Sonra
+
+```uw
+procedure LendForAWhile(who: Troop; much: integer);
+begin
+  inc(who.gold, much);
+  after 3 days do
+  begin
+    dec(who.gold, much);
+    message('{who.name} pays {much} back.');
+  end;
+end;
+
+procedure CountToTheFight;
+var
+  n: integer;
+begin
+  for n := 3 downto 1 do
+  begin
+    message('{n} …');
+    wait 1 second;
+  end;
+  message('Fight!');
+end;
+
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    after 2.5 seconds do
+      message('{who.troop.name} lies in the mud.');
+end;
+```
+
+`after 3 days do` hemen alttaki satırla devam eder, kendi işini vakti gelince yapar. Gereken değerler şu anki hâliyle saklanır:
+iki kişiye verilen iki borç karışmaz. `wait 1 second;` arkasındaki her şeyi bekletir, döngünün içinde de; yordamı çağıran ise
+devam eder. Saat, gün ve hafta haritada geçer ve kayıtta da durur; saniye ve dakika savaşta geçer, savaş bitince bekleyenler
+unutulur. Haritada söylenen saniye hiç geçmezdi: `uw check` bunu harita olayında ve menüde söyler; içinde saniye olan yordam
+savaşta çağrılmak içindir. Bu satırların her biri aynı anda en çok 32 iş hatırlar; fazlası alınmaz ve `uw play` bunu söyler.
+Bir `function` hemen cevap verir, `wait` diyemez.
+
+### Günler
+
 `game.currentDay` ilk gün 0'dır. Gün saklayan bir değişken henüz değer almadıysa -1 ile başlasın.
 
 ## Oyunda olanı değiştirmek

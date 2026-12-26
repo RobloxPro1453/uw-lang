@@ -14,6 +14,15 @@ pub fn read(text: &str, things: &Things) -> Result<String, Error> {
 
 /// And for each line of the plain text the one of `text` it says.
 pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), Error> {
+    let Some(lines) = super::later::origin(text) else { return read_as_it_is(text, things) };
+    let from = |line: usize| lines.get(line.wrapping_sub(1)).copied().unwrap_or(line);
+    match read_as_it_is(text, things) {
+        Ok((plain, at)) => Ok((plain, at.into_iter().map(from).collect())),
+        Err(error) => Err(Error { line: from(error.line), ..error }),
+    }
+}
+
+fn read_as_it_is(text: &str, things: &Things) -> Result<(String, Vec<usize>), Error> {
     let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {

@@ -214,7 +214,8 @@ begin
 end;
 
 //# waiting three seconds
-//# state: missing 14
+//# state: ok
+//# built: scripts.txt slowly has 2 1106 1 * 1 1 *
 procedure Slowly;
 begin
   message('One.');
@@ -223,7 +224,8 @@ begin
 end;
 
 //# three days from now
-//# state: missing 14
+//# state: ok
+//# built: scripts.txt later has 2270 1 * 2105 2 * 72 1 2 * *
 procedure Later;
 begin
   after 3 days do message('Now.');

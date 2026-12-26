@@ -164,6 +164,8 @@ const MADE: &[(&str, &str, Role, &str, &str)] = &[
     ("camera", "move_to", Role::Run, "position", "mission_cam_set_position position"),
     ("camera", "move_to", Role::Run, "position seconds_in_thousandths", "mission_cam_animate_to_position position seconds_in_thousandths 1"),
     ("camera", "follow", Role::Run, "agent", "mission_cam_set_target_agent agent 1"),
+    ("camera", "look_at", Role::Run, "agent", "mission_cam_set_mode 1 0 0; mission_cam_set_target_agent agent 1"),
+    ("camera", "free", Role::Run, "", "mission_cam_clear_target_agent; mission_cam_set_mode 0 1000 0"),
 ];
 
 /// What an operation asks for by such a name is one of these constants of the kit, and may be said without the front.

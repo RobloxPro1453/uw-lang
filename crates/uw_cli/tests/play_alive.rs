@@ -177,6 +177,119 @@ begin
 end;
 "#;
 
+const LATER: &str = r#"// What happens later: on the map by the hour, in a fight by the second.
+
+var
+  owed, turns, sum: integer;
+  told, two, five, steps, loops, late, called, answered: integer;
+
+procedure Promise(who: Troop; much: integer);
+begin
+  after 3 days do
+  begin
+    who.gold := who.gold + much;
+    inc(owed, much);
+    message('{who.name} is paid {much}.');
+  end;
+  after 1 day do inc(told);
+end;
+
+procedure PromiseTwo;
+begin
+  Promise(Troop.knight_1_1, 500);
+  Promise(Troop.knight_1_2, 70);
+end;
+
+procedure CountSlowly;
+var
+  n, all: integer;
+begin
+  for n := 1 to 5 do
+  begin
+    if n = 4 then break;
+    if n = 2 then
+    begin
+      wait 2 hours;
+      continue;
+    end;
+    wait 1 hour;
+    inc(turns);
+    all := all + n;
+  end;
+  sum := all;
+end;
+
+procedure PromiseTooMany;
+var
+  n: integer;
+begin
+  for n := 1 to 40 do
+    after 1 hour do inc(turns);
+end;
+
+procedure InAnyFight(much: integer);
+begin
+  wait 1 second;
+  inc(called, much);
+end;
+
+mission SlowFight;
+begin
+  flags := [arenaFight];
+  missionType := -1;
+  description := 'The slow yard.';
+
+  spawn 0 [visitorSource, team_0] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+  spawn 16 [visitorSource, team_1] outfit [overrideAll] ai [startAlarmed] items [practiceSword];
+
+  every frame when key.f.clicked do
+  begin
+    steps := 1;
+    after 2 seconds do inc(two);
+    after 5 seconds do inc(five);
+    wait 1.5 seconds;
+    steps := 2;
+    while loops < 3 do
+    begin
+      wait 1 second;
+      inc(loops);
+    end;
+    steps := 3;
+  end;
+
+  every frame when key.g.clicked do
+    after 30 seconds do inc(late);
+
+  every frame when key.k.clicked do
+  begin
+    InAnyFight(3);
+    InAnyFight(4);
+  end;
+
+  on agentKilledOrWounded(dead, killer) do
+  begin
+    if not dead.isHuman then exit;
+    wait 1 second;
+    if dead.isHuman then inc(answered);
+  end;
+end;
+
+extend menu Camp;
+begin
+  option GoToTheSlowYard 'Go to the slow yard.' do
+  begin
+    arenaScene := Praven.arena;
+    arenaScene.modifyVisitors();
+    game.resetVisitors();
+    game.visitor(0, Player);
+    game.visitors(16, ArenaTrainingFighter_1, 2);
+    mission.jump := mission.slowFight;
+    arenaScene.jump();
+    screen.mission();
+  end;
+end;
+"#;
+
 /// One mod for all of these: the caravan and the challenge that come with UW, and the two above.
 fn modum() -> Option<&'static (PathBuf, PathBuf)> {
     static MOD: OnceLock<Option<(PathBuf, PathBuf)>> = OnceLock::new();
@@ -196,6 +309,7 @@ fn modum() -> Option<&'static (PathBuf, PathBuf)> {
         std::fs::write(root.join("modum/yard.uw"), YARD).expect("write");
         std::fs::write(root.join("modum/court.uw"), COURT).expect("write");
         std::fs::write(root.join("modum/ambush.uw"), AMBUSH).expect("write");
+        std::fs::write(root.join("modum/later.uw"), LATER).expect("write");
         let (ok, text) = uw(&root, &atlas, &["check", "modum"]);
         assert!(ok, "{text}");
         Some((root, atlas))
@@ -377,4 +491,47 @@ fn a_hud_is_there_in_the_battle_and_comes_back() {
     // the game shows one thing at a time: once the orders took its place and are closed, it is there again
     let script = format!("{battle}do presentation_set_duration 0\nset $lookedAt 0\nwait 3 seconds\nexpect $lookedAt >= 2\n");
     plays("hud.play", &script);
+}
+
+#[test]
+fn later_comes_at_its_hour() {
+    plays("later.play", "run PromiseTwo\nwait 23 hours\nexpect $told = 0\nwait 2 hours\nexpect $told = 2\nwait 45 hours\nexpect $owed = 0\nwait 3 hours\nexpect $owed = 570\n");
+}
+
+#[test]
+fn two_of_one_kind_do_not_mix() {
+    let script = "run PromiseTwo\nwait 5 hours\nrun PromiseTwo\nwait 80 hours\nexpect $owed = 1140\nexpect text \"is paid 500.\"\nexpect text \"is paid 70.\"\n";
+    plays("later_two.play", script);
+}
+
+#[test]
+fn what_waits_is_in_the_save() {
+    let script = "wait 1 hour\nsave\nrun PromiseTwo\nwait 80 hours\nexpect $owed = 570\nload\nexpect $owed = 0\nwait 80 hours\nexpect $owed = 0\nrun PromiseTwo\nsave\nwait 10 hours\nload\nwait 74 hours\nexpect $owed = 570\n";
+    plays("later_saved.play", script);
+}
+
+#[test]
+fn a_loop_that_waits_goes_on_where_it_was() {
+    plays("later_loop.play", "run CountSlowly\nexpect $turns = 0\nwait 2 hours\nexpect $turns = 1\nexpect $sum = 0\nwait 6 hours\nexpect $turns = 2\nexpect $sum = 4\n");
+}
+
+#[test]
+fn more_than_there_is_room_for_is_told() {
+    let Some(shown) = plays("later_many.play", "run PromiseTooMany\nwait 3 hours\nexpect $turns = 32\n") else { return };
+    assert!(shown.contains("a list had no place for this"), "{shown}");
+}
+
+const SLOW: &str = "menu Camp\npick \"Go to the slow yard.\"\n";
+
+#[test]
+fn a_scene_told_in_steps() {
+    let script = "press f\nexpect $steps = 1\nexpect $two = 0\nwait 1 second\nexpect $steps = 1\nwait 1 second\nexpect $steps = 2\nwait 1 second\nexpect $two = 1\nexpect $five = 0\nexpect $loops < 3\nwait 3 seconds\nexpect $loops = 3\nexpect $steps = 3\nexpect $five = 1\nexpect $two = 1\n";
+    plays("steps.play", &format!("{SLOW}{script}"));
+    plays("steps_any.play", &format!("{SLOW}press k\nexpect $called = 0\nwait 2 seconds\nexpect $called = 7\nhit enemy 200\nexpect $answered = 0\nwait 2 seconds\nexpect $answered = 1\n"));
+}
+
+#[test]
+fn what_waits_ends_with_the_fight() {
+    let out = "leave\nmenu Camp\n";
+    plays("over.play", &format!("{SLOW}press g\n{out}pick \"Go to the slow yard.\"\nwait 40 seconds\nexpect $late = 0\npress g\nwait 31 seconds\nexpect $late = 1\n"));
 }

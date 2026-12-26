@@ -71,13 +71,15 @@ const TOP: [(&str, &str, &str); 13] = [
 ];
 
 /// What begins a statement.
-const DOES: [(&str, &str); 14] = [
+const DOES: [(&str, &str); 16] = [
     ("if", "if ${1:Player.gold > 100} then\n  $0"),
     ("for", "for ${1:place} in ${2:towns} do\n  $0"),
     ("while", "while ${1:n < 5} do\n  $0"),
     ("repeat", "repeat\n  $0\nuntil ${1:n = 5};"),
     ("case", "case ${1:Player.level} of\n  1: $0;\nend;"),
     ("begin", "begin\n  $0\nend;"),
+    ("after", "after ${1:3 days} do\n  $0"),
+    ("wait", "wait ${1:2 seconds};"),
     ("message", "message('$1');"),
     ("inc", "inc(${1:Player.gold}, ${2:1});"),
     ("dec", "dec(${1:Player.gold}, ${2:1});"),

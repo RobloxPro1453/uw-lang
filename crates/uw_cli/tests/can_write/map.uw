@@ -230,7 +230,8 @@ begin
 end;
 
 //# something three days from now
-//# state: missing 14
+//# state: ok
+//# played: save; run Promise; wait 60 hours; expect no text "The three days are over."; wait 14 hours; expect text "The three days are over."; load
 procedure Promise;
 begin
   after 3 days do
