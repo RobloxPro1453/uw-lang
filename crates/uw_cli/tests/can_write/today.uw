@@ -232,7 +232,8 @@ begin
 end;
 
 //# an option for each town
-//# state: missing 15
+//# state: ok
+//# played: menu Camp; pick Praven; expect text "* Praven"
 extend menu Camp;
 begin
   option for place in towns '{place.name}' do message('{place.name}');

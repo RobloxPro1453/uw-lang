@@ -250,8 +250,7 @@ impl Robot {
         match &self.play.now.screen {
             Screen::Map => Vec::new(),
             Screen::Menu { id, options } => {
-                let menu = &self.play.world.menus[*id];
-                options.iter().enumerate().map(|(n, at)| ((0, *id, *at), said(n, &self.play.shown(&menu.options[*at].text)))).collect()
+                options.iter().enumerate().map(|(n, (at, text))| ((0, *id, *at), said(n, text))).collect()
             }
             Screen::Talk { options, .. } => options.iter().enumerate().map(|(n, (line, _, text))| ((1, *line, 0), said(n, text))).collect(),
             Screen::Scene { mission, .. } => {

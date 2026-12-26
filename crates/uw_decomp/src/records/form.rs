@@ -1478,7 +1478,7 @@ impl<'t> Parser<'t, '_> {
     fn option(&mut self) -> Result<Value, String> {
         let id = self.needed_word("the option's name")?;
         if id == "for" {
-            return Err(format!("line {}: a menu cannot make an option for each thing of a list; a screen can: `list town in towns at (50, 100) size (900, 500) do`", self.line));
+            return Err(format!("line {}: an option for each is written in one: `option for place in towns '{{place.name}}' do …;`", self.line));
         }
         let text = self.quoted("what the option says")?;
         let line = self.line;

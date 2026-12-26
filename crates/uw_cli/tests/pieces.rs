@@ -289,7 +289,7 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
         ("type\n  Prey = (Hare, End);\n", "`End` is a word of the language"),
         ("type Troop = (Poor, Good);\n", "call yours `MyTroop`"),
-        ("extend menu Camp;\nbegin\n  option for town in towns 'Go' do\n    Camp.jump;\nend;\n", "a screen can"),
+        ("extend menu Camp;\nbegin\n  option for town in twons 'Go' do\n    Camp.jump;\nend;\n", "nothing says what `twons` holds"),
     ] {
         std::fs::write(&mine, wrong).expect("write");
         let (ok, text) = uw(&["check", "modum"]);

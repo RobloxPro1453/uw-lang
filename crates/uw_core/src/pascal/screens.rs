@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::cards::{blank, is, pieces, word, Made, Piece};
+use super::later::goes_over;
 use super::token::{camel, snake, Error, Token};
 
 /// The words a screen begins with.
@@ -28,7 +29,7 @@ pub const PARTS: [Said; 12] = [
     ("number", "a number to write", "number $1 from 0 to ${2:100};"),
     ("bar", "how full something is", "bar $1 from 0 to ${2:100};"),
     ("checkbox", "yes or no", "checkbox $1 '$2';"),
-    ("choice", "one of several", "choice $1 of '$2', '$3';"),
+    ("choice", "one of several texts, or of the towns, the lords, a list", "choice $1 of '$2', '$3';"),
     ("edit", "words to write: into a `text` of the mod or somebody's name", "edit ${1:Player.name};"),
 ];
 /// What holds several parts.
@@ -39,8 +40,10 @@ pub const BLOCKS: [Said; 4] = [
     ("panel", "a frame behind what is in it", "panel\nbegin\n  $0\nend;"),
 ];
 /// What else stands on a screen, but not in a row of a list.
-pub const MORE: [Said; 5] = [
+pub const MORE: [Said; 7] = [
     ("list", "a row for each", "list ${1:place} in ${2:towns} do\nbegin\n  label '{${1:place}.name\\}';\nend;"),
+    ("for", "parts for each, where you say", "for ${1:n} := ${2:0} to ${3:7} do\n  $0"),
+    ("if", "parts that are there only while this is so", "if $1 then\n  $0"),
     ("on open", "when it opens", "on open do\n  $0"),
     ("every", "again and again", "every ${1:2} seconds do\n  $0"),
     ("background", "the picture behind it", "background := $0;"),
@@ -131,6 +134,10 @@ struct Part {
     does: Option<Text>,
     /// `list town in towns`: the parts of one row
     row: Option<(String, Vec<Part>)>,
+    /// `for n := 0 to 7 do image … at (100 + n * 90, 300)`: a list with no frame around it, each part where it says
+    free: bool,
+    /// `choice home of towns`: what there is to choose
+    over: Option<String>,
     /// of a list: the value it is sorted by, and what stands there when it has no rows
     by: Option<String>,
     empty: Option<String>,
@@ -151,7 +158,9 @@ enum Item {
     /// columns that follow one another stand side by side
     Columns(Vec<Column>),
     /// a frame behind parts
-    Panel(Column, Option<String>),
+    Panel(Column, Option<String>, Option<String>),
+    /// `if … then … else …`: what is seen of them stands in the same place
+    Either(Vec<Item>, Vec<Item>),
     /// pages that follow one another have tabs
     Pages(Vec<(usize, String, Vec<Item>)>),
 }
@@ -293,7 +302,7 @@ impl Reader<'_> {
             if depth == 0 && !dotted && self.n > from && (self.list && told == "by" || matches!(told.as_str(), "empty" | "under") && text_next) {
                 break;
             }
-            if depth == 0 && !dotted && (has(&SAYS, &told) || matches!(told.as_str(), "do" | "of") || self.n > from && matches!(told.as_str(), "min" | "max") && !is(self.pieces.get(self.n + 1), "(")) {
+            if depth == 0 && !dotted && (has(&SAYS, &told) || matches!(told.as_str(), "do" | "of" | "else") || self.n > from && matches!(told.as_str(), "min" | "max") && !is(self.pieces.get(self.n + 1), "(")) {
                 break;
             }
             self.n += 1;
@@ -324,14 +333,18 @@ impl Reader<'_> {
 
     /// One statement, and its `;` if there is one.
     fn does(&mut self) -> Result<Text, Error> {
-        let (from, mut depth) = (self.n, 0);
+        let (from, mut depth, mut open) = (self.n, 0, 0);
         while self.n < self.end {
             match self.word().as_str() {
                 "begin" | "case" | "repeat" => depth += 1,
                 "end" | "until" => depth -= 1,
+                "if" if depth == 0 => open += 1,
+                // of the `if` this part stands in
+                "else" if depth == 0 && open == 0 => break,
+                "else" if depth == 0 => open -= 1,
                 _ => {}
             }
-            if depth == 0 && is(self.pieces.get(self.n), ";") && low(self.pieces.get(self.n + 1)) != "else" {
+            if depth == 0 && is(self.pieces.get(self.n), ";") && (open == 0 || low(self.pieces.get(self.n + 1)) != "else") {
                 break;
             }
             self.n += 1;
@@ -416,6 +429,12 @@ impl Reader<'_> {
                 "empty" if kind == "list" => part.empty = Some(self.text_of("list town in towns empty 'No towns yet.' do")?),
                 "under" if rows => part.under = Some(self.text_of("label '{town.name}' under 'Town'")?),
                 "when" => part.when = Some(self.value("when")?),
+                "of" if kind == "choice" && !matches!(self.pieces.get(self.n).map(|piece| &piece.token), Some(Token::Text(_))) => {
+                    let numbers = goes_over(self.pieces, self.n).is_some_and(|kind| kind == "integer");
+                    part.over = Some(self.value("of")?);
+                    let one = format!("uiOne{}", part.line);
+                    part.also.push(if numbers { format!("'{{{one}}}'") } else { format!("'{{{one}.name}}'") });
+                }
                 "of" if kind == "choice" => {
                     part.also.push(self.text_of("choice speed of 'Slow', 'Fast'")?);
                     while self.sign(",") {
@@ -450,6 +469,10 @@ impl Reader<'_> {
                     }
                     part.row = Some((std::mem::take(&mut part.what), row));
                     self.sign(";");
+                    break;
+                }
+                "else" => {
+                    self.n -= 1;
                     break;
                 }
                 "do" => {
@@ -501,7 +524,7 @@ impl Reader<'_> {
             "choice" if part.also.is_empty() => missing(format!("what there is to choose is missing: `choice {} of 'Slow', 'Fast';`", part.what)),
             "list" if part.row.is_none() => missing(format!("what a row shows is missing: `list {} do begin … end;`", part.what)),
             "label" | "bar" if part.does.is_some() => missing(format!("a `{}` cannot be clicked; use `link` or `button`", part.kind)),
-            "choice" if part.also.iter().any(|one| one.contains('{')) => missing("the game cannot change what there is to choose while the screen is open, so these texts hold no `{ }`; a `link` for each can".into()),
+            "choice" if part.over.is_none() && part.also.iter().any(|one| one.contains('{')) => missing("the game cannot change what there is to choose while the screen is open, so these texts hold no `{ }`; a `link` for each can, and `choice home of towns;` chooses one of the towns".into()),
             "edit" if part.what.contains(['.', '(', '[']) && !part.what.ends_with(".name") => missing(format!("a written text is kept in a `text` of the mod or as the name of something: `edit motto;` or `edit Player.name;`, not `{}`", part.what)),
             _ => Ok(part),
         }
@@ -509,7 +532,92 @@ impl Reader<'_> {
 
     /// Whether something that is seen begins here.
     fn stands(&self, said: &str) -> bool {
-        has(&PARTS, said) || said == "list" || has(&BLOCKS, said) && !is(self.pieces.get(self.n + 1), ":=")
+        has(&PARTS, said) || matches!(said, "list" | "for" | "if") || has(&BLOCKS, said) && !is(self.pieces.get(self.n + 1), ":=")
+    }
+
+    /// Up to the word that ends it, which has to come: `if … then`, `for … do`.
+    fn until(&mut self, word: &str, like: &str) -> Result<String, Error> {
+        let from = self.n;
+        while self.n < self.end && self.word() != word && !is(self.pieces.get(self.n), ";") {
+            self.n += 1;
+        }
+        if self.word() != word || from == self.n {
+            return self.wrong(format!("`{word}` is missing here: `{like}`"));
+        }
+        self.n += 1;
+        Ok(self.slice(from, self.n - 1).split_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    /// `for n := 0 to 7 do …`: the parts of one turn become a row; a loop inside has rows of its own.
+    fn goes(&mut self, around: &str, when: Option<&str>, items: &mut Vec<Item>) -> Result<(), Error> {
+        let line = self.pieces[self.n].line;
+        self.n += 1;
+        let head = self.until("do", "for n := 0 to 7 do image WhitePlane at (100 + n * 90, 300);")?;
+        let head = if around.is_empty() { head } else { format!("{around} do for {head}") };
+        let mut row = Vec::new();
+        self.turn(&head, when, line, &mut row, items)?;
+        items.extend(loose(&head, line, row));
+        Ok(())
+    }
+
+    /// What stands behind the `do` of such a loop, or behind a `then` in it.
+    fn turn(&mut self, head: &str, when: Option<&str>, line: usize, row: &mut Vec<Part>, items: &mut Vec<Item>) -> Result<(), Error> {
+        match self.word().as_str() {
+            "begin" => {
+                let Some(past) = past(self.pieces, self.n) else { return self.wrong("the `end;` of this is missing") };
+                let end = std::mem::replace(&mut self.end, past - 1);
+                self.n += 1;
+                while self.n < self.end {
+                    if !self.sign(";") {
+                        self.turn(head, when, line, row, items)?;
+                    }
+                }
+                (self.end, self.n) = (end, past);
+                self.sign(";");
+            }
+            "for" => {
+                // what was said before it lies under it
+                items.extend(loose(head, line, std::mem::take(row)));
+                self.goes(head, when, items)?;
+            }
+            "if" => {
+                self.n += 1;
+                let said = self.until("then", "if n > 3 then label '{n}' at (100 + n * 90, 300);")?;
+                self.turn(head, Some(&and(when, &said)), line, row, items)?;
+                if self.word() == "else" {
+                    self.n += 1;
+                    self.turn(head, Some(&and(when, &format!("not ({said})"))), line, row, items)?;
+                }
+            }
+            said if has(&PARTS, said) => {
+                let mut part = self.part(false)?;
+                if !matches!(part.at, Some((Some(_), Some(_)))) {
+                    return Err(Error { line: part.line, message: format!("say where each `{}` stands: `at (100 + n * 90, 300)`; a `list … do` puts them one under another by itself", part.kind) });
+                }
+                part.when = part.when.map(|own| and(when, &own)).or(when.map(str::to_owned));
+                row.push(part);
+            }
+            _ => {
+                let there = self.slice(self.n, (self.n + 1).min(self.end));
+                return self.wrong(format!("`{there}` cannot stand in a loop on a screen; there can be `for`, `if`, {}", parts_there()));
+            }
+        }
+        Ok(())
+    }
+
+    /// What stands behind `then` or `else`.
+    fn branch(&mut self, when: &str) -> Result<Vec<Item>, Error> {
+        let mut items = Vec::new();
+        if self.word() == "begin" {
+            items = self.block("if", true)?;
+        } else if self.stands(&self.word()) {
+            self.item(&mut items, false)?;
+        } else {
+            let there = self.slice(self.n, (self.n + 1).min(self.end));
+            return self.wrong(format!("`{there}` cannot stand in an `if` on a screen; there can be {}, `list`; what is done stands in `on open do` or behind the `do` of a button", parts_there()));
+        }
+        items.iter_mut().try_for_each(|item| only(item, when))?;
+        Ok(items)
     }
 
     /// A part, or a block of them, put behind the ones there are.
@@ -517,6 +625,18 @@ impl Reader<'_> {
         let said = self.word();
         let line = self.pieces[self.n].line;
         match said.as_str() {
+            "for" => self.goes("", None, items)?,
+            "if" => {
+                self.n += 1;
+                let when = self.until("then", "if Player.isFemale then label 'A lady.' else label 'A gentleman.';")?;
+                let first = self.branch(&when)?;
+                let mut second = Vec::new();
+                if self.word() == "else" {
+                    self.n += 1;
+                    second = self.branch(&format!("not ({when})"))?;
+                }
+                items.push(Item::Either(first, second));
+            }
             "row" => {
                 self.n += 1;
                 let mut parts = Vec::new();
@@ -558,7 +678,7 @@ impl Reader<'_> {
                 }
                 column.items = self.block(&said, said == "panel")?;
                 match items.last_mut() {
-                    _ if said == "panel" => items.push(Item::Panel(column, color)),
+                    _ if said == "panel" => items.push(Item::Panel(column, color, None)),
                     Some(Item::Columns(columns)) => columns.push(column),
                     _ => items.push(Item::Columns(vec![column])),
                 }
@@ -680,6 +800,24 @@ impl Screen {
     fn stand(&mut self, items: Vec<Item>, area: &mut Area) -> Result<(), Error> {
         for item in items {
             match item {
+                Item::Part(mut part) if part.free => {
+                    part.page = area.page;
+                    part.row.iter_mut().flat_map(|(_, row)| row).for_each(|one| one.left |= self.over);
+                    self.parts.push(part);
+                }
+                Item::Either(first, second) => {
+                    let begun = area.clone();
+                    self.stand(first, area)?;
+                    if !second.is_empty() {
+                        let ended = std::mem::replace(area, begun);
+                        self.stand(second, area)?;
+                        // what follows stands under the longer one
+                        let higher = |a: &str, b: &str| a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).is_some_and(|(a, b)| a < b);
+                        if higher(&ended.y, &area.y) {
+                            *area = ended;
+                        }
+                    }
+                }
                 Item::Part(part) if part.kind == "list" && area.flows && part.at.is_none() => self.stand_list(part, area)?,
                 Item::Part(mut part) if part.wraps() => {
                     let (wide, high) = part.space();
@@ -699,7 +837,7 @@ impl Screen {
                     part.page = area.page;
                     self.parts.push(part);
                 }
-                Item::Panel(panel, color) => {
+                Item::Panel(panel, color, when) => {
                     let line = panel.line;
                     let wide = panel.wide.unwrap_or(area.wide).min(area.wide);
                     let from = if panel.left || area.left { area.from } else { area.from + (area.wide - wide) / 2 };
@@ -711,7 +849,7 @@ impl Screen {
                     self.stand(panel.items, &mut inside)?;
                     let bottom = height(&inside.y, line)? - INSET;
                     // it is made before what stands on it, or it would cover that
-                    self.parts.insert(first, Part { kind: "panel".into(), line, color, place: (from.to_string(), bottom.to_string()), size: Some((wide.to_string(), (top - bottom).to_string())), page: area.page, ..Part::default() });
+                    self.parts.insert(first, Part { kind: "panel".into(), line, color, when, place: (from.to_string(), bottom.to_string()), size: Some((wide.to_string(), (top - bottom).to_string())), page: area.page, ..Part::default() });
                     area.y = bottom.to_string();
                     area.under = Some(10);
                 }
@@ -844,13 +982,13 @@ impl Screen {
     fn fits(&self) -> Result<(), Error> {
         let number = |text: &str| text.trim().parse::<i64>().ok();
         let together = |a: &Part, b: &Part| a.page.is_none() || b.page.is_none() || a.page == b.page;
-        let lists: Vec<&Part> = self.parts.iter().filter(|part| part.kind == "list").collect();
+        let lists: Vec<&Part> = self.parts.iter().filter(|part| part.kind == "list" && !part.free).collect();
         let field = |part: &Part| {
             let (wide, high) = part.area();
             Some((number(&part.place.0)?, number(&part.place.1)?, number(&wide)?, number(&high)?))
         };
         let mut taken: Vec<(i64, i64, &Part)> = Vec::new();
-        for part in &self.parts {
+        for part in self.parts.iter().filter(|part| !part.free) {
             let own = part.at.is_some();
             let (x, y) = (number(&part.place.0), number(&part.place.1));
             let (kind, line) = (&part.kind, part.line);
@@ -905,6 +1043,40 @@ impl Screen {
 /// A height that has to be known to put something under it.
 fn height(y: &str, line: usize) -> Result<i64, Error> {
     y.parse().map_err(|_| Error { line, message: format!("what stands here goes under something at the height `{y}`, which is not a plain number") })
+}
+
+fn and(when: Option<&str>, more: &str) -> String {
+    when.map_or_else(|| more.to_owned(), |when| format!("({when}) and ({more})"))
+}
+
+/// The parts of one turn of a loop, as a list with no frame. What all of them wait for says which turns there are.
+fn loose(head: &str, line: usize, mut row: Vec<Part>) -> Option<Item> {
+    let mut when = row.first()?.when.clone();
+    if row.iter().any(|part| part.when != when) {
+        when = None;
+    } else {
+        row.iter_mut().for_each(|part| part.when = None);
+    }
+    let zero = || "0".to_owned();
+    Some(Item::Part(Part { kind: "list".into(), line, row: Some((head.to_owned(), row)), when, free: true, place: (zero(), zero()), size: Some((zero(), zero())), height: Some(zero()), ..Part::default() }))
+}
+
+/// It is there only while this is so, and while what it says itself is so.
+fn only(item: &mut Item, when: &str) -> Result<(), Error> {
+    let more = |own: &mut Option<String>| *own = Some(own.take().map_or_else(|| when.to_owned(), |own| and(Some(when), &own)));
+    match item {
+        Item::Part(part) if part.empty.is_some() => return Err(Error { line: part.line, message: "a list in an `if` has no `empty`, which would stand there also when the list does not; say it with a `label … when …`".into() }),
+        Item::Part(part) => more(&mut part.when),
+        Item::Row(parts) => parts.iter_mut().for_each(|part| more(&mut part.when)),
+        Item::Columns(columns) => columns.iter_mut().flat_map(|column| &mut column.items).try_for_each(|item| only(item, when))?,
+        Item::Panel(panel, _, own) => {
+            more(own);
+            panel.items.iter_mut().try_for_each(|item| only(item, when))?;
+        }
+        Item::Either(first, second) => first.iter_mut().chain(second).try_for_each(|item| only(item, when))?,
+        Item::Pages(pages) => return Err(Error { line: pages[0].0, message: "a `page` cannot stand in an `if`; what is on it can".into() }),
+    }
+    Ok(())
 }
 
 /// Counts a picture in: when the count is another one later, one of them has changed.
@@ -1067,6 +1239,7 @@ impl Part {
             out.put(format!("Ui(uiThing).alpha := {};", if n == 0 { "0x60" } else { "0xD0" }));
             out.put(format!("Ui(uiThing).position := ({x}, {y});"));
             out.put(format!("Ui(uiThing).size := ({}, {});", wide * PLANE, high * PLANE));
+            self.seen(out);
         }
     }
 
@@ -1181,7 +1354,24 @@ impl Part {
         if let Some(tip) = &self.tip {
             out.put(format!("Ui(uiThing).tooltip := {tip};"));
         }
-        if self.kind == "choice" {
+        if let Some(over) = &self.over {
+            // nobody has chosen yet: it is the first one that is seen
+            let one = format!("uiOne{}", self.line);
+            out.put("uiThere := 0;");
+            out.put(format!("for {one} in {over} do"));
+            out.put("begin");
+            out.put(format!("Ui(uiThing).addItem({});", self.also[0]));
+            out.put(format!("if {one} = {} then uiThere := 1;", self.what));
+            out.put("end;");
+            out.put(format!("for {one} in {over} do"));
+            out.put("begin");
+            out.put("if uiThere = 0 then");
+            out.put("begin");
+            out.put(format!("{} := {one};", self.what));
+            out.put("uiThere := 1;");
+            out.put("end;");
+            out.put("end;");
+        } else if self.kind == "choice" {
             self.also.iter().for_each(|one| out.put(format!("Ui(uiThing).addItem({one});")));
         }
         if self.kind == "edit" {
@@ -1222,6 +1412,24 @@ impl Part {
 
     /// Shows what it has to show now; `uiThing` is its number. `again`: it was there already.
     fn shows(&self, out: &mut Out, again: bool) {
+        if self.kind == "panel" {
+            for _ in 1..self.takes() {
+                self.seen(out);
+                out.put("uiThing += 1;");
+            }
+            self.seen(out);
+            return out.put(format!("uiThing -= {};", self.takes() - 1));
+        }
+        if let Some(over) = &self.over {
+            let one = format!("uiOne{}", self.line);
+            out.put("uiNth := 0;");
+            out.put(format!("for {one} in {over} do"));
+            out.put("begin");
+            out.put(format!("if {one} = {} then Ui(uiThing).val := uiNth;", self.what));
+            out.put("uiNth += 1;");
+            out.put("end;");
+            return self.seen(out);
+        }
         match self.kind.as_str() {
             "label" | "button" | "link" if again && tells(&self.what) => out.put(format!("Ui(uiThing).text := {};", self.what)),
             "slider" | "number" | "bar" | "choice" => {
@@ -1247,6 +1455,15 @@ impl Part {
     fn heard(&self, out: &mut Out) {
         out.at = self.line;
         match self.kind.as_str() {
+            "choice" if self.over.is_some() => {
+                let one = format!("uiOne{}", self.line);
+                out.put("uiNth := 0;");
+                out.put(format!("for {one} in {} do", self.over.as_deref().unwrap_or_default()));
+                out.put("begin");
+                out.put(format!("if uiNth = uiValue then {} := {one};", self.what));
+                out.put("uiNth += 1;");
+                out.put("end;");
+            }
             "slider" | "number" | "choice" => out.put(format!("{} := uiValue;", self.what)),
             "checkbox" => out.put(format!("if uiValue = 1 then {0} := true else {0} := false;", self.what)),
             // said like this, the compiler refuses a variable that holds a number
@@ -1315,8 +1532,14 @@ impl Screen {
         let (mut many, mut sorted) = (0, 0);
         pages
             .map(|page| {
-                let mut group = Group { page, first: format!("{own}{}First", if page.is_some() { "Page" } else { "" }), plain: Vec::new(), lists: Vec::new() };
+                let begun = |n: usize| Group { page, first: format!("{own}{}First{}", if page.is_some() { "Page" } else { "" }, if n == 0 { String::new() } else { n.to_string() }), plain: Vec::new(), lists: Vec::new() };
+                let mut groups = vec![begun(0)];
                 for part in self.parts.iter().filter(|part| part.page == page) {
+                    // what comes behind a loop is made behind it: it lies on it
+                    if part.kind != "list" && groups.last().is_some_and(|group| group.lists.iter().any(|(.., list)| list.free)) {
+                        groups.push(begun(groups.len()));
+                    }
+                    let group = groups.last_mut().expect("there is one from the start");
                     if part.kind != "list" {
                         group.plain.push(part);
                         continue;
@@ -1326,8 +1549,11 @@ impl Screen {
                     many += 1;
                     sorted += usize::from(part.by.is_some());
                 }
-                group
+                groups
             })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flatten()
             .collect()
     }
 
@@ -1415,11 +1641,16 @@ impl Screen {
         let Some((each, row)) = &part.row else { return };
         let (wide, high) = part.area();
         let (x, y) = &part.place;
-        out.put("uiThing := ui.text('', textStyle.scrollableStyle_2);");
+        // the parts of a loop are counted from what stands before them too
+        out.put(if part.free { "uiThing := ui.text('');" } else { "uiThing := ui.text('', textStyle.scrollableStyle_2);" });
         out.put(format!("Ui(uiThing).position := ({x}, {y});"));
-        out.put(format!("Ui(uiThing).areaSize := ({wide}, {high});"));
+        if !part.free {
+            out.put(format!("Ui(uiThing).areaSize := ({wide}, {high});"));
+        }
         out.put(format!("{name}List := uiThing;"));
-        out.put("game.containerOverlay := uiThing;");
+        if !part.free {
+            out.put("game.containerOverlay := uiThing;");
+        }
         out.put("uiRows := 0;");
         self.each(out, each, part, |out| {
             if let Some(by) = &part.by {
@@ -1439,12 +1670,14 @@ impl Screen {
                 part.ranks(out, order);
             }
             for (n, one) in row.iter().enumerate() {
-                one.make(out, own, (&one.across(n, row.len(), &wide), &one.up()), true);
+                one.make(out, own, (&one.across(n, row.len(), &wide), &one.up()), !part.free || one.left);
             }
             out.at = part.line;
             out.put(if part.by.is_some() { "uiRow += 1;".to_owned() } else { format!("uiHigh -= {tall};") });
         });
-        out.put("game.containerOverlay := -1;");
+        if !part.free {
+            out.put("game.containerOverlay := -1;");
+        }
         if let Some(empty) = &part.empty {
             out.put("if uiRows = 0 then");
             out.put("begin");
@@ -1615,7 +1848,7 @@ impl Screen {
                 }
                 let mut place = 1;
                 for (n, one) in row.iter().enumerate() {
-                    let x = plus(&one.across(n, row.len(), &wide), one.shift(true));
+                    let x = plus(&one.across(n, row.len(), &wide), one.shift(!part.free || one.left));
                     for (k, more) in [0, 30].into_iter().enumerate().take(one.takes()) {
                         out.put(format!("uiThing := {name}List + uiRow * {takes} + {};", place + k));
                         out.put(format!("Ui(uiThing).position := ({}, {});", plus(&x, more), one.up()));
@@ -1875,6 +2108,37 @@ mod tests {
         let made = one("screen Book;\nbegin\n  heading 'Book';\n  panel\n  begin\n    label 'A';\n    button 'Done' do\n      close;\n  end;\nend;\n");
         // a heading, five planes and the words stand before the button
         assert!(made.text.contains("if uiObject = global.bookFirst + 7 then"), "{}", made.text);
+    }
+
+    #[test]
+    fn a_loop_puts_its_parts_where_they_say() {
+        let made = one("screen Chess;\nbegin\n  for row := 0 to 7 do\n    for n := 0 to 7 do\n      if (row + n) mod 2 = 0 then\n        button 'x' at (100 + n * 90, 90 * row) do Pick(n);\n  label 'On it.';\nend;\n").text;
+        for part in [
+            "for row := 0 to 7 do for n := 0 to 7 do\nbegin\nif (row + n) mod 2 = 0 then\n",
+            "Ui(uiThing).position := (round(100 + n * 90), uiHigh + round(90 * row));",
+            "if uiObject = uiPlace + 0 then\nbegin\nPick(n);\n",
+            // behind the loop, so it lies on it
+            "global.chessFirst1 := uiThing;",
+        ] {
+            assert!(made.contains(part), "{part}\n{made}");
+        }
+        assert!(!made.contains("containerOverlay"), "{made}");
+    }
+
+    #[test]
+    fn an_if_shows_one_of_two_in_the_same_place() {
+        let made = one("screen Mirror;\nbegin\n  if Player.isFemale then\n    label 'A lady.'\n  else\n    label 'A gentleman.';\n  button 'Done' do close;\nend;\n").text;
+        assert!(made.contains("if Player.isFemale then Ui(uiThing).display := 1") && made.contains("if not (Player.isFemale) then Ui(uiThing).display := 1"), "{made}");
+        let places: Vec<&str> = made.lines().filter(|line| line.starts_with("Ui(uiThing).position")).collect();
+        assert_eq!((places[0], places[1] == places[0], places[2] == places[0]), ("Ui(uiThing).position := (500, 660);", true, false), "{made}");
+    }
+
+    #[test]
+    fn one_of_the_towns_is_chosen() {
+        let made = one("screen Which;\nbegin\n  choice home of towns;\nend;\n").text;
+        for part in ["Ui(uiThing).addItem('{uiOne3.name}');", "if uiNth = uiValue then home := uiOne3;", "if uiOne3 = home then Ui(uiThing).val := uiNth;"] {
+            assert!(made.contains(part), "{part}\n{made}");
+        }
     }
 
     #[test]

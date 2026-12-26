@@ -122,7 +122,9 @@ begin
 end;
 
 //# parts made in a loop
-//# state: missing 15
+//# state: ok
+//# played: menu Camp; pick Play.; expect text "Done"
+//# built: presentations.txt has 6 3 * 0 8
 screen Chess;
 begin
   for n := 0 to 7 do
@@ -155,10 +157,11 @@ begin
 end;
 
 //# a part that is only there sometimes, with an if
-//# state: missing 15
+//# state: ok
+//# played: menu Camp; pick mirror; expect text "A gentleman."; expect no text "A lady."
 screen Mirror;
 begin
-  if Player.isFemale then
+  if Player.type = 1 then
     label 'A lady.'
   else
     label 'A gentleman.';
@@ -406,7 +409,8 @@ begin
 end;
 
 //# choosing one of the towns
-//# state: missing 15
+//# state: ok
+//# played: menu Camp; pick "Choose a town."; expect $chosen_town = Sargoth; put 1 Suno; expect $chosen_town = Suno
 var
   chosenTown: Town;
 

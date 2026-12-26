@@ -100,7 +100,7 @@ fn told(offer: &mut Offer) {
 }
 
 /// What stands in a talk.
-const TALKS: [(&str, &str); 5] = [("say", "say '$1';"), ("reply", "reply '$1' do\n  $0"), ("when", "when $0;"), ("goto", "goto $0;"), ("close", "close;")];
+const TALKS: [(&str, &str); 6] = [("say", "say '$1';"), ("reply", "reply '$1' do\n  $0"), ("reply for", "reply for ${1:place} in ${2:towns} '{${1:place}.name\\}' do\n  $0"), ("when", "when $0;"), ("goto", "goto $0;"), ("close", "close;")];
 
 /// Where the cursor is.
 struct Here<'c> {
@@ -680,7 +680,7 @@ fn argument<'w>(world: &'w World, here: &Here) -> Option<(&'w Decl, bool, usize)
 
 /// What a line of a card can begin with.
 fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>) {
-    let own = |out: &mut Vec<Offer>, words: &[(&str, &str, &str)]| out.extend(words.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, *what, 0) }));
+    let own = |out: &mut Vec<Offer>, words: &[(&str, &str, &str)]| out.extend(words.iter().map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, *what, if matches!(*word, "for" | "if") { 1 } else { 0 }) }));
     let given = |word: &str| (item.from..item.to).any(|n| code.word(n) == word && code.is(n + 1, ":=") || word.strip_prefix("on ").is_some_and(|event| code.word(n) == "on" && code.word(n + 1) == event));
     match item.kind.as_str() {
         "screen" | "hud" => {
@@ -695,7 +695,7 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
             out.extend(TALKS.iter().map(|(word, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, KEYWORD, "of a talk", 0) }));
             return;
         }
-        "menu" => own(out, &[("option", "something to choose", "option '$1' do\n  $0"), ("on open", "when it opens", "on open do\n  $0"), ("text", "what it says", "text := '$0';")]),
+        "menu" => own(out, &[("option", "something to choose", "option '$1' do\n  $0"), ("option for", "one for each", "option for ${1:place} in ${2:towns} '{${1:place}.name\\}' do\n  $0"), ("on open", "when it opens", "on open do\n  $0"), ("text", "what it says", "text := '$0';")]),
         "card" => world.cards(0, out),
         "quest" if !item.name.is_some_and(|name| world.index.called(&code.word(name)).any(|(_, decl)| decl.game)) => {
             out.extend(quests::HOLDS.iter().filter(|(word, ..)| !given(word)).map(|(word, what, snippet)| Offer { snippet: Some((*snippet).into()), ..Offer::new(*word, if snippet.contains(":=") { FIELD } else { KEYWORD }, *what, 0) }));

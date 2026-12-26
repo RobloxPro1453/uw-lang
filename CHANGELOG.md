@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **New: one for each.** `option for place in towns where … '{place.name}' do …` in a menu (eight at a time, `More...` for the next ones), `reply for … in … do` in a talk, and `for n := 0 to 7 do image … at (100 + n * 90, 300)` on a screen, also one `for` in another. `choice home of towns;` chooses one of them.
+- **New: `case` in a talk and `if … then … else …` on a screen.**
 - **New: things can happen later.** `after 3 days do …` on the map, `after 2 seconds do …` in a fight, and `wait 3 seconds;` between two lines, also in a loop or behind an `if`. The values are kept as they are when it is said, up to 32 of each at a time, and the save has them.
 - `uw play` tells when a list was full and something added to it was lost. `camera.lookAt(Player.agent)` and `camera.free`.
 - **New: every operation of the engine has a word.** `Player.agent`, `scene.spawnProp(Barrel, place)`, `spawn 5 SwadianFootman at place team 0;` in the middle of a fight, `particle.burst(…)`, `mission.speed := 0.5`, `camera.moveTo(…)`, `key.leftMouse`, `party.template`, `for barrel in props of Barrel do`. A test looks at all 1060. `uw words store_sin` finds the word by the Module System's name.
