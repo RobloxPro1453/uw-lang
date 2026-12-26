@@ -745,6 +745,45 @@ end;
 
 `Omen.count` kaç tane olduğudur, `Omen[1]` ilki. `Random(6)` 0 ile 5 arası, `RandomRange(2, 5)` 2 ile 4 arası bir sayı verir.
 
+### Kendi modelin, resmin, sesin
+
+Dosyaları modunun `assets` klasörüne koy (istersen içinde klasörlere ayır), adlarını söyle:
+
+```uw
+item HuntingHorn like Torch;
+begin
+  name := 'Hunting Horn';
+  model := 'hunting_horn.obj';
+end;
+
+item RedJerkin like RaggedOutfit;
+begin
+  name := 'Red Jerkin';
+  texture := 'red_jerkin.png';
+end;
+
+sceneProp StandingStone;
+begin
+  model := 'standing_stone.obj';
+end;
+
+sound HornCall;
+begin
+  file := 'horn_call.ogg';
+end;
+```
+
+- `model` bir `.obj` dosyası, `assets` içindeki bir `.brf`'nin modeli (`'iron_bird'`) ya da oyunun kendi modelidir (`'club'`).
+  `.brf` kendiliğinden yüklenir. `.obj`'nin resimleri `.mtl` dosyasında yazanlardır.
+- `texture` şeyin üstüne başka bir resim giydirir. `.png`, oyunun okuduğu biçime çevrilir.
+- Sahneye konan şey, modeli neredeyse orada katıdır. `physicsObjectName := '0';` içinden geçilmesini sağlar.
+- Ölçü metredir: x sağa, y ileri, z yukarı. Blender'dan verirken `Forward: Y`, `Up: Z` seç.
+- `.obj` kıpırdamaz. Kemikli olan (bükülen zırh, hayvan, hareket) OpenBRF ile yapılmış `.brf` olarak gelir.
+- `image 'my_map.png' at (100, 300)` ekranda resim gösterir. Kendi dosyanı söyleyen bir `track` müziktir.
+- `uw check` eksik ya da bozuk dosyayı satırıyla söyler. Warband kurulu değilse oyunun kendi modellerini bilemez, yalnız uyarır.
+
+Dosyalar geri okunup denetlendi, ama modelin elde nasıl durduğu henüz oyunda görülmedi: önce orada bir bak.
+
 ## Görevler
 
 ```uw

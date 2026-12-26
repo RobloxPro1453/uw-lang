@@ -6,6 +6,8 @@
 //! import scan in [`section`] walks every action variant's ops so no constant goes unimported.
 
 pub mod brf_names;
+pub mod brf_write;
+pub mod obj;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

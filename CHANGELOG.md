@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **New: bring your own models, pictures and sounds.** Files in `assets` are used by their names: `model := 'horn.obj';`, `texture := 'red.png';`, `file := 'call.ogg';`. An `.obj` with its `.mtl` becomes a model of the game's kind, a `.brf` is loaded by itself (not seen in the game yet).
+- A mesh, a sound or a picture that nobody has is told with its line; before, the thing could not be seen in the game and nobody knew why. `meshes := ['club'];` works; before, the item had no model at all.
 - **New: one for each.** `option for place in towns where … '{place.name}' do …` in a menu (eight at a time, `More...` for the next ones), `reply for … in … do` in a talk, and `for n := 0 to 7 do image … at (100 + n * 90, 300)` on a screen, also one `for` in another. `choice home of towns;` chooses one of them.
 - **New: `case` in a talk and `if … then … else …` on a screen.**
 - **New: things can happen later.** `after 3 days do …` on the map, `after 2 seconds do …` in a fight, and `wait 3 seconds;` between two lines, also in a loop or behind an `if`. The values are kept as they are when it is said, up to 32 of each at a time, and the save has them.

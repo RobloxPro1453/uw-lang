@@ -29,6 +29,7 @@ boolean | Yes or no: `true` or `false`.
 text, string | Words between `'`. `{ }` inside shows a value. `var motto: text;` outside keeps one in the save. Two cannot be compared; a function may answer with one.
 message | Shows a line at the lower left: `message('Hello.');`, `message('Look out!', red);`.
 screen | A page of your own with labels, buttons and lists: `screen Ledger; begin … end;`, opened with `Ledger.start;`. 1000 wide, 750 high, (0, 0) at the lower left.
+model, texture | How an item or a thing of a scene looks: `model := 'horn.obj';` and `texture := 'red.png';` are files of your `assets` folder, `model := 'club';` a mesh of the game's.
 hud | Written like a `screen`, and stays while you play; `when` behind a part says when it is seen.
 label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`. With `width 400` they go on in the next line, with `height 100` too they scroll.
 button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.

@@ -26,6 +26,8 @@
 //! Wired: `uw_cli`'s asset scanner reads BRF names through [`read_brf_names`]
 //! (the CLI needs names only; the full geometry parser lives in `uw_studio`).
 
+use crate::brf_write::Material;
+
 /// Hard size ceiling for a `.brf` handed to the reader (256 MB), matching
 /// the full Studio parser so both agree on what "too big" means.
 pub const MAX_BRF_BYTES: u64 = 256 * 1024 * 1024;
@@ -40,12 +42,16 @@ const MESH_FLAG_HAS_TANGENT: u32 = 0x1_0000;
 const MAX_BODY_DEPTH: usize = 32;
 
 /// The names read from one `.brf` file, in file order.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BrfNames {
     /// Mesh names from every `mesh` section.
     pub meshes: Vec<String>,
     /// Material names from every `material` section.
     pub materials: Vec<String>,
+    /// The material of each mesh, in the order of `meshes`.
+    pub worn: Vec<String>,
+    /// The materials themselves, in the order of `materials`.
+    pub looks: Vec<Material>,
 }
 
 impl BrfNames {
@@ -88,6 +94,8 @@ pub fn read_brf_names(bytes: &[u8]) -> Result<BrfNames, String> {
     }
     let mut cur = Cursor::new(bytes);
     let mut names = BrfNames::default();
+    // without this first part a file is of the older game, whatever its meshes are marked as
+    let mut warband = false;
     while cur.remaining() > 0 {
         let at = cur.offset();
         let tag = cur.read_tag("section tag")?;
@@ -95,15 +103,15 @@ pub fn read_brf_names(bytes: &[u8]) -> Result<BrfNames, String> {
         // section name carries no meaning.
         let tag = tag.trim_end();
         if tag.eq_ignore_ascii_case("rfver") {
-            cur.skip(4, "rfver value")?;
+            warband = cur.read_u32("rfver value")? == 1;
         } else if tag.eq_ignore_ascii_case("texture") {
             skip_textures(&mut cur)?;
         } else if tag.eq_ignore_ascii_case("shader") {
             skip_shaders(&mut cur)?;
         } else if tag.eq_ignore_ascii_case("material") {
-            read_material_names(&mut cur, &mut names.materials)?;
+            read_material_names(&mut cur, &mut names)?;
         } else if tag.eq_ignore_ascii_case("mesh") {
-            read_mesh_names(&mut cur, &mut names.meshes)?;
+            read_mesh_names(&mut cur, &mut names, warband)?;
         } else if tag.eq_ignore_ascii_case("body") {
             skip_bodies(&mut cur)?;
         } else if tag.eq_ignore_ascii_case("skeleton") {
@@ -253,31 +261,37 @@ fn skip_shaders(cur: &mut Cursor<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn read_material_names(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), String> {
+fn read_material_names(cur: &mut Cursor<'_>, out: &mut BrfNames) -> Result<(), String> {
     let count = cur.read_u32("material count")?;
     // Per entry at minimum: name tag + flags + five slot tags + coeff/RGB.
     let count = cur.ensure_count(count, 44, "material entries")?;
     for _ in 0..count {
-        out.push(cur.read_tag("material name")?);
-        cur.skip(4, "material flags")?;
-        for slot in ["shader name", "diffuse_a", "diffuse_b", "bump", "environ"] {
-            cur.skip_tag(&format!("material {slot}"))?;
+        let name = cur.read_tag("material name")?;
+        let flags = cur.read_u32("material flags")?;
+        let shader = cur.read_tag("material shader name")?;
+        let mut pictures: [String; 5] = Default::default();
+        for (to, slot) in pictures.iter_mut().zip(["diffuse_a", "diffuse_b", "bump", "environ", "specular"]) {
+            *to = cur.read_tag(&format!("material {slot}"))?;
         }
-        cur.skip_tag("material specular")?;
-        // Specular coefficient + specular colour (4 x f32).
-        cur.skip(16, "material specular floats")?;
+        // Specular coefficient + specular colour.
+        let mut shine = [0.0; 4];
+        for to in &mut shine {
+            *to = f32::from_bits(cur.read_u32("material specular floats")?);
+        }
+        out.materials.push(name.clone());
+        out.looks.push(Material { name, flags, shader, pictures, shine });
     }
     Ok(())
 }
 
-fn read_mesh_names(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), String> {
+fn read_mesh_names(cur: &mut Cursor<'_>, out: &mut BrfNames, warband: bool) -> Result<(), String> {
     let count = cur.read_u32("mesh count")?;
     // Per entry at minimum: name tag + flags + material tag + five counts.
     let count = cur.ensure_count(count, 32, "mesh entries")?;
     for _ in 0..count {
         let name = cur.read_tag("mesh name")?;
         let flags = cur.read_u32("mesh flags")?;
-        cur.skip_tag("mesh material name")?;
+        let material = cur.read_tag("mesh material name")?;
 
         let pos_count = cur.read_u32("mesh position count")?;
         cur.skip_counted(pos_count, 12, "mesh positions")?;
@@ -303,7 +317,7 @@ fn read_mesh_names(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), St
         }
 
         // Vertex records: the record size is fully determined by the flags.
-        let warband_format = flags & MESH_FLAG_WARBAND_FORMAT != 0;
+        let warband_format = warband && flags & MESH_FLAG_WARBAND_FORMAT != 0;
         let has_tangent = warband_format && flags & MESH_FLAG_HAS_TANGENT != 0;
         let vertex_size = 4 /* pos_idx */ + 4 /* colour */ + 12 /* normal */
             + if warband_format {
@@ -323,7 +337,8 @@ fn read_mesh_names(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), St
         }
         cur.skip_counted(tri_count as u32, 12, "mesh triangles")?;
 
-        out.push(name);
+        out.meshes.push(name);
+        out.worn.push(material);
     }
     Ok(())
 }

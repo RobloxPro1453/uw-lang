@@ -747,6 +747,46 @@ end;
 
 `Omen.count` is how many there are, `Omen[1]` the first. `Random(6)` gives 0 to 5, `RandomRange(2, 5)` gives 2 to 4.
 
+### Your own models, pictures and sounds
+
+Put the files into a folder `assets` of your mod, in folders of it if you like, and say their names:
+
+```uw
+item HuntingHorn like Torch;
+begin
+  name := 'Hunting Horn';
+  model := 'hunting_horn.obj';
+end;
+
+item RedJerkin like RaggedOutfit;
+begin
+  name := 'Red Jerkin';
+  texture := 'red_jerkin.png';
+end;
+
+sceneProp StandingStone;
+begin
+  model := 'standing_stone.obj';
+end;
+
+sound HornCall;
+begin
+  file := 'horn_call.ogg';
+end;
+```
+
+- `model` is a file `.obj`, a mesh of a `.brf` in `assets` (`'iron_bird'`), or one of the game's (`'club'`). A `.brf` is
+  loaded by itself. The pictures of an `.obj` are those its `.mtl` names.
+- `texture` puts another picture on what the thing looks like. A `.png` is made into what the game reads.
+- A thing of a scene is solid where its model is. `physicsObjectName := '0';` lets people walk through it.
+- Sizes are metres: x goes right, y ahead, z up. Blender's export has `Forward: Y` and `Up: Z` for that.
+- An `.obj` stands still. What has bones (armour that bends, animals, movements) comes as a `.brf`, made with OpenBRF.
+- `image 'my_map.png' at (100, 300)` shows a picture on a screen. A `track` with your file is music.
+- `uw check` tells which file is missing or broken, and in which line. Where Warband is not installed it cannot know the
+  game's own meshes, so it only warns.
+
+The files are read back and checked, but how a model stands in the hand was not seen in the game yet: look at yours there first.
+
 ## Quests
 
 ```uw

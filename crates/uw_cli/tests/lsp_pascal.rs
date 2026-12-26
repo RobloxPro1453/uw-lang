@@ -207,6 +207,7 @@ fn the_editor_says_what_the_build_says() {
     the_words_of_the_engine(&mut editor);
     what_happens_later(&mut editor);
     one_for_each(&mut editor);
+    what_a_card_wears(&mut editor);
 
     editor.end();
 }
@@ -897,4 +898,17 @@ fn one_for_each(editor: &mut Editor) {
         let said = editor.as_the_build(&[("a.uw", text)]);
         assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{text}: {said:?}");
     }
+}
+
+/// A model and a picture out of `assets`.
+fn what_a_card_wears(editor: &mut Editor) {
+    let card = "item Horn like Torch;\nbegin\n  |\nend;\n";
+    let offered = editor.offered("", card);
+    for word in ["model", "texture"] {
+        assert!(Value::from(offered.clone()).to_string().contains(&format!("\"{word}\"")), "`{word}` is offered");
+    }
+    let said = editor.as_the_build(&[("a.uw", "item Horn like Torch;\nbegin\n  name := 'Horn';\n  model := 'horn.obj';\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 4: there is no model `horn.obj`"), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", "item Horn like Torch;\nbegin\n  model := 'club';\n  texture := 'horn.png';\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 4: "), "{said:?}");
 }
