@@ -208,6 +208,20 @@ pub(super) fn names_in(text: &str, pieces: &[Piece], out: &mut Vec<String>) {
     out.extend(all.into_iter().map(|spot| spot.name));
 }
 
+/// The text with another name for this one, in what its texts show too; its lines stay.
+pub(super) fn renamed(text: &str, name: &str, new: &str) -> String {
+    let mut all = Vec::new();
+    let pieces = super::cards::pieces(text, 0, 1);
+    spots(text, &pieces, 0, pieces.len(), 0, &mut all);
+    let (mut out, mut at) = (String::with_capacity(text.len()), 0);
+    for spot in all.into_iter().filter(|spot| spot.name == name) {
+        out.push_str(&text[at..spot.at.start]);
+        out.push_str(new);
+        at = spot.at.end;
+    }
+    out + &text[at..]
+}
+
 /// What each inner procedure uses of those around it: whose it is, and its name.
 type Uses = BTreeMap<String, BTreeSet<(String, String)>>;
 

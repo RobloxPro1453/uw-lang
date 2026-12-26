@@ -291,6 +291,75 @@ end;
 "#;
 
 /// One mod for all of these: the caravan and the challenge that come with UW, and the two above.
+/// One for each: in a menu, in a talk and on a screen.
+const EACH: &str = r#"var
+  guests: list[20] of Troop;
+  marks: array[1..3, 1..3] of integer;
+
+procedure GiveTwo;
+begin
+  Suno.lord := Player;
+  Tihr.lord := Player;
+end;
+
+procedure Invite;
+begin
+  guests.add(Ymira);
+  guests.add(Rolf);
+end;
+
+menu Riders;
+begin
+  text := 'Where to?';
+  option for place in towns 'To {place.name}.' do
+  begin
+    message('Off to {place.name}.');
+    Riders.jump;
+  end;
+  option for place in towns where place.lord = Player 'My {place.name}.' do
+    message('Mine is {place.name}.');
+  option 'Back.' do Town.jump;
+end;
+
+talk tavernkeeperTalk;
+begin
+  reply for guest in guests 'Where is {guest.name}?' do
+  begin
+    say '{guest.name} left.';
+    reply 'Pity.' do message('Farewell, {guest.name}.');
+  end;
+  reply 'Am I rich?' do
+  begin
+    case Player.gold of
+      0..99: say 'No.';
+      100..999, 1234: say 'You will do.';
+    else
+      say 'Very.';
+    end;
+    reply 'I see.';
+  end;
+end;
+
+screen Marks;
+begin
+  for row := 1 to 3 do
+    for n := 1 to 3 do
+      link '{row}{n} is {marks[row, n]}' at (100 + n * 90, 300 + row * 40) do inc(marks[row, n]);
+  for place in towns do
+    if place.lord = Player then
+      button '{place.name}' at (500, 100 + place.lord * 3) do message('{place.name}!')
+    else
+      label '{place.name} of others' at (700, 100);
+  button 'Done' do close;
+end;
+
+extend menu Camp;
+begin
+  option 'Riders.' do Riders.jump;
+  option 'Marks.' do Marks.start;
+end;
+"#;
+
 fn modum() -> Option<&'static (PathBuf, PathBuf)> {
     static MOD: OnceLock<Option<(PathBuf, PathBuf)>> = OnceLock::new();
     MOD.get_or_init(|| {
@@ -310,6 +379,7 @@ fn modum() -> Option<&'static (PathBuf, PathBuf)> {
         std::fs::write(root.join("modum/court.uw"), COURT).expect("write");
         std::fs::write(root.join("modum/ambush.uw"), AMBUSH).expect("write");
         std::fs::write(root.join("modum/later.uw"), LATER).expect("write");
+        std::fs::write(root.join("modum/each.uw"), EACH).expect("write");
         let (ok, text) = uw(&root, &atlas, &["check", "modum"]);
         assert!(ok, "{text}");
         Some((root, atlas))
@@ -534,4 +604,23 @@ fn a_scene_told_in_steps() {
 fn what_waits_ends_with_the_fight() {
     let out = "leave\nmenu Camp\n";
     plays("over.play", &format!("{SLOW}press g\n{out}pick \"Go to the slow yard.\"\nwait 40 seconds\nexpect $late = 0\npress g\nwait 31 seconds\nexpect $late = 1\n"));
+}
+
+#[test]
+fn a_menu_offers_each_town() {
+    let first = "menu Riders\nexpect text \"1. To Sargoth.\"\nexpect text \"8. To Reyvadin.\"\nexpect no text \"Khudan\"\nexpect no text \"My \"\n";
+    let next = "pick More\nexpect text \"1. To Khudan.\"\npick More\npick Shariz\nexpect text \"Off to Shariz.\"\npick More\nexpect text \"To Sargoth.\"\n";
+    plays("each_menu.play", &format!("{first}{next}run GiveTwo\nmenu Riders\nexpect text \"My Tihr.\"\npick \"My Suno.\"\nexpect text \"Mine is Suno.\"\n"));
+}
+
+#[test]
+fn a_talk_offers_each_thing() {
+    let to = "talk town_1_tavernkeeper from tavernkeeper_talk\n";
+    plays("each_talk.play", &format!("{to}expect no text \"Where is\"\nbye\nrun Invite\n{to}pick \"Where is Rolf?\"\nexpect text \"Rolf left.\"\npick Pity\nexpect text \"Farewell, Rolf.\"\nset gold 50\n{to}pick rich\nexpect text \"No.\"\nbye\nset gold 1234\n{to}pick rich\nexpect text \"You will do.\"\nbye\nset gold 1235\n{to}pick rich\nexpect text \"Very.\"\n"));
+}
+
+#[test]
+fn a_screen_draws_each_place() {
+    let marks = "menu Camp\npick Marks\npick \"21 is 0\"\nexpect text \"21 is 1\"\nexpect text \"12 is 0\"\npick \"33 is 0\"\nexpect text \"33 is 1\"\n";
+    plays("each_screen.play", &format!("run GiveTwo\n{marks}pick Suno\nexpect text \"Suno!\"\nexpect text \"Praven of others\"\n"));
 }

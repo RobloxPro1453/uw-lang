@@ -139,9 +139,9 @@ pub struct Again {
     opened: Result<Opened, String>,
 }
 
-/// Is this said of a name that is made for an `after` or a `wait` of the file, which its writer never saw?
+/// Is this said of a name that is made for an `after`, a `wait` or an `option for` of the file, which its writer never saw?
 fn is_made(code: &Code, diag: &Diag) -> bool {
-    let is_row = |name: &str| ["_later", "_step", "_turn"].iter().any(|part| name.split(part).nth(1).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())));
+    let is_row = |name: &str| ["_later", "_step", "_turn", "_each", "_case"].iter().any(|part| name.split(part).nth(1).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())));
     let said = diag.message.split('`').nth(1).map(snake).unwrap_or_default();
     if diag.message.starts_with("this line does nothing: a call needs") {
         // `Slowly;` is a line the modder wrote; one with more in it is what stands for it

@@ -1,7 +1,7 @@
 # UW's own words, for `uw explain`: the word(s) | what it is. `like` words show an example that has them.
 # Every example comes from the guide, the snippets or a piece, which are built by a test (crates/uw_cli/src/examples.rs).
 menu | A page of text with options to pick. `Name.jump;` goes to it. Yours: `menu Name;`. One of the game's: `extend menu Town;`.
-option | A line the player can pick in a menu. `when …` says when it is there, `do …` what it does.
+option | A line the player can pick in a menu. `when …` says when it is there, `do …` what it does. `option for place in towns '{place.name}' do …` is one for each.
 extend | Adds to something the game already has: `extend menu`, `extend mission`, `extend talk`. The rest of it stays as it was.
 like | Begins with everything another card has; say only what is different: `troop RoadWarden like SwadianFootman;`.
 record | Gives things of the game a field of your own, kept in the save: `record Town; mill: integer; end;`, then `Praven.mill`.
@@ -32,7 +32,7 @@ screen | A page of your own with labels, buttons and lists: `screen Ledger; begi
 hud | Written like a `screen`, and stays while you play; `when` behind a part says when it is seen.
 label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`. With `width 400` they go on in the next line, with `height 100` too they scroll.
 button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.
-slider, number, checkbox, choice | They change a variable: `slider share from 0 to 100;`, `number bid from 1 to 50;`, `checkbox loud 'Noise';`, `choice pick of 'Low', 'High';` (0 is the first).
+slider, number, checkbox, choice | They change a variable: `slider share from 0 to 100;`, `number bid from 1 to 50;`, `checkbox loud 'Noise';`, `choice pick of 'Low', 'High';` (0 is the first), `choice home of towns;`.
 bar | A bar that fills: `bar stamina from 0 to 100;`. It follows the variable by itself.
 list | One row of a screen for each thing, and it scrolls: `list place in towns where … at (50, 100) size (900, 400) do begin … end;`. `by place.prosperity` sorts it, `empty 'None.'` is shown when it has no rows, `under 'Town'` behind a part is its heading.
 row, column | Parts of a screen side by side: `row begin … end;` for single ones, `column width 300 begin … end;` for more under one another.

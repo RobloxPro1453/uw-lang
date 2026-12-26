@@ -656,6 +656,42 @@ end;
 What stands on an open screen follows your variables by itself: words, colours, tips, places, pictures. A changed picture
 builds the screen anew, so a list on it goes back to its top. Only the texts of a `choice` cannot change, and that is told.
 
+### Parts in a loop
+
+```uw
+var
+  stones: array[1..3, 1..3] of integer;
+  homeTown: Town;
+
+screen StoneGame;
+begin
+  for row := 1 to 3 do
+    for n := 1 to 3 do
+      link '{stones[row, n]}' at (400 + n * 50, 300 + row * 50) do
+        inc(stones[row, n]);
+
+  if Player.gold > 1000 then
+    label 'You play for silver.'
+  else
+    label 'You play for honour.';
+
+  choice homeTown of towns;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Play with stones.' do
+    StoneGame.start;
+end;
+```
+
+- `for … do` puts parts where you say: each needs an `at (…, …)`. It goes over numbers, `towns`, `lords`, a list of yours,
+  and may stand in another `for`. What you write behind it lies on top of it. A `list` needs no places and scrolls.
+- `if … then … else …` shows one or the other in the same place. What to *do* when the screen opens goes in `on open do`.
+- `choice homeTown of towns;` lets one of them be chosen; the first is chosen from the start. `towns where …` leaves some out.
+
 ## New things
 
 ```uw
@@ -852,6 +888,42 @@ begin
   end;
 end;
 ```
+
+### One for each
+
+```uw
+var
+  letters: integer;
+
+extend menu Camp;
+begin
+  option for place in towns where place.faction = PlayerFaction 'Write to {place.name}.' do
+  begin
+    inc(letters);
+    message('A rider leaves for {place.name}.');
+  end;
+end;
+
+talk tavernkeeperTalk;
+begin
+  reply for place in towns where place.lord = Player 'How is my town of {place.name}?' do
+  begin
+    case place.prosperity of
+      0..30: say 'They starve in {place.name}.';
+      31..60: say 'They get by.';
+    else
+      say 'They eat white bread there!';
+    end;
+    goto tavernkeeperPretalk;
+  end;
+end;
+```
+
+- `option for … in … 'text' do` stands in a menu once for each. The game's menus are short, so eight are shown at a time,
+  and `More...` goes on to the next ones.
+- `reply for … in … 'text' do` is an answer for each, a hundred at most.
+- What it goes over: `towns`, `castles`, `villages`, `lords`, `kingdoms`, numbers (`1..5`), a list of yours. `where` says which.
+- `case` in a talk says one thing or another. With `say` in it, it needs an `else`.
 
 ## In a battle
 

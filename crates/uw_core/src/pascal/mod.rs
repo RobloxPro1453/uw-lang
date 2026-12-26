@@ -12,6 +12,7 @@ mod front;
 pub mod inner;
 mod kinds;
 mod later;
+mod options;
 mod loops;
 pub mod missions;
 pub mod names;

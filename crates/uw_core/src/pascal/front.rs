@@ -183,6 +183,8 @@ steps! {
     change: (),
     /// what happens later is a procedure too, and a row remembers when it is due
     later: super::later::Later,
+    /// an option of a menu and an answer of a talk for each of several things
+    options: super::options::Options,
     /// a procedure inside another one stands alone
     inner: Inner,
     /// what the mod calls its things, and which of that the game has too; the steps behind it need not care

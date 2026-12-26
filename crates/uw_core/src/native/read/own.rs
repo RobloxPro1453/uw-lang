@@ -461,6 +461,7 @@ impl<'n> Block<'n, '_> {
             ("item", "damage") => Some("swingDamage` and `thrustDamage"),
             ("item", "armor" | "armour") => Some("bodyArmor`, `headArmor` and `legArmor"),
             ("troop", "items" | "equipment" | "gear") => Some("inventory"),
+            ("troop", "is_female" | "female" | "is_woman" | "is_male" | "sex" | "gender" | "is_man") => return Some("; a woman is one whose `type` is 1: `if Player.type = 1 then …`".to_owned()),
             ("troop", "talk" | "speak" | "conversation" | "start_conversation" | "start_talk") => {
                 return Some("; to talk on the map it is `Ymira.startMapConversation`, in a fight or a scene `mission.startConversation(Ymira)`".to_owned());
             }

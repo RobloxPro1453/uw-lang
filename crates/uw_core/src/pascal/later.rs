@@ -97,7 +97,7 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
     };
     let stem: String = file.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).collect();
     let pieces = pieces(&laid.text, 0, 1);
-    let mut taking = Taking { text: &laid.text, pieces: &pieces, stem: camel(&snake(&stem), true), edits: Vec::new(), made: Vec::new(), rows: Vec::new(), known: BTreeMap::new(), unset: BTreeSet::new(), base: String::new(), many: 0, time: Time::Any };
+    let mut taking = Taking { lists: &front.options, text: &laid.text, pieces: &pieces, stem: camel(&snake(&stem), true), edits: Vec::new(), made: Vec::new(), rows: Vec::new(), known: BTreeMap::new(), unset: BTreeSet::new(), base: String::new(), many: 0, time: Time::Any };
     let error = taking.items().err();
     let Taking { mut edits, made, rows, .. } = taking;
     if !edits.is_empty() {
@@ -114,9 +114,6 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
         }
         out.push_str(&laid.text[at..]);
         debug_assert_eq!(out.matches('\n').count(), line_of);
-        if !out.ends_with('\n') {
-            out.push('\n');
-        }
         let wrong = finish(&mut out, &made, &rows, &missions);
         laid.text = out;
         return error.or(wrong).map_or(Ok(()), |error| Err(error.into()));
@@ -206,6 +203,8 @@ struct Row {
 }
 
 struct Taking<'t> {
+    /// the lists other files tell
+    lists: &'t super::options::Options,
     text: &'t str,
     pieces: &'t [Piece],
     stem: String,
@@ -409,7 +408,7 @@ impl Taking<'_> {
                     if is(self.pieces.get(n + 2), ":=") {
                         out.entry(snake(name)).or_insert(Some("integer".to_owned()));
                     } else {
-                        let kind = self.goes_over(n + 3);
+                        let kind = goes_over(self.pieces, n + 3).or_else(|| self.lists.kind(self.pieces.get(n + 3)?));
                         out.entry(snake(name)).or_insert(kind);
                     }
                     n += 2;
@@ -446,30 +445,6 @@ impl Taking<'_> {
 
     fn low_name(&self, n: usize) -> String {
         self.pieces.get(n).and_then(word).map(snake).unwrap_or_default()
-    }
-
-    /// What a loop hands over: `agents`, `props of Barrel`, `1..3`, `guests`.
-    fn goes_over(&self, n: usize) -> Option<String> {
-        if matches!(self.pieces.get(n)?.token, Token::Number(_)) {
-            return Some("integer".to_owned());
-        }
-        let name = self.low_name(n);
-        let kind = match name.as_str() {
-            "agents" => "Agent",
-            "props" => "Prop",
-            "players" => "Player",
-            "parties" => "Party",
-            "towns" | "castles" | "villages" | "centers" | "walled_centers" => "Party",
-            "lords" | "heroes" | "companions" | "kings" | "ladies" | "active_npcs" => "Troop",
-            "kingdoms" | "factions" => "Faction",
-            // a list of the mod's: `guests: list[20] of Troop`
-            _ => {
-                let told = (0..self.pieces.len()).find(|n| self.low_name(*n) == name && is(self.pieces.get(n + 1), ":") && matches!(self.low(n + 2).as_str(), "list" | "array"))?;
-                let of = (told..self.pieces.len()).find(|n| self.low(*n) == "of")?;
-                return self.pieces.get(of + 1).and_then(word).map(str::to_owned);
-            }
-        };
-        Some(kind.to_owned())
     }
 
     // ---- reading ----------------------------------------------------------------------------------------
@@ -870,6 +845,35 @@ fn mark(text: &str) -> u16 {
     text.bytes().fold(0x811c, |sum: u16, byte| (sum ^ u16::from(byte)).wrapping_mul(0x0193))
 }
 
+/// What a loop hands over that goes over what stands at `n`: `agents`, `props of Barrel`, `1..3`, `guests`.
+pub(super) fn goes_over(pieces: &[Piece], n: usize) -> Option<String> {
+    if matches!(pieces.get(n)?.token, Token::Number(_)) {
+        return Some("integer".to_owned());
+    }
+    let snaked = |n: usize| pieces.get(n).and_then(word).map(snake).unwrap_or_default();
+    let name = snaked(n);
+    // what somebody carries: `Player.inventory`
+    if is(pieces.get(n + 1), ".") {
+        return (snaked(n + 2) == "inventory").then(|| "Item".to_owned());
+    }
+    let kind = match name.as_str() {
+        "agents" => "Agent",
+        "props" => "Prop",
+        "players" => "Player",
+        "parties" => "Party",
+        "towns" | "castles" | "villages" | "centers" | "walled_centers" => "Party",
+        "lords" | "heroes" | "companions" | "kings" | "ladies" | "active_npcs" => "Troop",
+        "kingdoms" | "factions" => "Faction",
+        // a list of the mod's: `guests: list[20] of Troop`
+        _ => {
+            let told = (0..pieces.len()).find(|n| snaked(*n) == name && is(pieces.get(n + 1), ":") && matches!(low(pieces.get(n + 2)).as_str(), "list" | "array"))?;
+            let of = (told..pieces.len()).find(|n| low(pieces.get(*n)) == "of")?;
+            return pieces.get(of + 1).and_then(word).map(str::to_owned);
+        }
+    };
+    Some(kind.to_owned())
+}
+
 /// The lines of a procedure that is made.
 struct Steps {
     lines: Vec<Line>,
@@ -908,14 +912,25 @@ fn used(lines: &[Line], known: &BTreeMap<String, Option<String>>) -> BTreeMap<St
 }
 
 /// Behind the last line of the file, each line with the one it comes from.
-struct Tail<'o> {
+pub(super) struct Tail<'o> {
     out: &'o mut String,
     /// the line the next one would come from
     next: usize,
+    /// the lines of a text that has such a tail already: the numbers `put` is given are those of the text as it is
+    from: Option<Vec<usize>>,
 }
 
 impl Tail<'_> {
-    fn put(&mut self, line: &str, at: usize) {
+    pub(super) fn behind(out: &mut String) -> Tail<'_> {
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        let from = origin(out);
+        Tail { next: if from.is_some() { 0 } else { out.lines().count() + 1 }, from, out }
+    }
+
+    pub(super) fn put(&mut self, line: &str, at: usize) {
+        let at = self.from.as_ref().and_then(|from| from.get(at.wrapping_sub(1)).copied()).unwrap_or(at);
         if at != self.next {
             self.out.push_str(&format!("{AT}{at}}}\n"));
         }
@@ -999,7 +1014,7 @@ fn finish(out: &mut String, made: &[Proc], rows: &[Row], missions: &dyn Fn() -> 
     }
     let calls: BTreeMap<&str, Vec<String>> = made.iter().zip(&takes).map(|(one, takes)| (one.name.as_str(), takes.iter().cloned().collect())).collect();
     *out = filled(out, &calls);
-    let mut tail = Tail { next: out.lines().count() + 1, out };
+    let mut tail = Tail::behind(out);
     for (n, one) in made.iter().enumerate() {
         let line = one.body.first().map_or(1, |(_, at)| *at);
         let given: Vec<String> = takes[n].iter().map(|name| format!("{}: {}", camel(name, false), kind(n, name))).collect();

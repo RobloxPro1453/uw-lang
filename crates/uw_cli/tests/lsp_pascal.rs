@@ -206,6 +206,7 @@ fn the_editor_says_what_the_build_says() {
     the_game_is_changed(&mut editor);
     the_words_of_the_engine(&mut editor);
     what_happens_later(&mut editor);
+    one_for_each(&mut editor);
 
     editor.end();
 }
@@ -865,6 +866,33 @@ fn what_happens_later(editor: &mut Editor) {
         ("procedure P;\nbegin\n  after 3 do message('x');\nend;\n", "say when: `after 2 seconds do …` in a fight"),
         ("function F: integer;\nbegin\n  wait 1 second;\n  result := 1;\nend;\n", "a function has to answer at once"),
         ("procedure P;\nbegin\n  for one in agents do\n  begin\n    wait 1 second;\n    one.hitPoints := 50;\n  end;\nend;\n", "may be another one after a `wait`"),
+    ] {
+        let said = editor.as_the_build(&[("a.uw", text)]);
+        assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{text}: {said:?}");
+    }
+}
+
+/// An option, an answer and a part of a screen for each of several things: the editor says what the build says.
+fn one_for_each(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let guide = include_str!("../../../docs/guide.md");
+    for title in ["### Parts in a loop", "### One for each"] {
+        let block = guide.split(title).nth(1).and_then(|rest| rest.split("```uw\n").nth(1)).and_then(|rest| rest.split("```").next()).expect("the guide's block");
+        assert_eq!(editor.as_the_build(&[("a.uw", block)]), none, "{title}");
+    }
+    // a list another file tells
+    let guests = "var\n  guests: list[20] of Troop;\n";
+    let asks = "extend menu Camp;\nbegin\n  option for one in guests '{one.name}' do dec(one.gold, 1);\nend;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", asks), ("b.uw", guests)]), none);
+    // each on its line, and nothing of what was made
+    let inside = "extend menu Camp;\nbegin\n  option for place in towns 'To {place.nme}.' do\n  begin\n    message('a');\n    place.foo := 3;\n  end;\nend;\n";
+    let said = editor.as_the_build(&[("a.uw", inside)]);
+    assert_eq!(said.iter().map(|one| one.split(": ").nth(1).unwrap_or_default()).collect::<Vec<_>>(), ["line 3", "line 6"], "{said:?}");
+    for (text, part) in [
+        ("extend menu Camp;\nbegin\n  option for one in stuff '{one.name}' do message('x');\nend;\n", "nothing says what `stuff` holds"),
+        ("extend menu Camp;\nbegin\n  option for place in towns do message('x');\nend;\n", "say what stands there"),
+        ("talk start with Watchman;\nbegin\n  case Player.level of\n    1: say 'a';\n  end;\nend;\n", "`else say '…';`"),
+        ("screen A;\nbegin\n  if Player.gold > 3 then message('x');\nend;\n", "cannot stand in an `if` on a screen"),
     ] {
         let said = editor.as_the_build(&[("a.uw", text)]);
         assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{text}: {said:?}");

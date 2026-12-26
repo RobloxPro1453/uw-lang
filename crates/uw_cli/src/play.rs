@@ -144,7 +144,8 @@ struct Clock {
 #[derive(Clone)]
 enum Screen {
     Map,
-    Menu { id: usize, options: Vec<usize> },
+    /// each option with what it said when the menu was shown: the next one may use the same words for its own
+    Menu { id: usize, options: Vec<(usize, String)> },
     Talk { options: Vec<(usize, i64, String)>, menu: Option<usize> },
     Scene { mission: Option<usize>, menu: Option<usize> },
     /// a screen of the mod's own, and the menu it was opened from
@@ -1026,8 +1027,8 @@ impl Play {
         let mut options = Vec::new();
         for (index, option) in menu.options.iter().enumerate() {
             if self.run(&format!("{} option {}", menu.name, option.name), &option.condition) {
-                options.push(index);
                 let line = self.shown(&option.text);
+                options.push((index, line.clone()));
                 self.bare(&format!("{} option {}", menu.name, option.name), &line);
                 self.say(format!(" {}. {line}", options.len()));
             }
@@ -1044,7 +1045,7 @@ impl Play {
         match self.now.screen.clone() {
             Screen::Menu { id, options } => {
                 let menu = &world.menus[id];
-                let index = choice.checked_sub(1).and_then(|n| options.get(n)).ok_or("there is no such option")?;
+                let (index, _) = choice.checked_sub(1).and_then(|n| options.get(n)).ok_or("there is no such option")?;
                 let option = &menu.options[*index];
                 if let Some(log) = &mut self.log {
                     log.picked.insert(format!("{} option {}", menu.name, option.name));
@@ -1637,7 +1638,7 @@ impl Play {
     /// What can be chosen, and which of it `wanted` fits best: the whole text first, then a part of it.
     fn options_with(&self, wanted: &str) -> (Vec<String>, Vec<usize>) {
         let texts: Vec<String> = match &self.now.screen {
-            Screen::Menu { id, options } => options.iter().map(|o| self.shown(&self.world.menus[*id].options[*o].text)).collect(),
+            Screen::Menu { options, .. } => options.iter().map(|o| o.1.clone()).collect(),
             Screen::Talk { options, .. } => options.iter().map(|o| o.2.clone()).collect(),
             Screen::Drawn { parts, .. } => parts.iter().map(|part| if part.of.is_empty() { part.said.clone() } else { format!("{}: {}", part.of, part.said) }).collect(),
             _ => Vec::new(),

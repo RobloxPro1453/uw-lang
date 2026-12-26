@@ -653,6 +653,43 @@ end;
 Açık ekrandaki her şey değişkenlerini kendiliğinden izler: yazı, renk, ipucu, yer, resim. Resim değişince ekran baştan
 kurulur, içindeki liste başa döner. Yalnız `choice`un yazıları değişemez; o da söylenir.
 
+### Döngüyle dizilen parçalar
+
+```uw
+var
+  stones: array[1..3, 1..3] of integer;
+  homeTown: Town;
+
+screen StoneGame;
+begin
+  for row := 1 to 3 do
+    for n := 1 to 3 do
+      link '{stones[row, n]}' at (400 + n * 50, 300 + row * 50) do
+        inc(stones[row, n]);
+
+  if Player.gold > 1000 then
+    label 'You play for silver.'
+  else
+    label 'You play for honour.';
+
+  choice homeTown of towns;
+  button 'Done' do
+    close;
+end;
+
+extend menu Camp;
+begin
+  option 'Play with stones.' do
+    StoneGame.start;
+end;
+```
+
+- `for … do` parçaları söylediğin yere koyar: her birine `at (…, …)` gerekir. Sayılar, `towns`, `lords` ya da senin bir
+  listen üstünden döner; başka bir `for`un içinde de durabilir. Arkasına yazdığın onun üstünde görünür. `list` ise yer
+  istemez, kendisi alt alta dizer ve kayar.
+- `if … then … else …` aynı yerde birini ya da ötekini gösterir. Ekran açılınca *yapılacak* iş `on open do`ya yazılır.
+- `choice homeTown of towns;` şehirlerden birini seçtirir; baştan ilki seçilidir. `towns where …` bazılarını dışarıda bırakır.
+
 ## Yeni şeyler
 
 ```uw
@@ -848,6 +885,43 @@ begin
   end;
 end;
 ```
+
+### Her biri için bir tane
+
+```uw
+var
+  letters: integer;
+
+extend menu Camp;
+begin
+  option for place in towns where place.faction = PlayerFaction 'Write to {place.name}.' do
+  begin
+    inc(letters);
+    message('A rider leaves for {place.name}.');
+  end;
+end;
+
+talk tavernkeeperTalk;
+begin
+  reply for place in towns where place.lord = Player 'How is my town of {place.name}?' do
+  begin
+    case place.prosperity of
+      0..30: say 'They starve in {place.name}.';
+      31..60: say 'They get by.';
+    else
+      say 'They eat white bread there!';
+    end;
+    goto tavernkeeperPretalk;
+  end;
+end;
+```
+
+- `option for … in … 'yazı' do` menüde her biri için bir seçenek olur. Oyunun menüleri kısadır: bir seferde sekizi
+  görünür, `More...` sonrakilere geçer.
+- `reply for … in … 'yazı' do` her biri için bir cevaptır, en çok yüz tane.
+- Üstünden dönülebilenler: `towns`, `castles`, `villages`, `lords`, `kingdoms`, sayılar (`1..5`), senin bir listen.
+  Hangileri olduğunu `where` söyler.
+- Konuşmada `case` birini ya da ötekini söyletir. İçinde `say` varsa `else` de ister.
 
 ## Savaşta
 

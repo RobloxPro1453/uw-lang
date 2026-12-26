@@ -58,7 +58,9 @@ begin
 end;
 
 //# an option for each town
-//# state: missing 15
+//# state: ok
+//# played: menu Camp; pick "Send a rider to Suno."; expect text "He is on his way to Suno."
+//# played: menu Camp; pick More; pick "Send a rider to Khudan."; expect text "He is on his way to Khudan."
 extend menu Camp;
 begin
   option for place in towns 'Send a rider to {place.name}.' do
@@ -66,7 +68,8 @@ begin
 end;
 
 //# an option for each town that fits
-//# state: missing 15
+//# state: ok
+//# played: menu town; expect no text "Write to"; do party_set_slot p_town_4 7 0; menu town; pick "Write to Suno."; expect text "Suno has your letter."
 extend menu Town;
 begin
   option for place in towns where place.lord = Player 'Write to {place.name}.' do
@@ -232,7 +235,7 @@ begin
 end;
 
 //# an answer for each thing I carry
-//# state: missing 15
+//# state: missing 23
 talk goodsMerchantTalk;
 begin
   reply for thing in Player.inventory 'What is {thing.name} worth?' do
@@ -240,7 +243,8 @@ begin
 end;
 
 //# an answer for each town
-//# state: missing 15
+//# state: ok
+//# played: talk town_1_tavernkeeper from tavernkeeper_talk; pick "Tell me of Suno."; expect text "It is far."
 talk tavernkeeperTalk;
 begin
   reply for place in towns 'Tell me of {place.name}.' do
@@ -248,7 +252,8 @@ begin
 end;
 
 //# a talk that chooses with a case
-//# state: missing 15
+//# state: ok
+//# built: conversation.txt has Who_goes_there? ..
 talk start with Watchman;
 begin
   case Random(3) of
