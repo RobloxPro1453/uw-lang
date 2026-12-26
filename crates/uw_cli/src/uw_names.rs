@@ -3,11 +3,14 @@
 use std::collections::BTreeMap;
 
 use uw_atlas::Atlas;
-use uw_core::native::words::{head_meant, head_said, Role, Word, Words};
+use uw_core::native::words::{head_meant, head_said, Role, Word, Words, LINES};
 use uw_core::pascal::{camel, snake};
 
 /// `party.countMembersOfType(troop)`.
 fn written(word: &Word) -> String {
+    if word.word == "slot" && word.has_object() {
+        return format!("{}[slotNo]", camel(head_said(&word.subject), false));
+    }
     let name: Vec<String> = word.word.split('.').map(|part| camel(part, false)).collect();
     // two values of one kind: the kit's list numbers them, `faction_id__dup2`
     let given: Vec<String> = word.given().map(|name| camel(&name.replace("__dup", "_"), false)).collect();
@@ -28,16 +31,22 @@ fn what(word: &Word) -> String {
 
 /// Every word of UW that contains `query`, the nearest first: as written, and what it is.
 pub fn matching(atlas: &Atlas, query: &str) -> Vec<(String, String)> {
+    let kits = query.trim().to_owned();
     let query = query.to_lowercase().replace('_', "");
     let words = Words::new(atlas);
     let mut found: BTreeMap<(bool, usize, String, String), ()> = BTreeMap::new();
     for word in words.all() {
         let name = written(word);
         let path = name.split('(').next().unwrap_or("").to_lowercase();
-        if path.contains(&query) {
-            let exact = path == query || path.rsplit('.').next() == Some(&query);
+        // the kit's own name of an operation finds how it is written, too
+        let of_kit = word.op.split([' ', '+', '…']).any(|op| op == kits);
+        if of_kit || path.contains(&query) {
+            let exact = of_kit || path == query || path.rsplit('.').next() == Some(&query);
             found.insert((!exact, path.len(), name, what(word)), ());
         }
+    }
+    for (_, line) in LINES.iter().filter(|(op, _)| *op == kits) {
+        found.insert((false, 0, (*line).to_owned(), format!("[{kits}]")), ());
     }
     // what the game's own code has under a name: its variables, and the functions a mod may call or extend
     let globals = atlas.globals.iter().map(|name| (camel(atlas.said_global(name), false), "a variable of the game's own"));
@@ -54,7 +63,8 @@ pub fn matching(atlas: &Atlas, query: &str) -> Vec<(String, String)> {
 
 /// How a mod writes the operation the kit calls `op`: `party.addMembers(troopId, number)`.
 pub fn said(atlas: &Atlas, op: &str) -> Option<String> {
-    Words::new(atlas).all().find(|word| word.op == op).map(written)
+    let line = || LINES.iter().find(|(own, _)| *own == op).map(|(_, line)| (*line).to_owned());
+    Words::new(atlas).all().find(|word| word.op == op).map(written).or_else(line)
 }
 
 /// The operations written with exactly this name, `countMembersOfType` or `party.countMembersOfType`, each with

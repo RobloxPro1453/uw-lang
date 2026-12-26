@@ -1169,7 +1169,7 @@ pub fn language_rules(dir: &Path) -> Result<BTreeMap<String, LanguageRule>, Stri
         return Ok(BTreeMap::new());
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value: toml::Value = text.parse().map_err(|e| format!("{}: {e}", path.display()))?;
+    let value: toml::Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut found = BTreeMap::new();
     for (language, section) in value.get("languages").and_then(toml::Value::as_table).into_iter().flatten() {
         let rule = LanguageRule {
@@ -1235,7 +1235,7 @@ pub fn has_own_names(dir: &Path) -> bool {
 
 fn text_version(dir: &Path) -> i64 {
     let text = std::fs::read_to_string(dir.join("uw.toml")).unwrap_or_default();
-    let value = text.parse::<toml::Value>().ok();
+    let value = toml::from_str::<toml::Value>(&text).ok();
     value.and_then(|value| value.get("native_text")?.as_integer()).unwrap_or(1)
 }
 

@@ -157,7 +157,7 @@ fn every_mistake_is_told_at_once() {
         ("extend troop Ymira;\nbegin\n  scene := Praven;\n  level := 'x';\nend;\n", &[(3, "takes a scene"), (4, "`level`")]),
         // two things in one file
         ("procedure P;\nbegin\n  foo();\nend;\n\nprocedure Q;\nbegin\n  if 3 the bar();\nend;\n", &[(3, "`foo`"), (8, "`then` is missing")]),
-        ("procedure P;\nvar\n  visited: list of Town;\nbegin\n  foo();\nend;\n", &[(3, "`list`"), (5, "`foo`")]),
+        ("procedure P;\nvar\n  visited: list of Twon;\nbegin\n  foo();\nend;\n", &[(3, "`Twon`"), (5, "`foo`")]),
         ("procedure P;\nvar n: integer := 5;\nbegin\n  message('{n}');\nend;\n", &[]),
     ];
     for (text, wanted) in cases {

@@ -12,7 +12,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 157 |
+| MIT License (`MIT`) | 153 |
 | Apache License 2.0 (`Apache-2.0`) | 6 |
 | zlib License (`Zlib`) | 2 |
 | MIT No Attribution (`MIT-0`) | 1 |
@@ -30,7 +30,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `bit-set` | 0.8.0 | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-set |
 | `bit-vec` | 0.8.0 | `Apache-2.0 OR MIT` | https://github.com/contain-rs/bit-vec |
 | `bitflags` | 2.13.2 | `MIT OR Apache-2.0` | https://github.com/bitflags/bitflags |
-| `block-buffer` | 0.10.4 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
+| `block-buffer` | 0.12.3 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `borrow-or-share` | 0.2.4 | `MIT-0` | https://github.com/yescallop/borrow-or-share |
 | `bumpalo` | 3.20.4 | `MIT OR Apache-2.0` | https://github.com/fitzgen/bumpalo |
 | `bytecount` | 0.6.9 | `Apache-2.0 OR MIT` | https://github.com/llogiq/bytecount |
@@ -39,15 +39,16 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `castaway` | 0.2.4 | `MIT` | https://github.com/sagebind/castaway |
 | `cfg-if` | 1.0.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/cfg-if |
 | `compact_str` | 0.9.1 | `MIT` | https://github.com/ParkMyCar/compact_str |
+| `const-oid` | 0.10.3 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/formats |
 | `constant_time_eq` | 0.6.2 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | https://codeberg.org/cesarb/constant_time_eq |
 | `convert_case` | 0.10.0 | `MIT` | https://github.com/rutrum/convert-case |
 | `countme` | 3.0.1 | `MIT OR Apache-2.0` | https://github.com/matklad/countme |
-| `cpufeatures` | 0.2.17 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
+| `cpufeatures` | 0.3.2 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | `MIT OR Apache-2.0` | https://github.com/srijs/rust-crc32fast |
 | `critical-section` | 1.2.0 | `MIT OR Apache-2.0` | https://github.com/rust-embedded/critical-section |
 | `crossterm` | 0.29.0 | `MIT` | https://github.com/crossterm-rs/crossterm |
 | `crossterm_winapi` | 0.9.1 | `MIT` | https://github.com/crossterm-rs/crossterm-winapi |
-| `crypto-common` | 0.1.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
+| `crypto-common` | 0.2.2 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `darling` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
 | `darling_core` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
 | `darling_macro` | 0.24.1 | `MIT` | https://github.com/TedDriggs/darling |
@@ -55,23 +56,22 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `deranged` | 0.5.9 | `MIT OR Apache-2.0` | https://github.com/jhpratt/deranged |
 | `derive_more` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
 | `derive_more-impl` | 2.1.1 | `MIT` | https://github.com/JelteF/derive_more |
-| `digest` | 0.10.7 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
+| `digest` | 0.11.3 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/traits |
 | `document-features` | 0.2.12 | `MIT OR Apache-2.0` | https://github.com/slint-ui/document-features |
 | `either` | 1.19.0 | `MIT OR Apache-2.0` | https://github.com/rayon-rs/either |
 | `email_address` | 0.2.10 | `MIT OR Apache-2.0` | https://github.com/johnstonskj/rust-email_address.git |
 | `equivalent` | 1.0.3 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/equivalent |
 | `errno` | 0.3.15 | `MIT OR Apache-2.0` | https://github.com/lambda-fairy/rust-errno |
-| `fancy-regex` | 0.20.2 | `MIT` | https://github.com/fancy-regex/fancy-regex |
+| `fancy-regex` | 0.21.0 | `MIT` | https://github.com/fancy-regex/fancy-regex |
 | `fdeflate` | 0.3.7 | `MIT OR Apache-2.0` | https://github.com/image-rs/fdeflate |
 | `flate2` | 1.1.11 | `MIT OR Apache-2.0` | https://github.com/rust-lang/flate2-rs |
 | `fluent-uri` | 0.4.1 | `MIT` | https://github.com/yescallop/fluent-uri-rs |
 | `foldhash` | 0.2.0 | `Zlib` | https://github.com/orlp/foldhash |
-| `fraction` | 0.17.0 | `MIT OR Apache-2.0` | https://github.com/dnsl48/fraction.git |
-| `generic-array` | 0.14.7 | `MIT` | https://github.com/fizyk20/generic-array.git |
 | `getrandom` | 0.4.4 | `MIT OR Apache-2.0` | https://github.com/rust-random/getrandom |
 | `hashbrown` | 0.14.5 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | `hashbrown` | 0.17.1 | `MIT OR Apache-2.0` | https://github.com/rust-lang/hashbrown |
 | `heck` | 0.5.0 | `MIT OR Apache-2.0` | https://github.com/withoutboats/heck |
+| `hybrid-array` | 0.4.16 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hybrid-array |
 | `ident_case` | 1.0.1 | `MIT OR Apache-2.0` | https://github.com/TedDriggs/ident_case |
 | `image` | 0.25.10 | `MIT OR Apache-2.0` | https://github.com/image-rs/image |
 | `indexmap` | 2.14.2 | `Apache-2.0 OR MIT` | https://github.com/indexmap-rs/indexmap |
@@ -79,9 +79,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `instability` | 0.3.14 | `MIT` | https://github.com/ratatui/instability |
 | `itertools` | 0.14.0 | `MIT OR Apache-2.0` | https://github.com/rust-itertools/itertools |
 | `itoa` | 1.0.19 | `MIT OR Apache-2.0` | https://github.com/dtolnay/itoa |
-| `jsonschema` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
-| `jsonschema-regex` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
-| `jsonschema-value` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-graph` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-regex` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-value` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `kasuari` | 0.4.13 | `MIT OR Apache-2.0` | https://github.com/ratatui/kasuari |
 | `libc` | 0.2.191 | `MIT OR Apache-2.0` | https://github.com/rust-lang/libc |
 | `line-clipping` | 0.3.8 | `MIT OR Apache-2.0` | https://github.com/ratatui/line-clipping |
@@ -97,14 +98,9 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `miniz_oxide` | 0.9.1 | `MIT OR Zlib OR Apache-2.0` | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `mio` | 1.2.5 | `MIT` | https://github.com/tokio-rs/mio |
 | `moxcms` | 0.8.2 | `BSD-3-Clause OR Apache-2.0` | https://github.com/awxkee/moxcms.git |
-| `num` | 0.4.3 | `MIT OR Apache-2.0` | https://github.com/rust-num/num |
 | `num-bigint` | 0.4.8 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-bigint |
-| `num-cmp` | 0.1.0 | `MIT OR Apache-2.0` | https://github.com/lifthrasiir/num-cmp |
-| `num-complex` | 0.4.6 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-complex |
 | `num-conv` | 0.2.2 | `MIT OR Apache-2.0` | https://github.com/jhpratt/num-conv |
 | `num-integer` | 0.1.47 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-integer |
-| `num-iter` | 0.1.46 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-iter |
-| `num-rational` | 0.4.2 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-rational |
 | `num-traits` | 0.2.19 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-traits |
 | `num_threads` | 0.1.8 | `MIT OR Apache-2.0` | https://github.com/jhpratt/num_threads |
 | `once_cell` | 1.21.4 | `MIT OR Apache-2.0` | https://github.com/matklad/once_cell |
@@ -124,7 +120,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `ratatui-widgets` | 0.3.2 | `MIT` | https://github.com/ratatui/ratatui |
 | `ref-cast` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
 | `ref-cast-impl` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
-| `referencing` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `referencing` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `regex` | 1.13.2 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | `regex-automata` | 0.4.19 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | `regex-syntax` | 0.8.12 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
@@ -140,8 +136,8 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `serde_core` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_derive` | 1.0.230 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | 1.0.157 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
-| `serde_spanned` | 0.6.9 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `sha2` | 0.10.9 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
+| `serde_spanned` | 1.1.3 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `sha2` | 0.11.3 | `MIT OR Apache-2.0` | https://github.com/RustCrypto/hashes |
 | `signal-hook` | 0.3.18 | `Apache-2.0 OR MIT` | https://github.com/vorner/signal-hook |
 | `signal-hook-mio` | 0.2.5 | `MIT OR Apache-2.0` | https://github.com/vorner/signal-hook |
 | `signal-hook-registry` | 1.4.8 | `MIT OR Apache-2.0` | https://github.com/vorner/signal-hook |
@@ -158,10 +154,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `thiserror-impl` | 2.0.24 | `MIT OR Apache-2.0` | https://github.com/dtolnay/thiserror |
 | `time` | 0.3.55 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
 | `time-core` | 0.1.9 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
-| `toml` | 0.8.23 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_datetime` | 0.6.11 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_edit` | 0.22.27 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_write` | 0.1.2 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `toml` | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `toml_datetime` | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `toml_parser` | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
+| `toml_writer` | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `typed-path` | 0.13.0 | `MIT OR Apache-2.0` | https://github.com/chipsenkbeil/typed-path |
 | `typenum` | 1.20.1 | `MIT OR Apache-2.0` | https://github.com/paholg/typenum |
 | `unicode-general-category` | 1.1.0 | `Apache-2.0` | https://github.com/yeslogic/unicode-general-category |
@@ -175,7 +171,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `winapi` | 0.3.9 | `MIT OR Apache-2.0` | https://github.com/retep998/winapi-rs |
 | `windows-link` | 0.2.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-sys` | 0.61.2 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `winnow` | 0.7.15 | `MIT` | https://github.com/winnow-rs/winnow |
+| `winnow` | 1.0.5 | `MIT` | https://github.com/winnow-rs/winnow |
 | `zerocopy` | 0.8.66 | `BSD-2-Clause OR Apache-2.0 OR MIT` | https://github.com/google/zerocopy |
 | `zeroize` | 1.9.2 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
 | `zeroize_derive` | 1.5.0 | `Apache-2.0 OR MIT` | https://github.com/RustCrypto/utils |
@@ -948,42 +944,6 @@ SOFTWARE.
 
 Used by:
 
-- `sha2 0.10.9`
-
-```
-Copyright (c) 2006-2009 Graydon Hoare
-Copyright (c) 2009-2013 Mozilla Foundation
-Copyright (c) 2016 Artyom Pavlov
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-```
-### MIT License (`MIT`)
-
-Used by:
-
 - `percent-encoding 2.3.2`
 
 ```
@@ -1115,15 +1075,10 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - `bitflags 2.13.2`
-- `fraction 0.17.0`
 - `log 0.4.35`
 - `num-bigint 0.4.8`
-- `num-complex 0.4.6`
 - `num-integer 0.1.47`
-- `num-iter 0.1.46`
-- `num-rational 0.4.2`
 - `num-traits 0.2.19`
-- `num 0.4.3`
 - `regex-automata 0.4.19`
 - `regex-syntax 0.8.12`
 - `regex 1.13.2`
@@ -1501,10 +1456,13 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `digest 0.10.7`
+- `sha2 0.11.3`
 
 ```
-Copyright (c) 2017 Artyom Pavlov
+Copyright (c) 2016-2026 The RustCrypto Project Developers
+Copyright (c) 2016 Artyom Pavlov
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2006-2009 Graydon Hoare
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -1596,6 +1554,41 @@ Used by:
 
 ```
 Copyright (c) 2017 tokio-jsonrpc developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `digest 0.11.3`
+
+```
+Copyright (c) 2017-2025 RustCrypto Developers
+Copyright (c) 2017 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -1728,10 +1721,10 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `block-buffer 0.10.4`
+- `block-buffer 0.12.3`
 
 ```
-Copyright (c) 2018-2019 The RustCrypto Project Developers
+Copyright (c) 2018-2025 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -1995,10 +1988,11 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `cpufeatures 0.2.17`
+- `const-oid 0.10.3`
+- `cpufeatures 0.3.2`
 
 ```
-Copyright (c) 2020-2025 The RustCrypto Project Developers
+Copyright (c) 2020-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2057,10 +2051,10 @@ SOFTWARE.
 
 Used by:
 
-- `crypto-common 0.1.7`
+- `crypto-common 0.2.2`
 
 ```
-Copyright (c) 2021 RustCrypto Developers
+Copyright (c) 2021-2026 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2095,6 +2089,40 @@ Used by:
 
 ```
 Copyright (c) 2022 The critical-section authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+### MIT License (`MIT`)
+
+Used by:
+
+- `hybrid-array 0.4.16`
+
+```
+Copyright (c) 2022-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2274,11 +2302,11 @@ SOFTWARE.
 
 Used by:
 
-- `serde_spanned 0.6.9`
-- `toml 0.8.23`
-- `toml_datetime 0.6.11`
-- `toml_edit 0.22.27`
-- `toml_write 0.1.2`
+- `serde_spanned 1.1.3`
+- `toml 1.2.3+spec-1.1.0`
+- `toml_datetime 1.1.3+spec-1.1.0`
+- `toml_parser 1.1.7+spec-1.1.0`
+- `toml_writer 1.2.0+spec-1.1.0`
 
 ```
 Copyright (c) Individual contributors
@@ -2630,8 +2658,8 @@ SOFTWARE.
 
 Used by:
 
-- `jsonschema 0.61.2`
-- `referencing 0.61.2`
+- `jsonschema 0.66.1`
+- `referencing 0.66.1`
 
 ```
 MIT License
@@ -2838,9 +2866,9 @@ SOFTWARE.
 
 Used by:
 
-- `jsonschema-regex 0.61.2`
-- `jsonschema-value 0.61.2`
-- `num-cmp 0.1.0`
+- `jsonschema-graph 0.66.1`
+- `jsonschema-regex 0.66.1`
+- `jsonschema-value 0.66.1`
 - `uuid-simd 0.8.0`
 - `vsimd 0.8.0`
 - `windows-link 0.2.1`
@@ -3185,7 +3213,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `winnow 0.7.15`
+- `winnow 1.0.5`
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining
@@ -3212,7 +3240,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `fancy-regex 0.20.2`
+- `fancy-regex 0.21.0`
 
 ```
 The MIT License
@@ -3516,35 +3544,6 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-```
-### MIT License (`MIT`)
-
-Used by:
-
-- `generic-array 0.14.7`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2015 Bartłomiej Kamiński
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 ### MIT No Attribution (`MIT-0`)
 

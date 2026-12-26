@@ -847,6 +847,45 @@ orders are open and comes back after them.
 
 The game keeps its own use of a key you ask about: Shift looks closer and R turns the camera, so choose another.
 
+### Where things are
+
+```uw
+var
+  camp: Position;
+  posts: list[10] of Position;
+
+extend mission LeadCharge;
+begin
+  on afterMissionStart do
+  begin
+    camp := Player.agent.position;
+    camp.move(0, 5, 0);                   // five metres forward
+    posts.add(camp);
+    scene.spawnProp(Barrel, camp);
+  end;
+
+  every 60 seconds once do
+    spawn 3 SwadianFootman at camp team 0;
+
+  every 1 seconds do
+    if key.leftMouse.isDown and Player.agent.position.distanceTo(camp) < 500 then
+      particle.burst(GameHoofDust, camp, 10);
+
+  every 5 seconds do
+    for barrel in props of Barrel do
+      for one in agents where one.isHuman and one.position.distanceTo(barrel.position) < 300 do
+        one.moveTo(posts[1]);
+end;
+```
+
+A `Position` is a value like any other: a variable, a field of a `record`, a list and a parameter hold one, and the save
+keeps it. `(12, 7)` is a place by its numbers, in metres; `x`, `y` and `z` read and set them, `move` goes right, forward
+and up from where it looks, and `rotate(0, 0, 90)` turns it. `distanceTo` counts centimetres. A place you keep is exact
+to the centimetre and to the degree, up to 2600 metres from the middle of the map; which way it leans is not kept.
+
+Everything the engine can do has a word of this kind: `uw words agent` lists what an agent has, and `uw words` with the
+Module System's name of an operation, `uw words agent_set_scripted_destination`, says how it is written here.
+
 ## A fight of your own
 
 ```uw

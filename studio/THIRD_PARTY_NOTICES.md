@@ -12,7 +12,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 
 | License | Packages |
 |---|---|
-| MIT License (`MIT`) | 353 |
+| MIT License (`MIT`) | 342 |
 | Unicode License v3 (`Unicode-3.0`) | 19 |
 | Apache License 2.0 (`Apache-2.0`) | 9 |
 | BSD 3-Clause "New" or "Revised" License (`BSD-3-Clause`) | 3 |
@@ -112,7 +112,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `errno` | 0.3.15 | `MIT OR Apache-2.0` | https://github.com/lambda-fairy/rust-errno |
 | `event-listener` | 5.4.2 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/event-listener |
 | `event-listener-strategy` | 0.5.4 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/event-listener-strategy |
-| `fancy-regex` | 0.20.2 | `MIT` | https://github.com/fancy-regex/fancy-regex |
+| `fancy-regex` | 0.21.0 | `MIT` | https://github.com/fancy-regex/fancy-regex |
 | `fastrand` | 2.5.0 | `Apache-2.0 OR MIT` | https://github.com/smol-rs/fastrand |
 | `fdeflate` | 0.3.7 | `MIT OR Apache-2.0` | https://github.com/image-rs/fdeflate |
 | `field-offset` | 0.3.6 | `MIT OR Apache-2.0` | https://github.com/Diggsey/rust-field-offset |
@@ -122,7 +122,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `fnv` | 1.0.7 | `Apache-2.0  OR  MIT` | https://github.com/servo/rust-fnv |
 | `foldhash` | 0.2.0 | `Zlib` | https://github.com/orlp/foldhash |
 | `form_urlencoded` | 1.2.3 | `MIT OR Apache-2.0` | https://github.com/servo/rust-url |
-| `fraction` | 0.17.0 | `MIT OR Apache-2.0` | https://github.com/dnsl48/fraction.git |
 | `futures-channel` | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | `futures-core` | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
 | `futures-executor` | 0.3.34 | `MIT OR Apache-2.0` | https://github.com/rust-lang/futures-rs |
@@ -179,9 +178,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `javascriptcore-rs-sys` | 2.1.0 | `MIT` | https://github.com/tauri-apps/javascriptcore-rs |
 | `json-patch` | 5.0.0 | `MIT OR Apache-2.0` | https://github.com/idubrov/json-patch |
 | `jsonptr` | 0.8.2 | `MIT OR Apache-2.0` | https://github.com/chanced/jsonptr |
-| `jsonschema` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
-| `jsonschema-regex` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
-| `jsonschema-value` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-graph` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-regex` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `jsonschema-value` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `keyboard-types` | 0.8.3 | `MIT OR Apache-2.0` | https://github.com/rust-windowing/keyboard-types |
 | `libc` | 0.2.191 | `MIT OR Apache-2.0` | https://github.com/rust-lang/libc |
 | `libdbus-sys` | 0.2.7 | `Apache-2.0 OR MIT` | https://github.com/diwic/dbus-rs |
@@ -199,14 +199,9 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `moxcms` | 0.8.1 | `BSD-3-Clause OR Apache-2.0` | https://github.com/awxkee/moxcms.git |
 | `muda` | 0.22.2 | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/muda |
 | `new_debug_unreachable` | 1.0.6 | `MIT` | https://github.com/mbrubeck/rust-debug-unreachable |
-| `num` | 0.4.3 | `MIT OR Apache-2.0` | https://github.com/rust-num/num |
 | `num-bigint` | 0.4.8 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-bigint |
-| `num-cmp` | 0.1.0 | `MIT OR Apache-2.0` | https://github.com/lifthrasiir/num-cmp |
-| `num-complex` | 0.4.6 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-complex |
 | `num-conv` | 0.2.2 | `MIT OR Apache-2.0` | https://github.com/jhpratt/num-conv |
 | `num-integer` | 0.1.47 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-integer |
-| `num-iter` | 0.1.46 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-iter |
-| `num-rational` | 0.4.2 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-rational |
 | `num-traits` | 0.2.19 | `MIT OR Apache-2.0` | https://github.com/rust-num/num-traits |
 | `once_cell` | 1.21.4 | `MIT OR Apache-2.0` | https://github.com/matklad/once_cell |
 | `open` | 5.4.5 | `MIT` | https://github.com/Byron/open-rs |
@@ -240,7 +235,7 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `raw-window-handle` | 0.6.2 | `MIT OR Apache-2.0 OR Zlib` | https://github.com/rust-windowing/raw-window-handle |
 | `ref-cast` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
 | `ref-cast-impl` | 1.0.27 | `MIT OR Apache-2.0` | https://github.com/dtolnay/ref-cast |
-| `referencing` | 0.61.2 | `MIT` | https://github.com/Stranger6667/jsonschema |
+| `referencing` | 0.66.1 | `MIT` | https://github.com/Stranger6667/jsonschema |
 | `regex` | 1.13.2 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | `regex-automata` | 0.4.19 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
 | `regex-syntax` | 0.8.12 | `MIT OR Apache-2.0` | https://github.com/rust-lang/regex |
@@ -261,7 +256,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `serde_derive_internals` | 0.29.1 | `MIT OR Apache-2.0` | https://github.com/serde-rs/serde |
 | `serde_json` | 1.0.157 | `MIT OR Apache-2.0` | https://github.com/serde-rs/json |
 | `serde_repr` | 0.1.21 | `MIT OR Apache-2.0` | https://github.com/dtolnay/serde-repr |
-| `serde_spanned` | 0.6.9 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `serde_spanned` | 1.1.3 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `serde_with` | 3.25.0 | `MIT OR Apache-2.0` | https://github.com/jonasbb/serde_with/ |
 | `serde_with_macros` | 3.25.0 | `MIT OR Apache-2.0` | https://github.com/jonasbb/serde_with/ |
@@ -312,14 +306,10 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `time-macros` | 0.2.32 | `MIT OR Apache-2.0` | https://github.com/time-rs/time |
 | `tinystr` | 0.8.5 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
 | `tokio` | 1.54.1 | `MIT` | https://github.com/tokio-rs/tokio |
-| `toml` | 0.8.23 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml` | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_datetime` | 0.6.11 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_edit` | 0.22.27 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_edit` | 0.25.21+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_parser` | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
-| `toml_write` | 0.1.2 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `toml_writer` | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` | https://github.com/toml-rs/toml |
 | `tracing` | 0.1.44 | `MIT` | https://github.com/tokio-rs/tracing |
 | `tracing-attributes` | 0.1.31 | `MIT` | https://github.com/tokio-rs/tracing |
@@ -368,7 +358,6 @@ frontend and bundled fonts) and `editors/vscode/THIRD_PARTY_NOTICES.md`
 | `windows-sys` | 0.101.0 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-threading` | 0.2.1 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
 | `windows-version` | 0.1.7 | `MIT OR Apache-2.0` | https://github.com/microsoft/windows-rs |
-| `winnow` | 0.7.15 | `MIT` | https://github.com/winnow-rs/winnow |
 | `winnow` | 1.0.5 | `MIT` | https://github.com/winnow-rs/winnow |
 | `winreg` | 0.56.0 | `MIT` | https://github.com/gentoo90/winreg-rs |
 | `writeable` | 0.6.4 | `Unicode-3.0` | https://github.com/unicode-org/icu4x |
@@ -3219,16 +3208,11 @@ THE SOFTWARE.
 Used by:
 
 - `bitflags 2.13.2`
-- `fraction 0.17.0`
 - `glob 0.3.4`
 - `log 0.4.35`
 - `num-bigint 0.4.8`
-- `num-complex 0.4.6`
 - `num-integer 0.1.47`
-- `num-iter 0.1.46`
-- `num-rational 0.4.2`
 - `num-traits 0.2.19`
-- `num 0.4.3`
 - `regex-automata 0.4.19`
 - `regex-syntax 0.8.12`
 - `regex 1.13.2`
@@ -5152,16 +5136,11 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `serde_spanned 0.6.9`
 - `serde_spanned 1.1.3`
-- `toml 0.8.23`
 - `toml 1.2.3+spec-1.1.0`
-- `toml_datetime 0.6.11`
 - `toml_datetime 1.1.3+spec-1.1.0`
-- `toml_edit 0.22.27`
 - `toml_edit 0.25.21+spec-1.1.0`
 - `toml_parser 1.1.7+spec-1.1.0`
-- `toml_write 0.1.2`
 - `toml_writer 1.2.0+spec-1.1.0`
 
 ```
@@ -5908,8 +5887,8 @@ SOFTWARE.
 
 Used by:
 
-- `jsonschema 0.61.2`
-- `referencing 0.61.2`
+- `jsonschema 0.66.1`
+- `referencing 0.66.1`
 
 ```
 MIT License
@@ -6267,9 +6246,9 @@ Used by:
 - `dlopen2 0.8.2`
 - `dlopen2_derive 0.4.3`
 - `dpi 0.1.2`
-- `jsonschema-regex 0.61.2`
-- `jsonschema-value 0.61.2`
-- `num-cmp 0.1.0`
+- `jsonschema-graph 0.66.1`
+- `jsonschema-regex 0.66.1`
+- `jsonschema-value 0.66.1`
 - `tauri-plugin-dialog 2.9.0`
 - `tauri-plugin-fs 2.8.0`
 - `tauri-plugin-opener 2.7.3`
@@ -6730,7 +6709,6 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- `winnow 0.7.15`
 - `winnow 1.0.5`
 
 ```
@@ -6845,7 +6823,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Used by:
 
-- `fancy-regex 0.20.2`
+- `fancy-regex 0.21.0`
 
 ```
 The MIT License
@@ -7883,8 +7861,8 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `@types/d3-zoom` | 3.0.9 | `MIT` | https://registry.npmjs.org/@types/d3-zoom/-/d3-zoom-3.0.9.tgz |
 | `@types/react` | 19.3.4 | `MIT` | https://registry.npmjs.org/@types/react/-/react-19.3.4.tgz |
 | `@types/react-dom` | 19.3.0 | `MIT` | https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz |
-| `@xyflow/react` | 12.12.1 | `MIT` | https://registry.npmjs.org/@xyflow/react/-/react-12.12.1.tgz |
-| `@xyflow/system` | 0.0.84 | `MIT` | https://registry.npmjs.org/@xyflow/system/-/system-0.0.84.tgz |
+| `@xyflow/react` | 13.1.0 | `MIT` | https://registry.npmjs.org/@xyflow/react/-/react-13.1.0.tgz |
+| `@xyflow/system` | 1.0.2 | `MIT` | https://registry.npmjs.org/@xyflow/system/-/system-1.0.2.tgz |
 | `agent-base` | 7.1.4 | `MIT` | https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz |
 | `base64-js` | 1.5.1 | `MIT` | https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz |
 | `bl` | 4.1.0 | `MIT` | https://registry.npmjs.org/bl/-/bl-4.1.0.tgz |
@@ -7931,7 +7909,7 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `is-potential-custom-element-name` | 1.0.1 | `MIT` | https://registry.npmjs.org/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz |
 | `jsdom` | 26.1.0 | `MIT` | https://registry.npmjs.org/jsdom/-/jsdom-26.1.0.tgz |
 | `lru-cache` | 10.4.3 | `ISC` | https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz |
-| `lucide-react` | 0.469.0 | `ISC` | https://registry.npmjs.org/lucide-react/-/lucide-react-0.469.0.tgz |
+| `lucide-react` | 1.96.0 | `ISC` | https://registry.npmjs.org/lucide-react/-/lucide-react-1.96.0.tgz |
 | `mimic-response` | 3.1.0 | `MIT` | https://registry.npmjs.org/mimic-response/-/mimic-response-3.1.0.tgz |
 | `minimist` | 1.2.8 | `MIT` | https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz |
 | `mkdirp-classic` | 0.5.3 | `MIT` | https://registry.npmjs.org/mkdirp-classic/-/mkdirp-classic-0.5.3.tgz |
@@ -7948,6 +7926,7 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `punycode` | 2.3.1 | `MIT` | https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz |
 | `rc` | 1.2.8 | `(BSD-2-Clause OR MIT OR Apache-2.0)` | https://registry.npmjs.org/rc/-/rc-1.2.8.tgz |
 | `react` | 19.3.1 | `MIT` | https://registry.npmjs.org/react/-/react-19.3.1.tgz |
+| `react-compiler-runtime` | 1.0.0 | `MIT` | https://registry.npmjs.org/react-compiler-runtime/-/react-compiler-runtime-1.0.0.tgz |
 | `react-dom` | 19.3.1 | `MIT` | https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz |
 | `react-remove-scroll` | 2.7.2 | `MIT` | https://registry.npmjs.org/react-remove-scroll/-/react-remove-scroll-2.7.2.tgz |
 | `react-remove-scroll-bar` | 2.3.8 | `MIT` | https://registry.npmjs.org/react-remove-scroll-bar/-/react-remove-scroll-bar-2.3.8.tgz |
@@ -7975,7 +7954,6 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `tunnel-agent` | 0.6.0 | `Apache-2.0` | https://registry.npmjs.org/tunnel-agent/-/tunnel-agent-0.6.0.tgz |
 | `use-callback-ref` | 1.3.3 | `MIT` | https://registry.npmjs.org/use-callback-ref/-/use-callback-ref-1.3.3.tgz |
 | `use-sidecar` | 1.1.3 | `MIT` | https://registry.npmjs.org/use-sidecar/-/use-sidecar-1.1.3.tgz |
-| `use-sync-external-store` | 1.7.0 | `MIT` | https://registry.npmjs.org/use-sync-external-store/-/use-sync-external-store-1.7.0.tgz |
 | `util-deprecate` | 1.0.2 | `MIT` | https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz |
 | `w3c-xmlserializer` | 5.0.0 | `MIT` | https://registry.npmjs.org/w3c-xmlserializer/-/w3c-xmlserializer-5.0.0.tgz |
 | `webidl-conversions` | 7.0.0 | `BSD-2-Clause` | https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-7.0.0.tgz |
@@ -7986,4 +7964,4 @@ UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).
 | `ws` | 8.23.4 | `MIT` | https://registry.npmjs.org/ws/-/ws-8.23.4.tgz |
 | `xml-name-validator` | 5.0.0 | `Apache-2.0` | https://registry.npmjs.org/xml-name-validator/-/xml-name-validator-5.0.0.tgz |
 | `xmlchars` | 2.2.0 | `MIT` | https://registry.npmjs.org/xmlchars/-/xmlchars-2.2.0.tgz |
-| `zustand` | 4.5.7 | `MIT` | https://registry.npmjs.org/zustand/-/zustand-4.5.7.tgz |
+| `zustand` | 5.1.1 | `MIT` | https://registry.npmjs.org/zustand/-/zustand-5.1.1.tgz |

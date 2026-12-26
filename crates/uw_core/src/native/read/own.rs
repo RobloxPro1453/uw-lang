@@ -467,6 +467,15 @@ impl<'n> Block<'n, '_> {
             ("presentation" | "mission_template" | "mission", "open" | "show" | "run" | "begin") => return Some("; it is opened with `.start`".to_owned()),
             ("menu", "open" | "show" | "start" | "run") => return Some("; it is opened with `.jump`".to_owned()),
             ("faction", "set_relation" | "relation_with") => return Some("; how two of them stand is set with `game.relation(Swadia, Nords, -50)`".to_owned()),
+            ("agent", "hp" | "health" | "life") => return Some("; how much life is left is `hitPoints`".to_owned()),
+            ("agent", "kill" | "die" | "damage") => return Some("; a blow is `one.hit(who, damage)`, one that kills has more damage than `one.hitPoints`".to_owned()),
+            ("agent", "weapon" | "hand") => return Some("; what is in the hand is `wieldedItem(0)`, in the other one `wieldedItem(1)`".to_owned()),
+            ("agent", "give" | "give_item" | "add_item") => return Some("; it is `equipItem(Sword)`".to_owned()),
+            ("agent", "target" | "goal" | "go_to" | "walk_to") => return Some("; to send it to a place it is `moveTo(place)`".to_owned()),
+            ("agent" | "party" | "prop", "distance" | "distance_to") => return Some("; how far it is, in centimetres: `one.position.distanceTo(other.position)`".to_owned()),
+            ("agent" | "party" | "prop", "pos" | "place" | "teleport" | "location") => return Some("; `place := Wolves.position;` asks where it is, and `Wolves.position := place;` puts it there".to_owned()),
+            ("party", "attack" | "target" | "goal" | "follow") => return Some("; what it does is `aiBehavior`, and to whom `aiObject`: `Wolves.aiBehavior := behavior.attackParty; Wolves.aiObject := MainParty;`".to_owned()),
+            (_, "slot") => return Some(format!("; its numbered places stand in brackets, `{}[50]`, but a field of your own needs no number: `record {}; … end;`", camel(kind, false), camel(kind, true))),
             ("party", "scene") => return Some("; a village's fields are its `exterior`, the streets of a town its `center`".to_owned()),
             ("party", "nearest_town" | "closest_town" | "nearest_center" | "closest_center" | "nearest_village") => {
                 return Some("; the nearest town, castle or village is `GetClosestCenter(MainParty)`".to_owned());

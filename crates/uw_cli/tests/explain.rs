@@ -106,6 +106,8 @@ fn explains_globals_hooks_and_ops() {
     assert!(out.contains("used by:  nothing in Native"), "{out}");
     let (ok, out, _) = uw(&["try_end"]);
     assert!(ok && out.contains("what:     operation (code 3)"), "{out}");
+    // which lines use one was never looked at
+    assert!(!out.contains("used by:"), "{out}");
 }
 
 #[test]

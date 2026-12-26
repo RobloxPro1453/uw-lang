@@ -1,4 +1,4 @@
-// Flow — menü akışı grafiği (@xyflow/react v12), sade dille yeniden.
+// Flow — menü akışı grafiği (@xyflow/react v13), sade dille yeniden.
 //
 // Akıllı savunmacı okuma: FlowData (uw-flow/1) düğümleri/kenarları hem
 // [from,to,...] tuple'ları hem {from,to}/{source,target} nesneleri olabilir.
@@ -22,7 +22,7 @@ import {
   useReactFlow,
   type Edge,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   type NodeTypes,
 } from "@xyflow/react";
@@ -1510,10 +1510,10 @@ function FlowInner(props: IDockviewPanelProps) {
     };
   }, [model, view.displayNodes.length, viewSig, rf]);
 
-  const onNodesChange = useCallback((changes: NodeChange<DisplayNode>[]) => {
+  const onNodesChange = useCallback((changes: NodeChangeset<DisplayNode>) => {
     let moved = false;
-    for (const c of changes) {
-      if (c.type === "position" && c.position) {
+    for (const c of changes.getByType("position")) {
+      if (c.position) {
         userPosRef.current.set(c.id, { x: c.position.x, y: c.position.y });
         moved = true;
       }
@@ -1678,7 +1678,7 @@ function FlowInner(props: IDockviewPanelProps) {
             onlyRenderVisibleElements
             minZoom={0.1}
             maxZoom={2}
-            colorMode={store.theme === "dark" ? "dark" : "light"}
+            forceColorMode={store.theme === "dark" ? "dark" : "light"}
             proOptions={{ hideAttribution: false }}
             onNodeClick={(_e, node) => {
               if (node.type === "uwCluster") {

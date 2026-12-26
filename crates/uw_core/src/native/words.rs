@@ -198,6 +198,28 @@ struct SlotRow {
     family: String,
 }
 
+/// The operations the lines of the language are made of, which belong to no object: how a mod writes each.
+pub const LINES: &[(&str, &str)] = &[
+    ("try_begin", "if gold > 5 then … else …;"),
+    ("else_try", "if gold > 5 then … else …;"),
+    ("else_try_begin", "if gold > 5 then … else …;"),
+    ("try_end", "if gold > 5 then … else …;"),
+    ("end_try", "if gold > 5 then … else …;"),
+    ("try_for_range", "for i := 1 to 10 do …;"),
+    ("try_for_range_backwards", "for i := 10 downto 1 do …;"),
+    ("try_for_parties", "for one in parties do …;"),
+    ("try_for_agents", "for one in agents do …;"),
+    ("try_for_prop_instances", "for one in props of Barrel do …;"),
+    ("try_for_players", "for one in players do …;"),
+    ("eq", "if gold = 5 then …;"),
+    ("ge", "if gold >= 5 then …;"),
+    ("gt", "if gold > 5 then …;"),
+    ("neg", "if not (gold = 5) then …;"),
+    ("this_or_next", "if (gold = 5) or (gold = 7) then …;"),
+    ("is_between", "if gold in [1..10] then …;"),
+    ("convert_to_fixed_point", "var share: real; … share := gold / 3;"),
+];
+
 pub struct Words {
     /// word -> everything it can mean
     by_word: HashMap<String, Vec<Word>>,

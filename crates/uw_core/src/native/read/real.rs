@@ -249,6 +249,12 @@ impl<'n> Block<'n, '_> {
                 }
                 match &**callee {
                     Expr::Name(name) if name == "kit" => same(),
+                    // `campedAt := (3, 4)`: a kept place is made in thousandths, so all of it is told in them
+                    Expr::Name(name) if name == super::own::INTO_PLACE && matches!(&args[..], [(_, Expr::List(_))]) => {
+                        let [(_, Expr::List(items))] = &args[..] else { unreachable!("just looked") };
+                        let items = items.iter().map(|item| self.as_real(item)).collect::<Res<Vec<_>>>()?;
+                        Ok((Expr::Call(callee.clone(), vec![(None, Expr::List(items))]), Of::Whole))
+                    }
                     Expr::Name(name) if super::in_place(name).is_some() && self.native.atlas.op(name).is_none() && !args.is_empty() => {
                         let mut all = args.iter().map(|(_, arg)| self.real(arg, wanted)).collect::<Res<Vec<_>>>()?;
                         let real = all.iter().any(|(_, of)| *of == Of::Real);
@@ -294,7 +300,7 @@ impl<'n> Block<'n, '_> {
             Expr::Range(a, b) => Ok((Expr::Range(Box::new(self.whole("where it begins", a)?), Box::new(self.whole("where it ends", b)?)), Of::Whole)),
             Expr::List(items) => {
                 let all = items.iter().map(|item| self.real(item, false)).collect::<Res<Vec<_>>>()?;
-                if !all.iter().any(|(_, of)| *of == Of::Real) {
+                if !all.iter().any(|(_, of)| *of == Of::Real) && !self.as_units(Of::Whole) {
                     return Ok((Expr::List(all.into_iter().map(|(item, _)| item).collect()), Of::Whole));
                 }
                 // `(1.5, 2)`: a place

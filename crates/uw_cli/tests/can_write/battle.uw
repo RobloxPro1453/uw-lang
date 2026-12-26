@@ -124,7 +124,7 @@ end;
 
 //# new soldiers come in the middle of the fight
 //# state: ok
-//# built: mission_templates.txt has 1970 1 * 1972 1 *
+//# built: mission_templates.txt mst_lead_charge has 60.000000 .. 1970 1 * 1972 1 *
 extend mission LeadCharge;
 begin
   every 60 seconds once do
@@ -267,7 +267,7 @@ end;
 
 //# the left mouse button by the kit's name
 //# state: ok
-//# built: mission_templates.txt has 70 1 224
+//# built: mission_templates.txt mst_lead_charge has 70 1 224
 extend mission LeadCharge;
 begin
   every frame do
@@ -316,7 +316,7 @@ end;
 
 //# a banner put into the scene, by the engine's own words
 //# state: ok
-//# built: mission_templates.txt has 1970 1 * 1974 1 1441151880758559042
+//# built: mission_templates.txt mst_lead_charge has 5.000000 .. 1970 1 * 1974 1 1441151880758559042
 extend mission LeadCharge;
 begin
   every 5 seconds once do
@@ -421,7 +421,7 @@ end;
 
 //# what do I look at, with a first value for the answer
 //# state: ok
-//# built: mission_templates.txt has 1900 3
+//# built: mission_templates.txt mst_lead_charge has 1900 3
 extend mission LeadCharge;
 begin
   every 1 second do
@@ -487,7 +487,7 @@ end;
 
 //# the camera goes to another place
 //# state: ok
-//# built: mission_templates.txt has 2001 3 1 0 0 .. 2012 3 * 3000
+//# built: mission_templates.txt mst_duel_with_lord has 2001 3 1 0 0 .. 2012 3 * 3000
 extend mission DuelWithLord;
 begin
   every 2 seconds once do

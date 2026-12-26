@@ -1201,6 +1201,10 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Err(Some(format!("say whose `.{word}` this is: {}, or tell what the variable holds: `var x: {};`", said.join(" or "), crate::pascal::camel(whose[whose.len() - 1], true))));
             }
         }
+        // so does what a troop's card says: `Player.gold` is no gold of someone who plays over the network
+        if let (Ok(found), Some(kind), 0) = (&found, kind, given) && found.subject != kind && let Some(able) = self.able(Some(kind), word, role) {
+            return Ok(Member::Able(able));
+        }
         if let Ok(word) = found {
             // a slot of this very kind of thing comes before another kind's word (`faction.leader`, not `team.leader`)
             let slot = (given == 0 && matches!(role, Role::Get | Role::Set)).then(|| words.slot(kind, &word.word)).flatten();
@@ -1358,6 +1362,20 @@ impl<'n, 'a> Block<'n, 'a> {
         // the game keeps the town, the castle and the village the player is in under one name
         if matches!(name, "current_village" | "current_castle" | "current_center") && self.strict() && self.native.atlas.global("current_town").is_some() {
             return Err(format!("nothing is called `{name}` here; the place the player is in is `currentTown`, a village or a castle too"));
+        }
+        // `scene.spawnProps(…)`: `scene` is right, what stands behind it is not
+        let mut own: Vec<&str> = self.native.words.plain_words(name).filter(|word| *word != "slot").collect();
+        if self.strict() && !own.is_empty() {
+            let shown = crate::pascal::camel(name, false);
+            own.sort_unstable();
+            own.dedup();
+            let few: Vec<String> = own.iter().take(4).map(|word| format!("`{shown}.{}`", crate::pascal::camel(word, false))).collect();
+            return Err(format!("`{shown}` has nothing that is called so and is written like this here; it has {}{}", few.join(", "), if own.len() > 4 { format!(" and {} more: `uw words {shown}` tells them all", own.len() - 4) } else { String::new() }));
+        }
+        // `sound.play(…)` for `play.sound(…)`
+        if self.strict() && let Some(head) = self.native.words.all().find(|word| word.word == name && !word.has_object() && word.role == Role::Run).map(|word| &word.subject) {
+            let (head, word) = (crate::pascal::camel(head, false), crate::pascal::camel(name, false));
+            return Err(format!("nothing is called `{word}` here; did you mean `{head}.{word}(…)`?"));
         }
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
@@ -2260,6 +2278,9 @@ impl<'n, 'a> Block<'n, 'a> {
     /// `Swadia.relation(Vaegirs) := 40`: what is asked with a value is given with it, where the kit has the operation for it.
     fn set_between(&mut self, object: &Expr, word: &str, args: &[(Option<String>, Expr)], value: &Expr) -> Res<()> {
         let (target, kind) = self.object_before(object, word)?;
+        if word == "slot" && self.strict() {
+            return Err("a numbered place is written in brackets: `Wolves[50] := 3;`, but a field of your own needs no number: `record Party; … end;`".to_owned());
+        }
         let asked = matches!(self.member_there(kind.as_deref(), word, Role::Get, args.len()), Ok(Member::Word(_)));
         let code = self.code(&format!("set_{word}")).map_err(|_| format!("`.{word}(…)` is only asked for; the game has no way to set it"))?;
         if !asked {

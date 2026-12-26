@@ -3,7 +3,7 @@
 
 //# where a missile strikes, fire breaks out
 //# state: ok
-//# built: item_kinds1.txt has 1969 3 * * 30
+//# built: item_kinds1.txt itm_arrows has 1969 3 * * 30
 extend item Arrows;
 begin
   on missileHit(at, shooter) do
@@ -12,7 +12,7 @@ end;
 
 //# where a missile strikes, fire breaks out, by the engine's own words
 //# state: ok
-//# built: item_kinds1.txt has 1969 3 * * 30
+//# built: item_kinds1.txt itm_bolts has 1969 3 * * 30
 extend item Bolts;
 begin
   on missileHit(shooter) do
@@ -36,7 +36,7 @@ end;
 
 //# magic that hurts everybody near, by the engine's own words
 //# state: ok
-//# built: mission_templates.txt has 71 1 50 .. 710 3 .. 500 .. 1722 3 * * 40
+//# built: mission_templates.txt mst_lead_charge has 71 1 50 .. 710 3 .. 500 .. 1722 3 * * 40
 extend mission LeadCharge;
 begin
   every frame do
@@ -63,7 +63,7 @@ end;
 
 //# my horsemen ride around the enemy, by the engine's own words
 //# state: ok
-//# built: mission_templates.txt has 720 2 * 3000 .. 1730
+//# built: mission_templates.txt mst_lead_charge has 720 2 * 3000 .. 1730
 extend mission LeadCharge;
 begin
   every 5 seconds do
@@ -150,7 +150,7 @@ end;
 
 //# building a wall where I stand, by the engine's own words
 //# state: ok
-//# built: mission_templates.txt has 71 1 48 .. 1970 1 * 1974 1
+//# built: mission_templates.txt mst_lead_charge has 71 1 48 .. 1970 1 * 1974 1
 extend mission LeadCharge;
 begin
   every frame do
@@ -167,7 +167,7 @@ end;
 
 //# what was built stands there the next time too
 //# state: ok
-//# built: mission_templates.txt mst_town_center has 1970 1 * 1974 1
+//# built: mission_templates.txt mst_town_center has 2.000000 .. 1970 1 * 1974 1
 type Built = record at: Position; what: integer; end;
 
 var
@@ -175,7 +175,7 @@ var
 
 extend mission TownCenter;
 begin
-  every 1 second once do
+  every 2 seconds once do
     for one in walls do
       scene.spawnProp(one.what, one.at);
 end;
@@ -386,7 +386,7 @@ every 1 hour do
 extend mission AiTraining;
 begin
   every frame do
-    for ship in props of Raft do
+    for ship in props of Ship do
     begin
       ship.position.move(0, 0.1, 0);
       for one in agents where one.position.distanceTo(ship.position) < 500 do

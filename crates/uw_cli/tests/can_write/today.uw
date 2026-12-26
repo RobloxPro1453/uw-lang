@@ -175,7 +175,7 @@ end;
 
 //# a thing put into the scene
 //# state: ok
-//# built: mission_templates.txt mst_town_center has 1970 1 * 1974 1
+//# built: mission_templates.txt mst_town_center has 1970 1 * 1974 1 1441151880758559042
 extend mission TownCenter;
 begin
   every 1 second once do scene.spawnProp(BannerF06, Player.agent.position);

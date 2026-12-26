@@ -6,6 +6,6 @@ license.workspace = true
 description = "UW Studio core library: decompile-folder model (rawops/xref) and flow-graph projection shared by the Tauri desktop app"
 
 [dependencies]
-jsonschema = { version = "0.61.2", default-features = false }
+jsonschema = { version = "0.66.1", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

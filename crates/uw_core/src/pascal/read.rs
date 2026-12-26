@@ -433,7 +433,7 @@ impl Reader<'_> {
         let (mut line, end) = self.words()?;
         line.at = at;
         if code && !more && first == "spawn"
-            && let Some(node) = Self::spawned(&line)?
+            && let Some(node) = self.spawned(&line)?
         {
             return Ok(node);
         }
@@ -553,7 +553,7 @@ impl Reader<'_> {
 
     /// `spawn 5 SwadianFootman at who.position team 0;`: `Troop(SwadianFootman).spawn(who.position, 0)`, five times.
     /// `None`: another line that begins so.
-    fn spawned(line: &Line) -> Result<Option<Node>, Error> {
+    fn spawned(&self, line: &Line) -> Result<Option<Node>, Error> {
         let (at, tokens) = (line.at, &line.tokens);
         if !matches!(tokens.get(1), Some(Token::Word(_) | Token::Number(_))) {
             return Ok(None);
@@ -591,7 +591,7 @@ impl Reader<'_> {
             one.extend_from_slice(&tokens[team + 1..]);
         }
         one.push(Token::Sign(")"));
-        let one = Node::Line(Line { at, tokens: one, note: None });
+        let one = Node::Line(Line { at, tokens: self.code(&one, at)?, note: None });
         let many = &tokens[1..who];
         if many.is_empty() {
             return Ok(Some(one));
@@ -599,6 +599,7 @@ impl Reader<'_> {
         let mut head = vec![word("for"), word("uw_spawned"), word("in"), Token::Number("0".into()), Token::Sign(".."), Token::Sign("(")];
         head.extend_from_slice(many);
         head.push(Token::Sign(")"));
+        let head = self.code(&head, at)?;
         Ok(Some(Node::Block { head: Line { at, tokens: head, note: None }, body: vec![one], more: false }))
     }
 

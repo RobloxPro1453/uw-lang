@@ -698,7 +698,7 @@ impl Opened {
                     extended.known = self.index.names().map(|(name, decl)| (kind(decl), name.to_owned())).collect();
                 }
                 // what another file takes out or puts in its place is not there as the game has it
-                let mut next: Vec<(&Path, &str)> = self.index.own_files().filter(|file| !pascal::change::whole(&file.text).is_empty()).map(|file| (file.path.as_path(), file.text.as_str())).collect();
+                let mut next: Vec<(&Path, &str)> = self.index.own_files().filter(|file| file.changes_the_game()).map(|file| (file.path.as_path(), file.text.as_str())).collect();
                 while !next.is_empty() || !wanted.is_empty() {
                     next.extend(wanted.pop().into_iter().flat_map(|(kind, name)| self.written(&kind, &name)));
                     for (file, text) in std::mem::take(&mut next) {
