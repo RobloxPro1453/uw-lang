@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use image::{imageops::FilterType, RgbaImage};
 use uw_decomp::project::extras::{Extras, Picture, Shape};
 use uw_decomp::project::source::Sources;
+use uw_emit::brf_write::{Corner, Material, Mesh, Resource};
 
 /// The resource file our pictures are in.
 const RESOURCE: &str = "uw_pictures";
@@ -18,6 +19,8 @@ const ENGINE: [(&str, &[&str], (u32, u32)); 2] =
 /// The launcher's picture is a file of the module.
 const LAUNCHER: (&str, &str, (u32, u32)) = ("launcher", "main.bmp", (340, 275));
 const LARGEST: u32 = 2048;
+/// The setting without which the game hears only its own sounds.
+const SOUNDS: &str = "scan_module_sounds";
 
 fn settings() -> impl Iterator<Item = &'static str> {
     SETTINGS.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -28,8 +31,8 @@ fn is_picture_setting(name: &str) -> bool {
 }
 
 /// Where a picture the project names is.
-fn find(dir: &Path, file: &str) -> Result<PathBuf, String> {
-    let known = [dir.join(file), dir.join("assets").join(file)].into_iter().find(|path| path.is_file());
+pub fn find(dir: &Path, file: &str) -> Result<PathBuf, String> {
+    let known = [dir.join(file), dir.join("assets").join(file)].into_iter().find(|path| path.is_file()).or_else(|| crate::bring::picture(dir, file));
     known.ok_or_else(|| format!("there is no picture `{file}` in the project's folder or in its `assets` folder"))
 }
 
@@ -144,14 +147,23 @@ pub fn ship(dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>
         let path = out.join("Resource").join(format!("{RESOURCE}.brf"));
         write(&path, &resource(&meshes))?;
     }
+    let crate::bring::Shipped { lines: brought, mut resources, sounds } = crate::bring::ship(dir, out, &extras, native)?;
+    lines.extend(brought);
+    if !meshes.is_empty() {
+        resources.insert(0, RESOURCE.to_owned());
+    }
+    // the game looks into the module's sounds only when it is told to
+    if sounds && given.iter().all(|(name, _)| *name != SOUNDS) {
+        given.push((SOUNDS, "1"));
+    }
     let Some(ini) = crate::base::own_ini(dir).or_else(|| native.map(|native| native.join("module.ini"))).filter(|path| path.is_file()) else {
-        if !(meshes.is_empty() && given.is_empty()) {
+        if !(resources.is_empty() && given.is_empty()) {
             lines.push("warning: Warband was not found, so `module.ini` was not written: pictures and settings need it".into());
         }
         return Ok(lines);
     };
     let before = std::fs::read(&ini).map_err(|e| format!("{}: {e}", ini.display()))?;
-    let (after, changed) = module_ini(&before, &given, !meshes.is_empty());
+    let (after, changed) = module_ini(&before, &given, &resources);
     if after != before || crate::base::own_ini(dir).is_some() {
         write(&out.join("module.ini"), &after)?;
     }
@@ -185,7 +197,7 @@ pub fn scenes(copies: &std::collections::BTreeMap<String, String>, dir: &Path, o
     Ok(lines)
 }
 
-fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let told = |e: std::io::Error| format!("{}: {e}", path.display());
     path.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(told)?;
     std::fs::write(path, bytes).map_err(told)
@@ -225,7 +237,7 @@ fn open(path: &Path) -> Result<image::DynamicImage, String> {
 }
 
 /// Writes the picture `from` as the texture `to`, and says how large the picture itself is.
-fn texture(from: &Path, to: &Path, size: Option<(u32, u32)>) -> Result<(u32, u32), String> {
+pub fn texture(from: &Path, to: &Path, size: Option<(u32, u32)>) -> Result<(u32, u32), String> {
     if from.extension().is_some_and(|end| end.eq_ignore_ascii_case("dds")) {
         let bytes = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
         let known = size_of(from).ok_or_else(|| format!("{}: this is not a DDS picture", from.display()))?;
@@ -242,7 +254,7 @@ fn texture(from: &Path, to: &Path, size: Option<(u32, u32)>) -> Result<(u32, u32
 }
 
 /// An uncompressed DDS file with its smaller copies.
-fn dds(picture: &RgbaImage) -> Vec<u8> {
+pub fn dds(picture: &RgbaImage) -> Vec<u8> {
     let (width, height) = picture.dimensions();
     let levels = 32 - width.max(height).leading_zeros();
     let mut head = [0u32; 31];
@@ -280,59 +292,23 @@ fn place(shape: Shape, high: f64) -> [f64; 4] {
 
 /// The resource file (BRF) with a texture, a material and a flat mesh for each picture.
 fn resource(pictures: &[(&Picture, f64)]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let number = |out: &mut Vec<u8>, n: u32| out.extend(n.to_le_bytes());
-    let float = |out: &mut Vec<u8>, n: f64| out.extend((n as f32).to_le_bytes());
-    let text = |out: &mut Vec<u8>, text: &str| {
-        out.extend((text.len() as u32).to_le_bytes());
-        out.extend(text.as_bytes());
-    };
-    let count = pictures.len() as u32;
-    text(&mut out, "rfver ");
-    number(&mut out, 1);
-    text(&mut out, "texture");
-    number(&mut out, count);
-    for (picture, _) in pictures {
-        text(&mut out, &format!("{}.dds", picture.name()));
-        number(&mut out, 0);
-    }
-    text(&mut out, "material");
-    number(&mut out, count);
-    for (picture, _) in pictures {
-        // as Native's own flat pictures with see-through parts (`mp_flag_project`)
-        text(&mut out, &picture.name());
-        number(&mut out, 0x101);
-        for name in ["tex_mul_color_mul_factor_alpha", &picture.name(), "none", "none", "none", "none"] {
-            text(&mut out, name);
-        }
-        [1.0, 0.0, 0.0, 0.0].into_iter().for_each(|n| float(&mut out, n));
-    }
-    text(&mut out, "mesh");
-    number(&mut out, count);
+    let mut out = Resource::default();
     for (picture, high) in pictures {
-        let [left, bottom, right, top] = place(picture.shape, *high);
-        text(&mut out, &picture.name());
-        number(&mut out, 0x2_0000);
-        text(&mut out, &picture.name());
+        let name = picture.name();
+        out.textures.push(format!("{name}.dds"));
+        // as Native's own flat pictures with see-through parts (`mp_flag_project`)
+        out.materials.push(Material::new(&name, 0x101, "tex_mul_color_mul_factor_alpha", &name));
+        let [left, bottom, right, top] = place(picture.shape, *high).map(|n| n as f32);
         let corners = [(left, bottom, 0.0, 0.0), (right, bottom, 1.0, 0.0), (right, top, 1.0, 1.0), (left, top, 0.0, 1.0)];
-        number(&mut out, 4);
-        for (x, y, ..) in corners {
-            [x, y, 0.0].into_iter().for_each(|n| float(&mut out, n));
-        }
-        // no bones, no moving copies
-        number(&mut out, 0);
-        number(&mut out, 0);
-        number(&mut out, 4);
-        for (n, (_, _, u, v)) in corners.into_iter().enumerate() {
-            number(&mut out, n as u32);
-            number(&mut out, 0xFFFF_FFFF);
-            [0.0, 0.0, 1.0, u, v].into_iter().for_each(|n| float(&mut out, n));
-        }
-        number(&mut out, 2);
-        [0, 1, 2, 2, 3, 0].into_iter().for_each(|n| number(&mut out, n));
+        out.meshes.push(Mesh {
+            material: name.clone(),
+            name,
+            points: corners.iter().map(|(x, y, ..)| [*x, *y, 0.0]).collect(),
+            corners: corners.iter().enumerate().map(|(n, (_, _, u, v))| Corner { point: n as u32, normal: [0.0, 0.0, 1.0], place: [*u, *v] }).collect(),
+            faces: vec![[0, 1, 2], [2, 3, 0]],
+        });
     }
-    text(&mut out, "end");
-    out
+    out.write()
 }
 
 /// A line of `module.ini` that sets something: its name and value.
@@ -343,7 +319,7 @@ fn setting(line: &str) -> Option<(&str, &str)> {
 }
 
 /// Native's `module.ini` with the settings `given`, and what of it is new.
-fn module_ini(before: &[u8], given: &[(&str, &str)], pictures: bool) -> (Vec<u8>, Vec<String>) {
+fn module_ini(before: &[u8], given: &[(&str, &str)], resources: &[String]) -> (Vec<u8>, Vec<String>) {
     // the file's bytes stay as they are, whatever they are written in
     let text: String = before.iter().map(|byte| char::from(*byte)).collect();
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -362,9 +338,12 @@ fn module_ini(before: &[u8], given: &[(&str, &str)], pictures: bool) -> (Vec<u8>
         }
         changed.push(said);
     }
-    if pictures {
-        let last = lines.iter().rposition(|line| line.trim_start().starts_with("load_")).map_or(lines.len(), |at| at + 1);
-        lines.insert(last, format!("load_mod_resource = {RESOURCE}"));
+    for resource in resources {
+        let load = |line: &String| line.split('#').next().and_then(|line| line.split_once('=')).is_some_and(|(what, name)| what.trim() == "load_mod_resource" && name.trim().eq_ignore_ascii_case(resource));
+        if !lines.iter().any(load) {
+            let last = lines.iter().rposition(|line| line.trim_start().starts_with("load_")).map_or(lines.len(), |at| at + 1);
+            lines.insert(last, format!("load_mod_resource = {resource}"));
+        }
     }
     (lines.join(end).chars().flat_map(|c| u8::try_from(u32::from(c)).map_or_else(|_| c.to_string().into_bytes(), |byte| vec![byte])).collect(), changed)
 }
@@ -473,9 +452,9 @@ mod tests {
     #[test]
     fn settings_change_only_their_own_lines() {
         let ini = b"a_b = 1 # what\r\nseeing_range    = 6.5\r\n\xe9\r\nload_resource = test\r\nscan = 1\r\n";
-        let (same, none) = module_ini(ini, &[("seeing_range", "6.5")], false);
+        let (same, none) = module_ini(ini, &[("seeing_range", "6.5")], &[]);
         assert_eq!((same.as_slice(), none.len()), (ini.as_slice(), 0));
-        let (new, changed) = module_ini(ini, &[("seeing_range", "9"), ("starting_year", "1300")], true);
+        let (new, changed) = module_ini(ini, &[("seeing_range", "9"), ("starting_year", "1300")], &[RESOURCE.to_owned()]);
         assert_eq!(new, b"a_b = 1 # what\r\nseeing_range = 9\r\n\xe9\r\nstarting_year = 1300\r\nload_resource = test\r\nload_mod_resource = uw_pictures\r\nscan = 1\r\n");
         assert_eq!(changed, ["seeing_range = 9", "starting_year = 1300"]);
     }

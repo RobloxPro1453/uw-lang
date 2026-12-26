@@ -195,6 +195,8 @@ steps! {
     counts: super::counts::Counts,
     /// what the things of the game get, and the mod's own variables, as each file tells them ([`Front::told`])
     fields: Vec<Told>,
+    /// a model and a picture of the mod's own that a card wears; knows from `fields` which are the mod's own words
+    brought: (),
     /// its own kinds of card, its lists, and the cards there are
     cards: Cards,
     /// answers what is asked of all cards of a kind; knows them from `cards`

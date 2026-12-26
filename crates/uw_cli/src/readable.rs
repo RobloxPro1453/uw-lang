@@ -588,8 +588,8 @@ impl<'a> Project<'a> {
         let mut errors = Vec::new();
         let mut constants = Vec::new();
         errors.extend(sources.also.iter().cloned());
-        errors.extend(crate::extras::problems(dir, &sources.extras));
         project.extended = sources.extended.clone();
+        errors.extend(crate::extras::problems(dir, &sources.extras).into_iter().chain(crate::bring::problems(dir, &sources.extras, atlas).0).map(|error| project.extended.placed(error)));
         for file in files {
             let text = match sources.text(file) {
                 Ok(text) => text,
@@ -706,6 +706,11 @@ impl<'a> Project<'a> {
 
     fn blocks_of(&self, table: &str, index: usize) -> &[Vec<usize>] {
         self.paths.get(&(table.to_owned(), index)).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// `camp.uw: line 40: …`, on the line the modder wrote it.
+    pub fn placed(&self, error: String) -> String {
+        self.extended.placed(error)
     }
 
     pub fn native(&self) -> &Native<'a> {

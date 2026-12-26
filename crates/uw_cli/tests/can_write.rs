@@ -12,6 +12,8 @@
 //! //# mod: 2                                     it stands in a second mod: the first has one of its names already
 //! ```
 //!
+//! The mod has a model `glass_blade.obj`, two pictures and two sounds in its `assets` ([`Lab::new`]).
+//!
 //! After `has` stand numbers and words as they are in the file, one behind the other: `*` is any one of them, `..` any
 //! number of them. All the snippets that are `ok` are one mod, so their names must differ; `mod: 2` is one more. A
 //! snippet that is `missing` has to fail today, or the test says that its state is out of date.
@@ -243,6 +245,19 @@ impl Lab {
         let mut lab = Lab { root, atlas, locks: Vec::new() };
         let (ok, text) = lab.uw(&["new", "lab"]);
         assert!(ok, "{text}");
+        let assets = lab.root.join("lab/assets");
+        std::fs::create_dir_all(assets.join("art")).expect("folder");
+        // one red point; whatever a picture is called, its first letters say what it is
+        let mut picture = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0".to_vec();
+        picture.resize(54, 0);
+        picture.extend([0, 0, 200, 0]);
+        for file in ["my_painting.png", "art/red_cloak.png"] {
+            std::fs::write(assets.join(file), &picture).expect("write");
+        }
+        for file in ["battle_horn.ogg", "art/my_wind.ogg"] {
+            std::fs::write(assets.join(file), "OggS").expect("write");
+        }
+        std::fs::write(assets.join("glass_blade.obj"), "v 0 0 0\nv 0 1 0\nv 0.1 1 0\nf 1 2 3\n").expect("write");
         lab.locks = lab.locks();
         Some(lab)
     }

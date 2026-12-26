@@ -1139,3 +1139,28 @@ fn native_brf_roundtrip_is_byte_identical() {
     );
     assert_eq!(ok, found.len());
 }
+
+/// What `uw build` makes of a mod's own models is read here by code that knows nothing of its writer.
+#[test]
+fn a_written_model_reads_back_the_same() {
+    use uw_emit::brf_write::{Body, Corner, Material, Mesh, Resource};
+    let points = vec![[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [0.0, -2.25, 0.5]];
+    let faces = vec![[0, 1, 2]];
+    let corners: Vec<Corner> = (0..3).map(|point| Corner { point, normal: [0.0, 0.0, 1.0], place: [point as f32 / 4.0, 0.5] }).collect();
+    let bytes = Resource {
+        textures: vec!["own_horn.dds".into()],
+        materials: vec![Material::new("own_horn", 0, "simple_shader", "own_horn")],
+        meshes: vec![Mesh { name: "horn".into(), material: "own_horn".into(), points: points.clone(), corners, faces: faces.clone() }],
+        bodies: vec![Body { name: "bo_horn".into(), points, faces }],
+    }
+    .write();
+    let doc = parse_brf_lossless(&bytes).expect("it reads");
+    assert_eq!(write_brf(&doc).expect("it writes"), bytes);
+    let bits = |all: [f32; 3]| all.map(f32::to_bits);
+    let mesh = doc.mesh(b"horn").expect("the mesh");
+    assert_eq!((mesh.positions.len(), mesh.positions[2], mesh.triangles.clone()), (3, bits([0.0, -2.25, 0.5]), vec![[0, 1, 2]]));
+    assert_eq!((mesh.vertices[1].pos_idx, mesh.vertices[1].payload), (1, VertexPayload::Uv { uv: [0.25f32.to_bits(), 0.5f32.to_bits()] }));
+    assert_eq!(doc.material(b"own_horn").expect("the material").diffuse_a_raw, b"own_horn");
+    let BodyPart::Manifold { vertices, polygons } = &doc.body(b"bo_horn").expect("the body").root else { panic!("one piece") };
+    assert_eq!((vertices.len(), polygons[0].indices.clone()), (3, vec![0, 1, 2]));
+}

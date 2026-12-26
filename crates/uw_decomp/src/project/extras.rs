@@ -1,9 +1,11 @@
-//! What a Pascal project says beside its records: pictures (`'my_arms.png'` wherever a mesh stands) and the
-//! `game` card (the engine's own pictures and the settings of `module.ini`).
+//! What a Pascal project says beside its records: pictures (`'my_arms.png'` wherever a mesh stands), models
+//! (`'my_horn.obj'`), what else it names that is a file, and the `game` card (the engine's own pictures and the
+//! settings of `module.ini`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use uw_core::pascal::brought::{is_model, mesh_of, MODELS};
 use uw_core::pascal::{camel, Error};
 
 /// Where a picture is shown, which is what its size on the screen follows from.
@@ -44,6 +46,37 @@ impl Picture {
     }
 }
 
+/// What a card names that has to be somewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum What {
+    /// a file with a mesh in it
+    Model,
+    Mesh,
+    Sound,
+    Music,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Named {
+    pub what: What,
+    pub name: String,
+    pub file: PathBuf,
+    pub line: usize,
+}
+
+/// A picture that goes over a model in place of its own: a material.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Coat {
+    /// what the material is called
+    pub name: String,
+    /// the picture's file
+    pub picture: String,
+    /// the item that wears it
+    pub item: Option<String>,
+    pub file: PathBuf,
+    pub line: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Setting {
     pub name: String,
@@ -58,6 +91,11 @@ pub struct Extras {
     #[serde(with = "pairs")]
     pub pictures: BTreeMap<Picture, (PathBuf, usize)>,
     pub settings: Vec<Setting>,
+    /// the meshes, sounds and music the cards name
+    #[serde(default)]
+    pub named: Vec<Named>,
+    #[serde(default)]
+    pub coats: Vec<Coat>,
     /// those code speaks of: they need a record
     meshes: BTreeSet<Picture>,
 }
@@ -82,6 +120,17 @@ pub fn is_picture(text: &str) -> bool {
     ENDINGS.iter().any(|end| low.len() > end.len() && low.ends_with(end)) && !text.contains(['{', '\\', '\n', '@', '^'])
 }
 
+/// The fields of a card that name a mesh or a file of sound; `file` is a sound's or a track's.
+const FIELDS: [(&str, What); 7] = [
+    ("meshes ", What::Mesh),
+    ("mesh_name ", What::Mesh),
+    ("resource_name ", What::Mesh),
+    ("files ", What::Sound),
+    ("field_3 ", What::Sound),
+    ("track_file ", What::Music),
+    ("file ", What::Music),
+];
+
 impl Extras {
     /// Takes the pictures and the `game` card out of a file's plain text. Every other line stays where it was.
     pub fn take(&mut self, plain: &str, file: &Path) -> Result<String, Error> {
@@ -90,14 +139,29 @@ impl Extras {
         let pictured = |low: &str| ends.iter().any(|end| low.contains(end.as_str()));
         // most files have neither
         let any = pictured(&low);
-        if !any && !plain.contains("game {") {
+        let models = MODELS.iter().any(|end| low.contains(&format!("{end}\"")));
+        if !any && !models && !plain.contains("game {") && !FIELDS.iter().any(|(field, _)| plain.contains(field)) {
             return Ok(plain.to_owned());
         }
+        let (mut item, mut sound) = (None, false);
         let mut out = String::with_capacity(plain.len());
         let mut card = false;
         for (n, line) in plain.split('\n').enumerate() {
             if n > 0 {
                 out.push('\n');
+            }
+            if let Some(head) = line.strip_suffix('{') {
+                let mut words = head.split_whitespace().skip_while(|word| *word == "extend");
+                let kind = words.next();
+                if !line.starts_with(' ') {
+                    sound = kind == Some("sound");
+                }
+                item = kind.filter(|kind| *kind == "item").and_then(|_| words.next()).map(str::to_owned).or(item.filter(|_| line.starts_with(' ')));
+            }
+            let models = models && MODELS.iter().any(|end| line.to_ascii_lowercase().contains(&format!("{end}\"")));
+            let line = &*if models { self.modelled(line, file, n + 1) } else { std::borrow::Cow::Borrowed(line) };
+            if let Some((_, what)) = FIELDS.iter().find(|(field, _)| line.trim_start().starts_with(field)) {
+                self.names(line, if sound { What::Sound } else { *what }, file, n + 1);
             }
             if line.trim_end() == "game {" {
                 card = true;
@@ -106,7 +170,7 @@ impl Extras {
             } else if card {
                 self.setting(line, file, n + 1)?;
             } else if any && pictured(&line.to_ascii_lowercase()) {
-                self.line(line, file, n + 1, &mut out);
+                self.line(line, item.as_deref(), file, n + 1, &mut out);
             } else {
                 out.push_str(line);
             }
@@ -131,13 +195,37 @@ impl Extras {
         Ok(())
     }
 
-    fn line(&mut self, line: &str, file: &Path, at: usize, out: &mut String) {
+    /// The line with the mesh's name in place of a model's file.
+    fn modelled<'l>(&mut self, line: &'l str, file: &Path, at: usize) -> std::borrow::Cow<'l, str> {
+        let mut parts: Vec<String> = line.split('"').map(str::to_owned).collect();
+        for part in parts.iter_mut().skip(1).step_by(2).filter(|part| is_model(part)) {
+            let mesh = mesh_of(part);
+            self.named.push(Named { what: What::Model, name: std::mem::replace(part, mesh), file: file.to_path_buf(), line: at });
+        }
+        parts.join("\"").into()
+    }
+
+    /// Remembers what a field of a card names.
+    fn names(&mut self, line: &str, what: What, file: &Path, at: usize) {
+        for name in line.split('"').skip(1).step_by(2).filter(|name| !matches!(*name, "" | "0" | "none") && !is_picture(name)) {
+            self.named.push(Named { what, name: name.to_owned(), file: file.to_path_buf(), line: at });
+        }
+    }
+
+    fn line(&mut self, line: &str, item: Option<&str>, file: &Path, at: usize, out: &mut String) {
         let mut rest = line;
         while let Some(open) = rest.find('"') {
             let Some(len) = end_of_text(&rest[open + 1..]) else { break };
             let (before, inside) = (&rest[..open], &rest[open + 1..open + 1 + len]);
             out.push_str(before);
-            if is_picture(inside) {
+            if is_picture(inside) && before.trim_end().ends_with(['(', ',']) && before.rsplit('(').nth(1).is_some_and(|call| call.trim_end().ends_with("set_material")) {
+                let picture = Picture { file: inside.to_owned(), shape: Shape::Free };
+                let name = item.map_or_else(|| format!("{}_coat", picture.name()), |item| format!("{}_on_{item}", picture.name()));
+                out.push_str(&format!("\"{name}\""));
+                if self.coats.iter().all(|coat| coat.name != name) {
+                    self.coats.push(Coat { name, picture: inside.to_owned(), item: item.map(str::to_owned), file: file.to_path_buf(), line: at });
+                }
+            } else if is_picture(inside) {
                 // `arms "a.png"` of a card, `game.background_mesh = "a.png"` in code
                 let shape = match before.trim().trim_end_matches('=').trim_end().rsplit('.').next().unwrap_or_default() {
                     "arms" => Shape::Arms,
@@ -183,6 +271,20 @@ fn end_of_text(rest: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_card_names_is_known_with_its_line() {
+        let mut extras = Extras::default();
+        let plain = "item red_cloak like jerkin {\n    meshes [[\"art/My Horn.obj\", 0], [\"sheath\", carry]]\n    on init_item(a, b) {\n        cur_item_set_material(\"red.png\", 0)\n    }\n}\nsound horn {\n    file \"horn.ogg\"\n}\nfn f() {\n    prop_instance_set_material(p, -1, \"red.png\")\n}";
+        let out = extras.take(plain, Path::new("a.uw")).unwrap();
+        assert!(out.contains("[[\"my_horn\", 0], [\"sheath\", carry]]"), "{out}");
+        assert!(out.contains("cur_item_set_material(\"own_red_on_red_cloak\", 0)"), "{out}");
+        assert!(out.contains("prop_instance_set_material(p, -1, \"own_red_coat\")"), "{out}");
+        let named: Vec<_> = extras.named.iter().map(|one| (one.what, one.name.as_str(), one.line)).collect();
+        assert_eq!(named, [(What::Model, "art/My Horn.obj", 2), (What::Mesh, "my_horn", 2), (What::Mesh, "sheath", 2), (What::Sound, "horn.ogg", 8)]);
+        assert_eq!(extras.coats.iter().map(|coat| (coat.item.as_deref(), coat.line)).collect::<Vec<_>>(), [(Some("red_cloak"), 4), (None, 11)]);
+        assert!(extras.pictures.is_empty());
+    }
 
     #[test]
     fn pictures_and_the_game_card_leave_the_plain_text() {

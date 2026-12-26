@@ -15,7 +15,8 @@ pub fn all(dir: &Path, atlas: &Atlas, schemas: &[Schema], errors: Vec<String>) -
     let errors: Vec<(String, usize, String)> = errors.into_iter().map(split).collect();
     let (found, whole) = crate::lsp::mistakes(dir, atlas, schemas, &errors);
     let found: Vec<_> = found.into_iter().map(|(file, line, message)| (file.display().to_string(), line, message)).map(|one| (split(format!("{}: line {}: {}", one.0, one.1, one.2)), one)).collect();
-    let mut all: Vec<(String, usize, String)> = errors.iter().filter(|(_, line, _)| *line == 0).cloned().collect();
+    // the editor's eyes see no model, only what the modder wrote
+    let mut all: Vec<(String, usize, String)> = errors.iter().filter(|(file, line, _)| *line == 0 || !file.ends_with(".uw")).cloned().collect();
     // a line that is only wrong because of another file has nothing more to say
     let away: Vec<(String, usize)> = found.iter().filter(|((file, line, _), here)| (file, line) != (&here.0, &here.1)).map(|(_, here)| (here.0.clone(), here.1)).collect();
     for (one, _) in found {

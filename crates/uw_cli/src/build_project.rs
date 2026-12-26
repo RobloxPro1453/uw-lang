@@ -1227,6 +1227,10 @@ fn read_records(dir: &Path, atlas: &uw_atlas::Atlas, schemas: &[Schema], before:
             .map(|mut loaded| {
                 loaded.report.fields = reader.fields().to_vec();
                 loaded.report.vars = reader.vars();
+                if let Ok(extras) = crate::extras::checked(dir) {
+                    loaded.report.warnings.extend(crate::bring::problems(dir, &extras, atlas).1.into_iter().map(|warning| reader.placed(warning)));
+                }
+                crate::bring::mark_music(dir, &mut loaded.records);
                 let mut pieces = Vec::new();
                 let _ = crate::readable::uw_files(&dir.join("pieces"), &mut pieces);
                 let added: String = pieces.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
@@ -1432,7 +1436,8 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     // output after the kit build succeeded and before anything is installed, so a copy failure
     // stops the build here instead of shipping a half-copied mod.
     let assets_step = (|| -> Result<Option<(usize, crate::assets::SalD01GrowOutcome)>, String> {
-        if !dir.join("assets").is_dir() {
+        // a Pascal project's files are brought by `extras` under names the game takes
+        if !dir.join("assets").is_dir() || uw_decomp::project::source::is_pascal(dir) {
             return Ok(None);
         }
         // SAL-D01: the asset identities lock (`assets.lock`) grows before anything is copied,

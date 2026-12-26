@@ -133,6 +133,14 @@ fn guide(folder: &Path) {
     for (n, example) in examples.iter().enumerate() {
         std::fs::write(folder.join(format!("guide{n}.uw")), example).expect("write");
     }
+    // the files its reader has
+    let assets = folder.join("../assets");
+    std::fs::create_dir_all(&assets).expect("folder");
+    for model in ["hunting_horn.obj", "standing_stone.obj"] {
+        std::fs::write(assets.join(model), "v 0 0 0\nv 0 1 0\nv 0.1 1 0\nf 1 2 3\n").expect("write");
+    }
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 0, 0, 255])).save(assets.join("red_jerkin.png")).expect("a picture");
+    std::fs::write(assets.join("horn_call.ogg"), "OggS").expect("write");
     let play = text.split("```text\n").last().and_then(|rest| rest.split("```").next()).expect("a test").to_owned();
     std::fs::write(folder.join("../../guide.play"), play).expect("write");
 }

@@ -713,6 +713,10 @@ fn card(world: &World, item: &Item, code: &Code, row: bool, out: &mut Vec<Offer>
         out.extend(own.params.iter().map(|Param { name, .. }| Offer { snippet: Some(format!("{name} := $0;")), ..Offer::new(name.clone(), FIELD, format!("of a {}", camel(&own.name, false)), 0) }));
     }
     let said: HashSet<String> = (item.from..item.to).filter(|n| code.is(n + 1, ":=")).map(|n| code.word(n)).collect();
+    let files = [("model", "a file of `assets`, or a mesh of the game's", ".obj"), ("texture", "a picture of `assets` on it", ".png")];
+    for (field, what, end) in files.into_iter().filter(|(field, ..)| pascal::brought::wears(&item.kind, field) && !said.contains(*field)) {
+        out.push(Offer { snippet: Some(format!("{field} := '$0{end}';")), ..Offer::new(field, FIELD, what, 1) });
+    }
     for (field, times) in world.index.cards.get(&item.kind).into_iter().flatten() {
         if said.contains(field) {
             continue;

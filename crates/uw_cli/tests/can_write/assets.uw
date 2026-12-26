@@ -1,7 +1,7 @@
 // Models, pictures and sounds: what is not text.
 
 //# a model nobody has
-//# state: missing 16
+//# state: ok
 //# told: my_horn
 item GhostHorn like Torch;
 begin
@@ -9,7 +9,7 @@ begin
 end;
 
 //# a model nobody has, with what it is used for
-//# state: missing 16
+//# state: ok
 //# told: ghost_sword
 item GhostSword like SwordMedievalA;
 begin
@@ -17,7 +17,7 @@ begin
 end;
 
 //# a picture nobody has, on a screen
-//# state: missing 16
+//# state: ok
 //# told: ghost_picture_of_mine
 mesh GhostPicture;
 begin
@@ -25,7 +25,7 @@ begin
 end;
 
 //# a sound file nobody has
-//# state: missing 16
+//# state: ok
 //# told: ghost_call_of_mine.ogg
 sound GhostCall;
 begin
@@ -43,14 +43,16 @@ begin
 end;
 
 //# a model by the name of its file
-//# state: missing 16
+//# state: ok
+//# built: item_kinds1.txt has itm_glass_blade Sword Sword 1 glass_blade 0
 item GlassBlade like SwordMedievalA;
 begin
   model := 'glass_blade.obj';
 end;
 
 //# a picture by the name of its file
-//# state: missing 16
+//# state: ok
+//# built: meshes.txt has mesh_own_my_painting 0 own_my_painting
 screen Painting;
 begin
   image 'my_painting.png' at (500, 400);
@@ -65,7 +67,8 @@ begin
 end;
 
 //# another colour of a model the game has
-//# state: missing 16
+//# state: ok
+//# built: item_kinds1.txt itm_red_cloak has 1978 2 * 0
 item RedCloak like LeatherJerkin;
 begin
   texture := 'red_cloak.png';
@@ -123,4 +126,28 @@ begin
   flags := [];
   meshName := 'barrel';
   physicsObjectName := 'bobarrel';
+end;
+
+//# a rock of one's own that nobody walks through
+//# state: ok
+//# built: scene_props.txt has spr_glass_rock 0 0 glass_blade bo_glass_blade 0
+sceneProp GlassRock;
+begin
+  model := 'glass_blade.obj';
+end;
+
+//# a sword by its name alone
+//# state: ok
+//# built: item_kinds1.txt has itm_plain_club Torch Torch 1 club 0
+item PlainClub like Torch;
+begin
+  meshes := ['club'];
+end;
+
+//# music of one's own is looked for in the mod's folder
+//# state: ok
+//# built: music.txt has my_wind.ogg 268435456
+track MyWind;
+begin
+  file := 'my_wind.ogg';
 end;

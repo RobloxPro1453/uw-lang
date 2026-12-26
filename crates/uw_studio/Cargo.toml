@@ -9,3 +9,6 @@ description = "UW Studio core library: decompile-folder model (rawops/xref) and 
 jsonschema = { version = "0.66.1", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+
+[dev-dependencies]
+uw_emit = { path = "../uw_emit" }
