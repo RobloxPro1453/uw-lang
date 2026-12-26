@@ -101,7 +101,7 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
     let error = taking.items().err();
     let Taking { mut edits, made, rows, .. } = taking;
     if !edits.is_empty() {
-        let line_of = laid.text.lines().count();
+        let line_of = laid.text.matches('\n').count();
         edits.sort_by_key(|(at, _)| at.start);
         let (mut out, mut at) = (String::with_capacity(laid.text.len() * 2), 0);
         for (range, new) in edits {
@@ -113,7 +113,7 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
             at = range.end;
         }
         out.push_str(&laid.text[at..]);
-        debug_assert_eq!(out.lines().count(), line_of);
+        debug_assert_eq!(out.matches('\n').count(), line_of);
         if !out.ends_with('\n') {
             out.push('\n');
         }
