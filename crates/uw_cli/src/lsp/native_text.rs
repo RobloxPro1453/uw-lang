@@ -139,6 +139,18 @@ pub struct Again {
     opened: Result<Opened, String>,
 }
 
+/// Is this said of a name that is made for an `after` or a `wait` of the file, which its writer never saw?
+fn is_made(code: &Code, diag: &Diag) -> bool {
+    let is_row = |name: &str| ["_later", "_step", "_turn"].iter().any(|part| name.split(part).nth(1).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())));
+    let said = diag.message.split('`').nth(1).map(snake).unwrap_or_default();
+    if diag.message.starts_with("this line does nothing: a call needs") {
+        // `Slowly;` is a line the modder wrote; one with more in it is what stands for it
+        let mut here = (0..code.tokens.len()).filter(|n| code.tokens[*n].line + 1 == diag.line);
+        return here.nth(2).is_some() && (0..code.tokens.len()).any(|n| matches!(code.word(n).as_str(), "after" | "wait"));
+    }
+    is_row(&said) && !(0..code.tokens.len()).any(|n| code.word(n) == said)
+}
+
 /// The plain text of what a file says, for the names in it; and whether all of it could be read. While somebody is
 /// typing, each piece speaks for itself, and of one that is not finished the first line does.
 fn readable(text: &str, things: &Things) -> (Vec<String>, bool) {
@@ -557,6 +569,10 @@ impl Opened {
         // beside a mistake, what is only odd is often odd because of it
         if out.iter().any(|diag| diag.severity == 1) {
             out.retain(|diag| diag.severity == 1);
+        }
+        // what an `after` or a `wait` stands for follows from what is wrong in it
+        if out.iter().any(|diag| !is_made(&own, diag)) {
+            out.retain(|diag| !is_made(&own, diag));
         }
         // a procedure inside one that lacks an `end` is known to nobody
         if out.iter().any(|diag| diag.message.starts_with("`end` is missing for ")) {

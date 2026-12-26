@@ -16,6 +16,8 @@ function | A procedure that answers with a value: `function PriceOf(place: Town)
 return, exit | Ends the procedure; in a function `return x;` is its answer.
 if, then, else | Chooses: `if … then … else …;`. Several lines go between `begin` and `end`. No `;` before `else`.
 case | Chooses by a number: `case n of 1: …; 2, 5..9: …; else … end;`.
+after | Does something later, and goes on at once: `after 3 days do` on the map, `after 2 seconds do` in a fight. The values it needs are kept as they are now.
+wait | Holds up the lines behind it: `wait 3 seconds;` in a fight, `wait 2 hours;` on the map. Who called the procedure goes on.
 for | Goes over things: `for place in towns do`, `for n := 1 to 3 do` (1, 2, 3), `for n in 0..3 do` (0, 1, 2: the last one is left out).
 while, repeat, until | Goes on as long as something is so: `while … do`, or `repeat … until …;`.
 break, continue | `break` leaves a loop, `continue` goes to its next turn.

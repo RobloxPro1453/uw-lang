@@ -201,6 +201,13 @@ fn spots(text: &str, pieces: &[Piece], from: usize, to: usize, shift: usize, out
     }
 }
 
+/// The names a text of code uses, in what its texts show too.
+pub(super) fn names_in(text: &str, pieces: &[Piece], out: &mut Vec<String>) {
+    let mut all = Vec::new();
+    spots(text, pieces, 0, pieces.len(), 0, &mut all);
+    out.extend(all.into_iter().map(|spot| spot.name));
+}
+
 /// What each inner procedure uses of those around it: whose it is, and its name.
 type Uses = BTreeMap<String, BTreeSet<(String, String)>>;
 

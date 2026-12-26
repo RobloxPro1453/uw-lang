@@ -181,6 +181,8 @@ macro_rules! steps {
 steps! {
     /// `override`, `remove` and their like are an `extend` with a word in it for the steps behind this one
     change: (),
+    /// what happens later is a procedure too, and a row remembers when it is due
+    later: super::later::Later,
     /// a procedure inside another one stands alone
     inner: Inner,
     /// what the mod calls its things, and which of that the game has too; the steps behind it need not care
@@ -398,8 +400,11 @@ impl Way {
 
     fn learn(&mut self, step: &Step, front: &mut Front, reading: &Reading) {
         if !self.stopped
-            && let Err(error) = (step.learn)(front, reading, &self.laid)
+            && let Err(mut error) = (step.learn)(front, reading, &self.laid)
         {
+            if let Some(line) = super::later::origin(&self.laid.text).and_then(|lines| lines.get(error.line.wrapping_sub(1)).copied()) {
+                error.line = line;
+            }
             self.wrong.get_or_insert(Error { message: as_said(&error.message).into(), ..error }.into());
         }
     }
@@ -410,6 +415,14 @@ impl Way {
         }
         let done = (step.lay)(front, file, &mut self.laid);
         self.laid.also.iter_mut().chain(&mut self.laid.notes).filter(|error| error.message.contains(super::names::OWN)).for_each(|error| error.message = as_said(&error.message).into());
+        let mut done = done;
+        // what stands behind the last line of the file comes from one of its lines
+        if let Some(lines) = super::later::origin(&self.laid.text) {
+            let there = done.as_mut().err().filter(|wrong| wrong.there.is_none()).map(|wrong| &mut wrong.error);
+            for error in self.laid.also.iter_mut().chain(&mut self.laid.notes).chain(there) {
+                error.line = lines.get(error.line.wrapping_sub(1)).copied().unwrap_or(error.line);
+            }
+        }
         if let Err(mut wrong) = done {
             wrong.error.message = as_said(&wrong.error.message).into();
             self.wrong.get_or_insert(wrong);

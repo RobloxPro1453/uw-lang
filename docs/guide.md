@@ -410,6 +410,48 @@ end;
 | something is bought or sold | `GameEventBuyItem`, `GameEventSellItem` (`itemKind`) |
 | a new game starts | `GameStart` |
 
+### Later
+
+```uw
+procedure LendForAWhile(who: Troop; much: integer);
+begin
+  inc(who.gold, much);
+  after 3 days do
+  begin
+    dec(who.gold, much);
+    message('{who.name} pays {much} back.');
+  end;
+end;
+
+procedure CountToTheFight;
+var
+  n: integer;
+begin
+  for n := 3 downto 1 do
+  begin
+    message('{n} …');
+    wait 1 second;
+  end;
+  message('Fight!');
+end;
+
+extend mission LeadCharge;
+begin
+  on agentKnockedDown(who, striker) do
+    after 2.5 seconds do
+      message('{who.troop.name} lies in the mud.');
+end;
+```
+
+`after 3 days do` goes on at once with the line below, and does its own when the time has come. What it needs is kept as it
+is now: two loans to two people do not mix. `wait 1 second;` holds up all that stands behind it, in a loop as well; who
+called the procedure goes on. Hours, days and weeks pass on the map, in the save too; seconds and minutes pass in a fight,
+and what still waits when it ends is forgotten. Seconds said on the map would never pass: `uw check` says so in an event of
+the map or a menu, and a procedure with seconds in it is for calling in a fight. Each of these lines remembers up to 32 at a
+time; one more is not taken, and `uw play` tells you. A `function` answers at once and cannot `wait`.
+
+### Days
+
 `game.currentDay` is 0 on the first day. A variable that remembers a day and has not been set yet should begin with -1.
 
 ## Changing what the game has

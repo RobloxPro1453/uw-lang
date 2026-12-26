@@ -1140,6 +1140,9 @@ fn overlay_kind_takes_items(kind: &str) -> bool {
     matches!(kind, "combo_button" | "combo_label" | "listbox")
 }
 
+/// `uw_core::native::read::NOWHERE`: the slot of the first troop that takes what a list has no place for.
+const NOWHERE: i64 = 998;
+
 impl Vm {
     pub(crate) fn exec_frame(&mut self, ops: &[crate::Op], params: &[i64], depth: usize) -> Result<bool, SimError> {
         let script = Script::new(ops, self.host.is_some())?;
@@ -7228,6 +7231,14 @@ impl Vm {
         let ent = self.read_val(locals, &op.args[0]);
         let slot = self.read_val(locals, &op.args[1]);
         let val = self.read_val(locals, &op.args[2]);
+        // where a list of the mod puts what it has no place for
+        if space == SlotSpace::Troop
+            && ent == 0
+            && slot == NOWHERE
+            && let Some(host) = self.host.as_mut()
+        {
+            host.problem("a list had no place for this (it is full, or has no such number): what was put there is lost");
+        }
         self.set_slot(space, ent, slot, val);
         Ok(None)
     }
@@ -8569,4 +8580,9 @@ mod tests {
         );
         assert!(supported_ops().contains(&"set_game_menu_tableau_mesh"));
     }
+}
+
+#[test]
+fn nowhere_is_where_the_compiler_puts_it() {
+    assert_eq!(NOWHERE, uw_core::native::read::NOWHERE);
 }

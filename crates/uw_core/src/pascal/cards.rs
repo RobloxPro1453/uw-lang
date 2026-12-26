@@ -268,6 +268,11 @@ impl Cards {
         Cards { theirs: std::sync::Arc::new(things.names().map(str::to_owned).collect()), are: std::sync::Arc::new(things.kinds.clone()), ..Cards::default() }
     }
 
+    /// The names of the game's own things of a kind.
+    pub(super) fn of_kind<'k>(&'k self, kind: &'k str) -> impl Iterator<Item = &'k str> {
+        self.are.iter().filter(move |(_, is)| *is == kind).map(|(name, _)| name.as_str())
+    }
+
     /// Remembers the `card …` and the lists of a file, in place of what it told before. `taken`: words that begin
     /// something already.
     pub(super) fn learn(&mut self, file: &Path, text: &str, taken: &dyn Fn(&str) -> bool) -> Result<(), Error> {
