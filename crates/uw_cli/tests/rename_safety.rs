@@ -155,8 +155,8 @@ fn rename_module_failure_after_the_move_puts_the_file_back() {
 /// the operating system's file lock on it, exactly as `uw rename module` does while it runs. A child `uw`
 /// is a separate process, so it sees the lock as another live run's.
 struct HeldLock {
-    /// Held only until this value is dropped: the drop closes the handle, which releases the lock.
-    _file: std::fs::File,
+    /// Held only until this value is dropped.
+    file: std::fs::File,
 }
 
 impl HeldLock {
@@ -171,7 +171,16 @@ impl HeldLock {
         // Held for the whole test: no other run may take it, and Windows refuses plain reads too.
         #[allow(clippy::incompatible_msrv)]
         file.try_lock().expect("nobody else holds it");
-        HeldLock { _file: file }
+        HeldLock { file }
+    }
+}
+
+/// Closing the file is not enough: a child another test starts at this moment has a copy of the handle until it runs its
+/// program, and the lock would live as long as that.
+impl Drop for HeldLock {
+    fn drop(&mut self) {
+        #[allow(clippy::incompatible_msrv)]
+        let _ = self.file.unlock();
     }
 }
 

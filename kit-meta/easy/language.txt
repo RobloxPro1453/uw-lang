@@ -19,6 +19,8 @@ case | Chooses by a number: `case n of 1: …; 2, 5..9: …; else … end;`.
 after | Does something later, and goes on at once: `after 3 days do` on the map, `after 2 seconds do` in a fight. The values it needs are kept as they are now.
 wait | Holds up the lines behind it: `wait 3 seconds;` in a fight, `wait 2 hours;` on the map. Who called the procedure goes on.
 for | Goes over things: `for place in towns do`, `for n := 1 to 3 do` (1, 2, 3), `for n in 0..3 do` (0, 1, 2: the last one is left out).
+best, least | The one that has the most or the least of something: `towns.best by prosperity`, `towns.least by distanceTo(MainParty) where faction = Swadia`. `none` when nothing fits.
+step | How far a loop goes each time: `for n := 0 to 100 step 10 do`.
 while, repeat, until | Goes on as long as something is so: `while … do`, or `repeat … until …;`.
 break, continue | `break` leaves a loop, `continue` goes to its next turn.
 begin, end | Hold several lines together. One line needs none.
@@ -27,8 +29,9 @@ div, mod | Whole numbers: `7 div 2` is 3, `7 mod 2` is 1.
 integer | A whole number. There are no others in the game's memory; for a half count in hundredths.
 boolean | Yes or no: `true` or `false`.
 text, string | Words between `'`. `{ }` inside shows a value. `var motto: text;` outside keeps one in the save. Two cannot be compared; a function may answer with one.
-message | Shows a line at the lower left: `message('Hello.');`, `message('Look out!', red);`.
+message | Shows a line at the lower left: `message('Hello.');`, `message('Look out!', red);`, in multiplayer `message('Go!') to players;`. Outside, what players tell each other: `message Scored(points: integer) to players;`, then `Scored.send(all, 5);` and `on Scored do …`.
 screen | A page of your own with labels, buttons and lists: `screen Ledger; begin … end;`, opened with `Ledger.start;`. 1000 wide, 750 high, (0, 0) at the lower left.
+model, texture | How an item or a thing of a scene looks: `model := 'horn.obj';` and `texture := 'red.png';` are files of your `assets` folder, `model := 'club';` a mesh of the game's.
 hud | Written like a `screen`, and stays while you play; `when` behind a part says when it is seen.
 label | Words on a screen: `label 'Gold: {Player.gold}' at (50, 600) size 2 color green;`. With `width 400` they go on in the next line, with `height 100` too they scroll.
 button, link | Something to click on a screen: `button 'Pay' when … do …;`. A `link` is only words, a `button` has a frame.

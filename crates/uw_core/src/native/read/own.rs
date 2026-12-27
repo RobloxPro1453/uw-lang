@@ -467,6 +467,7 @@ impl<'n> Block<'n, '_> {
             }
             ("presentation" | "mission_template" | "mission", "open" | "show" | "run" | "begin") => return Some("; it is opened with `.start`".to_owned()),
             ("menu", "open" | "show" | "start" | "run") => return Some("; it is opened with `.jump`".to_owned()),
+            ("party" | "town" | "castle" | "village", "x" | "y" | "coordinates" | "place") => return Some("; where one stands is `position := (5, 7.5);` in its card, and `Wolves.position` in the lines".to_owned()),
             ("faction", "set_relation" | "relation_with") => return Some("; how two of them stand is set with `game.relation(Swadia, Nords, -50)`".to_owned()),
             ("agent", "hp" | "health" | "life") => return Some("; how much life is left is `hitPoints`".to_owned()),
             ("agent", "kill" | "die" | "damage") => return Some("; a blow is `one.hit(who, damage)`, one that kills has more damage than `one.hitPoints`".to_owned()),
@@ -874,7 +875,18 @@ impl<'n> Block<'n, '_> {
                     ">=" => "<=",
                     same => same,
                 };
+                let is_text = |value: &Expr| matches!(value, Expr::Text(_)) || self.is_text(value) || matches!(value, Expr::Name(name) if matches!(self.register(name), Some((super::super::Register::Text, _))));
+                // `motto = ''`: that much the game can tell
+                for (text, other) in [(left, right), (right, left)] {
+                    if !self.of_game && matches!(*sign, "==" | "!=") && *other == Expr::Text(String::new()) && !matches!(text, Expr::Text(_)) && self.value(text).is_ok_and(|text| is_text(&text)) {
+                        let empty = Cond::Test(Expr::Call(Box::new(Expr::Name(super::lists::HAS.to_owned())), vec![(None, text.clone())]));
+                        return Ok(if *sign == "==" { empty } else { Cond::Not(Box::new(empty)) });
+                    }
+                }
                 for (sign, own, other) in [(*sign, left, right), (turned, right, left)] {
+                    if !self.of_game && matches!(self.cell(own, false), Ok(Some((_, field))) if field.is == Is::Text) {
+                        break;
+                    }
                     if let Some((cell, field)) = self.cell(own, false)? {
                         let other = self.into_place(own, other, self.value(other)?)?;
                         // `lord >= 0`: is there anybody?
@@ -887,8 +899,7 @@ impl<'n> Block<'n, '_> {
                     }
                 }
                 let (left, right) = (self.into_place(right, left, self.value(left)?)?, self.into_place(left, right, self.value(right)?)?);
-                let said = |value: &Expr| matches!(value, Expr::Text(_)) || self.is_text(value) || matches!(value, Expr::Name(name) if matches!(self.register(name), Some((super::super::Register::Text, _))));
-                if !self.of_game && (said(&left) || said(&right)) {
+                if !self.of_game && (is_text(&left) || is_text(&right)) {
                     return Err("two texts cannot be compared: the game has no question for that. Keep a number or a thing beside the text and ask about it; on a screen, `choice` gives a number".to_owned());
                 }
                 Cond::Compare(sign, left, right)

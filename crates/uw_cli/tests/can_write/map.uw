@@ -103,7 +103,7 @@ begin
 end;
 
 //# who leads a party, said shortly
-//# state: missing 23
+//# state: ok
 //# built: scripts.txt leader_of has 1652 3 * * 0
 procedure LeaderOf(who: Party);
 begin
@@ -128,12 +128,13 @@ begin
 end;
 
 //# the nearest town
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt nearest has 2281 3 *
 procedure Nearest;
 var
   place: Town;
 begin
-  place := towns.best by 0 - place.distanceTo(MainParty);
+  place := towns.least by distanceTo(MainParty);
   message('{place.name}');
 end;
 
@@ -231,7 +232,7 @@ end;
 
 //# something three days from now
 //# state: ok
-//# played: save; run Promise; wait 60 hours; expect no text "The three days are over."; wait 14 hours; expect text "The three days are over."; load
+//# played: save; run Promise; wait 24 hours; wait 24 hours; wait 12 hours; expect no text "The three days are over."; wait 14 hours; expect text "The three days are over."; load
 procedure Promise;
 begin
   after 3 days do

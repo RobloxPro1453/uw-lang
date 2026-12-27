@@ -203,10 +203,27 @@ fn the_editor_says_what_the_build_says() {
     let same = "card Post(who);\n";
     let twice = |file: &str, other: &str| format!("{file}: line 1: there is already a kind of card called `Post`, in {other}");
     assert_eq!(editor.as_the_build(&[("a.uw", same), ("b.uw", same)]), [twice("a.uw", "b.uw"), twice("b.uw", "a.uw")]);
+    editor.end();
+}
+
+/// The same for what the language makes other lines of, beside the test above so that neither waits for the other.
+#[test]
+fn the_editor_says_what_the_build_says_of_what_is_made() {
+    let Some((mut editor, _)) = Editor::on_new_project("made") else { return };
     the_game_is_changed(&mut editor);
     the_words_of_the_engine(&mut editor);
     what_happens_later(&mut editor);
+
+    editor.end();
+}
+
+#[test]
+fn the_editor_says_what_the_build_says_of_many() {
+    let Some((mut editor, _)) = Editor::on_new_project("many") else { return };
     one_for_each(&mut editor);
+    what_a_card_wears(&mut editor);
+    what_players_tell_each_other(&mut editor);
+    what_comes_to_mind_first(&mut editor);
 
     editor.end();
 }
@@ -257,8 +274,10 @@ fn every_true_mistake_and_no_other() {
         ("talk start with BlakKnight;\nbegin\n  say 'Hi {Player.nam}';\n  reply 'Fight.' when Player.levl > 5 do\n    goto fight;\nend;\n", &[("a.uw", 1, "`BlakKnight`"), ("a.uw", 3, "`.nam`"), ("a.uw", 4, "`.levl`"), ("a.uw", 5, "`fight`")]),
         ("var\n  score;\n  names: list of integer;\n\nprocedure Add(n: integer);\nbegin\n  score := score + n;\n  unknwn := unknwn + 1;\nend;\n", &[("a.uw", 2, "`score: integer;`"), ("a.uw", 8, "`unknwn`")]),
         ("item LongAxe like GreatAxe1;\nbegin\n  name := 'Long Axe';\n  swingDamage := 'heavy';\nend;\n", &[("a.uw", 1, "`GreatAxe1`"), ("a.uw", 4, "`swingDamage`")]),
+        // a message between players, and another mistake that is only seen later
+        ("message Shout(words: text) to players;\non Shout do\n  Shout.send(all, words);\nprocedure P;\nbegin\n  Player.gld := 5;\nend;\n", &[("a.uw", 3, "only the server can send `Shout`"), ("a.uw", 6, "`.gld`")]),
         // right as it is
-        ("party MyCamp like Praven;\nbegin\n  name := 'My Camp';\n  x := 5;\n  y := 7.5;\nend;\n", &[]),
+        ("party MyCamp like Praven;\nbegin\n  name := 'My Camp';\n  position := (5, 7.5);\nend;\n", &[]),
     ];
     for (text, wanted) in cases {
         let mut files = vec![("a.uw", *text)];
@@ -897,4 +916,48 @@ fn one_for_each(editor: &mut Editor) {
         let said = editor.as_the_build(&[("a.uw", text)]);
         assert!(said.len() == 1 && said[0].starts_with("a.uw: line 3: ") && said[0].contains(part), "{text}: {said:?}");
     }
+}
+
+/// A model and a picture out of `assets`.
+fn what_a_card_wears(editor: &mut Editor) {
+    let card = "item Horn like Torch;\nbegin\n  |\nend;\n";
+    let offered = editor.offered("// here", card);
+    editor.write("mine.uw", "");
+    for word in ["model", "texture"] {
+        assert!(Value::from(offered.clone()).to_string().contains(&format!("\"{word}\"")), "`{word}` is offered");
+    }
+    let said = editor.as_the_build(&[("a.uw", "item Horn like Torch;\nbegin\n  name := 'Horn';\n  model := 'horn.obj';\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 4: there is no model `horn.obj`"), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", "item Horn like Torch;\nbegin\n  model := 'club';\n  texture := 'horn.png';\nend;\n")]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 4: "), "{said:?}");
+}
+
+/// What goes over many things in one line.
+fn what_comes_to_mind_first(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let guide = include_str!("../../../docs/guide.md");
+    let block = guide.split("What takes a loop elsewhere").nth(1).and_then(|rest| rest.split("```uw\n").nth(1)).and_then(|rest| rest.split("```").next()).expect("the guide's block");
+    assert_eq!(editor.as_the_build(&[("a.uw", block)]), none);
+    let said = editor.as_the_build(&[("a.uw", &block.replace("by prosperity", "by prosperty"))]);
+    assert!(said.len() == 1 && said[0].starts_with("a.uw: line 5: ") && said[0].contains("`.prosperty`"), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", &block.replace("step 25", "step 0"))]);
+    assert!(said.len() == 1 && said[0].contains(": a step is 1 or more"), "{said:?}");
+}
+
+/// A message told in one file, heard in another and sent in a third.
+fn what_players_tell_each_other(editor: &mut Editor) {
+    let none: [&str; 0] = [];
+    let guide = include_str!("../../../docs/guide.md");
+    let block = guide.split("## Playing together").nth(1).and_then(|rest| rest.split("```uw\n").nth(1)).and_then(|rest| rest.split("```").next()).expect("the guide's block");
+    assert_eq!(editor.as_the_build(&[("a.uw", block)]), none);
+    let tells = "message Scored(who: Agent; points: integer) to players;\n";
+    let hears = "on Scored do\n  message('{who.name}: {points}');\n";
+    let sends = "procedure Won(who: Agent);\nbegin\n  Scored.send(all, who, 5);\nend;\n";
+    assert_eq!(editor.as_the_build(&[("a.uw", tells), ("b.uw", hears), ("c.uw", sends)]), none);
+    let said = editor.as_the_build(&[("a.uw", tells), ("b.uw", &hears.replace("points}", "pionts}"))]);
+    assert!(said.len() == 1 && said[0].starts_with("b.uw: line 2: "), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", tells), ("b.uw", hears), ("c.uw", &sends.replace("all, ", ""))]);
+    assert!(said.len() == 1 && said[0].starts_with("c.uw: line 3: "), "{said:?}");
+    let said = editor.as_the_build(&[("a.uw", "message Scored(who: Agentt) to server;\n\non Scored do\n  message('x');\n")]);
+    assert!(said.iter().any(|one| one.starts_with("a.uw: line 1: ") || one.starts_with("a.uw: line 3: ")), "{said:?}");
 }

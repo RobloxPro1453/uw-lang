@@ -240,7 +240,7 @@ begin
 end;
 
 //# a model that does not exist
-//# state: missing 16
+//# state: ok
 //# told: my_horn
 item HornOfMine like Torch;
 begin
@@ -248,5 +248,6 @@ begin
 end;
 
 //# a message of one's own between the players
-//# state: missing 17
+//# state: ok
+//# built: scripts.txt tally_send has 396 4 * 125 *
 message Tally(points: integer) to players;

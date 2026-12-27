@@ -4,14 +4,17 @@
 //! that text into Pascal and back. Both directions go through one tree ([`tree`]), and the plain text a Pascal
 //! file becomes keeps every statement on the line the modder wrote it on, so an error names the right line.
 
+pub mod brought;
 mod cards;
 pub mod change;
 mod counts;
 pub mod fields;
+mod everyday;
 mod front;
 pub mod inner;
 mod kinds;
 mod later;
+mod network;
 mod options;
 mod loops;
 pub mod missions;

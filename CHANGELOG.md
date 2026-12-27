@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- **New: messages between players.** `message Scored(who: Agent; points: integer) to players;`, `Scored.send(all, killer, 5);`, `on Scored do …`, the same `to server` with `sender`, and `message('Go!') to players;`. A value that is none of its kind does not reach your lines on the server (not tried between two machines yet).
+- **New: what comes to mind first works.** `towns.best by prosperity`, `towns.least by distanceTo(MainParty) where …`, `count(towns where …)` (also in a text), `Random(towns where …)`, `for one in MainParty.troops`, `for thing in Player.inventory`, `for n := 0 to 100 step 10`, `'a' + b` for texts, `TwiceAs := n * 2;` as a function's answer, and `inc(n)` on a number nobody gave a first value.
+- `if motto = '' then` asks if a text is empty. That two texts cannot be compared is told plainly.
+- **Fixed: an empty text.** `motto := '';` empties it; before, the game was given a text that does not exist. A `text` of the mod is empty until something is written into it.
+- A procedure may be called like a `type` of yours. Before, it was built under another name.
+- **Fixed: a word of another kind was taken silently.** `party.leader` asked for the leader of a team in a fight, `gameKey.defend.isDown` for a key of the keyboard. A word a thing does not have is a mistake now, and these two are right.
+- **Fixed: `Player.addXp(50)`** gave the points to a party with the player's number; it gives them to the player now. A word of the card that a party does not have (`x := 5`) is told, with what to write: `position := (5, 7.5);`.
+- The editor, too, tells of a model or a picture that is not in the project.
+- What is wrong with a message between players is told beside other mistakes, too, and in the editor.
+- `if number in Item then` asks if there is such a thing, with every kind.
+- **New: bring your own models, pictures and sounds.** Files in `assets` are used by their names: `model := 'horn.obj';`, `texture := 'red.png';`, `file := 'call.ogg';`. An `.obj` with its `.mtl` becomes a model of the game's kind, a `.brf` is loaded by itself (not seen in the game yet).
+- A mesh, a sound or a picture that nobody has is told with its line; before, the thing could not be seen in the game and nobody knew why. `meshes := ['club'];` works; before, the item had no model at all.
 - **New: one for each.** `option for place in towns where … '{place.name}' do …` in a menu (eight at a time, `More...` for the next ones), `reply for … in … do` in a talk, and `for n := 0 to 7 do image … at (100 + n * 90, 300)` on a screen, also one `for` in another. `choice home of towns;` chooses one of them.
 - **New: `case` in a talk and `if … then … else …` on a screen.**
 - **New: things can happen later.** `after 3 days do …` on the map, `after 2 seconds do …` in a fight, and `wait 3 seconds;` between two lines, also in a loop or behind an `if`. The values are kept as they are when it is said, up to 32 of each at a time, and the save has them.

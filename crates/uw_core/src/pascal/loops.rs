@@ -210,7 +210,7 @@ impl Lower {
     }
 
     fn one(&mut self, node: Node, out: &mut Vec<Node>) -> Result<(), Error> {
-        let (head, body, more) = match node {
+        let (mut head, mut body, more) = match node {
             Node::Line(line) => return self.line(line, out),
             Node::Block { head, body, more } => (head, body, more),
             node => {
@@ -219,6 +219,9 @@ impl Lower {
             }
         };
         let at = head.at;
+        if first(&head) == "for" && let Some(by) = super::everyday::step(&mut head.tokens, at)? {
+            self.in_steps(&mut head, &mut body, by, out);
+        }
         match first(&head) {
             "case" => out.extend(self.nodes(body)?),
             "if" | "else" | "attempt" => {
@@ -270,6 +273,37 @@ impl Lower {
             }
         }
         Ok(())
+    }
+
+    /// `for n in 0..101 step 10` goes over the turns, and each has its `n`.
+    fn in_steps(&mut self, head: &mut Line, body: &mut Vec<Node>, by: Vec<Token>, out: &mut Vec<Node>) {
+        self.count += 1;
+        let (at, n) = (head.at, self.count);
+        let down = matches!(head.tokens.last(), Some(Token::Word(word)) if word == "backwards");
+        if down {
+            head.tokens.pop();
+        }
+        let dots = head.tokens.iter().position(|token| *token == Token::Sign("..")).expect("asked before");
+        let given = |tokens: Vec<Token>, name: Token| Node::Line(Line { at, tokens: [name, Token::Sign("=")].into_iter().chain(tokens).collect(), note: None });
+        let [low, high, step, turn] = ["loop_low", "loop_high", "loop_step", "loop_turns"].map(|name| word(format!("{name}_{n}")));
+        // each is worked out once, before the first turn
+        let mut kept = |tokens: Vec<Token>, name: Token| match tokens.as_slice() {
+            [one @ Token::Number(_)] => one.clone(),
+            _ => {
+                out.push(given(tokens, name.clone()));
+                name
+            }
+        };
+        let (low, high, step) = (kept(head.tokens[3..dots].to_vec(), low), kept(head.tokens[dots + 1..].to_vec(), high), kept(by, step));
+        let one = || Token::Number("1".into());
+        let far = vec![turn.clone(), Token::Sign("*"), step.clone()];
+        let value: Vec<Token> = match down {
+            false => [low.clone(), Token::Sign("+")].into_iter().chain(far).collect(),
+            true => [high.clone(), Token::Sign("-"), one(), Token::Sign("-")].into_iter().chain(far).collect(),
+        };
+        body.insert(0, given(value, head.tokens[1].clone()));
+        let turns = [Token::Sign("("), high, Token::Sign("-"), low, Token::Sign("+"), step.clone(), Token::Sign("-"), one(), Token::Sign(")"), Token::Sign("/"), step];
+        head.tokens = [head.tokens[0].clone(), turn, head.tokens[2].clone(), Token::Number("0".into()), Token::Sign("..")].into_iter().chain(turns).collect();
     }
 
     fn line(&mut self, line: Line, out: &mut Vec<Node>) -> Result<(), Error> {

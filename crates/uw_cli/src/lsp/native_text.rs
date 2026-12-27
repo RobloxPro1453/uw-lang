@@ -540,7 +540,7 @@ impl Opened {
                         new
                     }
                 };
-                if let Some(new) = new.filter(|new| *new != rest) {
+                    if let Some(new) = new.filter(|new| *new != rest) {
                     (rest, more) = (new, true);
                 }
                 if !again && !follows {
@@ -582,6 +582,9 @@ impl Opened {
         out.sort_by_key(|diag| (diag.line, diag.column));
         // the text took the bracket with it
         let mut open = false;
+        // of a name that is told twice nothing more is said there
+        let twice: BTreeSet<usize> = out.iter().filter(|diag| diag.message.starts_with("there are two `")).map(|diag| diag.line).collect();
+        out.retain(|diag| !twice.contains(&diag.line) || diag.message.starts_with("there are two `"));
         out.retain(|diag| {
             let bracket = open && diag.message.starts_with("a bracket is not closed before ");
             open = diag.message.starts_with("this text has no closing ");
@@ -746,7 +749,21 @@ impl Opened {
                     let (line, message) = said.unwrap_or((1, error));
                     at(line, &message)
                 })
-                .and_then(|plain| taken(&plain, path).map_err(|error| at(error.line, &error.message)))
+                .and_then(|plain| {
+                    let mut extras = Extras::default();
+                    let taken = extras.take(&plain, path).map_err(|error| at(error.line, &error.message))?;
+                    // the pictures and models it names are files of the project
+                    if extras != Extras::default() {
+                        let wrong = crate::extras::problems(&self.folder, &extras).into_iter().chain(crate::bring::problems(&self.folder, &extras, self.atlas).0);
+                        let here = format!("{}: line ", path.display());
+                        out.extend(wrong.filter_map(|error| {
+                            let said = extended.placed(error);
+                            let (line, message) = said.strip_prefix(&here)?.split_once(": ")?;
+                            Some(diag(text, line.parse().ok()?, message))
+                        }));
+                    }
+                    Ok(taken)
+                })
             })
         });
         let plain = match plain {
@@ -860,7 +877,7 @@ impl Opened {
 
     /// Can a thing in a file begin with this word?
     fn begins(&self, word: &str) -> bool {
-        const PASCAL: [&str; 9] = ["procedure", "function", "const", "var", "record", "field", "type", "card", "game"];
+        const PASCAL: [&str; 10] = ["procedure", "function", "const", "var", "record", "field", "type", "card", "game", "message"];
         const ALWAYS: [&str; 6] = ["extend", "override", "remove", "talk", "every", "on"];
         ALWAYS.contains(&word) || self.things.is_some() && PASCAL.contains(&word) || self.schemas.iter().any(|schema| schema.kind == kind_meant(word)) || self.cards_know(word)
     }
@@ -868,7 +885,7 @@ impl Opened {
     /// What there is in place of a kind nobody knows.
     fn no_kind(&self, word: &str) -> String {
         let of_the_game = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger" | "script")).map(kind_said);
-        let mut known: Vec<&str> = if self.things.is_some() { vec!["procedure", "function", "const", "var", "record", "type", "extend"] } else { vec!["fn"] };
+        let mut known: Vec<&str> = if self.things.is_some() { vec!["procedure", "function", "const", "var", "record", "type", "message", "extend"] } else { vec!["fn"] };
         known.extend(["talk", "every", "on", "override", "remove"].into_iter().chain(of_the_game));
         let near = known.iter().copied().find(|kind| word.len() > 2 && kind.starts_with(word)).or_else(|| uw_atlas::near::near(word, known.iter().copied()).first().copied());
         // as a file says them: `partyTemplate`

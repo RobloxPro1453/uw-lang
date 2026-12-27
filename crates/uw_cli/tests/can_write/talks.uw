@@ -235,7 +235,8 @@ begin
 end;
 
 //# an answer for each thing I carry
-//# state: missing 23
+//# state: ok
+//# built: conversation.txt has What_is_{s40}_worth?
 talk goodsMerchantTalk;
 begin
   reply for thing in Player.inventory 'What is {thing.name} worth?' do

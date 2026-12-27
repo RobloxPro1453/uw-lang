@@ -480,6 +480,10 @@ impl Taking<'_> {
     fn stmt(&self, n: usize, end: usize) -> (Stmt, usize) {
         let past = |next: usize| if is(self.pieces.get(next), ";") && next < end { next + 1 } else { next };
         let plain = || {
+            // nothing stands behind the last word
+            if n >= end {
+                return (Stmt::Plain(end..end), end);
+            }
             let stop = self.find(n, end, &["end", "else", "until"], &[";"]).unwrap_or(end);
             let next = past(stop).max(n + 1);
             (Stmt::Plain(n..next), next)
@@ -817,6 +821,10 @@ impl Taking<'_> {
         let mut there = Vec::new();
         afters(stmt, &mut there);
         let all = stmt.all();
+        // the file ends where it should stand
+        if all.is_empty() {
+            return Ok(());
+        }
         let (mut at, end) = (self.pieces[all.start].at.start, self.pieces[all.end - 1].at.end);
         let mut text = String::new();
         for one in there {

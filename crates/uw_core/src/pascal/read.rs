@@ -23,7 +23,9 @@ pub fn read_lines(text: &str, things: &Things) -> Result<(String, Vec<usize>), E
 }
 
 fn read_as_it_is(text: &str, things: &Things) -> Result<(String, Vec<usize>), Error> {
-    let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
+    let held = super::everyday::Held::default();
+    let mut reader = Reader { tokens: tokens(text, things, &held)?, at: 0, things, depth: 0 };
+    let mut everyday = super::everyday::Everyday { held: &held, count: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {
         let node = reader.top()?;
@@ -34,7 +36,7 @@ fn read_as_it_is(text: &str, things: &Things) -> Result<(String, Vec<usize>), Er
             }),
             _ => None,
         };
-        nodes.push(super::loops::lower(node, text.as_deref())?);
+        nodes.push(everyday.lower(super::loops::lower(node, text.as_deref())?)?);
     }
     Ok(plain::print_lines(&nodes))
 }
@@ -54,11 +56,16 @@ fn goes_on(word: &str) -> bool {
     ["and", "div", "do", "downto", "else", "end", "in", "mod", "of", "or", "then", "to", "until"].contains(&word.to_ascii_lowercase().as_str())
 }
 
-fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
+fn tokens(text: &str, things: &Things, held: &super::everyday::Held) -> Result<Vec<(usize, Token)>, Error> {
     let mut out = Vec::new();
     let (mut rest, mut line, mut before) = (text.trim_start_matches('\u{feff}'), 1, None);
     // the register the function being read answers with a text in
     let mut answer: Option<String> = None;
+    // the function being read: its answer goes by its name too
+    let mut function = String::new();
+    let value = |value: &str| {
+        super::everyday::hold(value, held, |tokens| Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(tokens, 1).ok()).or_else(|| value_meant(value, things))
+    };
     while let Some(c) = rest.chars().next() {
         let mut token = None;
         let len = if c.is_whitespace() {
@@ -74,9 +81,9 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
                 return Err(Error { line, message: format!("this text ends before `{word}`: a `'` inside it is written twice, `{before}''{word}`") });
             }
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
-            token = Some(Token::Text(between_braces(&unquoted(&escaped(&inside)), |value| match &answer {
-                Some(register) if value == "result" => Some(register.clone()),
-                _ => value_meant(value, things),
+            token = Some(Token::Text(between_braces(&unquoted(&escaped(&inside)), |inside| match &answer {
+                Some(register) if inside == "result" => Some(register.clone()),
+                _ => value(inside),
             })));
             len
         } else {
@@ -84,6 +91,13 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
             if let Token::Word(word) = &mut found {
                 if word == crate::native::BARE_REG0 {
                     return Err(Error { line, message: format!("there is no `{word}`; the registers are `reg0`, `reg1` … `reg127`") });
+                }
+                match out.last() {
+                    Some((_, Token::Word(kind))) if kind.eq_ignore_ascii_case("function") => function.clone_from(word),
+                    Some((_, Token::Word(kind))) if kind.eq_ignore_ascii_case("procedure") => function.clear(),
+                    Some((_, Token::Sign("."))) => {}
+                    _ if word.eq_ignore_ascii_case(&function) && rest[len..].trim_start().starts_with(":=") => "result".clone_into(word),
+                    _ => {}
                 }
                 if matches!(before, None | Some('\n')) && !word.eq_ignore_ascii_case("begin") && !word.eq_ignore_ascii_case("var") {
                     answer = None;
@@ -109,6 +123,7 @@ fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
         rest = &rest[len..];
     }
     super::hints::foreign(&out)?;
+    super::everyday::joined(&mut out, value)?;
     super::missions::said(super::quests::said(out, things)?, things)
 }
 
@@ -619,13 +634,17 @@ impl Reader<'_> {
             return Self::error(at, "a loop that counts is written like this: `for i := 1 to 10 do`");
         };
         let down = matches!(&tokens[to], Token::Word(word) if word.eq_ignore_ascii_case("downto"));
-        let (from, until) = (&tokens[3..to], &tokens[to + 1..]);
+        let mut until = tokens[to + 1..].to_vec();
+        let step = super::everyday::step(&mut [&tokens[..1], &tokens[1..3], &[Token::Number("0".into()), Token::Sign("..")], &until].concat(), at)?;
+        until.truncate(until.len() - step.as_ref().map_or(0, |step| step.len() + 1));
+        let (from, until) = (&tokens[3..to], until.as_slice());
         let (low, high) = if down { (until, from) } else { (from, until) };
         let mut out = vec![tokens[0].clone(), tokens[1].clone(), Token::Word("in".into())];
         out.extend(low.iter().cloned());
         out.push(Token::Sign(".."));
         out.extend(super::loops::one_more(high));
         out.extend(down.then(|| Token::Word("backwards".into())));
+        out.extend(step.into_iter().flat_map(|step| [Token::Word("step".into())].into_iter().chain(step)));
         Ok(out)
     }
 

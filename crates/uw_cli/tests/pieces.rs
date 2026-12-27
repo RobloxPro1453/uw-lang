@@ -133,6 +133,14 @@ fn guide(folder: &Path) {
     for (n, example) in examples.iter().enumerate() {
         std::fs::write(folder.join(format!("guide{n}.uw")), example).expect("write");
     }
+    // the files its reader has
+    let assets = folder.join("../assets");
+    std::fs::create_dir_all(&assets).expect("folder");
+    for model in ["hunting_horn.obj", "standing_stone.obj"] {
+        std::fs::write(assets.join(model), "v 0 0 0\nv 0 1 0\nv 0.1 1 0\nf 1 2 3\n").expect("write");
+    }
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 0, 0, 255])).save(assets.join("red_jerkin.png")).expect("a picture");
+    std::fs::write(assets.join("horn_call.ogg"), "OggS").expect("write");
     let play = text.split("```text\n").last().and_then(|rest| rest.split("```").next()).expect("a test").to_owned();
     std::fs::write(folder.join("../../guide.play"), play).expect("write");
 }
@@ -284,7 +292,7 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("item MyPike like Spear;\nbegin\n  price := 5;\nend;\n", "on its card it is `value`"),
         ("partyTemplat Foes like Looters;\nbegin\nend;\n", "`partyTemplat` is no kind of record; did you mean `partyTemplate`?"),
         ("procedure Dark;\nbegin\n  if isNight then\n    message('Dark.');\nend;\n", "did you mean `game.isCurrentlyNight`"),
-        ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
+        ("procedure Counts;\nvar\n  who: Troop;\nbegin\n  message('{who.name}');\nend;\n", "`who` has no value yet here"),
         ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),
         ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
         ("type\n  Prey = (Hare, End);\n", "`End` is a word of the language"),

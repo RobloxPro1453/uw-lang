@@ -80,7 +80,7 @@ begin
 end;
 
 //# two texts put together with a plus
-//# state: missing 23
+//# state: ok
 //# played: run PlusWords; expect text "red and blue"
 procedure PlusWords;
 var
@@ -90,8 +90,21 @@ begin
   message(colours);
 end;
 
-//# are two texts the same
-//# state: missing 23
+//# is a text empty
+//# state: ok
+//# played: run AskEmpty; expect text "Nothing told"
+var
+  toldYet: text;
+
+procedure AskEmpty;
+begin
+  if toldYet = '' then
+    message('Nothing told.');
+end;
+
+//# are two texts the same: the engine cannot tell
+//# state: ok
+//# told: two texts cannot be compared
 var
   watchwordTold: text;
 
@@ -201,7 +214,7 @@ begin
 end;
 
 //# names for numbers, and a procedure of the same name
-//# state: missing 23
+//# state: ok
 //# played: run Weather; expect text "Wet today"
 type Weather = (Dry, Wet);
 
@@ -487,7 +500,8 @@ begin
 end;
 
 //# one of the towns that fit
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt any_poor_town has 2136 3 * 0 *
 procedure AnyPoorTown;
 var
   place: Town;

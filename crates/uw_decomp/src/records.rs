@@ -601,6 +601,13 @@ fn parse_record<'t, 'c>(
         if let Some(field) = schema.fields.get(index).or(schema.fields.last().filter(|last| last.again)) {
             value = form::without_names(field, value).map_err(|wrong| format!("line {field_line}: `{name}` {wrong}"))?;
         }
+        if atlas.is_some_and(uw_atlas::Atlas::speaks)
+            && let Some(field) = schema.fields.get(index)
+            && let Ok(Ty::List(each)) = parse_ty(&field.ty, field)
+            && let Ty::Tuple(parts) = *each
+        {
+            value = in_parts(&parts, value).map_err(|wrong| format!("line {field_line}: `{name}` {wrong}"))?;
+        }
         if let Some(atlas) = atlas {
             let field = schema.fields.get(index);
             let ty = field.filter(|field| field.name != "id" && atlas.speaks()).and_then(|field| Some((field, parse_ty(&field.ty, field).ok()?)));
@@ -1266,6 +1273,24 @@ fn typed_value(atlas: &Atlas, field: &Field, original: &Value) -> Option<Value> 
     let readable = decode_ty(atlas, &ty, field, original)?;
     let back = encode_ty(atlas, &ty, field, &readable)?;
     (back == *original).then_some(readable)
+}
+
+/// Each thing of a list has several parts. One that says only the first of two has nothing special about it:
+/// `['my_horn']` is `[('my_horn', 0)]`.
+fn in_parts(parts: &[Ty], value: Value) -> Result<Value, String> {
+    let short = matches!(parts, [Ty::Text, Ty::NumberRaw]);
+    let items = match value {
+        Value::List(items) => items,
+        Value::Str(_) if short => vec![value],
+        other => return Ok(other),
+    };
+    let whole = |item| match item {
+        Value::Str(_) if short => Ok(Value::Tuple(vec![item, Value::Int("0".into())])),
+        Value::Ident(name) if short => Err(format!("holds texts, which stand between quotes: `'{name}'`")),
+        Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Ident(_) => Err(format!("is a list, and each thing in it has {} parts in brackets of its own: `[(…, …), (…, …)]`", parts.len())),
+        other => Ok(other),
+    };
+    Ok(Value::List(items.into_iter().map(whole).collect::<Result<_, _>>()?))
 }
 
 /// The atlas value a printed readable field reads back to; `None` keeps the parsed value as it is.

@@ -276,7 +276,7 @@ begin
 end;
 
 //# the button for blocking, whatever key it is
-//# state: missing 23
+//# state: ok
 //# built: mission_templates.txt mst_alley_fight has 72 1 7
 extend mission AlleyFight;
 begin
@@ -286,7 +286,7 @@ begin
 end;
 
 //# the button for blocking, asked for a click
-//# state: missing 23
+//# state: ok
 //# built: mission_templates.txt mst_alley_fight has 73 1 7
 extend mission AlleyFight;
 begin
@@ -297,7 +297,7 @@ end;
 
 //# the button for blocking, by the engine's own words
 //# state: ok
-//# built: mission_templates.txt has 72 1 7
+//# built: mission_templates.txt mst_lead_charge has 72 1 7
 extend mission LeadCharge;
 begin
   every frame do

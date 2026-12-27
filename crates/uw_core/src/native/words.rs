@@ -102,8 +102,12 @@ const EXTRA: &[(&str, &str, Role, &str, &str)] = &[
 
 /// More words for operations that have one, the ones a person tries first. The game's own files are not written with them.
 const ALSO: &[(&str, &str, Role, &str, &str)] = &[
+    // whose it is may be left out there, and here it is said
+    ("troop", "add_xp", Role::Run, "add_xp_to_troop", "value o"),
     ("party", "template", Role::Get, "party_get_template_id", "d o"),
     ("agent", "player", Role::Get, "agent_get_player_id", "d o"),
+    ("game_key", "is_down", Role::Test, "game_key_is_down", "o"),
+    ("game_key", "clicked", Role::Test, "game_key_clicked", "o"),
     ("agent", "deliver_damage", Role::Run, "agent_deliver_damage_to_agent", "o agent damage item_id"),
     ("agent", "hit", Role::Run, "agent_deliver_damage_to_agent", "o agent damage item_id"),
     ("agent", "move_to", Role::Run, "agent_set_scripted_destination", "o position"),
@@ -152,6 +156,7 @@ const MADE: &[(&str, &str, Role, &str, &str)] = &[
     ("party_template", "spawn_near", Role::Run, "o party radius", "set_spawn_radius radius; spawn_around_party party o"),
     ("party_template", "spawn_near", Role::Get, "d o party radius", "set_spawn_radius radius; spawn_around_party party o; assign d reg0"),
     ("party", "travel_to", Role::Run, "o party", "party_set_ai_behavior o ai_bhvr_travel_to_party; party_set_ai_object o party; party_set_flags o pf_default_behavior 0"),
+    ("party", "leader", Role::Get, "d o", "party_stack_get_troop_id d o 0"),
     ("faction", "at_war_with", Role::Test, "o faction", "store_relation t1 o faction; !ge t1 0"),
     ("agent", "is_enemy", Role::Test, "o", "!agent_is_ally o"),
     ("player", "gold", Role::Set, "o v", "player_set_gold o v 0"),
@@ -179,6 +184,7 @@ pub fn made_gives(word: &str) -> Option<&'static str> {
         "spawn_item" => "prop",
         "spawn" => "agent",
         "spawn_near" => "party",
+        "leader" => "troop",
         _ => return None,
     })
 }
@@ -435,13 +441,15 @@ impl Words {
 
     /// `object.word` / `object.word(a, b)` as an operation. Without a known kind the word must mean one
     /// operation only. `None`: nothing is called so ([`Words::no_such`] says it).
-    pub fn object_word(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Result<&Word, Option<String>> {
+    pub fn object_word(&self, kind: Option<&str>, word: &str, role: Role, given: usize, of_game: bool) -> Result<&Word, Option<String>> {
         let fits: Vec<&Word> = self
             .by_word
             .get(word)
             .into_iter()
             .flatten()
             .filter(|w| w.role == role && w.has_object() && w.word != "slot" && fits_count(w, given))
+            // a number may be a key of the keyboard; one the player has bound is only what is said to be one
+            .filter(|w| w.subject != "game_key" || kind == Some("game_key"))
             .collect();
         let exact = |w: &&&Word| w.given().count() == given;
         // the thing's own word first, even with a value left out: `scene.x.jump()` is never a menu's `jump`
@@ -451,6 +459,16 @@ impl Words {
                 return Ok(found);
             }
         }
+        // `someone.agent` is the kit's `player_get_agent_id`
+        if let Some(kind) = kind.filter(|_| !of_game && role == Role::Get)
+            && let Some(found) = ["id", "no"].iter().filter_map(|end| self.by_word.get(&format!("{word}_{end}"))).flatten().find(|w| w.role == role && w.subject == kind && w.has_object() && w.given().count() == given)
+        {
+            return Ok(found);
+        }
+        // what a team does is nothing a party does, though no party has a word of that name
+        const THINGS: [&str; 12] = ["agent", "faction", "item", "menu", "party", "party_template", "player", "pos", "prop", "quest", "team", "troop"];
+        let other = |w: &&Word| kind.is_some_and(|kind| kind != w.subject && THINGS.contains(&kind) && THINGS.contains(&w.subject.as_str()));
+        let fits: Vec<&Word> = if of_game { fits } else { fits.into_iter().filter(|w| !other(w)).collect() };
         let fits: Vec<&Word> = match fits.iter().any(|w| exact(&w)) {
             true => fits.iter().filter(exact).copied().collect(),
             false => fits,

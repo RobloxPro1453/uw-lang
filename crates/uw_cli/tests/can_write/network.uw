@@ -1,7 +1,8 @@
 // Many players: the server, the players, and what they tell one another.
 
 //# a message of one's own
-//# state: missing 17
+//# state: ok
+//# built: scripts.txt scored_send has 397 5 * 125 *
 message Scored(who: Agent; points: integer) to players;
 
 on Scored do
@@ -14,7 +15,8 @@ begin
 end;
 
 //# a message to the server
-//# state: missing 17
+//# state: ok
+//# built: scripts.txt ask_gold_send has 390 3 125 *
 message AskGold(much: integer) to server;
 
 on AskGold do
@@ -124,7 +126,8 @@ begin
 end;
 
 //# a text to all the players
-//# state: missing 17
+//# state: ok
+//# built: scripts.txt announce has 1 4 * -1 16777215 *
 procedure Announce;
 begin
   message('The hill is open.') to players;
@@ -138,3 +141,53 @@ begin
   for one in players do
     multiplayer_send_string_to_player(one, 102, 'The hill is open.');
 end;
+
+//# a message with a text and more values than go at once
+//# state: ok
+//# built: scripts.txt has 392 5 125 *
+//# built: scripts.txt has 391 4 126 *
+//# built: scripts.txt has 393 2 127 *
+message Offer(what: Item; who: Player; price: integer; rate: real; now: boolean; words: text) to server;
+
+on Offer do
+var
+  much: integer;
+begin
+  much := round(price * rate);
+  if now then
+    message('{sender.name}: {words}, {much}') to who;
+end;
+
+procedure OfferBread(who: Player);
+begin
+  Offer.send(Bread, who, 10, 1.5, true, 'Fresh bread');
+end;
+
+//# a message that says nothing but its name
+//# state: ok
+//# built: scripts.txt has 389 2 125 *
+message Ready to server;
+
+on Ready do
+  message('{sender.name} is ready.') to players;
+
+procedure SayReady;
+begin
+  Ready.send;
+end;
+
+//# is a number one of the game's items?
+//# state: ok
+//# built: scripts.txt is_item has 33 3 * 0
+function IsItem(number: integer): boolean;
+begin
+  return number in Item;
+end;
+
+//# a player cannot tell the others something by himself
+//# state: ok
+//# told: only the server can send
+message Shout(words: text) to players;
+
+on Shout do
+  Shout.send(all, words);

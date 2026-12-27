@@ -737,6 +737,9 @@ impl<'n> Block<'n, '_> {
 
     /// Goes on only when it is in the list (`negate`: when it is not).
     pub(super) fn has(&mut self, args: &[(Option<String>, Expr)], negate: bool) -> Res<()> {
+        if let [(_, text)] = args {
+            return self.is_empty(text, negate);
+        }
         let [(_, list), (_, one)] = args else { return Err("say what the list may have: `guests.has(Ymira)`".to_owned()) };
         let many = self.many(list)?.ok_or("this is no list")?;
         let (found, turn) = (self.fresh(), self.fresh());
