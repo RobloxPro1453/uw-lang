@@ -181,6 +181,8 @@ macro_rules! steps {
 steps! {
     /// `override`, `remove` and their like are an `extend` with a word in it for the steps behind this one
     change: (),
+    /// messages between players: the procedures that send them and take them in
+    network: super::network::Network,
     /// what happens later is a procedure too, and a row remembers when it is due
     later: super::later::Later,
     /// an option of a menu and an answer of a talk for each of several things

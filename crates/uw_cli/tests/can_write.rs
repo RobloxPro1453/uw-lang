@@ -399,13 +399,16 @@ fn what_the_table_says_is_so() {
 
     // `uw check` tells a screenful at a time: those it has told of are taken out until it says nothing new
     let mut silent = faults.clone();
+    let mut late = 0;
     loop {
         lab.put(&silent);
         let (_, text) = lab.uw(&["check", "lab"]);
         let is_told = |one: &&Snippet| text.lines().any(|line| line.contains(&one.file()) && line.contains(one.told.as_deref().unwrap_or_default()));
         let before = silent.len();
         silent.retain(|one| !is_told(one));
-        if silent.is_empty() || silent.len() == before {
+        // on a busy machine it may end before it has looked at everything
+        late = if silent.len() == before && text.contains("there may be more") { late + 1 } else { 0 };
+        if silent.is_empty() || silent.len() == before && !(1..5).contains(&late) {
             break;
         }
     }

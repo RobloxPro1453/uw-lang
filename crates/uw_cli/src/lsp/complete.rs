@@ -54,7 +54,7 @@ pub(super) struct World<'w> {
 }
 
 /// The words that begin something in a file, and what comes with them.
-const TOP: [(&str, &str, &str); 13] = [
+const TOP: [(&str, &str, &str); 14] = [
     ("procedure", "something to do, by a name", "procedure ${1:Heal}(${2:who: Troop});\nbegin\n  $0\nend;"),
     ("function", "something to work out and answer", "function ${1:PriceOf}(${2:place: Town}): ${3:integer};\nbegin\n  return $0;\nend;"),
     ("menu", "a text and what can be chosen", "menu ${1:OldMill};\nbegin\n  text := '${2:The wheel has not turned for years.}';\n\n  option '${3:Leave.}' do\n    Town.jump;\nend;"),
@@ -63,6 +63,7 @@ const TOP: [(&str, &str, &str); 13] = [
     ("hud … over", "stays on the screen in the fights you name", "hud ${1:Breath} over ${2:LeadCharge};\nbegin\n  label '${3:{Player.gold\\} denars}';\nend;"),
     ("talk", "a talk with somebody", "talk start;\nbegin\n  when game.conversationTroop = ${1:KingHarlaus};\n  say '${2:Yes?}';\n\n  reply '${3:Nothing.}' do\n    close;\nend;"),
     ("every", "again and again on the map", "every ${1:7 days} do\nbegin\n  $0\nend;"),
+    ("message", "what players tell each other", "message ${1:Scored}(${2:points: integer}) to ${3:players};\n\non ${1:Scored} do\n  $0"),
     ("record", "fields of your own for the things of the game", "record ${1:Town};\n  ${2:savings}: ${3:integer};\nend;"),
     ("var", "what the whole mod shares and the save keeps", "var\n  ${1:daysToGo}: ${2:integer};"),
     ("const", "a number that never changes", "const ${1:rent} = ${2:20};"),

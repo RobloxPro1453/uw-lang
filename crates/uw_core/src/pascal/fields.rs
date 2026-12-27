@@ -498,6 +498,10 @@ fn one(pieces: &[Piece], mut n: usize, file: &Path, of: Option<&str>, told: &mut
         let gives: String = names.iter().map(|(name, _)| format!(" {} := {};", super::camel(name, false), value.trim())).collect();
         starts.push((pieces[first].at.start..pieces[end].at.end, format!("extend procedure GameStart; begin{gives} end;")));
         n = end;
+    } else if let Some((_, starts)) = starts.filter(|_| of.is_none() && row.is_none() && ["text", "string"].iter().any(|text| kind.eq_ignore_ascii_case(text)) && is(pieces.get(n), ";")) {
+        // the name of a troop is never empty in its file, so the game empties it as it begins
+        let gives: String = names.iter().map(|(name, _)| format!(" {} := '';", super::camel(name, false))).collect();
+        starts.push((pieces[first].at.start..pieces[n - 1].at.end, format!("extend procedure GameStart; begin{gives} end;")));
     }
     match pieces.get(n) {
         Some(piece) if is(Some(piece), ";") => n += 1,

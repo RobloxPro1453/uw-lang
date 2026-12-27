@@ -230,6 +230,32 @@ end;
 `break` leaves a loop, `continue` goes to the next one, `return` ends the procedure. `for n := 1 to 3` takes 1, 2 and 3;
 `for n in 0..3` leaves the last one out: 0, 1, 2.
 
+What takes a loop elsewhere is often one line here:
+
+```uw
+procedure TakeStock;
+var
+  richest, near: Town;
+begin
+  richest := towns.best by prosperity where faction = Swadia;
+  near := towns.least by distanceTo(MainParty);
+  message('Swadia is proud of {richest.name}; {near.name} is not far.');
+  message('{count(towns where prosperity > 70)} towns are rich.');
+
+  for one in MainParty.troops do
+    message('{one.name} rides with you.');
+  for thing in Player.inventory where value > 500 do
+    message('{thing.name} is worth a lot.');
+  for n := 100 downto 0 step 25 do
+    message('{n}');
+end;
+```
+
+Behind `where` and `by` a word like `prosperity` is asked of each of them. `Random(towns where prosperity < 40)` takes any of
+those that fit. When none fits, the answer is `none`; ask for that before you go on with it. `MainParty.prisoners` and
+`Player.equipment` (what is worn) are gone over the same way. These stand in lines of code, not in the head of an `option`
+or an `every`.
+
 ## Your own words
 
 ```uw
@@ -1086,6 +1112,53 @@ You win when no enemy stands any more and lose when you fall, or when you press 
 again; `on win do Reward.jump;` leads to another. With nobody against you it is a scene to walk in, and Tab leaves it.
 
 The keys and moments of the chapter before work here too.
+
+## Playing together
+
+```uw
+message Scored(who: Agent; points: integer) to players;
+
+on Scored do
+  message('{who.name} has {points} more.');
+
+message AskGold(much: integer) to server;
+
+on AskGold do
+  if much > 0 and much <= 100 then
+  begin
+    sender.gold := sender.gold + much;
+    message('Here you are.') to sender;
+  end;
+
+extend mission MultiplayerDm;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    Scored.send(all, killer, 5);
+
+  every 300 seconds do
+    message('Five more minutes.') to players;
+
+  every frame do
+    if key.g.clicked then
+      AskGold.send(50);
+end;
+```
+
+In multiplayer the mod runs on every machine by itself: on the server, which decides, and on that of each player, who
+sees what he is told. A `message` goes from one to the other.
+
+- `to players` is sent by the server: `Scored.send(all, …)`, or `Scored.send(one, …)` to one `Player`.
+- `to server` is sent by a player: `AskGold.send(50)`. In its `on` the `sender` is who sent it.
+- `message('…') to players;` shows a line to all of them, `to sender` to one.
+- A message carries up to six values and one text: numbers, `boolean`, `real`, things (`Item`, `Agent`, `Player` …). They go as
+  whole numbers up to two thousand millions; a `Position` does not fit.
+- Never believe what comes to the server: somebody may have changed their game. A value that is none of its kind stops the
+  message, but whether 5000 is too much gold only you can say.
+- `if number in Item then` asks if there is such an item; it works with every kind.
+- Everybody needs the same version of the mod. Who hosts the game gets the messages to the players too, and so do you when
+  you play alone.
+
+This was not tried between two machines yet.
 
 ## Trying it
 

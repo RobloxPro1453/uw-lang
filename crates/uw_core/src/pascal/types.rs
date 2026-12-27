@@ -325,13 +325,18 @@ impl Types {
             return text.to_owned();
         }
         let pieces = pieces(text, 0, 1);
+        // where something is told or done no kind can stand: there it is a procedure called like one
+        let does = |n: usize| {
+            let before = n.checked_sub(1).map(|n| &pieces[n]);
+            is(before, ";") || before.and_then(word).is_some_and(|word| ["procedure", "function", "begin", "do", "then", "else", "repeat"].iter().any(|one| word.eq_ignore_ascii_case(one)))
+        };
         let (mut out, mut at, mut n) = (String::with_capacity(text.len()), 0, 0);
         while n < pieces.len() {
             let piece = &pieces[n];
             let new = match &piece.token {
                 Token::Text(said) if said.contains('{') && any(said) => Some((n, self.in_braces(&text[piece.at.clone()]))),
                 // a variable may be called like its kind: `sky: Sky`
-                Token::Word(name) if name.starts_with(|c: char| c.is_ascii_uppercase()) && !is(n.checked_sub(1).map(|n| &pieces[n]), ".") => self.known.get(&snake(name)).map(|all| &all[0]).map(|(_, meant, _)| {
+                Token::Word(name) if name.starts_with(|c: char| c.is_ascii_uppercase()) && !is(n.checked_sub(1).map(|n| &pieces[n]), ".") && !does(n) => self.known.get(&snake(name)).map(|all| &all[0]).map(|(_, meant, _)| {
                     let before = |back: usize| n.checked_sub(back).and_then(|n| pieces.get(n));
                     match meant {
                         Is::Record(_) => (n, name.clone()),

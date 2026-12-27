@@ -16,7 +16,7 @@ begin
 end;
 
 //# a function's answer through its own name, as in Pascal
-//# state: missing 23
+//# state: ok
 //# played: run AskDouble; expect text "Twice is 14"
 function TwiceAs(n: integer): integer;
 begin
@@ -270,7 +270,8 @@ begin
 end;
 
 //# counting in steps, said in the head of the loop
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt tens_again has 6 3 * 0 11 2122 3 * * 10
 procedure TensAgain;
 begin
   for n := 0 to 100 step 10 do
@@ -291,7 +292,7 @@ begin
 end;
 
 //# a counter nobody gave a first value
-//# state: missing 23
+//# state: ok
 //# played: run DigOn; expect text "Dug 3"
 procedure DigOn;
 var
@@ -329,14 +330,16 @@ begin
 end;
 
 //# how many fit, in one line
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt how_many_rich has 32 2 * 50 2105 2 * 1
 procedure HowManyRich;
 begin
   message('{count(towns where prosperity > 50)} rich towns.');
 end;
 
 //# the best of all
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt richest has 521 3 * * 50
 procedure Richest;
 var
   best: Town;
@@ -357,7 +360,8 @@ begin
 end;
 
 //# everybody in my party
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt muster has 1650 2 * *
 procedure Muster;
 begin
   for one in MainParty.troops do
@@ -377,7 +381,8 @@ begin
 end;
 
 //# every item I carry
-//# state: missing 23
+//# state: ok
+//# built: scripts.txt list_pack has 6 3 * 10 *
 procedure ListPack;
 begin
   for thing in Player.inventory do
@@ -473,4 +478,12 @@ var
 begin
   Halves(7, a, b);
   message('Then {a} {b}');
+end;
+
+//# a word that belongs to another kind of thing
+//# state: ok
+//# told: has no `.captain`
+procedure WhoLeads(who: Party);
+begin
+  message('{who.captain.name}');
 end;

@@ -231,6 +231,32 @@ end;
 `break` döngüden çıkar, `continue` sıradakine geçer, `return` yordamı bitirir. `for n := 1 to 3` 1, 2 ve 3'ü
 alır; `for n in 0..3` sonuncuyu almaz: 0, 1, 2.
 
+Başka yerde döngü isteyen şey burada çoğu zaman tek satırdır:
+
+```uw
+procedure TakeStock;
+var
+  richest, near: Town;
+begin
+  richest := towns.best by prosperity where faction = Swadia;
+  near := towns.least by distanceTo(MainParty);
+  message('Swadia is proud of {richest.name}; {near.name} is not far.');
+  message('{count(towns where prosperity > 70)} towns are rich.');
+
+  for one in MainParty.troops do
+    message('{one.name} rides with you.');
+  for thing in Player.inventory where value > 500 do
+    message('{thing.name} is worth a lot.');
+  for n := 100 downto 0 step 25 do
+    message('{n}');
+end;
+```
+
+`where` ile `by`ın arkasındaki `prosperity` gibi bir sözcük, sıradakilerin her birine sorulur.
+`Random(towns where prosperity < 40)` uyanlardan herhangi birini alır. Hiçbiri uymuyorsa cevap `none` olur; onunla devam
+etmeden önce bunu sor. `MainParty.prisoners` ve `Player.equipment` (üstündekiler) de aynı yolla dolaşılır. Bunlar kod
+satırında durur, bir `option`ın ya da `every`nin başında değil.
+
 ## Kendi sözcüklerin
 
 ```uw
@@ -1080,6 +1106,52 @@ açılır; `on win do Reward.jump;` başka bir menüye götürür. Karşında ki
 çıkılır.
 
 Önceki bölümdeki tuşlar ve anlar burada da çalışır.
+
+## Birlikte oynarken
+
+```uw
+message Scored(who: Agent; points: integer) to players;
+
+on Scored do
+  message('{who.name} has {points} more.');
+
+message AskGold(much: integer) to server;
+
+on AskGold do
+  if much > 0 and much <= 100 then
+  begin
+    sender.gold := sender.gold + much;
+    message('Here you are.') to sender;
+  end;
+
+extend mission MultiplayerDm;
+begin
+  on agentKilledOrWounded(dead, killer) do
+    Scored.send(all, killer, 5);
+
+  every 300 seconds do
+    message('Five more minutes.') to players;
+
+  every frame do
+    if key.g.clicked then
+      AskGold.send(50);
+end;
+```
+
+Çok oyunculuda mod her bilgisayarda ayrı çalışır: kararı veren sunucuda ve her oyuncunun kendisinde. `message` birinden
+ötekine gider.
+
+- `to players` olanı sunucu yollar: herkese `Scored.send(all, …)`, tek bir `Player`a `Scored.send(one, …)`.
+- `to server` olanı oyuncu yollar: `AskGold.send(50)`. Onun `on` bölümünde `sender`, yollayan oyuncudur.
+- `message('…') to players;` herkese, `to sender` tek kişiye bir satır gösterir.
+- Bir ileti en çok altı değer ve bir yazı taşır: sayı, `boolean`, `real`, oyundaki şeyler (`Item`, `Agent`, `Player` …). Sayılar iki
+  milyara kadar gider; `Position` sığmaz.
+- Sunucuya gelene güvenme: biri oyununu değiştirmiş olabilir. Türüne uymayan değer iletiyi durdurur, ama 5000 altının çok olup
+  olmadığını ancak sen bilirsin.
+- `if number in Item then` böyle bir eşya var mı diye sorar; her türle olur.
+- Herkeste modun aynı sürümü olmalı. Oyunu kuran kişi oyunculara gideni de alır; tek başına oynarken sen de alırsın.
+
+İki bilgisayar arasında henüz denenmedi.
 
 ## Denemek
 

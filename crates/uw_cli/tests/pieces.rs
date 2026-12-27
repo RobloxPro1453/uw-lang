@@ -292,7 +292,7 @@ fn a_first_value_counts_and_what_the_game_works_out_can_be_changed() {
         ("item MyPike like Spear;\nbegin\n  price := 5;\nend;\n", "on its card it is `value`"),
         ("partyTemplat Foes like Looters;\nbegin\nend;\n", "`partyTemplat` is no kind of record; did you mean `partyTemplate`?"),
         ("procedure Dark;\nbegin\n  if isNight then\n    message('Dark.');\nend;\n", "did you mean `game.isCurrentlyNight`"),
-        ("procedure Counts;\nvar\n  sum: integer;\nbegin\n  inc(sum);\nend;\n", "`sum` has no value yet here"),
+        ("procedure Counts;\nvar\n  who: Troop;\nbegin\n  message('{who.name}');\nend;\n", "`who` has no value yet here"),
         ("extend mission LeadCharge;\nbegin\n  on key.x.clicked do\n    message('X');\nend;\n", "`every frame do if key.x.clicked then …`"),
         ("procedure Kind;\nbegin\n  inc(Player.honor);\nend;\n", "the player's is `playerHonor`"),
         ("type\n  Prey = (Hare, End);\n", "`End` is a word of the language"),

@@ -15,6 +15,7 @@ mod lists;
 pub use lists::NOWHERE;
 mod own;
 mod real;
+mod whole;
 pub mod woven;
 
 use answer::Answer;
@@ -822,6 +823,8 @@ impl<'n, 'a> Block<'n, 'a> {
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
             self.on_line(stmt.line as usize);
+            let joined = if self.strict() { self.texts_joined(stmt) } else { None };
+            let stmt = joined.as_ref().unwrap_or(stmt);
             self.fills.clear();
             self.ats.resize(self.ops.len(), self.at);
             self.at = stmt.line;
@@ -858,6 +861,11 @@ impl<'n, 'a> Block<'n, 'a> {
                     }
                 }
                 Kind::For { var, over, backwards, only, body } => {
+                    let own = if self.strict() { self.of_each_one(var, only.as_ref(), body) } else { None };
+                    let (only, body) = own.as_ref().map_or((only, body), |(only, body)| (only, body));
+                    if self.over_what_one_has(var, over, *backwards, only.as_ref(), body, stmt.line)? {
+                        continue;
+                    }
                     if self.over_a_list(var, over, *backwards, only.as_ref(), body, stmt.line)? {
                         continue;
                     }
@@ -1115,6 +1123,37 @@ impl<'n, 'a> Block<'n, 'a> {
         Ok(())
     }
 
+    /// `what in Item`: is the number one of the game's items? `false`: no kind is called that.
+    fn is_one_of(&mut self, value: &Arg, kind: &str, negate: bool) -> Res<bool> {
+        let codes = &self.native.codes;
+        let neg = if negate { codes.neg } else { 0 };
+        let (ge, between) = (codes.ge, codes.between);
+        let asks = match kind {
+            "agent" => Some("agent_is_active"),
+            "player" => Some("player_is_active"),
+            "party" | "town" | "castle" | "village" => Some("party_is_active"),
+            "prop" => Some("prop_instance_is_valid"),
+            _ => None,
+        };
+        if let Some(op) = asks {
+            let op = self.code(op)?;
+            if !negate {
+                self.push(ge, vec![value.clone(), Arg::Int(0)]);
+            }
+            self.push(op | neg, vec![value.clone()]);
+            return Ok(true);
+        }
+        let many = match kind {
+            "boolean" => 2,
+            _ => match self.native.atlas.tables.iter().find(|(table, _)| crate::lower::singular(table) == kind) {
+                Some((_, table)) => table.entries.len(),
+                None => return Ok(false),
+            },
+        };
+        self.push(between | neg, vec![value.clone(), Arg::Int(0), Arg::Int(many as i64)]);
+        Ok(true)
+    }
+
     fn range(&self, stem: &str) -> Vec<Arg> {
         ["begin", "end"].iter().map(|side| self.native.bounds[&format!("{stem}_{side}")].clone()).collect()
     }
@@ -1133,6 +1172,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     fn kind(&self, expr: &Expr) -> Option<String> {
         match expr {
+            Expr::Name(name) if name.starts_with("game_key.") || name.starts_with("gk_") && !self.is_set(name) => Some("game_key".to_owned()),
             Expr::Name(name) => match self.register(name) {
                 Some((Register::Position, _)) => Some("pos".to_owned()),
                 Some(_) => None,
@@ -1192,7 +1232,7 @@ impl<'n, 'a> Block<'n, 'a> {
     fn member_there(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Result<Member<'n>, Option<String>> {
         let words = &self.native.words;
         let exact = self.native.atlas.constant(word).is_some();
-        let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given) };
+        let found = if exact { Err(Some(String::new())) } else { words.object_word(kind, word, role, given, !self.strict()) };
         if let (Ok(_), None, Role::Run, true) = (&found, kind, role, self.strict()) {
             // `place.jump()` of nobody knows what would be taken for a menu's
             let whose = words.whose(word);
@@ -1444,6 +1484,12 @@ impl<'n, 'a> Block<'n, 'a> {
         match expr {
             Expr::Int(n) => Ok(Arg::Int(*n)),
             Expr::Real(_) => Err("only a whole number can stand here".to_owned()),
+            // the file of texts has no place for one with nothing in it
+            Expr::Text(text) if text.is_empty() && self.strict() => {
+                let clear = self.code("str_clear")?;
+                self.push(clear, vec![Arg::Int(FIRST_TEXT)]);
+                self.name(&format!("s{FIRST_TEXT}"))
+            }
             Expr::Text(text) => Ok(Arg::Str(format!("@{}", self.text(text)?))),
             Expr::Name(name) => self.name(name),
             Expr::Dot(object, word) => {
@@ -2662,6 +2708,18 @@ impl<'n, 'a> Block<'n, 'a> {
             }
             Cond::In(value, range) => {
                 let value = self.atom(value)?;
+                // `Town` is a menu of the game's too
+                let kind = match range {
+                    Expr::Dot(head, word) if matches!(&**head, Expr::Name(_)) => Some(word),
+                    Expr::Name(kind) => Some(kind),
+                    _ => None,
+                };
+                if let Some(kind) = kind
+                    && !self.native.ranges.contains(kind)
+                    && self.is_one_of(&value, kind, negate)?
+                {
+                    return Ok(());
+                }
                 let bounds = match range {
                     Expr::Range(lo, hi) => vec![self.atom(lo)?, self.atom(hi)?],
                     Expr::Name(stem) if self.native.ranges.contains(stem) => self.range(stem),

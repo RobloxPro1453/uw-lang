@@ -76,7 +76,8 @@ begin
 end;
 
 //# a list of what I carry
-//# state: missing 23
+//# state: ok
+//# built: presentations.txt prsnt_pack has 6 3 * 10 * 1541 3
 screen Pack;
 begin
   list thing in Player.inventory do

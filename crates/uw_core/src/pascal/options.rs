@@ -80,6 +80,10 @@ pub(super) fn lay(front: &Front, file: &Path, laid: &mut Laid) -> Result<(), Wro
         let count = laid.text.matches('\n').count();
         let (mut out, mut at) = (String::with_capacity(laid.text.len() * 2), 0);
         for (range, new) in edits {
+            // in a text cut short one may begin before the other ends; it is seen the next time
+            if range.start < at {
+                continue;
+            }
             out.push_str(&laid.text[at..range.start]);
             out.push_str(&new);
             // what follows it stays on its line

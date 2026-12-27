@@ -980,7 +980,7 @@ impl Screen {
     /// Refuses what nobody could see: a part off the screen, a text exactly on another one, a part on a list. Only
     /// places that are plain numbers are known here. What is on two different pages is never seen together.
     fn fits(&self) -> Result<(), Error> {
-        let number = |text: &str| text.trim().parse::<i64>().ok();
+        let number = |text: &str| text.trim().parse::<i64>().ok().map(near);
         let together = |a: &Part, b: &Part| a.page.is_none() || b.page.is_none() || a.page == b.page;
         let lists: Vec<&Part> = self.parts.iter().filter(|part| part.kind == "list" && !part.free).collect();
         let field = |part: &Part| {
@@ -1107,6 +1107,11 @@ fn tells(text: &str) -> bool {
     !text.starts_with('\'') || text.contains('{')
 }
 
+/// A place no screen reaches is as good as any further one, and can still be added to.
+fn near(place: i64) -> i64 {
+    place.clamp(-1_000_000, 1_000_000)
+}
+
 /// A place, a width or a height, which the screen counts in whole ones: `rent / 2` is rounded.
 fn whole(value: String) -> String {
     match (value.parse::<i64>(), value.parse::<f64>()) {
@@ -1134,7 +1139,7 @@ fn plus(value: &str, more: i64) -> String {
     }
 }
 
-fn color(value: &str) -> String {
+pub(super) fn color(value: &str) -> String {
     COLORS.iter().find(|(name, _)| name.eq_ignore_ascii_case(value)).map_or_else(|| value.to_owned(), |(_, color)| format!("0x{color:06X}"))
 }
 
@@ -1155,7 +1160,7 @@ impl Part {
 
     /// How wide and high they may be; what does not fit scrolls.
     fn space(&self) -> (i64, i64) {
-        let number = |said: &Option<String>| said.as_deref().and_then(|said| said.parse::<i64>().ok());
+        let number = |said: &Option<String>| said.as_deref().and_then(|said| said.parse::<i64>().ok()).map(near);
         let wide = number(&self.width).unwrap_or(400);
         let size = self.size.as_ref().and_then(|(_, size)| size.parse::<f64>().ok()).unwrap_or(1.0);
         let fit = ((wide as f64 / (LETTER as f64 * size)) as usize).max(1);
@@ -1227,7 +1232,7 @@ impl Part {
 
     /// The frame and what is behind the words: planes, as Native draws its bars.
     fn make_panel(&self, out: &mut Out) {
-        let number = |said: &str| said.parse::<i64>().unwrap_or(0);
+        let number = |said: &str| said.parse::<i64>().map_or(0, near);
         let (wide, high) = self.area();
         let (x, y, wide, high) = (number(&self.place.0), number(&self.place.1), number(&wide), number(&high));
         let ground = self.told_color().unwrap_or_else(|| color("white"));
